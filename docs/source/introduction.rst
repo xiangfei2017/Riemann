@@ -4,7 +4,10 @@ Introduction
 What is Riemann?
 ----------------
 
-**Riemann** is a lightweight automatic differentiation library and neural network programming framework, designed for deep learning-related learning, education, and research.
+**Riemann** is a lightweight, open-source automatic differentiation library and neural network framework designed for learning, teaching, and research in deep learning. The project is open source on GitHub and Gitee:
+
+- `GitHub repository <https://github.com/xiangfei2017/Riemann>`_
+- `Gitee repository <https://gitee.com/xfcode2021/Riemann>`_
 
 What Can Riemann Do?
 ~~~~~~~~~~~~~~~~~~~~
@@ -94,15 +97,9 @@ Riemann Package Module Structure
 
 .. code-block:: text
 
-    riemann                  # Main package
+    riemann                  # Main package; tensor APIs (TN, tensor, zeros, ...) exposed directly at the top level
     ├── autograd             # Automatic differentiation module
     │   └── functional       # Automatic differentiation functional interface
-    ├── core                 # Core tensor subpackage
-    │   ├── tensordef        # Tensor definition (TN class), dynamic graph and autograd
-    │   ├── tensorfuncs      # Functional tensor operations (one-way dependency on tensordef)
-    │   ├── dtype            # Data type definitions
-    │   ├── ad_context       # AD context control
-    │   └── serialization    # Object saving and loading
     ├── func                 # torch.func-style functional autodiff API
     ├── linalg               # Linear algebra module
     ├── nn                   # Neural network module
@@ -171,10 +168,9 @@ Module Import Examples
 Application Scenarios
 ---------------------
 
-- **Deep Learning Research**: Custom model and algorithm development
-- **Scientific Computing**: Gradient computation for complex mathematical models, and optimization problem solving
-- **Computer Vision**: Image classification, object detection, and other vision tasks
-- **Education and Teaching**: Learning automatic differentiation and deep learning principles
+- **Deep Learning Research**: Suitable for building and debugging custom models, operators, and training workflows, as well as prototyping and running small-scale experiments on automatic differentiation, network architectures, and optimization algorithms.
+- **Scientific Computing**: Supports forward- and reverse-mode automatic differentiation (JVP/VJP), higher-order derivatives, Jacobians, and Hessians for nonlinear optimization, sensitivity analysis, and validating numerical algorithms that require derivative information. Linear algebra tools are also available for matrix factorization and equation solving.
+- **Education and Teaching**: Useful for demonstrating tensor operations, dynamic computation graphs, forward/reverse automatic differentiation, and the implementation of neural network components. The clear source code and PyTorch-like interfaces support coursework, framework source-code reading, and detailed algorithm verification.
 
 PyTorch Compatibility
 ---------------------

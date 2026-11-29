@@ -3081,7 +3081,13 @@ Write operations are grouped by how the target positions are specified. Non-in-p
 
 **2. The scatter Family**
 
-The ``scatter`` family describes the target positions by ``dim`` + ``index``, matching PyTorch's ``torch.Tensor.scatter``/``scatter_add`` and fitting batch writes by category or by position.
+The ``scatter`` family writes values from ``src`` into positions selected by ``index`` along ``dim``, making it useful for batched writes by class, group, or position. Its indexing semantics match PyTorch's ``scatter``/``scatter_add``/``scatter_reduce``. The examples below use ``TN`` methods; module-level functions such as ``rm.scatter(input, ...)`` have the same semantics:
+
+.. code-block:: python
+
+    input.scatter(dim, index, src=None, *, value=None)
+    input.scatter_add(dim, index, src)
+    input.scatter_reduce(dim, index, src, reduce, *, include_self=True)
 
 .. list-table:: Functions in the scatter Family
   :widths: 22 36 14 28
@@ -3092,86 +3098,145 @@ The ``scatter`` family describes the target positions by ``dim`` + ``index``, ma
     - In-place version
     - Duplicate indices
   * - ``scatter``
-    - Write src (or value) along dim according to index
+    - Overwrite target values with ``src`` or ``value``
     - ``scatter_``
     - Last write wins
   * - ``scatter_add``
-    - Add src along dim according to index
+    - Add ``src`` to the original target values
     - ``scatter_add_``
-    - Accumulate
+    - Accumulate all source values
   * - ``scatter_reduce``
-    - Reduce src by sum/prod/mean/amax/amin according to index
+    - Reduce source values mapped to the same target according to ``reduce``
     - None
-    - Reduce all source values according to reduce
+    - Reduce according to ``reduce``
 
-**Parameters**
+**Parameters and Shape Rules**
 
-- ``dim``: dimension to scatter along, negative values are accepted;
-- ``index``: index tensor (``riemann.TN``) whose dtype is normalized to int64; **its number of dimensions must equal that of ``self``**; its shape determines the region actually written;
-- ``src``: source data, either a scalar or a ``TN`` with the same shape as ``index``; its dtype must equal that of ``self``, otherwise ``RuntimeError`` is raised; mutually exclusive with ``value`` (``scatter_add``/``scatter_add_`` only accept ``src`` and have no ``value``). ``scatter_reduce`` also accepts a ``src`` whose dimensions are larger than those of ``index`` and consumes only the prefix region covered by ``index``;
-- ``value``: a scalar (int/float/complex or a NumPy scalar; a 0-d ``TN`` is also accepted when passed as a keyword argument), mutually exclusive with ``src``; internally a source tensor of the same shape as ``index`` filled with ``value`` is created. A scalar may also be passed as the third positional argument, in which case it is treated as ``value``; the positional form only accepts int/float/complex and NumPy scalars;
-- ``reduce`` and ``include_self``: the reduction and whether ``scatter_reduce`` includes the original input values, as detailed in the next subsection;
-- returns: ``scatter``/``scatter_add``/``scatter_reduce`` return a new tensor with the same shape as ``self``, while ``scatter_``/``scatter_add_`` return ``self``.
+- ``dim``: dimension along which target positions are specified; negative values are accepted. For example, ``dim=1`` on a 2-D tensor means that index values select target columns;
+- ``index``: integer index tensor whose dtype is normalized to ``int64`` and **whose rank must equal that of ``input``**. Each value is the target subscript along ``dim`` and must lie in ``[0, input.shape[dim])``. Negative values are not interpreted as indices from the end; out-of-range values raise ``IndexError``;
+- ``src``: source tensor providing the values to write, with the same dtype as ``input``. For ``scatter``/``scatter_add``, a tensor ``src`` must have exactly the same shape as ``index``, so every source element has a corresponding index; ``scatter_add`` also accepts a scalar. ``scatter_reduce`` requires ``src`` to have the same rank as ``input`` and allows ``src`` to be larger than ``index`` in any dimension, in which case only the prefix region covered by ``index`` is consumed;
+- ``value``: scalar used only by ``scatter``/``scatter_`` and mutually exclusive with ``src``. Passing ``value`` is equivalent to using a source tensor with the same shape as ``index`` and every element set to ``value``;
+- ``reduce`` and ``include_self``: the reduction used by ``scatter_reduce`` and whether the original target values participate, as explained below;
+- returns: non-in-place versions return a new tensor with the same shape as ``input``, while ``scatter_``/``scatter_add_`` modify and return ``input``.
 
-**Behavior**
+The shape of ``index`` determines how many source elements participate in the write; **it does not determine the output shape**. Along every dimension other than ``dim``, the size of ``index`` must not exceed the corresponding size of ``input``. Its size along ``dim`` may be larger, provided that all index values are in range.
 
-Each position ``i`` of ``index`` corresponds to one write. The target position is determined by two parts: the subscript along ``dim`` is taken from ``index[i]``, while the subscripts of the remaining dimensions are the coordinates of ``i`` itself, that is:
+**How index Determines Target Positions**
 
-``self[..., index[i] at dim, ...] op= src[i]``
+Each element of ``index`` specifies only the target subscript along ``dim``; the target subscripts along all other dimensions come from that element's own coordinates in ``index``. For ``index[i0, ..., i(n-1)]``, let ``d = dim`` and ``m`` be the index value stored at that position. The mapping performed by ``scatter`` is:
 
-- values of ``index`` along ``dim`` must lie in ``[0, self.shape[dim])``, otherwise ``IndexError`` is raised;
-- the shape of ``index`` may be smaller than that of ``self``, in which case only the region covered by ``index`` is written and the rest keeps its original values;
-- ``scatter`` overwrites, so multiple writes to the same target let the last write win, whereas ``scatter_add`` accumulates;
-- ``scatter_reduce`` applies the requested reduction to all sources for each target: ``sum`` adds, ``prod`` multiplies, ``mean`` averages, and ``amax``/``amin`` select the maximum/minimum;
-- internally the implementation converts indirect indices into direct indices and then calls functions such as ``setat``/``addat``, so the indexing rules of the ``setat`` family apply to ``scatter`` as well.
+.. code-block:: text
+
+    out[i0, ..., i(d-1), m, i(d+1), ..., i(n-1)] = src[i0, ..., i(n-1)]
+
+Here ``m`` is the subscript along ``dim``. For a 2-D tensor, the rule becomes:
+
+.. code-block:: text
+
+    # dim=1: index[j, k] contains the target column, and j is the target row
+    out[j, index[j, k]] = src[j, k]
+
+    # dim=0: index[j, k] contains the target row, and k is the target column
+    out[index[j, k], k] = src[j, k]
+
+For example, with ``dim=1``, ``src[j, k]`` is written to row ``j`` at the column given by the **value** of ``index[j, k]``. The coordinate ``k`` only identifies the source element's position in ``index``/``src``; it is not the target column.
+
+The following example shows how the same ``index`` maps source values differently for ``dim=1`` and ``dim=0``, and how ``value`` writes a constant:
 
 .. code-block:: python
 
     import riemann as rm
 
-    base = rm.tensor([[0., 0., 0.], [0., 0., 0.], [0., 0., 0.]])
-    index = rm.tensor([[0, 1], [1, 2]], dtype=rm.int64)
+    base = rm.zeros((3, 3))
+    index = rm.tensor([[2, 0], [1, 2]], dtype=rm.int64)
     src = rm.tensor([[10., 20.], [30., 40.]])
 
-    # dim=0: the row number comes from index, the column number is the current coordinate
-    print(base.scatter(0, index, src))
-    # tensor([[10.,  0.,  0.],
-    #         [30., 20.,  0.],
-    #         [ 0., 40.,  0.]])
-
-    # dim=1: the column number comes from index, the row number is the current coordinate
-    print(base.scatter(1, index, src))
-    # tensor([[10., 20.,  0.],
+    result = base.scatter(1, index, src)
+    # src[0, 0] -> result[0, 2], src[0, 1] -> result[0, 0]
+    # src[1, 0] -> result[1, 1], src[1, 1] -> result[1, 2]
+    print(result)
+    # tensor([[20.,  0., 10.],
     #         [ 0., 30., 40.],
     #         [ 0.,  0.,  0.]])
 
-    # Use the value parameter instead of src
+    print(base.scatter(0, index, src))
+    # tensor([[ 0., 20.,  0.],
+    #         [30.,  0.,  0.],
+    #         [10., 40.,  0.]])
+
+    # Use value to write one constant without providing src element by element
     print(base.scatter(1, index, value=5.))
-    # tensor([[5., 5., 0.],
+    # tensor([[5., 0., 5.],
     #         [0., 5., 5.],
     #         [0., 0., 0.]])
 
-    # In-place version: modifies base directly
-    base.scatter_(1, index, src)
-    print(base)
-    # tensor([[10., 20.,  0.],
-    #         [ 0., 30., 40.],
-    #         [ 0.,  0.,  0.]])
+**Duplicate Indices: Overwriting and Accumulation**
+
+Multiple source elements may map to the same target. In that case, ``scatter`` lets the last write overwrite earlier writes, whereas ``scatter_add`` adds all source values to the target:
 
 .. code-block:: python
 
-    # scatter_add: accumulates on duplicate indices, useful for statistics/aggregation
-    base = rm.tensor([[1., 2., 3.], [4., 5., 6.], [7., 8., 9.]])
+    base = rm.zeros((2, 4))
+    index = rm.tensor([[1, 1, 3], [0, 2, 0]], dtype=rm.int64)
+    src = rm.tensor([[1., 2., 3.], [4., 5., 6.]])
+
+    # In row 0, both 1 and 2 target column 1, so the last value 2 wins;
+    # in row 1, both 4 and 6 target column 0, so the last value 6 wins
+    print(base.scatter(1, index, src))
+    # tensor([[0., 2., 0., 3.],
+    #         [6., 0., 5., 0.]])
+
+    # With the same mapping, duplicate targets receive 1 + 2 and 4 + 6
     print(base.scatter_add(1, index, src))
-    # tensor([[11., 22.,  3.],
-    #         [ 4., 35., 46.],
-    #         [ 7.,  8.,  9.]])
+    # tensor([[ 0.,  3.,  0.,  3.],
+    #         [10.,  0.,  5.,  0.]])
+
+``scatter_`` and ``scatter_add_`` follow the same positioning and duplicate-index rules but modify the original tensor directly. Applying these in-place operations to a leaf tensor with ``requires_grad=True`` raises ``RuntimeError``; use the non-in-place versions when automatic differentiation is required.
+
+**scatter_reduce: Reduction by Target Position**
+
+``scatter_reduce`` treats source values mapped to the same target as a group and applies the reduction specified by ``reduce``:
+
+- ``"sum"``: sum; ``"prod"``: product; ``"mean"``: arithmetic mean;
+- ``"amax"``: maximum; ``"amin"``: minimum;
+- with ``include_self=True`` (the default), the original target value participates in the reduction; with ``include_self=False``, only source values are reduced and the original target value is excluded;
+- positions not selected by ``index`` always keep their original values, even when ``include_self=False``;
+- ``reduce="sum", include_self=True`` is equivalent to ``scatter_add``. The denominator for ``mean`` is the number of values participating in the reduction, including the original value when it is included;
+- ``mean`` supports only floating-point and complex tensors, while ``amax``/``amin`` do not support complex tensors.
+
+In the following 1-D example, both ``src[0]`` and ``src[1]`` target position 1, while ``src[2]`` targets position 3:
+
+.. code-block:: python
+
+    base = rm.tensor([1., 1., 5., 7.])
+    index = rm.tensor([1, 1, 3], dtype=rm.int64)
+    src = rm.tensor([2., 6., 10.])
+
+    for reduce in ("sum", "prod", "mean", "amax", "amin"):
+        result = base.scatter_reduce(0, index, src, reduce)
+        print(reduce, result.tolist())
+
+    # sum  [1.0, 9.0, 5.0, 17.0]
+    # prod [1.0, 12.0, 5.0, 70.0]
+    # mean [1.0, 3.0, 5.0, 8.5]
+    # amax [1.0, 6.0, 5.0, 10.0]
+    # amin [1.0, 1.0, 5.0, 7.0]
+
+    # Exclude original target values: position 1 no longer includes base[1] = 1
+    print(base.scatter_reduce(0, index, src, "sum", include_self=False).tolist())
+    # [1.0, 8.0, 5.0, 10.0]
+
+    print(base.scatter_reduce(0, index, src, "mean", include_self=False).tolist())
+    # [1.0, 4.0, 5.0, 10.0]
+
+By default, the ``sum`` at position 1 is ``1 + 2 + 6 = 9`` and the ``mean`` is ``(1 + 2 + 6) / 3 = 3``. Excluding the original value changes them to ``2 + 6 = 8`` and ``(2 + 6) / 2 = 4``, respectively. Positions 0 and 2 are not selected, so they remain 1 and 5.
 
 **Use cases**
 
-- building one-hot encodings or writing labels and weights back by class index;
-- rebuilding vocabularies/embeddings by writing batch vectors back into a global table;
-- message aggregation in graph neural networks and attention pooling, where ``scatter_add`` sums several sources targeting the same position.
+- ``scatter(..., value=...)``: build one-hot encodings or write fixed labels and weights by class index;
+- ``scatter_add``: count samples or sum weights per class, and aggregate messages targeting the same node in graph neural networks;
+- ``scatter_reduce``: perform grouped reductions such as segment sums, means, and max/min pooling;
+- vocabulary or embedding reconstruction: write vectors from a batch back into a global table by index.
 
 **3. PyTorch-Compatible Non-In-Place Index Writers**
 
@@ -3568,7 +3633,7 @@ Riemann supports the following in-place operations functions and operators:
 
 .. note::
 
-   ``index_put_`` takes an index tuple such as ``(rows, cols)`` or ``(mask,)`` and follows ``torch.Tensor.index_put_``: with ``accumulate=False`` it overwrites (``setat_`` semantics, the last write wins), and with ``accumulate=True`` it accumulates duplicate indices (``addat_`` semantics). The dtype of ``values`` must match the target tensor, otherwise ``RuntimeError`` is raised. It only exists in the in-place form; use ``setat``/``addat`` when a non-in-place result is required.
+   ``index_put_`` takes an index tuple such as ``(rows, cols)`` or ``(mask,)`` and follows ``torch.Tensor.index_put_``: with ``accumulate=False`` it overwrites (``setat_`` semantics, the last write wins), and with ``accumulate=True`` it accumulates duplicate indices (``addat_`` semantics). The dtype of ``values`` must match the target tensor, otherwise ``RuntimeError`` is raised. Its non-in-place counterpart is ``index_put``, which returns a new tensor containing the writes without modifying the original tensor.
 
 .. code-block:: python
 

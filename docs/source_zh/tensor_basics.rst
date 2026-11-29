@@ -3076,7 +3076,13 @@ Riemann 提供两种等价写法：
 
 **2. scatter 家族**
 
-``scatter`` 家族用 ``dim`` + ``index`` 来描述“写到哪儿”，语义与 PyTorch 的 ``torch.Tensor.scatter``/``scatter_add`` 一致，适合按类别或按位置批量写入。
+``scatter`` 家族沿 ``dim`` 指定的维度，把 ``src`` 中的值写入 ``index`` 指定的位置，适合按类别、分组或位置批量写回数据。其定位方式与 PyTorch 的 ``scatter``/``scatter_add``/``scatter_reduce`` 一致。以下以 ``TN`` 方法为例，模块级的 ``rm.scatter(input, ...)`` 等函数具有相同语义：
+
+.. code-block:: python
+
+    input.scatter(dim, index, src=None, *, value=None)
+    input.scatter_add(dim, index, src)
+    input.scatter_reduce(dim, index, src, reduce, *, include_self=True)
 
 .. list-table:: scatter 家族函数
   :widths: 22 36 14 28
@@ -3087,86 +3093,145 @@ Riemann 提供两种等价写法：
     - 原地版本
     - 重复索引
   * - ``scatter``
-    - 按 index 把 src（或 value）写入指定维度
+    - 用 ``src`` 或 ``value`` 覆盖目标位置的值
     - ``scatter_``
     - 最后写入生效
   * - ``scatter_add``
-    - 按 index 把 src 累加到指定维度
+    - 将 ``src`` 加到目标位置的原值上
     - ``scatter_add_``
-    - 累加
+    - 所有来源值累加
   * - ``scatter_reduce``
-    - 按 index 对 src 执行 sum/prod/mean/amax/amin 归约
+    - 将映射到同一目标的来源值按 ``reduce`` 归约
     - 无
-    - 按 reduce 规则归约所有来源值
+    - 按 ``reduce`` 规则归约
 
-**参数说明**
+**参数与形状规则**
 
-- ``dim``：沿哪个维度散射，支持负数；
-- ``index``：索引张量（``riemann.TN``），dtype 会被规范化为 int64；**维数必须与 ``self`` 相同**；其形状决定实际写入的范围；
-- ``src``：源数据，可以是标量，也可以是形状与 ``index`` 相同的 ``TN``；dtype 必须与 ``self`` 相同，否则抛 ``RuntimeError``；与 ``value`` 互斥（``scatter_add``/``scatter_add_`` 只接受 ``src``，不接受 ``value``）。``scatter_reduce`` 还允许 ``src`` 各维大于 ``index``，此时只消费 ``index`` 覆盖的前缀区域；
-- ``value``：标量（int/float/complex、NumPy 标量；作为命名参数时也接受 0 维 ``TN``），与 ``src`` 互斥；内部会构造与 ``index`` 同形状、全部填 ``value`` 的源张量。也可以把标量作为第三个位置参数传入，此时它同样被当作 ``value`` 使用；位置参数形式仅支持 int/float/complex 与 NumPy 标量；
-- ``reduce`` 与 ``include_self``：``scatter_reduce`` 的归约类型及是否把输入原值纳入归约，详见下一小节；
-- 返回：``scatter``/``scatter_add``/``scatter_reduce`` 返回与 ``self`` 同形状的新张量，``scatter_``/``scatter_add_`` 返回 ``self``。
+- ``dim``：要沿哪个维度定位目标，支持负数，例如二维张量的 ``dim=1`` 表示按列号定位；
+- ``index``：整数索引张量，dtype 会规范化为 ``int64``，**维数必须与 ``input`` 相同**。其中的值是目标在 ``dim`` 维上的下标，必须在 ``[0, input.shape[dim])`` 内；不支持用负数表示倒数位置，越界会抛出 ``IndexError``；
+- ``src``：提供写入值的源张量，dtype 必须与 ``input`` 相同。``scatter``/``scatter_add`` 要求张量 ``src`` 的形状与 ``index`` 完全相同，保证每个来源元素都有一个对应的索引；``scatter_add`` 还接受标量。``scatter_reduce`` 要求 ``src`` 与 ``input`` 的维数相同，并允许 ``src`` 的各维大于 ``index``，此时只使用 ``index`` 所覆盖的前缀区域；
+- ``value``：仅 ``scatter``/``scatter_`` 使用的标量，与 ``src`` 互斥。传入 ``value`` 时，等价于使用一个形状与 ``index`` 相同、所有元素都为 ``value`` 的源张量；
+- ``reduce`` 与 ``include_self``：``scatter_reduce`` 的归约类型，以及归约时是否包含目标位置的原值，详见下文；
+- 返回值：非原地版本返回与 ``input`` 同形状的新张量，``scatter_``/``scatter_add_`` 直接修改并返回 ``input``。
 
-**行为规则**
+``index`` 的形状决定本次有多少个来源元素参与写入，**不决定输出形状**。除 ``dim`` 维外，``index`` 在每一维的长度都不能超过 ``input`` 对应维度的长度；``dim`` 维的长度可以更大，只要其中的索引值都在有效范围内。
 
-``index`` 中的每个位置 ``i`` 对应一次写入，目标位置由两部分确定：``dim`` 维的下标取 ``index[i]``，其余维度的下标取 ``i`` 自身的坐标，即：
+**index 如何确定写入位置**
 
-``self[..., index[i] at dim, ...] op= src[i]``
+``index`` 中的每个元素只给出目标在 ``dim`` 维上的下标，目标在其余维度上的下标来自该元素自身在 ``index`` 中的坐标。对于 ``index[i0, ..., i(n-1)]``，令 ``d = dim``，``m`` 为该位置保存的索引值，则 ``scatter`` 的映射关系为：
 
-- ``index`` 在 ``dim`` 维上的取值必须在 ``[0, self.shape[dim])`` 内，越界抛 ``IndexError``；
-- ``index`` 的形状可以小于 ``self`` 的形状，此时只写入 ``index`` 覆盖到的区域，其余位置保持原值；
-- ``scatter`` 为覆盖语义，同一目标被写多次时最后写入生效；``scatter_add`` 为累加语义，同一目标被写多次时累加；
-- ``scatter_reduce`` 对同一目标的所有来源执行指定归约：``sum`` 求和、``prod`` 求积、``mean`` 求平均、``amax``/``amin`` 求最大/最小值；
-- 内部实现是“把间接索引换算成直接索引，再调用 ``setat``/``addat`` 等函数”，因此 ``setat`` 家族的索引规则在 ``scatter`` 中同样成立。
+.. code-block:: text
+
+    out[i0, ..., i(d-1), m, i(d+1), ..., i(n-1)] = src[i0, ..., i(n-1)]
+
+其中 ``m`` 位于第 ``dim`` 维。对于二维张量，这条规则可以写成：
+
+.. code-block:: text
+
+    # dim=1：index[j, k] 的值是目标列号，目标行号是 j
+    out[j, index[j, k]] = src[j, k]
+
+    # dim=0：index[j, k] 的值是目标行号，目标列号是 k
+    out[index[j, k], k] = src[j, k]
+
+例如，``dim=1`` 时，``src[j, k]`` 写到第 ``j`` 行的某一列，列号由 ``index[j, k]`` 的**值**给出；``k`` 只是该来源元素在 ``index``/``src`` 中的位置，并不是目标列号。
+
+下面的例子展示同一份 ``index`` 在 ``dim=1`` 和 ``dim=0`` 时的不同映射，以及使用 ``value`` 写常量的方式：
 
 .. code-block:: python
 
     import riemann as rm
 
-    base = rm.tensor([[0., 0., 0.], [0., 0., 0.], [0., 0., 0.]])
-    index = rm.tensor([[0, 1], [1, 2]], dtype=rm.int64)
+    base = rm.zeros((3, 3))
+    index = rm.tensor([[2, 0], [1, 2]], dtype=rm.int64)
     src = rm.tensor([[10., 20.], [30., 40.]])
 
-    # dim=0：行号由 index 的值给出，列号取当前位置的坐标
-    print(base.scatter(0, index, src))
-    # tensor([[10.,  0.,  0.],
-    #         [30., 20.,  0.],
-    #         [ 0., 40.,  0.]])
-
-    # dim=1：列号由 index 的值给出，行号取当前位置的坐标
-    print(base.scatter(1, index, src))
-    # tensor([[10., 20.,  0.],
+    result = base.scatter(1, index, src)
+    # src[0, 0] -> result[0, 2]，src[0, 1] -> result[0, 0]
+    # src[1, 0] -> result[1, 1]，src[1, 1] -> result[1, 2]
+    print(result)
+    # tensor([[20.,  0., 10.],
     #         [ 0., 30., 40.],
     #         [ 0.,  0.,  0.]])
 
-    # 用 value 参数代替 src
+    print(base.scatter(0, index, src))
+    # tensor([[ 0., 20.,  0.],
+    #         [30.,  0.,  0.],
+    #         [10., 40.,  0.]])
+
+    # 不需要逐个提供 src 时，可用 value 写同一个常量
     print(base.scatter(1, index, value=5.))
-    # tensor([[5., 5., 0.],
+    # tensor([[5., 0., 5.],
     #         [0., 5., 5.],
     #         [0., 0., 0.]])
 
-    # 原地版本：直接修改 base
-    base.scatter_(1, index, src)
-    print(base)
-    # tensor([[10., 20.,  0.],
-    #         [ 0., 30., 40.],
-    #         [ 0.,  0.,  0.]])
+**重复索引：覆盖与累加**
+
+多个来源元素可以映射到同一个目标。此时 ``scatter`` 后写入的值覆盖先写入的值，而 ``scatter_add`` 会把所有来源值加到目标上：
 
 .. code-block:: python
 
-    # scatter_add：重复索引时累加，常用于统计/聚合
-    base = rm.tensor([[1., 2., 3.], [4., 5., 6.], [7., 8., 9.]])
+    base = rm.zeros((2, 4))
+    index = rm.tensor([[1, 1, 3], [0, 2, 0]], dtype=rm.int64)
+    src = rm.tensor([[1., 2., 3.], [4., 5., 6.]])
+
+    # 第 0 行的 1 和 2 都写入列 1，最后写入的 2 生效；
+    # 第 1 行的 4 和 6 都写入列 0，最后写入的 6 生效
+    print(base.scatter(1, index, src))
+    # tensor([[0., 2., 0., 3.],
+    #         [6., 0., 5., 0.]])
+
+    # 同样的映射下，重复目标分别得到 1 + 2 和 4 + 6
     print(base.scatter_add(1, index, src))
-    # tensor([[11., 22.,  3.],
-    #         [ 4., 35., 46.],
-    #         [ 7.,  8.,  9.]])
+    # tensor([[ 0.,  3.,  0.,  3.],
+    #         [10.,  0.,  5.,  0.]])
+
+``scatter_`` 和 ``scatter_add_`` 使用相同的定位与重复索引规则，但会直接修改原张量。对 ``requires_grad=True`` 的叶子张量执行这些原地操作会抛出 ``RuntimeError``，需要自动微分时通常应使用非原地版本。
+
+**scatter_reduce：按目标位置归约**
+
+``scatter_reduce`` 将映射到同一目标的来源值作为一组，执行 ``reduce`` 指定的归约：
+
+- ``"sum"``：求和；``"prod"``：求积；``"mean"``：求平均；
+- ``"amax"``：求最大值；``"amin"``：求最小值；
+- ``include_self=True``（默认）时，目标位置的原值也参与归约；``include_self=False`` 时，只归约来源值，不包含目标位置的原值；
+- 未被 ``index`` 选中的位置始终保持原值，即使 ``include_self=False`` 也不例外；
+- ``reduce="sum", include_self=True`` 与 ``scatter_add`` 等价；``mean`` 的分母是实际参与归约的元素数，包含原值时也计入这一项；
+- ``mean`` 仅支持浮点和复数张量，``amax``/``amin`` 不支持复数张量。
+
+下面的一维例子中，``src[0]`` 和 ``src[1]`` 都写入目标位置 1，``src[2]`` 写入目标位置 3：
+
+.. code-block:: python
+
+    base = rm.tensor([1., 1., 5., 7.])
+    index = rm.tensor([1, 1, 3], dtype=rm.int64)
+    src = rm.tensor([2., 6., 10.])
+
+    for reduce in ("sum", "prod", "mean", "amax", "amin"):
+        result = base.scatter_reduce(0, index, src, reduce)
+        print(reduce, result.tolist())
+
+    # sum  [1.0, 9.0, 5.0, 17.0]
+    # prod [1.0, 12.0, 5.0, 70.0]
+    # mean [1.0, 3.0, 5.0, 8.5]
+    # amax [1.0, 6.0, 5.0, 10.0]
+    # amin [1.0, 1.0, 5.0, 7.0]
+
+    # 排除目标位置的原值：位置 1 不再包含 base[1] = 1
+    print(base.scatter_reduce(0, index, src, "sum", include_self=False).tolist())
+    # [1.0, 8.0, 5.0, 10.0]
+
+    print(base.scatter_reduce(0, index, src, "mean", include_self=False).tolist())
+    # [1.0, 4.0, 5.0, 10.0]
+
+默认情况下，位置 1 的 ``sum`` 为 ``1 + 2 + 6 = 9``，``mean`` 为 ``(1 + 2 + 6) / 3 = 3``；排除原值后，二者分别变为 ``2 + 6 = 8`` 和 ``(2 + 6) / 2 = 4``。位置 0 和 2 没有被选中，所以保持为 1 和 5。
 
 **用途**
 
-- 构造 one-hot 或按类别索引写回标签、权重；
-- 词表/嵌入重建：把 batch 中的向量写回全局表格；
-- 图神经网络、注意力池化等“消息聚合”场景，用 ``scatter_add`` 对同一目标的多个来源求和。
+- ``scatter(..., value=...)``：构造 one-hot 编码，或按类别索引写入固定标签、权重；
+- ``scatter_add``：统计每个类别的样本数或权重和，以及聚合图神经网络中指向同一节点的消息；
+- ``scatter_reduce``：执行分段求和、平均值、最大/最小池化等分组归约；
+- 词表或嵌入重建：把 batch 中的向量按索引写回全局表格。
 
 **3. PyTorch 兼容的非原地索引写函数**
 
@@ -3562,7 +3627,7 @@ Riemann 支持以下原地操作函数和运算符：
 
 .. note::
 
-   ``index_put_`` 接受形如 ``(rows, cols)`` 或 ``(mask,)`` 的索引元组，语义与 ``torch.Tensor.index_put_`` 一致：``accumulate=False`` 时覆盖写入（``setat_`` 语义，重复索引以最后一次写入为准），``accumulate=True`` 时对重复索引累加（``addat_`` 语义）。写入值 ``values`` 的 dtype 须与目标张量一致，否则抛 ``RuntimeError``。该函数只有原地形式；若需要非原地结果，请使用 ``setat``/``addat``。
+   ``index_put_`` 接受形如 ``(rows, cols)`` 或 ``(mask,)`` 的索引元组，语义与 ``torch.Tensor.index_put_`` 一致：``accumulate=False`` 时覆盖写入（``setat_`` 语义，重复索引以最后一次写入为准），``accumulate=True`` 时对重复索引累加（``addat_`` 语义）。写入值 ``values`` 的 dtype 须与目标张量一致，否则抛 ``RuntimeError``。对应的非原地函数为 ``index_put``，它返回写入后的新张量，且不修改原张量。
 
 .. code-block:: python
 

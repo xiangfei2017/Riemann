@@ -3,7 +3,7 @@ Riemann 文档
 
 **English documentation**: https://riemann-en.readthedocs.io/en/latest/
 
-Riemann 是一个开源的轻量级自动求导库，专为学习、教育和研究自动求导和神经网络相关内容而设计。
+**Riemann** 是一个轻量级的开源自动求导库与神经网络框架，专为深度学习领域的学习、教学与科研而设计。
 
 .. toctree::
    :maxdepth: 2
