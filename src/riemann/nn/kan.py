@@ -56,7 +56,8 @@ KAN是一种新型神经网络架构，使用可学习的激活函数替代传�
 import math
 import builtins
 from . import functional as F
-from ..core import TN, rand, empty, arange, linspace, no_grad, concatenate, sort, float32, int64
+from ..core import TN, rand, empty, arange, linspace, no_grad, concatenate, sort, where, float32, int64
+from ..core.tensorfuncs import _reject_complex
 from .module import Module, Parameter, ModuleList
 from . import init
 from .activation import SiLU
@@ -319,6 +320,7 @@ class KANLinear(Module):
             output = base_activation(x) @ base_weight + b_splines(x) @ spline_weight
         """
         # 验证输入特征维度
+        _reject_complex('KANLinear', x)
         assert x.size(-1) == self.in_features
         
         # 保存原始形状
@@ -362,6 +364,7 @@ class KANLinear(Module):
         """
         # 验证输入
         assert x.ndim == 2 and x.size(1) == self.in_features
+        _reject_complex('KANLinear', x)
         batch = x.size(0)
 
         # 计算当前B样条输出
@@ -414,8 +417,17 @@ class KANLinear(Module):
             dim=0,
         )
 
+        # 校验网格严格递增：退化网格会让 b_splines 除零，并在 curve2coeff 中导致 SVD 失败
+        steps = grid._array[1:] - grid._array[:-1]
+        if not float(steps.min()) > 0:
+            raise ValueError(
+                "update_grid: grid must be strictly increasing "
+                "(got a non-positive or non-finite step). "
+                "Check margin, grid_eps and the input distribution."
+            )
+
         # 更新网格
-        self.grid.copy_(grid.T)
+        self.grid.copy_(grid.mT)
         
         # 更新样条系数以适应新网格
         self.spline_weight._array = self.curve2coeff(x, unreduced_spline_output)._array
@@ -442,8 +454,13 @@ class KANLinear(Module):
         regularization_loss_activation = l1_fake.sum()
         
         # 计算熵正则化
-        p = l1_fake / regularization_loss_activation
-        regularization_loss_entropy = -(p * p.log()).sum()
+        # 采用 xlogx 约定：p=0 的项贡献 0；总权重为 0 时熵项为 0，
+        # 避免 0*log(0) 和 0/0 产生 nan
+        safe_total = where(
+            regularization_loss_activation == 0, 1.0, regularization_loss_activation
+        )
+        p = l1_fake / safe_total
+        regularization_loss_entropy = -(p * where(p > 0, p, 1.0).log()).sum()
         
         # 合并两种正则化
         return (

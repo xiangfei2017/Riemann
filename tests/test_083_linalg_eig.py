@@ -331,21 +331,42 @@ def gradient_for_decomp(A, decomp_func_name, case_name, device='cpu'):
         
         # 统一的梯度计算函数
         def compute_gradients(tensor, func):
-            """计算特征值分解的w和V梯度"""
+            """计算特征值分解的w和V梯度（确定性投影损失）
+
+            w 使用普通随机投影；V 使用相位无关的 |V| 投影，因为特征向量只在
+            相差相位意义下唯一，相位相关损失对 torch 而言是病态的。||V||² 是
+            常数、||w||² 也只是特例，均无法暴露反向公式错误。
+            """
             # 确保张量需要梯度
             tensor.requires_grad = True
             
             # 进行特征值分解
-            w, V = func(tensor)
+            results = func(tensor)
             
             # 存储结果的列表
             gradients = []
             tensor.grad = None
             
             # 对w和V分别计算梯度
-            for component in [w, V]:
-                # 计算标量值
-                scalar = (component.abs()**2.0).sum()
+            for comp_idx, component in enumerate(results):
+                grid = np.arange(int(np.prod(component.shape)),
+                                 dtype=np.float64).reshape(component.shape)
+                proj = np.cos(grid * 0.7 + comp_idx) + np.sin(grid * 1.3 + comp_idx)
+                if comp_idx == 1:
+                    # 相位无关损失用实数投影（与 |V| 的 dtype 一致）
+                    np_dt = np.dtype(str(component.dtype).replace('torch.', ''))
+                    proj = proj.astype(np.zeros((), dtype=np_dt).real.dtype)
+                else:
+                    proj = proj.astype(component.dtype) if not isinstance(
+                        component, torch.Tensor) else proj
+                if isinstance(component, torch.Tensor):
+                    proj_t = torch.tensor(
+                        proj, device=component.device,
+                        dtype=component.dtype if comp_idx == 0 else None)
+                else:
+                    proj_t = rm.tensor(proj, device=component.device)
+                scalar = ((component * proj_t).sum() if comp_idx == 0
+                          else (component.abs() * proj_t).sum()).real
                 
                 # 反向传播
                 scalar.backward(retain_graph=True)
@@ -771,6 +792,90 @@ class TestLinalgEig(unittest.TestCase):
                 print(f"测试用例: {case_name} - {Colors.FAIL}错误{Colors.ENDC} ({time_taken:.4f}秒) - {str(e)}")
             raise
     
+    def test_eigh_gradient_uplo_complex(self):
+        """eigh 的 V 梯度：UPLO=U 与复数 Hermitian（相位无关损失）"""
+        if not TORCH_AVAILABLE:
+            return
+        rng = np.random.default_rng(0)
+        S = rng.normal(size=(4, 4)); S = (S + S.T) / 2
+        H = rng.normal(size=(3, 3)) + 1j * rng.normal(size=(3, 3))
+        H = (H + H.conj().T) / 2
+        Hb = rng.normal(size=(2, 4, 4)) + 1j * rng.normal(size=(2, 4, 4))
+        Hb = (Hb + Hb.conj().swapaxes(-1, -2)) / 2
+        cases = [('实对称 UPLO=U', S, 'U'),
+                 ('Hermitian UPLO=L', H, 'L'),
+                 ('Hermitian UPLO=U', H, 'U'),
+                 ('批量 Hermitian UPLO=L', Hb, 'L')]
+        all_ok = True
+        for name, A, uplo in cases:
+            A_rm = rm.tensor(A, requires_grad=True)
+            w, V = rm_eigh(A_rm, UPLO=uplo)
+            G = rng.normal(size=V.shape)  # |V| 是实数，使用实投影
+            (V.abs() * rm.tensor(G)).sum().backward()
+            g_rm = A_rm.grad.detach().cpu().numpy()
+
+            A_t = torch.tensor(A, requires_grad=True)
+            wt, Vt = torch_eigh(A_t, UPLO=uplo)
+            (Vt.abs() * torch.tensor(G)).sum().backward()
+            ok = np.allclose(g_rm, A_t.grad.detach().cpu().numpy(),
+                             rtol=1e-3, atol=1e-3)
+            if IS_RUNNING_AS_SCRIPT:
+                stats.add_result(name, ok)
+                print(f"  子用例: {name} - "
+                      f"{Colors.OKGREEN if ok else Colors.FAIL}"
+                      f"{'通过' if ok else '失败'}{Colors.ENDC}")
+            all_ok = all_ok and ok
+        self.assertTrue(all_ok, "eigh V梯度 UPLO/复数测试")
+
+    def test_eigh_jvp(self):
+        """eigh 的 JVP：实/复 × UPLO × 批量，规范对齐后与 torch 一致"""
+        if not TORCH_AVAILABLE:
+            return
+        rng = np.random.default_rng(1)
+        S3 = rng.normal(size=(3, 3)); S3 = (S3 + S3.T) / 2
+        H3 = rng.normal(size=(3, 3)) + 1j * rng.normal(size=(3, 3))
+        H3 = (H3 + H3.conj().T) / 2
+        Sb = rng.normal(size=(2, 4, 4)); Sb = (Sb + Sb.swapaxes(-1, -2)) / 2
+        Hb = rng.normal(size=(2, 4, 4)) + 1j * rng.normal(size=(2, 4, 4))
+        Hb = (Hb + Hb.conj().swapaxes(-1, -2)) / 2
+        cases = [('实对称 L', S3, 'L'), ('实对称 U', S3, 'U'),
+                 ('Hermitian L', H3, 'L'), ('Hermitian U', H3, 'U'),
+                 ('批量实对称 L', Sb, 'L'), ('批量 Hermitian U', Hb, 'U')]
+        all_ok = True
+        for name, A, uplo in cases:
+            dA = rng.normal(size=A.shape)
+            if np.iscomplexobj(A):
+                dA = dA + 1j * rng.normal(size=A.shape)
+
+            # 前向特征向量的逐列符号/相位规范（numpy 与 torch 可能不同）
+            _, V0 = rm_eigh(rm.tensor(A), UPLO=uplo)
+            _, V0t = torch_eigh(torch.tensor(A), UPLO=uplo)
+            c = np.sum(np.conj(V0t.detach().cpu().numpy())
+                       * V0.detach().cpu().numpy(), axis=-2)
+            c = c / np.maximum(np.abs(c), 1e-300)
+
+            case_ok = True
+            for which, idx in (('w', 0), ('V', 1)):
+                _, j = rm.func.jvp(
+                    lambda a: rm_eigh(a, UPLO=uplo)[idx],
+                    (rm.tensor(A),), (rm.tensor(dA),))
+                _, t = torch.func.jvp(
+                    lambda a: torch_eigh(a, UPLO=uplo)[idx],
+                    (torch.tensor(A),), (torch.tensor(dA),))
+                t_np = t.detach().cpu().numpy()
+                if which == 'V':
+                    t_np = t_np * c[..., None, :]
+                case_ok = case_ok and np.allclose(
+                    j.detach().cpu().numpy(), t_np, rtol=1e-3, atol=1e-3)
+
+            if IS_RUNNING_AS_SCRIPT:
+                stats.add_result(name, case_ok)
+                print(f"  子用例: {name} - "
+                      f"{Colors.OKGREEN if case_ok else Colors.FAIL}"
+                      f"{'通过' if case_ok else '失败'}{Colors.ENDC}")
+            all_ok = all_ok and case_ok
+        self.assertTrue(all_ok, "eigh JVP测试")
+
     def test_eig_gradient(self):
         """测试eig函数的梯度计算"""
         case_name = "eig函数梯度测试"
@@ -872,6 +977,59 @@ class TestLinalgEig(unittest.TestCase):
         # 确保是Hermitian: A = A^H
         return (complex_matrix + complex_matrix.conj().T) / 2
         
+    def test_eig_v_gradient_fd(self):
+        """eig 的 V 梯度：相位无关损失下与有限差分对拍"""
+        case_name = "eig V梯度有限差分验证"
+        start_time = time.time()
+        cases = [
+            ('实数', np.array([[2.0, 1.0, 0.5],
+                               [0.3, 3.0, 1.2],
+                               [0.7, -0.4, 4.0]])),
+            ('复数', np.array([[2.0, 1.0], [0.5, 3.0]], dtype=complex)
+             + 1j * np.array([[0.0, 0.4], [-0.6, 0.0]])),
+        ]
+        all_passed = True
+        try:
+            for name, A in cases:
+                grid = np.arange(A.size, dtype=np.float64).reshape(A.shape)
+                G = np.cos(grid * 0.7) + np.sin(grid * 1.3)
+
+                def loss(X):
+                    _, V = rm_eig(rm.tensor(X))
+                    return float((V.abs() * rm.tensor(G)).sum())
+
+                eps = 1e-6
+                num = np.zeros(A.shape, dtype=complex)
+                for i in range(A.shape[0]):
+                    for j in range(A.shape[1]):
+                        E = np.zeros_like(A, dtype=complex); E[i, j] = 1.0
+                        v = (loss(A + eps * E) - loss(A - eps * E)) / (2 * eps)
+                        if np.iscomplexobj(A):
+                            Ei = np.zeros_like(A, dtype=complex); Ei[i, j] = 1j
+                            v = v + 1j * (loss(A + eps * Ei)
+                                          - loss(A - eps * Ei)) / (2 * eps)
+                        num[i, j] = v
+                if not np.iscomplexobj(A):
+                    num = num.real
+
+                A_rm = rm.tensor(A, requires_grad=True)
+                _, V = rm_eig(A_rm)
+                (V.abs() * rm.tensor(G)).sum().backward()
+                ok = np.allclose(A_rm.grad._array, num, rtol=1e-4, atol=1e-4)
+                all_passed = all_passed and ok
+                if IS_RUNNING_AS_SCRIPT:
+                    stats.add_result(f"{name} V梯度FD", ok)
+                    status = "通过" if ok else "失败"
+                    color = Colors.OKGREEN if ok else Colors.FAIL
+                    print(f"  子用例: {name} - {color}{status}{Colors.ENDC}")
+            self.assertTrue(all_passed, case_name)
+            if IS_RUNNING_AS_SCRIPT:
+                stats.add_result(case_name, all_passed)
+        except Exception as e:
+            if IS_RUNNING_AS_SCRIPT:
+                stats.add_result(case_name, False, [str(e)])
+            raise
+
     def test_eig_output_shape(self):
         """测试eig函数的输出形状"""
         case_name = "eig输出形状测试"

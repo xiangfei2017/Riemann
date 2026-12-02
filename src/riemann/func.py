@@ -573,182 +573,177 @@ def _seed_primals_for_jvp(primals, create_graph):
     return result
 
 
-def _propagate_jvp(frame: JVPFrame, order, primals, tangents,
-                   strict: bool, out_list):
-    """JVP 的核心驱动：沿前向拓扑序把输入 tangent 传播到每个节点与输出。
+def _seed_jvp_tangents(frame: JVPFrame, primals, tangents, strict: bool) -> None:
+    """把输入切向量写入 node_tangent；strict 下同步记录输入依赖位。
 
-    设计意图
-    --------
-    前向模式 AD 只需一次前向遍历。对每条边都成立的链式法则是
-        tangent(node) = Σ_j ∂node/∂in_j · tangent(in_j)
-    每个算子的 ``_jvp_rule`` 就是其“局部 JVP”（给定入边 tangent 求本节点
-    tangent）。本函数负责按拓扑序组织这些局部计算：整次传播是一次 O(V+E)
-    的图扫描，每个节点的规则至多调用一次（≤V 次），每条边的 tangent 只被
-    其后继节点的规则读取一次。
-
-    关键设计
-    --------
-    1. tangent 统一存放在 ``frame.node_tangent``（id(node) -> TN|None），不写回
-       TN 的持久字段：一次调用（或 jacfwd 的一列方向）的中间状态只属于本次
-       frame，换方向时清空 frame 即可重放；多个方向共享同一张 primal 图
-       （见 _jvp_with_primal_graph）；嵌套 JVP 时内外层各持一个 frame，互不
-       覆盖。唯一例外是原地步骤，它按 frame 登记在节点上（见第 5 条）。
-    2. 拉取式（pull-based）逐节点求值：本函数按 order 遍历，轮到某个节点时才
-       调用它的 jvp_rule，从“已就位的入边 tangent”拉取出本节点 tangent。
-       规则内部调用的普通算子只做数值运算（前向请求存在时会按普通反向规则
-       记录图），JVP 传播只由本函数驱动，因此不会重入，也不会重复计算。
-    3. 规则保持无副作用：规则只读入边 tangent 与节点自身的 primal 入参
-       （fromvars），返回本节点 tangent（None 表示零）；写回 node_tangent、
-       判断“是否需要调用规则”等簿记工作集中在此，规则代码与
-       register_grad_rule 一样简洁。
-    4. None 即零方向：若某节点的全部入边 tangent 均为 None（且没有待重放的
-       原地步骤），其 tangent 必为零，直接跳过规则调用；下游节点也因此只剩
-       None 入边，规则调用被逐层跳过。带原地步骤的节点例外——原地写入的
-       右值 tangent 可能非零，必须先重放步骤。最终输出若无 tangent，返回
-       同形 zeros_like，对外始终是“与输出同形的 tangent 张量”。
-    5. 原地修改：原地算子把操作步骤按“产生它的 PRIMAL frame”登记在节点上
-       （见 _jvp_append_step）；本函数在该节点的拓扑位置只重放属于本 frame
-       的步骤。调用规则前临时剥离这些步骤追加在 fromvars 前缀的来源
-       （r_n, …, r_1），保证规则看到的是本次前向的真实入参，调用后再恢复。
-       语义与反向模式一致（细节见 _apply_inplace_jvp_steps）。
-    6. strict：额外用位掩码 dependency_mask 记录“节点依赖哪些输入”——第 k 位
-       为 1 表示该节点依赖第 k 个输入。掩码沿拓扑序逐节点按位或传递（并集），
-       传播结束后再检查每个输出对每个输入的依赖位；不连通则抛 RuntimeError，
-       关闭时该情形按数学语义贡献 0，且完全不建掩码。Python int 为任意精度，
-       不受输入个数限制。
-
-    参数:
-        frame: 本次 JVP 调用的状态（node_tangent / dependency_mask 等）；进入
-            本函数前已切换到 TANGENT 阶段（见 _jvp_with_primal_graph），因此
-            规则内构造的运算会继续记录图。
-        order: _graph_topological_order 给出的前向拓扑序（list[TN]），按 id
-            去重、每个节点只出现一次。性质：
-            - 任何节点的 TN 入边都排在它前面，因此轮到某节点时其全部入边
-              tangent 已计算完毕，jvp_rule 可直接拉取使用（这是“一次扫描”
-              完成传播的前提）；
-            - 输入在最前、输出在最后；被多条路径共享的节点只出现一次，
-              其规则因此至多调用一次。
-        primals: 播种输入张量序列（与 tangents 等长，同一张量可占据多个位置）。
-        tangents: 与 primals 一一对应的切向量；None 表示该位置的方向为零。
-        strict: 为 True 时，某输出对某输入完全不依赖会报错。
-        out_list: 前向输出张量列表。
-
-    返回:
-        与 out_list 等长的 list，元素为各输出的 tangent（无贡献时为同形零张量）。
+    同一张量对象可能占据多个输入位置（如 f(x, x)），其对输出方向的贡献是各
+    切向量之和，必须累加；依赖位则按位或合并（两个输入的依赖都要保留）。
     """
-    # 播种：把输入切向量写入 node_tangent。同一张量对象可能占据多个输入位置
-    # （如 f(x, x)），此时它对输出方向的贡献是各切向量之和，必须累加；
-    # strict 下同步记录依赖位：第 k 位（1 << k）表示“该节点依赖第 k 个输入”，
-    # 多个输入位置命中同一张量时用按位或合并（两个输入的依赖都要保留）。
     for k, (inp, vec) in enumerate(zip(primals, tangents)):
         if vec is None:
             continue
         inp_id = id(inp)
         existing = frame.node_tangent.get(inp_id)
-        if existing is None:
-            frame.node_tangent[inp_id] = vec
-            if strict:
-                frame.dependency_mask[inp_id] = 1 << k
-        else:
-            frame.node_tangent[inp_id] = existing + vec
-            if strict:
-                frame.dependency_mask[inp_id] |= 1 << k
+        frame.node_tangent[inp_id] = vec if existing is None else existing + vec
+        if strict:
+            frame.dependency_mask[inp_id] = (
+                frame.dependency_mask.get(inp_id, 0) | (1 << k))
 
-    # 主扫描：拉取式（pull-based）传播。order 中每个节点只出现一次，因此
-    # 轮到某个非播种节点时，其入边 tangent 必已就位，可直接调用规则。
+
+def _propagate_dependency_mask(frame: JVPFrame, node: TN, node_id: int) -> None:
+    """strict 模式：节点依赖位 = 所有 TN 入边依赖位的并集。
+
+    order 是拓扑序，入边掩码必已就位，多跳依赖逐层累积，因此这里是全局依赖。
+    """
+    mask = 0
+    for var in node.fromvars:
+        if isinstance(var, TN):
+            mask |= frame.dependency_mask.get(id(var), 0)
+    frame.dependency_mask[node_id] = mask
+
+
+def _apply_seeded_inplace_steps(node: TN, frame: JVPFrame, strict: bool) -> None:
+    """播种输入节点：重放本 frame 的原地步骤，strict 下并入右值的依赖位。"""
+    inplace_steps = _frame_inplace_steps(node, frame)
+    if not inplace_steps:
+        return
+    if strict:
+        node_id = id(node)
+        mask = frame.dependency_mask.get(node_id, 0)
+        for _name, record in inplace_steps:
+            right = record.right
+            if isinstance(right, TN):
+                mask |= frame.dependency_mask.get(id(right), 0)
+        frame.dependency_mask[node_id] = mask
+    _apply_inplace_jvp_steps(node, frame)
+
+
+def _call_jvp_rule(frame: JVPFrame, node: TN, inplace_steps, has_tangent: bool):
+    """调用节点的 jvp_rule，得到该节点的 base tangent。
+
+    有原地步骤时，node.fromvars 前追加了被修改的来源（r_n, …, r_1），而规则
+    按创建时的位置读取 fromvars；因此调用前剥离前缀、调用后恢复，保证规则看到
+    的是本次前向的真实入参。
+
+    参数:
+        frame: 本次 JVP 的状态（node_tangent / dependency_mask）。
+        node: 待求值的图节点，其入边 tangent 已就位。
+        inplace_steps: 本 frame 在该节点上待重放的原地步骤列表
+            （_frame_inplace_steps 的返回值）；空列表表示无。
+        has_tangent: 是否存在非零入边方向。为 False 时不调用规则，直接按
+            零方向处理。
+
+    返回:
+        TN | None: 本节点 tangent。has_tangent 为 False 时返回 None 表示零方向
+        （调用方仍会重放原地步骤）；否则返回 node._jvp_rule 的计算结果。
+
+    异常:
+        RuntimeError: has_tangent 为 True 但节点未登记 jvp_rule。
+    """
+    saved_fromvars = node.fromvars
+    if inplace_steps:
+        node.fromvars = saved_fromvars[len(inplace_steps):]
+    try:
+        if not has_tangent:
+            # base tangent 为零方向，调用方仍会重放原地步骤。
+            return None
+        rule = node._jvp_rule
+        if rule is None:
+            # 与 torch.func.jvp 一致：不支持前向 AD 的节点直接报错，不做局部
+            # VJP 回退。内置算子均已登记规则，只有仅实现反向的自定义算子需要
+            # register_jvp_rule 或 Function.jvp。
+            raise RuntimeError(
+                f"jvp: node (shape={node.shape}) has no forward (jvp) rule; "
+                "custom operators must define jvp_rule (register_jvp_rule) "
+                "or Function.jvp to support forward-mode AD")
+        return rule(frame, node)
+    finally:
+        if inplace_steps:
+            node.fromvars = saved_fromvars
+
+
+def _propagate_jvp(frame: JVPFrame, order, primals, tangents,
+                   strict: bool, out_list):
+    """JVP 的核心驱动：沿前向拓扑序把输入 tangent 传播到每个节点与输出。
+
+    对每条边成立链式法则 tangent(node) = Σ_j ∂node/∂in_j · tangent(in_j)，
+    每个算子的 ``_jvp_rule`` 提供其局部 JVP；本函数按拓扑序组织这些局部计算，
+    一次 O(V+E) 扫描完成，规则至多调用一次。
+
+    关键设计
+    --------
+    1. 状态只属于本次 frame：tangent 存 ``frame.node_tangent``（id -> TN|None），
+       不写回 TN。jacfwd 的多个方向、嵌套 JVP 各用独立 frame；原地步骤按 frame
+       登记在节点上。
+    2. 拉取式求值：轮到某节点时才调用规则，从已就位的入边 tangent 拉取本节点
+       tangent，因此不会重入或重复计算。
+    3. 规则无副作用：只读入边 tangent 与 fromvars，返回本节点 tangent（None
+       表示零）；簿记工作（写回、是否调用规则、fromvars 前缀剥离）集中在下方
+       辅助函数。
+    4. 零方向剪枝：全部入边为 None 且无原地步骤时直接记 None，下游随之跳过；
+       输出无 tangent 时返回同形 zeros_like。
+    5. 原地修改：只重放属于本 frame 的步骤；调用规则前剥离 fromvars 前缀中的
+       来源（r_n, …, r_1），调用后恢复（见 _call_jvp_rule）。
+    6. strict：用位掩码记录节点依赖哪些输入（第 k 位对应第 k 个输入），沿拓扑
+       序按位或累积，最后逐输出检查；不连通则报错，关闭时不建掩码。
+
+    参数:
+        frame: 本次 JVP 的状态（node_tangent / dependency_mask）；调用前已切换
+            到 TANGENT 阶段，规则内构造的运算会继续记录图。
+        order: 前向拓扑序（list[TN]，按 id 去重）；任何节点的入边都排在它前面，
+            因此轮到某节点时其入边 tangent 已就位。
+        primals: 播种输入张量序列（同一张量可占据多个位置）。
+        tangents: 与 primals 等长；None 表示该位置方向为零。
+        strict: 为 True 时，输出对任一输入不连通会报错。
+        out_list: 前向输出张量列表。
+
+    返回:
+        与 out_list 等长的 list，元素为各输出 tangent（零方向为同形零张量）。
+    """
+    # 步骤 1：播种输入切向量（strict 下记录输入依赖位）
+    _seed_jvp_tangents(frame, primals, tangents, strict)
+
+    # 步骤 2：按前向拓扑序逐节点传播；轮到每个节点时，其入边 tangent 已就位
     for node in order:
         node_id = id(node)
         if node_id in frame.node_tangent:
-            # order 按 id 去重，能在这里命中的只有播种输入：tangent 已就位，
-            # 无需再调用规则；但原地节点仍须把属于本 frame 的步骤施加到它上面。
-            steps = _frame_inplace_steps(node, frame)
-            if steps:
-                if strict:
-                    # 播种输入的掩码已在函数开头的播种处设置；原地写入还会把
-                    # 右值的依赖带入本节点，这里取“原有依赖集合”与“右值节点
-                    # 依赖集合”的并集。
-                    for _name, record in steps:
-                        right = record.right
-                        if isinstance(right, TN):
-                            frame.dependency_mask[node_id] = (
-                                frame.dependency_mask.get(node_id, 0)
-                                | frame.dependency_mask.get(id(right), 0))
-                _apply_inplace_jvp_steps(node, frame)
+            # 已在播种阶段写入 tangent 的节点（输入叶子，fromvars 为空、无
+            # jvp_rule）：跳过规则调用，只重放属于本 frame 的原地步骤。
+            _apply_seeded_inplace_steps(node, frame, strict)
             continue
 
-        steps = _frame_inplace_steps(node, frame)
-        rule = node._jvp_rule
+        inplace_steps = _frame_inplace_steps(node, frame)
         if strict:
-            # 位掩码的传递：第 k 位为 1 表示“节点依赖第 k 个输入”。一个节点的
-            # 依赖集合 = 所有 TN 入边依赖集合的并集，用按位或实现（O(入度)）。
-            # order 是拓扑序，入边掩码必已就位，多跳依赖逐层累积，因此这里是
-            # 全局依赖而非单层依赖。播种输入与含原地步骤的节点不会走到这里，
-            # 它们的掩码分别在播种处和上方跳过分支中设置。
-            mask = 0
-            for var in node.fromvars:
-                if isinstance(var, TN):
-                    mask |= frame.dependency_mask.get(id(var), 0)
-            frame.dependency_mask[node_id] = mask
+            _propagate_dependency_mask(frame, node, node_id)
 
-        # 快速判定本节点是否存在非零入边方向：任一入边 tangent 存在就需要
-        # 调用规则；全部为 None 时可安全跳过（零方向剪枝）。
-        has_tangent = False
-        for var in node.fromvars:
-            if isinstance(var, TN) and frame.node_tangent.get(id(var)) is not None:
-                has_tangent = True
-                break
-
-        if not has_tangent and not steps:
-            # 全部入边方向为零且无原地步骤：本节点 tangent 必为零，跳过规则调用
+        # 零方向剪枝：任一入边 tangent 非零才需要调用规则；全部为 None 且无
+        # 原地步骤时，本节点 tangent 必为零，直接记 None（下游节点会继续被剪掉）。
+        has_tangent = any(
+            isinstance(var, TN) and frame.node_tangent.get(id(var)) is not None
+            for var in node.fromvars
+        )
+        if not has_tangent and not inplace_steps:
             frame.node_tangent[node_id] = None
             continue
 
-        # 有原地步骤时，节点的 fromvars 前追加了被修改的来源（r_n, …, r_1），
-        # 而 _jvp_rule 是按节点创建时的位置读取 fromvars 的；调用规则前先剥离
-        # 前缀，调用后恢复，保证规则看到的是本次前向的真实入参。
-        saved_fromvars = node.fromvars
-        if steps:
-            node.fromvars = saved_fromvars[len(steps):]
-        try:
-            if not has_tangent:
-                # base tangent 为零方向，但仍需在下面重放原地步骤
-                # （原地写入的右值 tangent 可能非零）。
-                tangent = None
-            else:
-                if rule is None:
-                    # 与 torch.func.jvp 一致：不支持前向 AD 的节点直接报错，
-                    # 不做局部 VJP 回退。内置算子均已登记规则，只有仅实现
-                    # 反向的自定义算子需要 register_jvp_rule 或 Function.jvp。
-                    raise RuntimeError(
-                        f"jvp: node (shape={node.shape}) has no forward (jvp) rule; "
-                        "custom operators must define jvp_rule (register_jvp_rule) "
-                        "or Function.jvp to support forward-mode AD")
-                tangent = rule(frame, node)
-            frame.node_tangent[node_id] = tangent
-        finally:
-            if steps:
-                node.fromvars = saved_fromvars
-
-        if steps:
-            # 在 base tangent 就位后，按时间顺序重放本 frame 的原地修改。
+        frame.node_tangent[node_id] = _call_jvp_rule(
+            frame, node, inplace_steps, has_tangent)
+        # 原地步骤需在 base tangent 就位后重放
+        if inplace_steps:
             _apply_inplace_jvp_steps(node, frame)
 
+    # 步骤 3：strict 连通性检查（零切线也会使 tangent 为 0，必须看依赖位）
     if strict:
-        # 连通性判定放在传播之后：不能依据 tangent 是否为零来判断，因为零切线
-        # 也会使 tangent 为 0；必须依赖整张图累积出的依赖位。逐输出逐输入取
-        # 第 k 位：为 0 说明该输出与第 k 个输入之间没有任何连通路径，strict 下
-        # 视为调用方“输出依赖全部输入”的假设被违反，按 torch.func.jvp 语义报错。
         for k in range(len(primals)):
             for j, out in enumerate(out_list):
                 if not (frame.dependency_mask.get(id(out), 0) >> k) & 1:
                     raise RuntimeError(
                         f"Output {j} is independent of input {k}")
 
+    # 步骤 4：输出 tangent，零方向回退为同形零张量
     results = []
     for out in out_list:
         tangent = frame.node_tangent.get(id(out))
-        # None 表示所有输入方向都未到达该输出：按 J·v = 0 返回同形零张量，
-        # 保持对外返回结构稳定（调用方无需区分“零”与“无”）。
         results.append(zeros_like(out) if tangent is None else tangent)
     return results
 

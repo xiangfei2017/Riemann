@@ -89,6 +89,7 @@ from __future__ import annotations
 import builtins
 from ..core import *
 from ..core.tensordef import _same_device
+from ..core.tensorfuncs import _reject_complex
 
 def linear(input: TN, weight: TN, bias: TN | None = None) -> TN:
     """
@@ -174,8 +175,10 @@ def sigmoid(x: TN) -> TN:
         sigmoid(x) = 1 / (1 + exp(-x))
     
     数值稳定性优化:
-        - 当 x > 20 时，直接返回 1.0 以避免 exp 溢出
-        - 当 x < -20 时，直接返回 0.0 以避免 exp 下溢
+        - 实数：利用 exp(-|x|) 的等价分支形式，指数实部恒 <= 0，任何输入都不
+          上溢，极端值自然收敛到 0 / 1
+        - 复数：按实部符号选择稳定分支；在极点 iπ + 2πik 处发散
+        - fp16：中间量提升到 fp32 计算后回转，精度与 torch 的 fp16 结果一致
     
     参数:
         x (TN): 输入张量，形状任意
@@ -193,14 +196,36 @@ def sigmoid(x: TN) -> TN:
 
     x_data = x._array
     arrlib = x._get_array_lib()
-    if x.dtype.kind == 'c':
-        # 复数没有实数的饱和截断语义，直接用解析式（与 torch 一致）
-        data = 1. / (1. + arrlib.exp(-x_data))
+
+    # ---- 类型处理：只决定计算精度与回转，不参与公式本身 ----
+    # fp16 的动态范围和舍入精度不足以承载 exp / 除法的中间量，计算时统一提升到
+    # fp32，最后再转回原 dtype；这样类型策略与下面的数学表达式互不耦合。
+    out_dtype = x_data.dtype
+    compute_dtype = float32 if out_dtype == float16 else out_dtype
+    calc = x_data if compute_dtype == out_dtype else x_data.astype(compute_dtype)
+
+    # ---- 计算处理：与 dtype、设备无关的稳定解析式 ----
+    if compute_dtype.kind == 'c':
+        # 复数没有全序，按实部符号选择稳定分支：
+        #   Re(x) >= 0: 1 / (1 + exp(-x))
+        #   Re(x) <  0: exp(x) / (1 + exp(x))
+        # 两支的指数实部都 <= 0，不会上溢；同时避开 numpy/cupy 对实部溢出的复数
+        # 取 exp 时虚部得到 inf·0=nan 的问题（torch 的 exp 对 inf+0j 有特判）。
+        nonneg = calc.real >= 0
+        ez = arrlib.exp(arrlib.where(nonneg, -calc, calc))
+        data = arrlib.where(nonneg, 1.0, ez) / (1.0 + ez)
     else:
-        # 数值稳定性处理：对极端值使用硬截断
-        data = arrlib.where(x_data > 20, 1.0, 
-                       arrlib.where(x_data < -20, 0.0, 
-                               1. / (1. + arrlib.exp(-x_data))))
+        # 实数用等价改写：ez = exp(-|x|)，则
+        #   x >= 0: sigmoid = 1 / (1 + ez)
+        #   x <  0: sigmoid = ez / (1 + ez)
+        # -|x| <= 0 保证 exp 永不上溢，极端负值下 ez 自然下溢为 0 并给出精确的
+        # 饱和值，因此不需要 ±20 的硬截断，也不再产生 overflow 运行时警告。
+        ez = arrlib.exp(-arrlib.abs(calc))
+        data = arrlib.where(calc >= 0, 1.0, ez) / (1.0 + ez)
+
+    # 回转原始 dtype（仅 fp16 提升时生效）
+    if data.dtype != out_dtype:
+        data = data.astype(out_dtype)
     
     ret = TN(data, 
         requires_grad = is_grad_enabled() and x.requires_grad
@@ -291,6 +316,28 @@ def _silu_jvp(frame, result_tensor: TN):
         return (s + result_tensor * (1.0 - s)) * x_t
     return None
 
+def _shift_logits(x: TN, dim: int, arrlib):
+    """softmax / log_softmax 共用的平移计算。
+
+    沿 dim 归约时，每组元素（同一次归一化的那组）单独平移。arrlib 由调用方
+    传入（调用方计算 exp / log 时本来就需要它），避免在 helper 里重复解析后端。
+    返回 (shifted, empty)：
+        shifted = x - max(x)：实数按最大值、复数按实部最大值平移，避免 exp 上溢；
+                  复数的全局相位 exp(-max) 在归一化时约掉，不影响结果；
+        empty   = 该组元素是否全为 -inf。此时最大值也是 -inf，直接相减会得到
+                  -inf - (-inf) = nan，故把平移量取 0；调用方据此把该组结果
+                  定义为 0（softmax）或 -inf（log_softmax）。
+    """
+    if x.dtype.kind == 'c':
+        max_result = x._array.real.max(axis=dim, keepdims=True)
+    else:
+        max_result = x._array.max(axis=dim, keepdims=True)
+    empty = max_result == float('-inf')
+    # 标量 0.0 保持 max_result 的 dtype，且省去一次全量分配
+    shifted = x._array - arrlib.where(empty, 0.0, max_result)
+    return shifted, empty
+
+
 # softmax函数定义
 def softmax(x:TN, dim:int)->TN:
     """
@@ -306,7 +353,8 @@ def softmax(x:TN, dim:int)->TN:
         dim (int): 计算 softmax 的维度
         
     返回:
-        TN: Softmax 激活后的张量，沿指定 dim 维度的元素和为 1
+        TN: Softmax 激活后的张量，沿指定 dim 维度的元素和为 1；
+            沿 dim 归约的某组元素全为 -inf 时，该组输出全 0
         
     示例:
         >>> x = tensor([[1.0, 2.0, 3.0]])
@@ -321,10 +369,11 @@ def softmax(x:TN, dim:int)->TN:
         raise ValueError(f"dim must be an integer, got type: {type(dim)}")
     
     arrlib = x._get_array_lib()
-    max_result = x._array.max(axis=dim, keepdims=True)
-    x_max = x._array - max_result
-    ex = arrlib.exp(x_max)
-    ret_data = ex / ex.sum(axis=dim, keepdims=True)
+    shifted, empty = _shift_logits(x, dim, arrlib)
+    ex = arrlib.exp(shifted)
+    denom = ex.sum(axis=dim, keepdims=True)
+    # 沿 dim 每组元素全为 -inf 时没有有效项，该组结果定义为全 0。
+    ret_data = ex / arrlib.where(empty, 1.0, denom)
 
     requires_grad = is_grad_enabled() and x.requires_grad
     ret = TN(ret_data, requires_grad=requires_grad)
@@ -367,13 +416,14 @@ def log_softmax(x: TN, dim: int = -1) -> TN:
     减去最大值后 exp 的参数不大于 0，不会上溢；分母中至少含
     exp(0)=1，log 不会取到 0，避免了「先 softmax 再 log」在
     小概率元素下溢为 0 后得到 -inf 的问题。
+    沿 dim 归约的某组元素全为 -inf 时，该组输出 -inf。
 
     参数:
         x (TN): 输入张量
         dim (int): 计算 log_softmax 的维度，默认为 -1（最后一维）
 
     返回:
-        TN: Log Softmax 激活后的张量
+        TN: Log Softmax 激活后的张量；沿 dim 归约的全 -inf 组输出 -inf
 
     示例:
         >>> x = tensor([[1.0, 2.0, 3.0]])
@@ -388,10 +438,12 @@ def log_softmax(x: TN, dim: int = -1) -> TN:
         raise ValueError(f"dim must be an integer, got type: {type(dim)}")
 
     arrlib = x._get_array_lib()
-    x_max = x._array.max(axis=dim, keepdims=True)
-    shifted = x._array - x_max
-    # log-sum-exp：分母至少含 exp(0)=1，log 参数恒 >= 1
-    lse = arrlib.log(arrlib.exp(shifted).sum(axis=dim, keepdims=True))
+    shifted, empty = _shift_logits(x, dim, arrlib)
+    # exp(shifted) 只是求分母的临时量，sum 后立即释放，不与 ret_data 同时驻留
+    denom = arrlib.exp(shifted).sum(axis=dim, keepdims=True)
+    # 非全 -inf 组的指数和至少含 exp(0)=1，log 参数恒 >= 1；
+    # 全 -inf 组取 log(1)=0，结果收敛为 -inf。
+    lse = arrlib.log(arrlib.where(empty, 1.0, denom))
     ret_data = shifted - lse
 
     requires_grad = is_grad_enabled() and x.requires_grad
@@ -445,6 +497,9 @@ def relu(x: TN) -> TN:
     if not isinstance(x, TN): 
         raise TypeError(f"Expected input type to be TN tensor, but received type: {type(x)}")
     
+    # 复数无全序，ReLU 的 max(0, x) 没有公认定义，与 torch 一致直接报错
+    _reject_complex('relu', x)
+
     arrlib = x._get_array_lib()
     data = arrlib.maximum(0, x._array)
     ret = TN(
@@ -493,6 +548,8 @@ def leaky_relu(x: TN, alpha: float = 0.01) -> TN:
         >>> leaky_relu(x, alpha=0.1)
         tensor([-0.1,  0.0,  1.0])
     """
+    _reject_complex('leaky_relu', x)
+
     arrlib = x._get_array_lib()
     data = arrlib.where(x._array > 0, x._array, alpha * x._array)
     ret = TN(
@@ -528,6 +585,8 @@ def _leaky_relu_jvp(frame, result_tensor: TN):
 def prelu(x: TN, alpha: TN) -> TN:
     if not isinstance(x, TN): 
         raise TypeError(f"Expected input type to be TN tensor, but received type: {type(x)}")
+
+    _reject_complex('prelu', x, alpha)
 
     # 前向计算：alpha为可训练参数，用于控制负值的缩放
     arrlib = x._get_array_lib()
@@ -575,6 +634,8 @@ def rrelu(x: TN, lower: float = 1.0/8.0, upper: float = 1.0/3.0, training: bool 
         raise TypeError(f"Expected input type to be TN tensor, but received type: {type(x)}")
 
     # 训练时随机生成alpha，测试时用平均值作为alpha
+    _reject_complex('rrelu', x)
+
     arrlib = x._get_array_lib()
     with device_context(x):
         if training:
@@ -641,13 +702,16 @@ def elu(x: TN, alpha: float = 1.0) -> TN:
     if not isinstance(x, TN): 
         raise TypeError(f"Expected input type to be TN tensor, but received type: {type(x)}")
     
+    _reject_complex('elu', x)
+
     arrlib = x._get_array_lib()
     x_data = x._array
     
     # 计算 ELU: x (if x > 0) else alpha * (exp(x) - 1)
-    positive_part = x_data
-    negative_part = alpha * (arrlib.exp(x_data) - 1.0)
-    data = arrlib.where(x_data > 0, positive_part, negative_part)
+    # exp 只在负半区有意义：先把指数入参截到 <= 0，避免 x 很大时 exp(x) 上溢；
+    # 用 expm1 代替 exp(x)-1，避免 x -> 0- 时的相消误差。
+    negative_part = alpha * arrlib.expm1(arrlib.minimum(x_data, 0.0))
+    data = arrlib.where(x_data > 0, x_data, negative_part)
     
     ret = TN(
         data,
@@ -715,13 +779,15 @@ def celu(x: TN, alpha: float = 1.0) -> TN:
     if not isinstance(x, TN): 
         raise TypeError(f"Expected input type to be TN tensor, but received type: {type(x)}")
     
+    _reject_complex('celu', x)
+
     arrlib = x._get_array_lib()
     x_data = x._array
     
     # 计算 CELU: x (if x > 0) else alpha * (exp(x / alpha) - 1)
-    positive_part = x_data
-    negative_part = alpha * (arrlib.exp(x_data / alpha) - 1.0)
-    data = arrlib.where(x_data > 0, positive_part, negative_part)
+    # 与 ELU 相同：指数入参先截到 <= 0 防上溢，用 expm1 避免小值相消。
+    negative_part = alpha * arrlib.expm1(arrlib.minimum(x_data, 0.0) / alpha)
+    data = arrlib.where(x_data > 0, x_data, negative_part)
     
     ret = TN(
         data,
@@ -845,6 +911,8 @@ def selu(x: TN) -> TN:
     if not isinstance(x, TN): 
         raise TypeError(f"Expected input type to be TN tensor, but received type: {type(x)}")
     
+    _reject_complex('selu', x)
+
     # SELU 参数 (来自论文: Self-Normalizing Neural Networks)
     alpha = 1.6732632423543772848170429916717
     scale = 1.0507009873554804934193349852946
@@ -853,8 +921,9 @@ def selu(x: TN) -> TN:
     x_data = x._array
     
     # 计算 SELU: scale * x (if x > 0) else scale * alpha * (exp(x) - 1)
+    # 与 ELU 相同：指数入参先截到 <= 0 防上溢，用 expm1 避免小值相消。
     positive_part = scale * x_data
-    negative_part = scale * alpha * (arrlib.exp(x_data) - 1.0)
+    negative_part = scale * alpha * arrlib.expm1(arrlib.minimum(x_data, 0.0))
     data = arrlib.where(x_data > 0, positive_part, negative_part)
     
     ret = TN(
@@ -902,6 +971,10 @@ def gelu(x: TN) -> TN:
     
     基于 Hendrycks & Gimpel 2016 的精确实现，与 PyTorch 完全一致。
     
+    注意:
+        - 复数输入按 tanh 解析式自然延拓（全纯函数），数学上自洽；
+          PyTorch 的 gelu 不支持复数，这里保留复数计算能力。
+    
     参数:
         x (TN): 输入张量，形状任意
         
@@ -917,8 +990,12 @@ def gelu(x: TN) -> TN:
         raise TypeError(f"Expected input type to be TN tensor, but received type: {type(x)}")
 
     c = (2.0 / pi) ** 0.5
+    # tanh 在 |参数| > ~19 时已精确饱和为 ±1。实数先把 x 截到 ±10（此时参数约
+    # ±43.7），饱和区结果逐位不变，同时避免 |x| 很大时 x**3 上溢触发 overflow
+    # 告警；复数没有饱和语义，保持解析式不做截断。
+    x_eval = x if x.dtype.kind == 'c' else clamp(x, -10.0, 10.0)
     # 前向保留 tanh 项，供梯度 / 前向规则复用，避免规则里重算 tanh 与 x³
-    tanh_term = tanh(c * (x + 0.044715 * x ** 3.0))
+    tanh_term = tanh(c * (x_eval + 0.044715 * x_eval ** 3.0))
     data = 0.5 * x._array * (1.0 + tanh_term._array)
     ret = TN(
         data, 
@@ -927,17 +1004,16 @@ def gelu(x: TN) -> TN:
     
     if ret.requires_grad or forward_ad_trace_active():
         ret.fromvars = (x,)
-        ret.parms = (c, tanh_term)
+        ret.parms = (c, tanh_term, x_eval)
         ret._grad_rule = _gelu_grad
         ret._jvp_rule = _gelu_jvp
     return ret
 
 def _gelu_grad(result_tensor: TN):
-    """GELU导数：复用前向的 tanh 项，d = 0.5(1+t) + 0.5x(1−t²)c(1+3·0.044715x²)。"""
-    x = result_tensor.fromvars[0]
-    c, tanh_term = result_tensor.parms
-    grad = (0.5 * (1.0 + tanh_term) + 0.5 * x * (1.0 - tanh_term * tanh_term)
-            * c * (1.0 + 0.134145 * (x * x))).conj()
+    """GELU导数：复用前向的 tanh 项与截断后的 x，d = 0.5(1+t) + 0.5x(1−t²)c(1+3·0.044715x²)。"""
+    c, tanh_term, x_eval = result_tensor.parms
+    grad = (0.5 * (1.0 + tanh_term) + 0.5 * x_eval * (1.0 - tanh_term * tanh_term)
+            * c * (1.0 + 0.134145 * (x_eval * x_eval))).conj()
     return (result_tensor._grad_value * grad,)
 
 def _gelu_jvp(frame, result_tensor: TN):
@@ -945,9 +1021,9 @@ def _gelu_jvp(frame, result_tensor: TN):
     x = result_tensor.fromvars[0]
     x_t = frame.tangent(x)
     if x_t is not None:
-        c, tanh_term = result_tensor.parms
-        d = (0.5 * (1.0 + tanh_term) + 0.5 * x * (1.0 - tanh_term * tanh_term)
-             * c * (1.0 + 0.134145 * (x * x)))
+        c, tanh_term, x_eval = result_tensor.parms
+        d = (0.5 * (1.0 + tanh_term) + 0.5 * x_eval * (1.0 - tanh_term * tanh_term)
+             * c * (1.0 + 0.134145 * (x_eval * x_eval)))
         return d * x_t
     return None
 
@@ -962,14 +1038,18 @@ def softplus(x: TN, beta: float = 1.0, threshold: float = 20.0) -> TN:
     if not isinstance(x, TN): 
         raise TypeError(f"Expected input type to be TN tensor, but received type: {type(x)}")
 
+    _reject_complex('softplus', x)
+
     arrlib = x._get_array_lib()
     z = x * beta
-    ez = exp(z)                     # 前向中间量，供规则复用 σ(βx) = e^z/(1+e^z)
+    # exp 只在 z <= threshold 的分支有意义：先把 z 截到 threshold 再取 exp，
+    # 避免 z 很大时 exp(z) 上溢（饱和区导数由 mask 直接取 1，不依赖 ez 的斜率）。
+    ez = exp(where(z > threshold, threshold, z))   # 前向中间量，供规则复用 σ(βx) = e^z/(1+e^z)
     mask_data = z._array > threshold
     data = arrlib.where(
         mask_data,
         x._array,
-        arrlib.log(1.0 + ez._array) / beta,
+        arrlib.log1p(ez._array) / beta,
     )
 
     ret = TN(
@@ -1033,6 +1113,9 @@ def nll_loss(input: TN, target: TN, weight: TN | None = None,
     """
     if not isinstance(input, TN):
         raise TypeError(f"Expected input type to be TN tensor, but received type: {type(input)}")
+
+    # 对数似然在复数域没有概率语义（损失应为实值），与 torch 一致直接报错
+    _reject_complex('nll_loss', input)
 
     # 维度校验
     if input.ndim < 2:
@@ -1195,7 +1278,8 @@ def mse_loss(input: TN, target: TN, size_average=None, reduce=None, reduction: s
     
     # 计算平方差
     diff = input - target
-    square_diff = diff ** 2.0
+    # |diff|²：实数下与 diff² 逐位相同；复数下 diff² 是 z²，不是模方
+    square_diff = abs(diff) ** 2.0
     
     # 根据reduction参数聚合结果
     if reduction == 'none':
@@ -1355,6 +1439,9 @@ def cross_entropy(input: TN, target: TN, weight: TN | None = None,
     if size_average is not None or reduce is not None:
         reduction = _get_reduction(size_average, reduce)
     
+    # 交叉熵损失必须是实值，复数 logits 没有概率语义，与 torch 一致直接报错
+    _reject_complex('cross_entropy', input)
+
     # 创建有效样本掩码
     mask = (target != ignore_index)
     
@@ -1438,6 +1525,8 @@ def binary_cross_entropy_with_logits(input: TN, target: TN, weight: TN | None = 
     if not isinstance(target, TN):
         raise TypeError(f"Expected target type to be TN tensor, but received type: {type(target)}")
 
+    _reject_complex('binary_cross_entropy_with_logits', input, target)
+
     # 处理旧版参数
     if size_average is not None or reduce is not None:
         reduction = _get_reduction(size_average, reduce)
@@ -1454,7 +1543,8 @@ def binary_cross_entropy_with_logits(input: TN, target: TN, weight: TN | None = 
         #  优化2：延迟计算到真正需要时
         # 数值稳定性处理：避免log(0)问题
         abs_input = abs(input)
-        log_1p_exp_neg_abs = log(1.0 + exp(-abs_input))
+        # log1p 比 log(1+t) 在 t 很小时更精确（|x| 较大时 exp(-|x|) -> 0）
+        log_1p_exp_neg_abs = log1p(exp(-abs_input))
         max_val = where(-input > 0, -input, 0.0)
 
         # 基本路径：使用数值稳定的交叉熵计算
@@ -3341,8 +3431,9 @@ def rms_norm(input: TN, normalized_shape, weight: TN | None = None, eps: float =
 
     dims = tuple(range(start_dim, len(input.shape)))
 
-    # RMS = sqrt(mean(x^2) + eps)
-    ms = (input ** 2).mean(dim=dims, keepdim=True)
+    # RMS = sqrt(mean(|x|²) + eps)
+    # abs 后平方：实数下与原式逐位相同，复数下才是正确的模方（x² 不是 |x|²）
+    ms = (abs(input) ** 2).mean(dim=dims, keepdim=True)
     inv_rms = 1.0 / sqrt(ms + eps)
 
     normalized = input * inv_rms

@@ -489,7 +489,114 @@ class TestLinalgCholeskyBasic(unittest.TestCase):
             A = A @ A.T + np.eye(size) * 0.1
             case_name = f"upper=True 实对称正定矩阵 {size}x{size}"
             self.assertTrue(self._test_cholesky_single_case(A, case_name, upper=True))
-    
+
+    def test_upper_complex_batch(self):
+        """upper=True 的复数/批量：共轭转置与批量维度须与 torch 一致"""
+        if not TORCH_AVAILABLE:
+            return
+        rng = np.random.default_rng(0)
+        cases = [((3, 3), False), ((3, 3), True),
+                 ((2, 4, 4), False), ((2, 4, 4), True)]
+        all_ok = True
+        for shape, cplx in cases:
+            B = rng.normal(size=shape)
+            if cplx:
+                B = B + 1j * rng.normal(size=shape)
+                A = B @ B.conj().swapaxes(-1, -2) + shape[-1] * np.eye(shape[-1])
+            else:
+                A = B @ np.swapaxes(B, -1, -2) + shape[-1] * np.eye(shape[-1])
+
+            L = rm_cholesky(rm.tensor(A), upper=True)
+            Lt = torch_cholesky(torch.tensor(A), upper=True)
+            L_np = L.detach().cpu().numpy()
+            ok = np.allclose(L_np, Lt.detach().cpu().numpy(), rtol=1e-4, atol=1e-5)
+            # 结构校验：上三角 + A = Lᴴ·L
+            ok = ok and np.abs(np.tril(L_np, -1)).max() < 1e-5
+            ok = ok and np.abs(
+                np.einsum('...ji,...jk->...ik', np.conj(L_np), L_np) - A).max() < 1e-4
+
+            label = f"{shape} upper=True {'复数' if cplx else '实数'}"
+            if IS_RUNNING_AS_SCRIPT:
+                stats.add_result(label, ok)
+                print(f"  子用例: {label} - "
+                      f"{Colors.OKGREEN if ok else Colors.FAIL}"
+                      f"{'通过' if ok else '失败'}{Colors.ENDC}")
+            all_ok = all_ok and ok
+        self.assertTrue(all_ok, "upper复数批量测试")
+
+    def test_cholesky_jvp(self):
+        """cholesky 的 JVP：实/复 × upper × 2D/批量与 torch.func.jvp 对比"""
+        if not TORCH_AVAILABLE:
+            return
+        rng = np.random.default_rng(1)
+        cases = [((3, 3), False, False), ((3, 3), False, True),
+                 ((3, 3), True, False), ((3, 3), True, True),
+                 ((2, 4, 4), False, False), ((2, 4, 4), True, True)]
+        all_ok = True
+        for shape, upper, cplx in cases:
+            B = rng.normal(size=shape)
+            if cplx:
+                B = B + 1j * rng.normal(size=shape)
+                A = B @ B.conj().swapaxes(-1, -2) + shape[-1] * np.eye(shape[-1])
+            else:
+                A = B @ np.swapaxes(B, -1, -2) + shape[-1] * np.eye(shape[-1])
+            dA = rng.normal(size=shape)
+            if cplx:
+                dA = dA + 1j * rng.normal(size=shape)
+
+            _, j = rm.func.jvp(lambda a: rm_cholesky(a, upper=upper),
+                               (rm.tensor(A),), (rm.tensor(dA),))
+            _, t = torch.func.jvp(lambda a: torch_cholesky(a, upper=upper),
+                                  (torch.tensor(A),), (torch.tensor(dA),))
+            ok = np.allclose(j.detach().cpu().numpy(), t.detach().cpu().numpy(),
+                             rtol=1e-4, atol=1e-5)
+
+            label = (f"{shape} upper={upper} "
+                     f"{'复数' if cplx else '实数'}")
+            if IS_RUNNING_AS_SCRIPT:
+                stats.add_result(label, ok)
+                print(f"  子用例: {label} - "
+                      f"{Colors.OKGREEN if ok else Colors.FAIL}"
+                      f"{'通过' if ok else '失败'}{Colors.ENDC}")
+            all_ok = all_ok and ok
+        self.assertTrue(all_ok, "cholesky JVP测试")
+
+    def test_cholesky_gradient_complex_hermitian(self):
+        """复数梯度：在 Hermitian 方向上与 torch 的投影一致"""
+        if not TORCH_AVAILABLE:
+            return
+        rng = np.random.default_rng(2)
+        B = rng.normal(size=(3, 3)) + 1j * rng.normal(size=(3, 3))
+        A = B @ B.conj().T + 3 * np.eye(3)
+        G = rng.normal(size=(3, 3)) + 1j * rng.normal(size=(3, 3))
+
+        for upper in (False, True):
+            A_rm = rm.tensor(A, requires_grad=True)
+            L = rm_cholesky(A_rm, upper=upper)
+            ((L * rm.tensor(G)).sum()).real.backward()
+            g_rm = A_rm.grad._array.copy()
+
+            A_t = torch.tensor(A, requires_grad=True)
+            Lt = torch_cholesky(A_t, upper=upper)
+            ((Lt * torch.tensor(G)).sum()).real.backward()
+            g_t = A_t.grad.numpy()
+
+            ok = True
+            for _ in range(3):
+                d = rng.normal(size=(3, 3)) + 1j * rng.normal(size=(3, 3))
+                dH = (d + d.conj().T) / 2
+                v_rm = np.real(np.sum(np.conj(g_rm) * dH))
+                v_t = np.real(np.sum(np.conj(g_t) * dH))
+                ok = ok and abs(v_rm - v_t) < 1e-5
+
+            label = f"复数梯度 Hermitian 方向 upper={upper}"
+            if IS_RUNNING_AS_SCRIPT:
+                stats.add_result(label, ok)
+                print(f"  子用例: {label} - "
+                      f"{Colors.OKGREEN if ok else Colors.FAIL}"
+                      f"{'通过' if ok else '失败'}{Colors.ENDC}")
+            self.assertTrue(ok, label)
+
     def test_exceptions(self):
         """测试各种异常情况"""
         # 测试非方阵

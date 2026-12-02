@@ -545,6 +545,65 @@ class TestLinalgCond(unittest.TestCase):
             raise
 
 # 修改主函数部分
+    def test_cond_batch_all_norms(self):
+        """批量输入在所有 p 下与 torch 一致"""
+        rng = np.random.default_rng(0)
+        A = rng.normal(size=(2, 3, 3)) + np.eye(3) * 4
+        all_ok = True
+        for p in [None, 2, -2, 1, -1, np.inf, -np.inf, 'fro', 'nuc']:
+            c = cond(tensor(A), p=p).detach().cpu().numpy()
+            ct = torch.linalg.cond(torch.tensor(A), p=p).numpy()
+            ok = np.allclose(c, ct, rtol=1e-6, atol=1e-8)
+            all_ok = all_ok and ok
+            if IS_RUNNING_AS_SCRIPT:
+                stats.add_result("批量 p=%s" % str(p), ok)
+        self.assertTrue(all_ok, "批量 cond 各范数测试")
+
+    def test_cond_singular_and_near_singular(self):
+        """批量混合奇异逐批处理；近奇异可逆矩阵返回有限大值"""
+        rng = np.random.default_rng(1)
+        all_ok = True
+        good = rng.normal(size=(2, 2)) + np.eye(2) * 3
+        bad = np.array([[1.0, 2.0], [2.0, 4.0]])
+        Ab = np.stack([good, bad])
+        for p in [1, 'fro']:
+            c = cond(tensor(Ab), p=p).detach().cpu().numpy()
+            ct = torch.linalg.cond(torch.tensor(Ab), p=p).numpy()
+            ok = (np.allclose(c[0], ct[0], rtol=1e-6, atol=1e-8)
+                  and np.isinf(c[1]) and np.isinf(ct[1]))
+            all_ok = all_ok and ok
+            if IS_RUNNING_AS_SCRIPT:
+                stats.add_result("混合奇异 p=%s" % str(p), ok)
+
+        # 近奇异但可逆：应返回有限值 1e17，而不是被阈值判为 inf
+        A_near = np.diag([1.0, 1e-17])
+        for p in [2, -2, 'fro', 1, np.inf]:
+            c = cond(tensor(A_near), p=p).detach().cpu().numpy()
+            ct = torch.linalg.cond(torch.tensor(A_near), p=p).numpy()
+            ok = np.allclose(c, ct, rtol=1e-6, atol=1e-8)
+            all_ok = all_ok and ok
+            if IS_RUNNING_AS_SCRIPT:
+                stats.add_result("近奇异 p=%s" % str(p), ok)
+
+        self.assertTrue(all_ok, "cond 奇异/近奇异测试")
+
+    def test_cond_gradients(self):
+        """p=2/-2/'nuc' 的梯度与 torch 一致"""
+        rng = np.random.default_rng(2)
+        A = rng.normal(size=(4, 4)) + np.eye(4) * 3
+        all_ok = True
+        for p in [2, -2, 'nuc']:
+            A_rm = tensor(A, requires_grad=True)
+            cond(A_rm, p=p).sum().backward()
+            A_t = torch.tensor(A, requires_grad=True)
+            torch.linalg.cond(A_t, p=p).sum().backward()
+            ok = np.allclose(A_rm.grad._array, A_t.grad.numpy(),
+                             rtol=1e-4, atol=1e-6)
+            all_ok = all_ok and ok
+            if IS_RUNNING_AS_SCRIPT:
+                stats.add_result("梯度 p=%s" % str(p), ok)
+        self.assertTrue(all_ok, "cond 梯度测试")
+
 if __name__ == '__main__':
     # 设置为独立脚本运行模式
     IS_RUNNING_AS_SCRIPT = True

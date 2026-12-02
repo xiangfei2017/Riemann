@@ -1,7 +1,16 @@
 Linear Algebra
 ==============
 
-Riemann provides comprehensive linear algebra operations through the ``riemann.linalg`` module. These operations are essential for many machine learning and scientific computing applications.
+Riemann provides comprehensive linear algebra operations through the ``riemann.linalg`` module.
+All functions accept tensors with optional leading batch dimensions and participate in automatic
+differentiation unless stated otherwise.
+
+The public functions are grouped as follows:
+
+- Matrix operations: ``matmul``, ``cross``, ``inv``, ``pinv``, ``det``, ``skew``, ``cond``
+- Decompositions: ``svd``, ``svdvals``, ``eig``, ``eigh``, ``qr``, ``lu``, ``cholesky``
+- Norms: ``norm``, ``vector_norm``, ``matrix_norm``
+- Linear systems: ``solve``, ``solve_triangular``, ``lstsq``
 
 Matrix Operations
 -----------------
@@ -9,79 +18,200 @@ Matrix Operations
 Matrix Multiplication
 ~~~~~~~~~~~~~~~~~~~~~
 
+**Function**: ``linalg.matmul(A, B, *, out=None)``
+
+**Description**: Computes matrix multiplication. 1D inputs are treated as vectors, 2D inputs as
+matrices, and higher-dimensional inputs as batches of matrices with broadcasting.
+
+**Parameters**:
+
+- ``A``, ``B``: Input tensors.
+- ``out``: Optional output tensor.
+
+**Returns**: The product tensor. When both inputs are 1D the result is a scalar.
+
 .. code-block:: python
 
     import riemann as rm
     import riemann.linalg as linalg
-    
-    # Matrix multiplication
+
     A = rm.randn(3, 4)
     B = rm.randn(4, 5)
-    C = linalg.matmul(A, B)  # or simply use A @ B
+    C = linalg.matmul(A, B)
     print(C.shape)  # (3, 5)
-    
-    # Batch matrix multiplication
+
+    # Matrix-vector product
+    v = rm.randn(4)
+    print(linalg.matmul(A, v).shape)  # (3,)
+
+    # Batched matrix multiplication
     A_batch = rm.randn(10, 3, 4)
     B_batch = rm.randn(10, 4, 5)
-    C_batch = linalg.matmul(A_batch, B_batch)
-    print(C_batch.shape)  # (10, 3, 5)
+    print(linalg.matmul(A_batch, B_batch).shape)  # (10, 3, 5)
 
-Matrix Transpose
-~~~~~~~~~~~~~~~~
+Cross Product
+~~~~~~~~~~~~~
+
+**Function**: ``linalg.cross(input, other, *, dim=-1, out=None)``
+
+**Description**: Computes the cross product of 3-dimensional vectors along ``dim``.
+The two inputs are broadcast to a common shape.
+
+**Parameters**:
+
+- ``input``, ``other``: Input tensors whose size along ``dim`` must be 3.
+- ``dim``: Dimension containing the 3D vectors, default ``-1``.
+- ``out``: Optional output tensor.
+
+**Returns**: Cross product with the broadcast shape.
 
 .. code-block:: python
 
     import riemann as rm
-    
-    # Transpose matrix
-    A = rm.randn(3, 4)
-    A_T = A.T  # or A.transpose()
-    print(A_T.shape)  # (4, 3)
-    
-    # Transpose batch matrix
-    A_batch = rm.randn(10, 3, 4)
-    A_batch_T = A_batch.transpose(1, 2)  # Swap dimensions 1 and 2
-    print(A_batch_T.shape)  # (10, 4, 3)
+    import riemann.linalg as linalg
+
+    a = rm.tensor([1.0, 2.0, 3.0])
+    b = rm.tensor([4.0, 5.0, 6.0])
+    print(linalg.cross(a, b))  # tensor([-3., 6., -3.])
+
+    # Batched cross product
+    a_batch = rm.tensor([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]])
+    b_batch = rm.tensor([[7.0, 8.0, 9.0], [10.0, 11.0, 12.0]])
+    print(linalg.cross(a_batch, b_batch).shape)  # (2, 3)
 
 Matrix Inverse
 ~~~~~~~~~~~~~~
 
+**Function**: ``linalg.inv(A)``
+
+**Description**: Computes the inverse of square matrices. Batched inputs are supported.
+
+**Parameters**:
+
+- ``A``: Square matrix (or batch of square matrices) with shape ``(..., n, n)``.
+
+**Returns**: The inverse with the same shape as ``A``.
+
 .. code-block:: python
 
     import riemann as rm
     import riemann.linalg as linalg
-    
-    # Matrix inverse
+
     A = rm.randn(3, 3)
     A_inv = linalg.inv(A)
     print(A_inv.shape)  # (3, 3)
-    
-    # Verify A @ A_inv ≈ I
-    identity = linalg.matmul(A, A_inv)
-    print(identity)  # Should be close to identity matrix
-    
-    # Pseudoinverse of non-square matrix
+    print(rm.allclose(A @ A_inv, rm.eye(3), rtol=1e-4, atol=1e-4))  # True
+
+Moore-Penrose Pseudoinverse
+~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+**Function**: ``linalg.pinv(A, atol=None, rtol=None, hermitian=False, out=None)``
+
+**Description**: Computes the Moore-Penrose pseudoinverse. By default it uses the SVD;
+``hermitian=True`` assumes a real symmetric or complex Hermitian input and uses ``eigh``.
+Singular values below ``atol + rtol * sigma_max`` are treated as zero.
+
+**Parameters**:
+
+- ``A``: Input tensor with shape ``(..., m, n)``.
+- ``atol``: Absolute threshold, default ``0``.
+- ``rtol``: Relative threshold, default ``max(m, n) * eps``.
+- ``hermitian``: Whether the input is Hermitian, default ``False``.
+- ``out``: Optional output tensor.
+
+**Returns**: Pseudoinverse with shape ``(..., n, m)``.
+
+.. code-block:: python
+
+    import riemann as rm
+    import riemann.linalg as linalg
+
     A = rm.randn(3, 4)
     A_pinv = linalg.pinv(A)
     print(A_pinv.shape)  # (4, 3)
+    print(rm.allclose(A @ A_pinv @ A, A, rtol=1e-4, atol=1e-4))  # True
 
 Matrix Determinant
 ~~~~~~~~~~~~~~~~~~
 
+**Function**: ``linalg.det(A)``
+
+**Description**: Computes the determinant of square matrices. Batched inputs are supported.
+
+**Parameters**:
+
+- ``A``: Square matrix (or batch of square matrices) with shape ``(..., n, n)``.
+
+**Returns**: Determinant with shape ``(...)``; a scalar for a single matrix.
+
 .. code-block:: python
 
     import riemann as rm
     import riemann.linalg as linalg
-    
-    # Matrix determinant
+
     A = rm.randn(3, 3)
-    det = linalg.det(A)
-    print(det)  # Scalar value
-    
-    # Batch determinants
+    print(linalg.det(A).shape)  # ()
+    print(linalg.det(rm.eye(3)))  # tensor(1.)
+
     A_batch = rm.randn(10, 3, 3)
-    det_batch = linalg.det(A_batch)
-    print(det_batch.shape)  # (10,)
+    print(linalg.det(A_batch).shape)  # (10,)
+
+Skew-Symmetric Part
+~~~~~~~~~~~~~~~~~~~
+
+**Function**: ``linalg.skew(A)``
+
+**Description**: Returns the skew-symmetric part of a square matrix, ``(A - A.T) / 2``.
+
+**Parameters**:
+
+- ``A``: Square matrix with shape ``(..., n, n)``.
+
+**Returns**: Skew-symmetric matrix with the same shape as ``A``.
+
+.. code-block:: python
+
+    import riemann as rm
+    import riemann.linalg as linalg
+
+    A = rm.randn(3, 3)
+    S = linalg.skew(A)
+    print(rm.allclose(S + S.T, rm.zeros(3, 3), rtol=1e-6, atol=1e-6))  # True
+
+Condition Number
+~~~~~~~~~~~~~~~~
+
+**Function**: ``linalg.cond(A, p=None, *, out=None)``
+
+**Description**: Computes the condition number of square matrices with respect to a matrix norm.
+Singular matrices produce ``inf``. Batched inputs are supported.
+
+**Parameters**:
+
+- ``A``: Square matrix (or batch of square matrices) with shape ``(..., n, n)``.
+- ``p``: Matrix norm used for the condition number:
+
+  - ``None`` or ``2``: 2-norm (ratio of largest to smallest singular value)
+  - ``'fro'``: Frobenius norm
+  - ``'nuc'``: nuclear norm
+  - ``inf``, ``-inf``, ``1``, ``-1``: induced matrix norms
+  - ``-2``: smallest singular value based norm
+
+- ``out``: Optional output tensor.
+
+**Returns**: Condition number with shape ``(...)``.
+
+.. code-block:: python
+
+    import riemann as rm
+    import riemann.linalg as linalg
+
+    A = rm.randn(3, 3)
+    print(linalg.cond(A))       # 2-norm condition number
+    print(linalg.cond(A, p=1))  # 1-norm condition number
+
+    A_batch = rm.randn(5, 3, 3)
+    print(linalg.cond(A_batch, p='fro').shape)  # (5,)
 
 Decompositions
 --------------
@@ -89,308 +219,323 @@ Decompositions
 Singular Value Decomposition (SVD)
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-**Function**: ``linalg.svd(A, full_matrices=True)``
+**Function**: ``linalg.svd(A, full_matrices=True, driver=None, out=None)``
 
-**Description**: Computes the singular value decomposition of a matrix.
+**Description**: Computes the singular value decomposition ``A = U @ diag(S) @ Vh``.
 
 **Parameters**:
 
-- ``A``: Input tensor (matrix or batch of matrices)
-- ``full_matrices``: If True, returns full-sized U and Vh matrices. If False, returns reduced-sized matrices.
+- ``A``: Input tensor with shape ``(..., m, n)``.
+- ``full_matrices``: If ``True`` (default), ``U`` is ``(..., m, m)`` and ``Vh`` is ``(..., n, n)``.
+  If ``False``, ``U`` is ``(..., m, k)`` and ``Vh`` is ``(..., k, n)`` with ``k = min(m, n)``.
+- ``driver``: Reserved; currently ignored.
+- ``out``: Optional tuple of output tensors ``(U, S, Vh)``.
 
-**Returns**:
-
-- ``U``: Unitary matrix(ces)
-- ``S``: Singular values as a 1D tensor
-- ``Vh``: Unitary matrix(ces) (conjugate transpose of V)
+**Returns**: Tuple ``(U, S, Vh)``, where ``S`` is sorted in descending order.
 
 .. code-block:: python
 
     import riemann as rm
     import riemann.linalg as linalg
-    
-    # SVD of matrix
+
     A = rm.randn(4, 3)
-    U, S, Vh = linalg.svd(A)
-    print(U.shape, S.shape, Vh.shape)  # (4, 4), (3,), (3, 3)
-    
-    # Reconstruct matrix
-    A_reconstructed = U @ rm.diag(S) @ Vh
-    print(rm.allclose(A, A_reconstructed))  # True
-    
-    # Reduced SVD
     U, S, Vh = linalg.svd(A, full_matrices=False)
-    print(U.shape, S.shape, Vh.shape)  # (4, 3), (3,), (3, 3)
+    print(U.shape, S.shape, Vh.shape)  # (4, 3) (3,) (3, 3)
+    print(rm.allclose(U @ rm.diag(S) @ Vh, A, rtol=1e-4, atol=1e-4))  # True
 
-Eigen Value Decomposition(EVD)
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    U_full, S_full, Vh_full = linalg.svd(A)
+    print(U_full.shape, Vh_full.shape)  # (4, 4) (3, 3)
 
-**Function**: ``linalg.eig(A)``
+Singular Values
+~~~~~~~~~~~~~~~
 
-**Description**: Computes the eigenvalues and eigenvectors of a square matrix.
+**Function**: ``linalg.svdvals(A)``
+
+**Description**: Computes only the singular values of a matrix or a batch of matrices.
 
 **Parameters**:
 
-- ``A``: Input tensor (square matrix or batch of square matrices)
+- ``A``: Input tensor with shape ``(..., m, n)``.
 
-**Returns**:
-
-- ``eigenvalues``: Eigenvalues of the matrix as a 1D tensor
-- ``eigenvectors``: Eigenvectors of the matrix, where each column is an eigenvector
+**Returns**: Singular values with shape ``(..., k)``, where ``k = min(m, n)``.
 
 .. code-block:: python
 
     import riemann as rm
     import riemann.linalg as linalg
-    
-    # Eigendecomposition of symmetric matrix
+
+    A = rm.randn(4, 3)
+    S = linalg.svdvals(A)
+    print(S.shape)  # (3,)
+
+    A_batch = rm.randn(2, 4, 3)
+    print(linalg.svdvals(A_batch).shape)  # (2, 3)
+
+Eigenvalue Decomposition
+~~~~~~~~~~~~~~~~~~~~~~~~
+
+**Function**: ``linalg.eig(A, *, out=None)``
+
+**Description**: Computes eigenvalues and right eigenvectors of square matrices.
+Eigenvalues may be complex even for real inputs.
+
+**Parameters**:
+
+- ``A``: Square matrix (or batch) with shape ``(..., n, n)``.
+- ``out``: Optional tuple of output tensors ``(w, V)``.
+
+**Returns**: Tuple ``(w, V)``, where ``w`` has shape ``(..., n)`` and each column of ``V`` is an
+eigenvector satisfying ``A @ V = V @ diag(w)``.
+
+.. code-block:: python
+
+    import riemann as rm
+    import riemann.linalg as linalg
+
+    # A symmetric matrix has real eigenvalues and orthonormal eigenvectors
     A = rm.randn(3, 3)
-    A = A + A.T  # Make it symmetric
-    eigenvalues, eigenvectors = linalg.eig(A)
-    print(eigenvalues.shape, eigenvectors.shape)  # (3,), (3, 3)
-    
-    # Reconstruct matrix
-    A_reconstructed = eigenvectors @ rm.diag(eigenvalues) @ eigenvectors.T
-    print(rm.allclose(A, A_reconstructed))  # True
+    A = A + A.T
+    w, V = linalg.eig(A)
+    print(w.shape, V.shape)  # (3,) (3, 3)
+    print(rm.allclose(A @ V, V @ rm.diag(w), rtol=1e-4, atol=1e-4))  # True
+
+Hermitian Eigenvalue Decomposition
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+**Function**: ``linalg.eigh(A, *, UPLO='L', out=None)``
+
+**Description**: Computes eigenvalues and eigenvectors of real symmetric or complex Hermitian
+matrices. Eigenvalues are real and returned in ascending order.
+
+**Parameters**:
+
+- ``A``: Hermitian matrix (or batch) with shape ``(..., n, n)``.
+- ``UPLO``: ``'L'`` (default) reads the lower triangle; ``'U'`` reads the upper triangle.
+- ``out``: Optional tuple of output tensors ``(w, V)``.
+
+**Returns**: Tuple ``(w, V)``, where ``w`` is real and ascending, and the columns of ``V`` are
+orthonormal eigenvectors satisfying ``A @ V = V @ diag(w)``.
+
+.. code-block:: python
+
+    import riemann as rm
+    import riemann.linalg as linalg
+
+    A = rm.randn(3, 3)
+    A = A + A.T
+    w, V = linalg.eigh(A)
+    print(w.shape, V.shape)  # (3,) (3, 3)
+    print(rm.allclose(A @ V, V @ rm.diag(w), rtol=1e-4, atol=1e-4))  # True
 
 QR Decomposition
 ~~~~~~~~~~~~~~~~
 
-**Function**: ``linalg.qr(A)``
+**Function**: ``linalg.qr(A, mode='reduced', *, out=None)``
 
-**Description**: Computes the QR decomposition of a matrix, decomposing it into an orthogonal matrix Q and an upper triangular matrix R.
+**Description**: Computes the QR decomposition ``A = Q @ R``.
 
 **Parameters**:
 
-- ``A``: Input tensor (matrix or batch of matrices)
+- ``A``: Input tensor with shape ``(..., m, n)``.
+- ``mode``: One of ``'reduced'`` (default), ``'complete'``, or ``'r'``.
 
-**Returns**:
+  - ``'reduced'``: ``Q`` is ``(..., m, k)``, ``R`` is ``(..., k, n)``, ``k = min(m, n)``.
+  - ``'complete'``: ``Q`` is ``(..., m, m)``, ``R`` is ``(..., m, n)``.
+  - ``'r'``: only ``R`` is meaningful, ``Q`` is an empty tensor.
 
-- ``Q``: Orthogonal matrix(ces)
-- ``R``: Upper triangular matrix(ces)
+- ``out``: Optional tuple of output tensors ``(Q, R)``.
+
+**Returns**: Tuple ``(Q, R)``.
 
 .. code-block:: python
 
     import riemann as rm
     import riemann.linalg as linalg
-    
-    # QR decomposition
+
     A = rm.randn(4, 3)
     Q, R = linalg.qr(A)
-    print(Q.shape, R.shape)  # (4, 3), (3, 3)
-    
-    # Reconstruct matrix
-    A_reconstructed = Q @ R
-    print(rm.allclose(A, A_reconstructed))  # True
+    print(Q.shape, R.shape)  # (4, 3) (3, 3)
+    print(rm.allclose(Q @ R, A, rtol=1e-4, atol=1e-4))  # True
+
+    Q_c, R_c = linalg.qr(A, mode='complete')
+    print(Q_c.shape, R_c.shape)  # (4, 4) (4, 3)
 
 LU Decomposition
 ~~~~~~~~~~~~~~~~
 
-**Function**: ``linalg.lu(A)``
+**Function**: ``linalg.lu(A, *, pivot=True, out=None)``
 
-**Description**: Computes the LU decomposition of a matrix with partial pivoting, decomposing it into a permutation matrix P, a lower triangular matrix L, and an upper triangular matrix U such that A = P @ L @ U.
+**Description**: Computes the LU decomposition ``A = P @ L @ U`` with partial pivoting
+(``pivot=True``). The decomposition is the reduced form used by ``torch.linalg.lu``.
 
 **Parameters**:
 
-- ``A``: Input tensor (matrix or batch of matrices)
+- ``A``: Input tensor with shape ``(..., m, n)``.
+- ``pivot``: Whether to perform row exchanges, default ``True``. With ``pivot=False``, ``P`` is
+  empty and ``A = L @ U``.
+- ``out``: Optional tuple of output tensors ``(P, L, U)``.
 
-**Returns**:
-
-- ``P``: Permutation matrix(ces)
-- ``L``: Lower triangular matrix(ces)
-- ``U``: Upper triangular matrix(ces)
+**Returns**: Tuple ``(P, L, U)`` with ``P`` of shape ``(..., m, m)``, ``L`` of shape
+``(..., m, k)``, and ``U`` of shape ``(..., k, n)``, where ``k = min(m, n)``.
 
 .. code-block:: python
 
     import riemann as rm
     import riemann.linalg as linalg
-    
-    # LU decomposition with pivoting (A = PLU)
+
     A = rm.randn(4, 4)
     P, L, U = linalg.lu(A)
-    print(P.shape, L.shape, U.shape)  # (4, 4), (4, 4), (4, 4)
-    
-    # Reconstruct matrix
-    A_reconstructed = P @ L @ U
-    print(rm.allclose(A, A_reconstructed))  # True
-    
-    # LU decomposition for rectangular matrices
-    A_rect = rm.randn(3, 5)
-    P, L, U = linalg.lu(A_rect)
-    print(P.shape, L.shape, U.shape)  # (3, 3), (3, 3), (3, 5)
-    
-    # Note: pivot=False is not yet implemented
-    # P, L, U = linalg.lu(A, pivot=False)  # Throws NotImplementedError
+    print(P.shape, L.shape, U.shape)  # (4, 4) (4, 4) (4, 4)
+    print(rm.allclose(P @ L @ U, A, rtol=1e-4, atol=1e-4))  # True
+
+    # Rectangular matrices are supported
+    P, L, U = linalg.lu(rm.randn(3, 5))
+    print(P.shape, L.shape, U.shape)  # (3, 3) (3, 3) (3, 5)
 
 Cholesky Decomposition
 ~~~~~~~~~~~~~~~~~~~~~~
 
-**Function**: ``linalg.cholesky(A, upper=False)``
+**Function**: ``linalg.cholesky(input, upper=False, *, out=None)``
 
-**Description**: Computes the Cholesky decomposition of a symmetric positive-definite matrix, decomposing it into a lower triangular matrix L such that A = L @ L.T (or upper triangular matrix U such that A = U.T @ U if upper=True).
+**Description**: Computes the Cholesky factorization of real symmetric or complex Hermitian
+positive-definite matrices.
 
 **Parameters**:
 
-- ``A``: Input tensor (symmetric positive-definite matrix or batch of such matrices)
-- ``upper``: If True, returns an upper triangular matrix. If False (default), returns a lower triangular matrix.
+- ``input``: Positive-definite matrix (or batch) with shape ``(..., n, n)``.
+- ``upper``: If ``False`` (default), returns lower triangular ``L`` with ``A = L @ L.T``. If
+  ``True``, returns upper triangular ``U`` with ``A = U.T @ U``.
+- ``out``: Optional output tensor.
 
-**Returns**:
-
-- ``L``: Lower or upper triangular matrix(ces) such that A = L @ L.T (or U.T @ U)
+**Returns**: Triangular factor with shape ``(..., n, n)``.
 
 .. code-block:: python
 
     import riemann as rm
     import riemann.linalg as linalg
-    
-    # Cholesky decomposition of symmetric positive-definite matrix
+
     A = rm.randn(3, 3)
-    A = A @ A.T  # Make it symmetric positive-definite
+    A = A @ A.T  # symmetric positive-definite
     L = linalg.cholesky(A)
     print(L.shape)  # (3, 3)
-    
-    # Reconstruct matrix
-    A_reconstructed = L @ L.T
-    print(rm.allclose(A, A_reconstructed))  # True
-    
-    # Upper triangular Cholesky decomposition
+    print(rm.allclose(L @ L.T, A, rtol=1e-4, atol=1e-4))  # True
+
     U = linalg.cholesky(A, upper=True)
-    A_reconstructed_upper = U.T @ U
-    print(rm.allclose(A, A_reconstructed_upper))  # True
-    
-    # Batch Cholesky decomposition
+    print(rm.allclose(U.T @ U, A, rtol=1e-4, atol=1e-4))  # True
+
+    # Batched input
     A_batch = rm.randn(4, 3, 3)
-    A_batch = A_batch @ A_batch.transpose(1, 2)  # Make symmetric positive-definite
-    L_batch = linalg.cholesky(A_batch)
-    print(L_batch.shape)  # (4, 3, 3)
+    A_batch = A_batch @ A_batch.transpose(1, 2)
+    print(linalg.cholesky(A_batch).shape)  # (4, 3, 3)
 
-Norms and Vector Products
--------------------------
+Norms
+-----
 
-Vector Norms
+General Norm
 ~~~~~~~~~~~~
 
-**Function**: ``linalg.norm(x, ord=None)``
+**Function**: ``linalg.norm(A, ord=None, dim=None, keepdim=False, out=None, dtype=None)``
 
-**Description**: Computes the norm of a vector or matrix.
+**Description**: Computes vector, matrix, or multi-axis norms.
 
 **Parameters**:
 
-- ``x``: Input tensor (vector, matrix, or batch of vectors/matrices)
-- ``ord``: Norm order. For vectors: 1, 2, inf, etc. For matrices: 'fro' (Frobenius), 'nuc' (nuclear), 2 (spectral), etc.
+- ``A``: Input tensor.
+- ``ord``: Norm order.
 
-**Returns**:
+  - Vector norms: ``None`` or ``2`` (Euclidean), ``0``, ``1``, ``-1``, ``-2``, ``inf``, ``-inf``,
+    and other positive ``p``.
+  - Matrix norms: ``None`` or ``'fro'`` (Frobenius), ``'nuc'`` (nuclear), ``1``, ``-1``, ``2``,
+    ``-2``, ``inf``, ``-inf``.
 
-- Norm of the input tensor as a scalar or tensor of scalars for batches
+- ``dim``: Reduction dimension(s). May be an ``int``, a tuple/list of one or two dimensions, or
+  ``None`` (reduce over all elements).
+- ``keepdim``: Whether to retain the reduced dimensions, default ``False``.
+- ``out``: Optional output tensor.
+- ``dtype``: Optional output data type.
+
+**Returns**: The norm. Its shape depends on ``dim`` and ``keepdim``.
 
 .. code-block:: python
 
     import riemann as rm
     import riemann.linalg as linalg
-    
-    # Vector norms
+
     v = rm.randn(5)
-    
-    # L1 norm
-    l1_norm = linalg.norm(v, ord=1)
-    
-    # L2 norm (Euclidean norm)
-    l2_norm = linalg.norm(v, ord=2)
-    
-    # Infinity norm
-    inf_norm = linalg.norm(v, ord=float('inf'))
-    
-    print(l1_norm, l2_norm, inf_norm)
+    print(linalg.norm(v))                          # L2 norm
+    print(linalg.norm(v, ord=1))                   # L1 norm
+    print(linalg.norm(v, ord=float('inf')))        # infinity norm
 
-Matrix Norms
-~~~~~~~~~~~~
-
-.. code-block:: python
-
-    import riemann as rm
-    import riemann.linalg as linalg
-    
-    # Matrix norms
     A = rm.randn(3, 4)
-    
-    # Frobenius norm
-    frobenius_norm = linalg.norm(A, ord='fro')
-    
-    # Nuclear norm (sum of singular values)
-    nuclear_norm = linalg.norm(A, ord='nuc')
-    
-    # Spectral norm (maximum singular value)
-    spectral_norm = linalg.norm(A, ord=2)
-    
-    print(frobenius_norm, nuclear_norm, spectral_norm)
+    print(linalg.norm(A, ord='fro'))               # Frobenius norm
+    print(linalg.norm(A, ord='nuc'))               # nuclear norm
+    print(linalg.norm(A, ord=2))                   # spectral norm
+    print(linalg.norm(A, dim=1).shape)             # (3,)
 
-Inner Product
-~~~~~~~~~~~~~
+    # Batched multi-axis norm
+    A_batch = rm.randn(2, 3, 4)
+    print(linalg.norm(A_batch, ord='fro', dim=(-2, -1)).shape)   # (2,)
+    print(linalg.norm(A_batch, dim=(-2, -1), keepdim=True).shape)  # (2, 1, 1)
 
-**Function**: ``linalg.dot(a, b)``
+Vector Norm
+~~~~~~~~~~~
 
-**Description**: Computes the dot product of two vectors, or batch of vectors.
+**Function**: ``linalg.vector_norm(x, p=None, dim=None, keepdim=False, out=None, dtype=None)``
+
+**Description**: Computes vector norms only. Unlike ``norm``, the orders ``'fro'`` and ``'nuc'``
+are not accepted.
 
 **Parameters**:
 
-- ``a``: First input tensor (vector or batch of vectors)
-- ``b``: Second input tensor (vector or batch of vectors)
+- ``x``: Input tensor.
+- ``p``: Norm order: ``None`` or ``2`` (default), ``0``, ``1``, ``2``, ``-1``, ``-2``, ``inf``,
+  ``-inf``.
+- ``dim``: Dimension to reduce; an ``int`` or ``None``.
+- ``keepdim``, ``out``, ``dtype``: Same as in ``norm``.
 
-**Returns**:
-
-- Dot product of the input vectors as a scalar or tensor of scalars for batches
+**Returns**: Vector norm.
 
 .. code-block:: python
 
     import riemann as rm
     import riemann.linalg as linalg
-    
-    # Dot product between vectors
-    v1 = rm.randn(5)
-    v2 = rm.randn(5)
-    dot_product = linalg.dot(v1, v2)
-    
-    # Cosine similarity
-    cosine_sim = linalg.dot(v1, v2) / (linalg.norm(v1) * linalg.norm(v2))
-    
-    # Euclidean distance between vectors (using norm)
-    euclidean_dist = linalg.norm(v1 - v2)
-    
-    print(dot_product, cosine_sim, euclidean_dist)
 
-Vector Cross Product
-~~~~~~~~~~~~~~~~~~~~
+    v = rm.randn(5)
+    print(linalg.vector_norm(v))          # L2 norm
+    print(linalg.vector_norm(v, p=1))     # L1 norm
 
-**Function**: ``linalg.cross(a, b, dim=-1)``
+    A = rm.randn(3, 4)
+    print(linalg.vector_norm(A, p=2, dim=1).shape)  # (3,)
 
-**Description**: Computes the cross product of two 3-dimensional vectors.
+Matrix Norm
+~~~~~~~~~~~
+
+**Function**: ``linalg.matrix_norm(A, p=None, dim=None, keepdim=False, out=None, dtype=None)``
+
+**Description**: Computes matrix norms over two dimensions.
 
 **Parameters**:
 
-- ``a``: First input tensor (3D vector or batch of 3D vectors)
-- ``b``: Second input tensor (3D vector or batch of 3D vectors)
-- ``dim``: Dimension along which to compute the cross product (default: -1)
+- ``A``: Input tensor.
+- ``p``: ``None`` or ``'fro'`` (default), ``'nuc'``, ``1``, ``-1``, ``2``, ``-2``, ``inf``,
+  ``-inf``.
+- ``dim``: A tuple of two dimensions, or ``None`` (last two dimensions).
+- ``keepdim``, ``out``, ``dtype``: Same as in ``norm``.
 
-**Returns**:
-
-- Cross product of the input vectors as a tensor of the same shape
+**Returns**: Matrix norm.
 
 .. code-block:: python
 
     import riemann as rm
     import riemann.linalg as linalg
-    
-    # Cross product of 3D vectors
-    v1 = rm.tensor([1.0, 2.0, 3.0])
-    v2 = rm.tensor([4.0, 5.0, 6.0])
-    cross_product = linalg.cross(v1, v2)
-    print(cross_product)  # [-3.  6. -3.]
-    
-    # Batch cross product
-    v1_batch = rm.tensor([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]])
-    v2_batch = rm.tensor([[7.0, 8.0, 9.0], [10.0, 11.0, 12.0]])
-    cross_product_batch = linalg.cross(v1_batch, v2_batch)
-    print(cross_product_batch.shape)  # (2, 3)
+
+    A = rm.randn(3, 4)
+    print(linalg.matrix_norm(A))            # Frobenius norm
+    print(linalg.matrix_norm(A, p='nuc'))   # nuclear norm
+    print(linalg.matrix_norm(A, p=2))       # spectral norm
+
+    A_batch = rm.randn(2, 3, 4)
+    print(linalg.matrix_norm(A_batch, p='fro', dim=(1, 2)).shape)  # (2,)
 
 Linear Systems
 --------------
@@ -398,272 +543,155 @@ Linear Systems
 Solving Linear Systems
 ~~~~~~~~~~~~~~~~~~~~~~
 
-**Function**: ``linalg.solve(A, b)``
+**Function**: ``linalg.solve(A, B, *, left=True, out=None)``
 
-**Description**: Solves a linear system of equations Ax = b.
+**Description**: Solves ``A @ X = B`` (``left=True``, default) or ``X @ A = B``
+(``left=False``). ``B`` may be a vector, a batch of vectors, or a matrix (batch of matrices).
 
 **Parameters**:
 
-- ``A``: Coefficient matrix (square matrix or batch of square matrices)
-- ``b``: Right-hand side vector or matrix
+- ``A``: Square coefficient matrix (or batch) with shape ``(..., n, n)``.
+- ``B``: Right-hand side. ``left=True`` accepts ``(n,)``, ``(*, n)``, or ``(*, n, k)``;
+  ``left=False`` accepts ``(n,)``, ``(*, n)``, or ``(*, m, n)``.
+- ``left``: Solve direction, default ``True``.
+- ``out``: Optional output tensor.
 
-**Returns**:
-
-- Solution vector or matrix x such that Ax = b
+**Returns**: Solution ``X`` with the shape implied by ``B``.
 
 .. code-block:: python
 
     import riemann as rm
     import riemann.linalg as linalg
-    
-    # Solve Ax = b
+
     A = rm.randn(3, 3)
     b = rm.randn(3)
     x = linalg.solve(A, b)
     print(x.shape)  # (3,)
-    
-    # Verify solution
-    print(rm.allclose(A @ x, b))  # True
-    
-    # Solve batch linear systems
+    print(rm.allclose(A @ x, b, rtol=1e-4, atol=1e-4))  # True
+
+    # Matrix right-hand side
+    B = rm.randn(3, 2)
+    X = linalg.solve(A, B)
+    print(X.shape)  # (3, 2)
+
+    # Batched
     A_batch = rm.randn(10, 3, 3)
     b_batch = rm.randn(10, 3)
-    x_batch = linalg.solve(A_batch, b_batch)
-    print(x_batch.shape)  # (10, 3)
+    print(linalg.solve(A_batch, b_batch).shape)  # (10, 3)
 
-Least Squares Solutions
-~~~~~~~~~~~~~~~~~~~~~~~
+Triangular Solve
+~~~~~~~~~~~~~~~~
 
-**Function**: ``linalg.lstsq(A, b)``
+**Function**: ``linalg.solve_triangular(A, B, *, upper=False, unit_diagonal=False)``
 
-**Description**: Computes the least squares solution to a linear system Ax = b.
+**Description**: Solves triangular systems ``A @ X = B`` without forming ``A`` inverse in the
+common case. ``B`` is a matrix (or batch of matrices) with shape ``(..., n, p)``.
 
 **Parameters**:
 
-- ``A``: Coefficient matrix
-- ``b``: Right-hand side vector or matrix
+- ``A``: Triangular matrix (or batch) with shape ``(..., n, n)``.
+- ``B``: Right-hand side with shape ``(..., n, p)``.
+- ``upper``: Whether ``A`` is upper triangular, default ``False``.
+- ``unit_diagonal``: If ``True``, the diagonal of ``A`` is treated as ones.
 
-**Returns**:
-
-- Tuple containing the solution vector/matrix, residuals, rank, and singular values
-
-.. code-block:: python
-
-    import riemann as rm
-    import riemann.linalg as linalg
-    
-    # Solve overdetermined system Ax = b using least squares
-    A = rm.randn(5, 3)  # More equations than unknowns
-    b = rm.randn(5)
-    x = linalg.lstsq(A, b)
-    print(x[0].shape)  # (3,)
-    
-    # Solve underdetermined system Ax = b
-    A = rm.randn(3, 5)  # Fewer equations than unknowns
-    b = rm.randn(3)
-    x = linalg.lstsq(A, b)
-    print(x[0].shape)  # (5,)
-
-Special Matrices
-----------------
-
-Identity Matrix
-~~~~~~~~~~~~~~~
-
-.. code-block:: python
-
-    import riemann as rm
-    
-    # Create identity matrix
-    I = rm.eye(3)
-    print(I)  # 3x3 identity matrix
-    
-    # Batch identity matrices
-    I_batch = rm.eye(3, batch_shape=(4,))
-    print(I_batch.shape)  # (4, 3, 3)
-
-Diagonal Matrix
-~~~~~~~~~~~~~~~
-
-.. code-block:: python
-
-    import riemann as rm
-    
-    # Create diagonal matrix from vector
-    v = rm.randn(3)
-    D = rm.diag(v)
-    print(D.shape)  # (3, 3)
-    
-    # Extract diagonal from matrix
-    A = rm.randn(3, 3)
-    diag = rm.diag(A)
-    print(diag.shape)  # (3,)
-
-Triangular Matrix
-~~~~~~~~~~~~~~~~~
+**Returns**: Solution with the same shape as ``B``.
 
 .. code-block:: python
 
     import riemann as rm
     import riemann.linalg as linalg
-    
-    # Create upper triangular matrix
-    A = rm.randn(3, 3)
-    upper = linalg.triu(A)
-    print(upper)
-    
-    # Create lower triangular matrix
-    lower = linalg.tril(A)
-    print(lower)
 
-Examples
---------
+    L = rm.tensor([[2.0, 0.0, 0.0],
+                   [1.0, 3.0, 0.0],
+                   [4.0, 5.0, 6.0]])
+    B = rm.randn(3, 2)
 
-Principal Component Analysis (PCA)
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    X = linalg.solve_triangular(L, B)
+    print(X.shape)  # (3, 2)
+    print(rm.allclose(L @ X, B, rtol=1e-5, atol=1e-5))  # True
 
-.. code-block:: python
+    U = L.T
+    X = linalg.solve_triangular(U, B, upper=True)
+    print(rm.allclose(U @ X, B, rtol=1e-5, atol=1e-5))  # True
 
-    import riemann as rm
-    import riemann.linalg as linalg
-    
-    # Generate random data
-    X = rm.randn(100, 5)  # 100 samples, 5 features
-    
-    # Center data
-    X_centered = X - rm.mean(X, dim=0)
-    
-    # Compute covariance matrix
-    cov_matrix = linalg.matmul(X_centered.T, X_centered) / (X.shape[0] - 1.)
-    
-    # Compute eigenvalues and eigenvectors
-    eigenvalues, eigenvectors = linalg.eig(cov_matrix)
-    
-    # Sort eigenvalues in descending order
-    sorted_indices = rm.argsort(eigenvalues, descending=True)
-    eigenvalues = eigenvalues[sorted_indices]
-    eigenvectors = eigenvectors[:, sorted_indices]
-    
-    # Project data onto principal components
-    X_pca = linalg.matmul(X_centered, eigenvectors)
-    
-    print(X_pca.shape)  # (100, 5)
-    print("Explained variance ratio:", eigenvalues / rm.sum(eigenvalues))
-
-Linear Regression
-~~~~~~~~~~~~~~~~~
-
-.. code-block:: python
-
-    import riemann as rm
-    import riemann.linalg as linalg
-    
-    # Generate synthetic data
-    n_samples, n_features = 100, 5
-    X = rm.randn(n_samples, n_features)
-    true_weights = rm.randn(n_features)
-    y = linalg.matmul(X, true_weights) + 0.1 * rm.randn(n_samples)
-    
-    # Solve for weights using normal equations: w = (X^T X)^{-1} X^T y
-    XtX = linalg.matmul(X.T, X)
-    XtY = linalg.matmul(X.T, y)
-    weights = linalg.solve(XtX, XtY)
-    
-    # Calculate predictions and MSE
-    predictions = linalg.matmul(X, weights)
-    mse = rm.mean((predictions - y) ** 2)
-    
-    print("True weights:", true_weights)
-    print("Estimated weights:", weights)
-    print("MSE:", mse.item())
-
-Solving Differential Equations
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-
-.. code-block:: python
-
-    import riemann as rm
-    import riemann.linalg as linalg
-    
-    # Solve linear ODE system: dx/dt = Ax
-    # Use simple Euler method for numerical integration
-    
-    # Define system matrix
-    A = rm.tensor([[-1.0, 2.0], [0.0, -3.0]])
-    
-    # Initial condition
-    x0 = rm.tensor([1.0, 1.0])
-    
-    # Time parameters
-    dt = 0.01  # Time step
-    t_end = 1.0  # End time
-    num_steps = int(t_end / dt)
-    
-    # Perform numerical integration using Euler method
-    x = x0.clone()
-    solutions = [x.clone()]
-    
-    for i in range(num_steps):
-        # dx/dt = Ax, so x(t+dt) ≈ x(t) + dt * A * x(t)
-        dx = linalg.matmul(A, x)
-        x = x + dt * dx
-        solutions.append(x.clone())
-    
-    solutions = rm.stack(solutions)
-    print(solutions.shape)  # (101, 2)
-
-Kalman Filter
+Least Squares
 ~~~~~~~~~~~~~
 
+**Function**: ``linalg.lstsq(A, B, *, rcond=None, out=None)``
+
+**Description**: Solves the least-squares problem ``min_X ||A @ X - B||``.
+
+**Parameters**:
+
+- ``A``: Coefficient matrix (or batch) with shape ``(..., m, n)``.
+- ``B``: Right-hand side. ``(m,)`` is a single vector, ``(*, m)`` is a batch of vectors, and
+  ``(*, m, k)`` is a matrix right-hand side.
+- ``rcond``: Relative threshold for singular values, default ``max(m, n) * eps``.
+- ``out``: Optional tuple of output tensors.
+
+**Returns**: Tuple ``(X, residuals, rank, singular_values)``.
+
+- ``X``: Least-squares solution, shape ``(..., n)`` for vector ``B`` or ``(..., n, k)`` for
+  matrix ``B``.
+- ``residuals``: Sum of squared residuals per column, shape ``(*, k)`` (``(*, 1)`` for vector
+  ``B``). Empty ``(0,)`` when ``m <= n`` or the matrix is rank-deficient.
+- ``rank``: Numerical rank with shape ``(...)``.
+- ``singular_values``: Singular values of ``A`` in descending order, shape ``(..., min(m, n))``.
+
 .. code-block:: python
 
     import riemann as rm
     import riemann.linalg as linalg
-    
-    # Simplified Kalman Filter implementation
-    class KalmanFilter:
-        def __init__(self, F, H, Q, R, x0, P0):
-            self.F = F  # State transition matrix
-            self.H = H  # Measurement matrix
-            self.Q = Q  # Process noise covariance
-            self.R = R  # Measurement noise covariance
-            self.x = x0  # Initial state estimate
-            self.P = P0  # Initial error covariance
-        
-        def predict(self):
-            # Predict state
-            self.x = linalg.matmul(self.F, self.x)
-            # Predict error covariance
-            self.P = linalg.matmul(self.F, linalg.matmul(self.P, self.F.T)) + self.Q
-        
-        def update(self, z):
-            # Calculate Kalman gain
-            S = linalg.matmul(self.H, linalg.matmul(self.P, self.H.T)) + self.R
-            K = linalg.matmul(self.P, linalg.matmul(self.H.T, linalg.inv(S)))
-            
-            # Update state estimate
-            y = z - linalg.matmul(self.H, self.x)  # Innovation
-            self.x = self.x + linalg.matmul(K, y)
-            
-            # Update error covariance
-            I = rm.eye(self.P.shape[0])
-            self.P = linalg.matmul(I - linalg.matmul(K, self.H), self.P)
-    
-    # Example usage
-    F = rm.tensor([[1.0, 1.0], [0.0, 1.0]])  # State transition
-    H = rm.tensor([[1.0, 0.0]])              # Measurement
-    Q = 0.01 * rm.eye(2)                     # Process noise
-    R = 0.1 * rm.eye(1)                      # Measurement noise
-    x0 = rm.tensor([0.0, 0.0])                # Initial state
-    P0 = rm.eye(2)                            # Initial covariance
-    
-    kf = KalmanFilter(F, H, Q, R, x0, P0)
-    
-    # Simulated measurements
-    measurements = [rm.tensor([i + 0.1 * rm.randn(1).item()]) for i in range(10)]
-    
-    # Run filter
-    for z in measurements:
-        kf.predict()
-        kf.update(z)
-        print(f"State estimate: {kf.x}")
+
+    # Overdetermined system: more equations than unknowns
+    A = rm.randn(5, 3)
+    b = rm.randn(5)
+    X, residuals, rank, s = linalg.lstsq(A, b)
+    print(X.shape, residuals.shape, rank.shape, s.shape)  # (3,) (1,) () (3,)
+    print(rank)
+
+    # Underdetermined system: fewer equations than unknowns
+    A = rm.randn(3, 5)
+    b = rm.randn(3)
+    X, residuals, rank, s = linalg.lstsq(A, b)
+    print(X.shape)         # (5,)
+    print(residuals.shape)  # (0,)  because m <= n
+
+Related Matrix Helpers
+----------------------
+
+The following convenience functions live in the top-level ``riemann`` namespace and are often
+used together with ``riemann.linalg``.
+
+.. code-block:: python
+
+    import riemann as rm
+
+    # Identity matrix
+    I = rm.eye(3)
+    print(I.shape)  # (3, 3)
+
+    # Build a diagonal matrix from a vector, or extract the diagonal of a matrix
+    v = rm.randn(3)
+    print(rm.diag(v).shape)          # (3, 3)
+    print(rm.diag(rm.randn(3, 3)).shape)  # (3,)
+
+    # Upper and lower triangular parts
+    A = rm.randn(3, 3)
+    print(rm.triu(A).shape)  # (3, 3)
+    print(rm.tril(A).shape)  # (3, 3)
+
+Automatic Differentiation
+-------------------------
+
+Linear algebra functions are differentiable and can be used inside a computation graph.
+
+.. code-block:: python
+
+    import riemann as rm
+    import riemann.linalg as linalg
+
+    A = rm.randn(3, 3, requires_grad=True)
+    loss = linalg.norm(A @ A.T, ord='fro')
+    loss.backward()
+    print(A.grad.shape)  # (3, 3)

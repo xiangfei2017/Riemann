@@ -592,6 +592,85 @@ class TestLinalgInv(unittest.TestCase):
             linalg.pinv(grad_input, out=out_tensor)
 
 # 主函数
+    def test_det_batch_and_singular_gradient(self):
+        """det：批量梯度、近奇异精度与奇异矩阵梯度"""
+        if not TORCH_AVAILABLE:
+            return
+        rng = np.random.default_rng(0)
+        all_ok = True
+
+        # 批量：3D 输入 -> 每个批量的 det 梯度
+        A = rng.normal(size=(2, 3, 3)) + np.eye(3) * 4
+        A_rm = tensor(A, requires_grad=True)
+        linalg.det(A_rm).sum().backward()
+        A_t = torch.tensor(A, requires_grad=True)
+        torch.linalg.det(A_t).sum().backward()
+        ok = np.allclose(A_rm.grad._array, A_t.grad.numpy(),
+                         rtol=1e-6, atol=1e-8)
+        all_ok = all_ok and ok
+        if IS_RUNNING_AS_SCRIPT:
+            stats.add_result("det 批量梯度", ok)
+
+        # 近奇异但可逆：必须使用真实逆，不能被 pinv 阈值截断
+        A = np.diag([1.0, 1e-17])
+        A_rm = tensor(A, requires_grad=True)
+        linalg.det(A_rm).backward()
+        A_t = torch.tensor(A, requires_grad=True)
+        torch.linalg.det(A_t).backward()
+        ok = np.allclose(A_rm.grad._array, A_t.grad.numpy(),
+                         rtol=1e-6, atol=1e-12)
+        all_ok = all_ok and ok
+        if IS_RUNNING_AS_SCRIPT:
+            stats.add_result("det 近奇异梯度", ok)
+
+        # 奇异矩阵：det=0，梯度与 torch 一样为 0（不应报错）
+        A = np.array([[1.0, 2.0], [2.0, 4.0]])
+        A_rm = tensor(A, requires_grad=True)
+        linalg.det(A_rm).backward()
+        A_t = torch.tensor(A, requires_grad=True)
+        torch.linalg.det(A_t).backward()
+        ok = np.allclose(A_rm.grad._array, A_t.grad.numpy(),
+                         rtol=1e-6, atol=1e-8)
+        all_ok = all_ok and ok
+        if IS_RUNNING_AS_SCRIPT:
+            stats.add_result("det 奇异矩阵梯度", ok)
+
+        self.assertTrue(all_ok, "det 批量/近奇异/奇异梯度测试")
+
+    def test_pinv_hermitian_and_threshold(self):
+        """pinv：hermitian=True 与显式 atol/rtol 阈值"""
+        if not TORCH_AVAILABLE:
+            return
+        rng = np.random.default_rng(1)
+        all_ok = True
+        for cplx in (False, True):
+            B = rng.normal(size=(3, 3))
+            if cplx:
+                B = B + 1j * rng.normal(size=(3, 3))
+                H = B @ B.conj().T + 2 * np.eye(3)
+            else:
+                H = B @ B.T + 2 * np.eye(3)
+            P = linalg.pinv(tensor(H), hermitian=True)
+            Pt = torch.linalg.pinv(torch.tensor(H), hermitian=True)
+            ok = np.allclose(P.detach().cpu().numpy(),
+                             Pt.detach().cpu().numpy(), rtol=1e-5, atol=1e-7)
+            all_ok = all_ok and ok
+            if IS_RUNNING_AS_SCRIPT:
+                stats.add_result("pinv hermitian=True %s"
+                                 % ("复数" if cplx else "实数"), ok)
+
+        A = np.diag([1.0, 1e-3, 0.0])
+        for kw in ({}, {'rtol': 1e-2}, {'atol': 5e-4}):
+            P = linalg.pinv(tensor(A), **kw)
+            Pt = torch.linalg.pinv(torch.tensor(A), **kw)
+            ok = np.allclose(P.detach().cpu().numpy(),
+                             Pt.detach().cpu().numpy(), rtol=1e-5, atol=1e-8)
+            all_ok = all_ok and ok
+            if IS_RUNNING_AS_SCRIPT:
+                stats.add_result("pinv 阈值 %s" % str(kw), ok)
+
+        self.assertTrue(all_ok, "pinv hermitian/阈值测试")
+
 if __name__ == "__main__":
     IS_RUNNING_AS_SCRIPT = True
     

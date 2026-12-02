@@ -343,7 +343,7 @@ def gradient_for_decomp(A, decomp_func_name, case_name, mode='reduced'):
             gradients = []
             
             # 对Q和R分别计算梯度
-            for component in results:
+            for comp_idx, component in enumerate(results):
                 # 重置梯度
                 if tensor.grad is not None:
                     tensor.grad.zero_()
@@ -355,8 +355,16 @@ def gradient_for_decomp(A, decomp_func_name, case_name, mode='reduced'):
                     gradients.append(None)
                     continue
                 
-                # 计算标量值 - 确保正确处理批量矩阵
-                scalar = (component.abs()**2.0).sum()
+                # 随机投影标量：用确定性的非对称权重，避免 ||Q||^2、||R||^2 这类
+                # 特殊损失掩盖 VJP 错误；同一形状两侧生成一致的投影
+                grid = np.arange(int(np.prod(component.shape)), dtype=np.float64)
+                grid = grid.reshape(component.shape)
+                proj = np.cos(grid * 0.7 + comp_idx) + np.sin(grid * 1.3 + comp_idx)
+                if np.iscomplexobj(A):
+                    proj = proj + 1j * np.sin(grid * 0.9 + comp_idx)
+                proj_t = (torch.tensor(proj) if isinstance(component, torch.Tensor)
+                          else rm.tensor(proj))
+                scalar = (component * proj_t).sum().real
                 
                 # 反向传播 - 对于最后一个组件，不需要retain_graph
                 retain_graph = (component is not results[-1])

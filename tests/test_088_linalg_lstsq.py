@@ -596,6 +596,95 @@ class TestLinalgLstsq(unittest.TestCase):
                 print(f"测试用例: {case_name} - {Colors.FAIL}错误{Colors.ENDC} ({time_taken:.4f}秒) - {str(e)}")
             raise
 
+    def test_lstsq_residuals_and_broadcast(self):
+        """lstsq：残差形状/空残差、批量广播与形状错误（与 torch 对齐）"""
+        if not TORCH_AVAILABLE:
+            return
+        rng = np.random.default_rng(0)
+        cases = [
+            ((5, 3), (5, 2), 'tall mat'),
+            ((5, 3), (5,), 'tall vec'),
+            ((3, 5), (3, 2), 'wide mat'),
+            ((2, 5, 3), (2, 5, 2), 'batch mat'),
+            ((2, 5, 3), (2, 5), 'batch vec'),
+            ((2, 5, 3), (1, 5, 2), 'batch broadcast'),
+        ]
+        all_ok = True
+        for shapes, bshape, name in cases:
+            A = rng.normal(size=shapes)
+            B = rng.normal(size=bshape)
+            X, res, rank, S = rm_lstsq(rm.tensor(A), rm.tensor(B))
+            Xt, rest, rankt, St = torch_lstsq(
+                torch.tensor(A), torch.tensor(B), driver='gelsd')
+            ok = (tuple(X.shape) == tuple(Xt.shape)
+                  and tuple(res.shape) == tuple(rest.shape)
+                  and np.allclose(X.detach().cpu().numpy(),
+                                  Xt.detach().cpu().numpy(),
+                                  rtol=1e-4, atol=1e-5)
+                  and np.array_equal(rank.detach().cpu().numpy(),
+                                     rankt.detach().cpu().numpy()))
+            if rest.numel() > 0:
+                ok = ok and np.allclose(res.detach().cpu().numpy(),
+                                        rest.detach().cpu().numpy(),
+                                        rtol=1e-4, atol=1e-5)
+            if IS_RUNNING_AS_SCRIPT:
+                stats.add_result(name, ok)
+                print(f"  子用例: {name} - "
+                      f"{Colors.OKGREEN if ok else Colors.FAIL}"
+                      f"{'通过' if ok else '失败'}{Colors.ENDC}")
+            all_ok = all_ok and ok
+
+        # 秩亏：残差应为空张量 (0,)
+        u = rng.normal(size=5); v = rng.normal(size=3)
+        A = np.outer(u, v); B = rng.normal(size=(5, 2))
+        X, res, rank, S = rm_lstsq(rm.tensor(A), rm.tensor(B))
+        Xt, rest, rankt, St = torch_lstsq(
+            torch.tensor(A), torch.tensor(B), driver='gelsd')
+        ok = (tuple(res.shape) == (0,) and tuple(rest.shape) == (0,)
+              and int(rank.detach().cpu().numpy()) == int(rankt))
+        all_ok = all_ok and ok
+        if IS_RUNNING_AS_SCRIPT:
+            stats.add_result("rank-def 空残差", ok)
+
+        # B(m,) 与批量 A：与 torch 一样报错
+        try:
+            rm_lstsq(rm.tensor(rng.normal(size=(2, 5, 3))),
+                     rm.tensor(rng.normal(size=5)))
+            ok = False
+        except RuntimeError:
+            ok = True
+        all_ok = all_ok and ok
+        if IS_RUNNING_AS_SCRIPT:
+            stats.add_result("批量 A + 1D B 报错", ok)
+
+        self.assertTrue(all_ok, "lstsq 残差/广播测试")
+
+    def test_lstsq_batch_gradients(self):
+        """lstsq：批量 A/B 的梯度与 torch 一致"""
+        if not TORCH_AVAILABLE:
+            return
+        rng = np.random.default_rng(1)
+        A = rng.normal(size=(2, 6, 3))
+        B = rng.normal(size=(2, 6, 2))
+        A_rm = rm.tensor(A, requires_grad=True)
+        B_rm = rm.tensor(B, requires_grad=True)
+        X, _, _, _ = rm_lstsq(A_rm, B_rm)
+        G = rng.normal(size=X.shape)
+        (X * rm.tensor(G)).sum().backward()
+
+        A_t = torch.tensor(A, requires_grad=True)
+        B_t = torch.tensor(B, requires_grad=True)
+        Xt, _, _, _ = torch_lstsq(A_t, B_t, driver='gelsd')
+        (Xt * torch.tensor(G)).sum().backward()
+
+        ok = (np.allclose(A_rm.grad._array, A_t.grad.numpy(),
+                          rtol=1e-4, atol=1e-6)
+              and np.allclose(B_rm.grad._array, B_t.grad.numpy(),
+                              rtol=1e-4, atol=1e-6))
+        if IS_RUNNING_AS_SCRIPT:
+            stats.add_result("lstsq 批量梯度", ok)
+        self.assertTrue(ok, "lstsq 批量梯度测试")
+
 if __name__ == "__main__":
     clear_screen()
     

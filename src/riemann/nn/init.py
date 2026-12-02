@@ -90,23 +90,28 @@ def _get_array_lib(tensor: TN):
 
 def _no_grad_uniform_(tensor: TN, a: float, b: float) -> TN:
     """无梯度均匀分布初始化 (Uniform Initialization without Gradient)"""
+    if tensor.dtype.kind not in ('f', 'c'):
+        raise NotImplementedError(f"uniform_() is not implemented for '{tensor.dtype}'")
     arrlib = _get_array_lib(tensor)
-    if tensor.device.type == 'cpu':
-        tensor._array[:] = arrlib.random.uniform(a, b, tensor.shape).astype(tensor.dtype)
-    else:
-        with cp.cuda.Device(tensor.device.index):
-            tensor._array[:] = arrlib.random.uniform(a, b, tensor.shape).astype(tensor.dtype)
+    with device_context(tensor):
+        vals = arrlib.random.uniform(a, b, tensor.shape)
+        if tensor.dtype.kind == 'c':
+            # 复数实部、虚部分别采样，与 torch 一致
+            vals = vals + 1j * arrlib.random.uniform(a, b, tensor.shape)
+        tensor._array[:] = vals.astype(tensor.dtype)
     return tensor
 
 
 def _no_grad_normal_(tensor: TN, mean: float, std: float) -> TN:
     """无梯度正态分布初始化 (Normal Initialization without Gradient)"""
+    if tensor.dtype.kind not in ('f', 'c'):
+        raise NotImplementedError(f"normal_() is not implemented for '{tensor.dtype}'")
     arrlib = _get_array_lib(tensor)
-    if tensor.device.type == 'cpu':
-        tensor._array[:] = arrlib.random.normal(mean, std, tensor.shape).astype(tensor.dtype)
-    else:
-        with cp.cuda.Device(tensor.device.index):
-            tensor._array[:] = arrlib.random.normal(mean, std, tensor.shape).astype(tensor.dtype)
+    with device_context(tensor):
+        vals = arrlib.random.normal(mean, std, tensor.shape)
+        if tensor.dtype.kind == 'c':
+            vals = vals + 1j * arrlib.random.normal(mean, std, tensor.shape)
+        tensor._array[:] = vals.astype(tensor.dtype)
     return tensor
 
 
@@ -143,7 +148,7 @@ def _no_grad_trunc_normal_(
 
     # 使用逆CDF变换得到截断标准正态
     # erfinv(x) = sqrt(2) * inverse_cdf((x+1)/2)
-    normal_vals = math.sqrt(2.0) * std * _erfinv(uniform_vals) + mean
+    normal_vals = math.sqrt(2.0) * std * _erfinv(uniform_vals, arrlib) + mean
     
     # 裁剪确保在正确范围内
     normal_vals = arrlib.clip(normal_vals, a, b)
@@ -152,21 +157,87 @@ def _no_grad_trunc_normal_(
     return tensor
 
 
-def _erfinv(x):
-    """逆误差函数 (Inverse Error Function)
-    
-    使用近似方法计算erfinv。
+# Acklam 逆正态 CDF 近似系数（https://web.archive.org/web/20151030215612/http://home.online.no/~pjacklam/notes/invnorm/）
+_A1 = -3.969683028665376e+01
+_A2 = 2.209460984245205e+02
+_A3 = -2.759285104469687e+02
+_A4 = 1.383577518672690e+02
+_A5 = -3.066479806614716e+01
+_A6 = 2.506628277459239e+00
+_B1 = -5.447609879822406e+01
+_B2 = 1.615858368580409e+02
+_B3 = -1.556989798598866e+02
+_B4 = 6.680131188771972e+01
+_B5 = -1.328068155288572e+01
+_C1 = -7.784894002430293e-03
+_C2 = -3.223964580411365e-01
+_C3 = -2.400758277161838e+00
+_C4 = -2.549732539343734e+00
+_C5 = 4.374664141464968e+00
+_C6 = 2.938163982698783e+00
+_D1 = 7.784695709041462e-03
+_D2 = 3.224671290700398e-01
+_D3 = 2.445134137142996e+00
+_D4 = 3.754408661907416e+00
+_ERFINV_PLOW = 0.02425
+
+
+def _erfinv_numpy(x):
+    """Acklam 有理近似求逆误差函数，仅依赖 numpy，最大误差约 1e-9。
+
+    erfinv(x) = sqrt(2) * Φ⁻¹((x+1)/2)，其中 Φ⁻¹ 用 Acklam 近似。
     """
-    # 使用numpy的erfinv（如果可用）或近似实现
-    if hasattr(np, 'erfinv'):
-        return np.erfinv(x)
-    else:
-        # 简单的近似实现
-        # 基于Winitzki的近似公式
-        a = 8 * (np.pi - 3) / (3 * np.pi * (4 - np.pi))
-        y = np.log(1 - x * x)
-        z = 2 / (np.pi * a) + y / 2
-        return np.sign(x) * np.sqrt(np.sqrt(z * z - y / a) - z)
+    x = np.asarray(x, dtype=np.float64)
+    shape = x.shape
+    p = np.clip(
+        (x.ravel() + 1.0) / 2.0,
+        np.finfo(np.float64).tiny,
+        1.0 - np.finfo(np.float64).eps,
+    )
+    res = np.empty_like(p)
+
+    low = p < _ERFINV_PLOW
+    high = p > 1.0 - _ERFINV_PLOW
+    mid = ~(low | high)
+
+    q = np.sqrt(-2.0 * np.log(p[low]))
+    res[low] = (
+        (((((_C1 * q + _C2) * q + _C3) * q + _C4) * q + _C5) * q + _C6)
+        / ((((_D1 * q + _D2) * q + _D3) * q + _D4) * q + 1.0)
+    )
+
+    q = p[mid] - 0.5
+    r = q * q
+    res[mid] = (
+        (((((_A1 * r + _A2) * r + _A3) * r + _A4) * r + _A5) * r + _A6) * q
+        / (((((_B1 * r + _B2) * r + _B3) * r + _B4) * r + _B5) * r + 1.0)
+    )
+
+    q = np.sqrt(-2.0 * np.log(1.0 - p[high]))
+    res[high] = -(
+        (((((_C1 * q + _C2) * q + _C3) * q + _C4) * q + _C5) * q + _C6)
+        / ((((_D1 * q + _D2) * q + _D3) * q + _D4) * q + 1.0)
+    )
+
+    res = (res / np.sqrt(2.0)).reshape(shape)
+    res = np.where(x >= 1.0, np.inf, res)
+    res = np.where(x <= -1.0, -np.inf, res)
+    return np.where(np.abs(x) > 1.0, np.nan, res)
+
+
+def _erfinv(x, arrlib):
+    """逆误差函数 (Inverse Error Function)
+
+    仅依赖 numpy / cupy：CPU 用 Acklam 近似（最大误差约 1e-9），
+    GPU 优先用 cupy 自带的 cupyx.scipy.special.erfinv，缺失时回落到 CPU 近似。
+    """
+    if arrlib is np:
+        return _erfinv_numpy(x)
+    try:
+        from cupyx.scipy.special import erfinv as _cupy_erfinv
+        return _cupy_erfinv(x)
+    except ImportError:
+        return arrlib.asarray(_erfinv_numpy(arrlib.asnumpy(x)))
 
 
 def _no_grad_fill_(tensor: TN, val: float) -> TN:
@@ -377,10 +448,10 @@ def eye_(tensor: TN) -> TN:
     if tensor.ndim != 2:
         raise ValueError("Only tensors with 2 dimensions are supported")
     
-    # 直接操作底层数据，与PyTorch的out参数行为一致
+    # 直接操作底层数据，与PyTorch的out参数行为一致（原地写入，保留视图共享）
     arrlib = np if tensor.device.type == 'cpu' else cp
     with device_context(tensor):
-        tensor._array = arrlib.eye(tensor.shape[0], tensor.shape[1], dtype=tensor.dtype)
+        tensor._array[...] = arrlib.eye(tensor.shape[0], tensor.shape[1], dtype=tensor.dtype)
     return tensor
 
 
@@ -415,27 +486,28 @@ def dirac_(tensor: TN, groups: int = 1) -> TN:
     out_chans_per_grp = sizes[0] // groups
     min_dim = min(out_chans_per_grp, sizes[1])
 
-    tensor.zero_()
+    with no_grad():
+        tensor.zero_()
 
-    for g in range(groups):
-        for d in range(min_dim):
-            if dimensions == 3:  # 时序卷积
-                tensor[g * out_chans_per_grp + d, d, tensor.shape[2] // 2] = 1
-            elif dimensions == 4:  # 空间卷积
-                tensor[
-                    g * out_chans_per_grp + d,
-                    d,
-                    tensor.shape[2] // 2,
-                    tensor.shape[3] // 2,
-                ] = 1
-            else:  # 体积卷积
-                tensor[
-                    g * out_chans_per_grp + d,
-                    d,
-                    tensor.shape[2] // 2,
-                    tensor.shape[3] // 2,
-                    tensor.shape[4] // 2,
-                ] = 1
+        for g in range(groups):
+            for d in range(min_dim):
+                if dimensions == 3:  # 时序卷积
+                    tensor[g * out_chans_per_grp + d, d, tensor.shape[2] // 2] = 1
+                elif dimensions == 4:  # 空间卷积
+                    tensor[
+                        g * out_chans_per_grp + d,
+                        d,
+                        tensor.shape[2] // 2,
+                        tensor.shape[3] // 2,
+                    ] = 1
+                else:  # 体积卷积
+                    tensor[
+                        g * out_chans_per_grp + d,
+                        d,
+                        tensor.shape[2] // 2,
+                        tensor.shape[3] // 2,
+                        tensor.shape[4] // 2,
+                    ] = 1
     return tensor
 
 
@@ -653,30 +725,29 @@ def orthogonal_(tensor: TN, gain: float = 1.0) -> TN:
     
     rows = tensor.shape[0]
     cols = int(total_size // rows)
-    
-    # 创建随机矩阵
-    flattened = np.random.normal(0, 1, (rows, cols)).astype(tensor.dtype)
-    
-    if rows < cols:
-        flattened = flattened.T
-    
-    # 计算QR分解
-    q, r = np.linalg.qr(flattened)
-    
-    # 使Q均匀分布
-    d = np.diag(r)
-    ph = np.sign(d)
-    q = q * ph
-    
-    if rows < cols:
-        q = q.T
-    
-    # 复制到tensor
-    if tensor.device.type == 'cpu':
+
+    arrlib = _get_array_lib(tensor)
+    with device_context(tensor):
+        # 使用张量所在设备的 RNG 与 QR（与 rand/randn 一致，manual_seed 对 cupy 生效）
+        flattened = arrlib.random.normal(0, 1, (rows, cols)).astype(tensor.dtype)
+
+        if rows < cols:
+            flattened = flattened.T
+
+        # 计算QR分解
+        q, r = arrlib.linalg.qr(flattened)
+
+        # 使Q均匀分布
+        d = arrlib.diag(r)
+        ph = arrlib.sign(d)
+        q = q * ph
+
+        if rows < cols:
+            q = q.T
+
         tensor._array[:] = q.reshape(tensor.shape)
-    else:
-        tensor._array[:] = cp.asarray(q.reshape(tensor.shape))
-    tensor.mul_(gain)
+    with no_grad():
+        tensor.mul_(gain)
     return tensor
 
 
@@ -701,16 +772,19 @@ def sparse_(tensor: TN, sparsity: float, std: float = 0.01) -> TN:
     if tensor.ndim != 2:
         raise ValueError("Only tensors with 2 dimensions are supported")
 
+    if not 0 <= sparsity <= 1.0:
+        raise ValueError("sparsity must be between 0. and 1.")
+
     rows, cols = tensor.shape
     num_zeros = int(math.ceil(sparsity * rows))
 
     _no_grad_normal_(tensor, 0, std)
-    arrlib = _get_array_lib(tensor)
-    for col_idx in range(cols):
-        row_indices = list(range(rows))
-        import random
-        random.shuffle(row_indices)
-        zero_indices = row_indices[:num_zeros]
-        for idx in zero_indices:
-            tensor[idx, col_idx] = 0
+    with no_grad():
+        for col_idx in range(cols):
+            row_indices = list(range(rows))
+            import random
+            random.shuffle(row_indices)
+            zero_indices = row_indices[:num_zeros]
+            for idx in zero_indices:
+                tensor[idx, col_idx] = 0
     return tensor

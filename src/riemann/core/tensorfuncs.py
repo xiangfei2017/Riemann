@@ -769,6 +769,7 @@ def ceil(x:TN)->TN:
     """
     if not isinstance(x, TN):
         raise TypeError(f"ceil(): argument 'input' (position 1) must be Tensor, not {type(x).__name__}")
+    _reject_complex('ceil', x)
     arrlib = x._get_array_lib()
     return as_tensor(arrlib.ceil(x._array),device=x.device)
 
@@ -785,6 +786,7 @@ def trunc(x:TN)->TN:
     """
     if not isinstance(x, TN):
         raise TypeError(f"trunc(): argument 'input' (position 1) must be Tensor, not {type(x).__name__}")
+    _reject_complex('trunc', x)
     arrlib = x._get_array_lib()
     return as_tensor(arrlib.trunc(x._array),device=x.device)
 
@@ -799,6 +801,7 @@ def round(x:TN)->TN:
         TypeError: 入参不是 TN（与 torch 一致，不做隐式转换）
     """
     _require_tn(x, 'round')
+    _reject_complex('round', x)
     return as_tensor(x._array.round(),device=x.device)
 
 def square(x:TN)->TN:
@@ -1662,7 +1665,8 @@ def _topk_jvp(frame, result_tensor: TN):
 
 
 def _var_jvp(frame, result_tensor: TN):
-    """方差 JVP：y = Σ(x−mean)²/(n−ddof) → y_t = 2Σ((x−mean)·x_t)/(n−ddof)。"""
+    """方差 JVP：y = Σ|x−mean|²/(n−ddof) → y_t = 2Re(Σ(conj(x−mean)·x_t))/(n−ddof)。
+    实数时 conj / real 返回自身，公式自动退化为 2Σ((x−mean)·x_t)/(n−ddof)。"""
     x = result_tensor.fromvars[0]
     x_t = frame.tangent(x)
     if x_t is None:
@@ -1678,7 +1682,8 @@ def _var_jvp(frame, result_tensor: TN):
             n *= x.shape[d]
     ddof = 1 if unbiased else 0
     x_mean = mean(x, dim=dim, keepdim=True)
-    numerator = sum((x - x_mean) * x_t, dim=dim, keepdim=keepdim)
+    # 实数张量的 conj / real 均为恒等操作，无需按 dtype 分支
+    numerator = sum((x - x_mean).conj() * x_t, dim=dim, keepdim=keepdim).real
     return numerator * (2.0 / (n - ddof))
 
 
@@ -1716,6 +1721,21 @@ def log(x:TN)->TN:
     return ret
 
 
+def _log1p_grad(result_tensor: TN):
+    """log1p 梯度：d/dx log(1+x) = 1/(1+x)，复数按 Wirtinger 约定取共轭。"""
+    x = result_tensor.fromvars[0]
+    return (result_tensor._grad_value * (1. / (1. + x).conj()),)
+
+
+def _log1p_jvp(frame, result_tensor: TN):
+    """log1p JVP：y = log(1+x) → y_t = x_t / (1+x)。"""
+    x = result_tensor.fromvars[0]
+    x_t = frame.tangent(x)
+    if x_t is not None:
+        return x_t / (1. + x)
+    return None
+
+
 @api_registry.register
 def log1p(x: TN) -> TN:    
     """
@@ -1737,7 +1757,19 @@ def log1p(x: TN) -> TN:
         >>> b = tensor([[0.0, 1.0], [2.0, 3.0]])
         >>> log1p(b)  # 返回[[0.0, 0.693], [1.099, 1.386]]
     """
-    return log(x + 1.0)  # 复用现有log函数
+    _require_tn(x, 'log1p')
+    arrlib = x._get_array_lib()
+    # 直接用底层 log1p：log(1+x) 在 |x| 很小时会因 1+x 的舍入丢失精度
+    result_data = arrlib.log1p(x._array)
+    requires_grad = (is_grad_enabled() and x.requires_grad)
+    ret = TN(result_data, requires_grad)
+
+    if requires_grad or forward_ad_trace_active():
+        ret.fromvars = (x,)
+        ret._grad_rule = _log1p_grad
+        ret._jvp_rule = _log1p_jvp
+
+    return ret
 
 
 @api_registry.register
@@ -2132,7 +2164,10 @@ def logsumexp(x: TN, dim: int | tuple | None = None, keepdim: bool = False) -> T
     # 用实部最大值做平移：对复数同样成立（exp 沿实部方向增长）
     mx = x._array.real.max(axis=dim, keepdims=True)
     mx_safe = arrlib.where(mx == float('-inf'), 0.0, mx)
-    lse = arrlib.log(arrlib.exp(x._array - mx_safe).sum(axis=dim, keepdims=keepdim))
+    ex_sum = arrlib.exp(x._array - mx_safe).sum(axis=dim, keepdims=keepdim)
+    # 全 -inf 组的 exp 之和为 0，log(0) 会告警；把入参换成 1 消除告警，
+    # 结果仍由 shift(-inf) 得到 -inf（与 torch 一致）
+    lse = arrlib.log(arrlib.where(ex_sum == 0, 1.0, ex_sum))
     shift = mx if keepdim else mx.squeeze(axis=dim)
     data = lse + shift
 
@@ -2758,6 +2793,7 @@ def sort(input: TN, dim: int = -1, descending: bool = False, stable: bool = Fals
         
     注意: 当使用out参数时，不支持自动微分
     """
+    _reject_complex('sort', input)
     # 确保dim在有效范围内
     if dim < -input.ndim or dim >= input.ndim:
         raise IndexError(f"Dimension out of range (expected to be in range of [-{input.ndim}, {input.ndim-1}], got {dim})")

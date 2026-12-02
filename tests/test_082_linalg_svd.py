@@ -674,6 +674,123 @@ class TestLinalgSVD(unittest.TestCase):
                 print(f"测试用例: {case_name} - {Colors.FAIL}错误{Colors.ENDC} ({time_taken:.4f}秒) - {str(e)}")
             raise
     
+    def test_svd_batch_gradients(self):
+        """批量 SVD 梯度：覆盖 full_matrices=True 时的 S 梯度"""
+        case_name = "批量SVD梯度测试"
+        start_time = time.time()
+        if not TORCH_AVAILABLE:
+            if IS_RUNNING_AS_SCRIPT:
+                print(f"{Colors.WARNING}跳过：PyTorch不可用{Colors.ENDC}")
+            return
+        try:
+            rng = np.random.default_rng(0)
+            # (形状, full_matrices, 是否复数)
+            cases = [((2, 4, 3), False, False),
+                     ((2, 4, 3), True, False),
+                     ((2, 3, 4), False, False),
+                     ((2, 4, 3), True, True)]
+            all_passed = True
+            for shape, full, cplx in cases:
+                A = rng.normal(size=shape)
+                if cplx:
+                    A = A + 1j * rng.normal(size=shape)
+                case_ok = True
+                for which in ('U', 'S', 'Vh'):
+                    # 相位无关损失，避免奇异向量符号/相位规范影响比较
+                    A_rm = rm.tensor(A.copy(), requires_grad=True)
+                    U, S, Vh = rm_svd(A_rm, full_matrices=full)
+                    target = {'U': U, 'S': S, 'Vh': Vh}[which]
+                    ((target.abs().sum() if which != 'S' else S.sum())
+                     ).backward()
+                    g_rm = A_rm.grad.detach().cpu().numpy()
+
+                    A_t = torch.tensor(A.copy(), requires_grad=True)
+                    Ut, St, Vht = torch_svd(A_t, full_matrices=full)
+                    tt = {'U': Ut, 'S': St, 'Vh': Vht}[which]
+                    ((tt.abs().sum() if which != 'S' else St.sum())
+                     ).backward()
+                    g_t = A_t.grad.detach().cpu().numpy()
+                    case_ok = case_ok and np.allclose(
+                        g_rm, g_t, rtol=1e-3, atol=1e-3)
+
+                label = f"{shape} full={full} {'复数' if cplx else '实数'}"
+                if IS_RUNNING_AS_SCRIPT:
+                    stats.add_result(label, case_ok)
+                    print(f"  子用例: {label} - "
+                          f"{Colors.OKGREEN if case_ok else Colors.FAIL}"
+                          f"{'通过' if case_ok else '失败'}{Colors.ENDC}")
+                all_passed = all_passed and case_ok
+            self.assertTrue(all_passed, case_name)
+        except Exception as e:
+            if IS_RUNNING_AS_SCRIPT:
+                stats.add_result(case_name, False, [str(e)])
+            raise
+
+    def test_svd_jvp(self):
+        """SVD JVP：单/批量、full 两种布局，按前向规范对齐后与 torch 对比"""
+        case_name = "SVD JVP测试"
+        start_time = time.time()
+        if not TORCH_AVAILABLE:
+            if IS_RUNNING_AS_SCRIPT:
+                print(f"{Colors.WARNING}跳过：PyTorch不可用{Colors.ENDC}")
+            return
+        try:
+            rng = np.random.default_rng(1)
+            cases = [((4, 3), False, False),
+                     ((4, 3), True, False),
+                     ((3, 4), False, False),
+                     ((2, 4, 3), False, False),
+                     ((2, 4, 3), True, False),
+                     ((2, 4, 3), False, True)]
+            all_passed = True
+            for shape, full, cplx in cases:
+                A = rng.normal(size=shape)
+                dA = rng.normal(size=shape)
+                if cplx:
+                    A = A + 1j * rng.normal(size=shape)
+                    dA = dA + 1j * rng.normal(size=shape)
+
+                # 前向规范：用 U 的列符号/相位把 torch 对齐到 riemann
+                U, S, Vh = rm_svd(rm.tensor(A), full_matrices=full)
+                Ut, St, Vht = torch_svd(torch.tensor(A), full_matrices=full)
+                r = min(shape[-2], shape[-1])
+                Ul = U.detach().cpu().numpy()[..., :, :r]
+                Utl = Ut.detach().cpu().numpy()[..., :, :r]
+                c = np.sum(np.conj(Utl) * Ul, axis=-2)
+                c = c / np.maximum(np.abs(c), 1e-30)
+
+                case_ok = True
+                for which, idx in (('U', 0), ('S', 1), ('Vh', 2)):
+                    _, j = rm.func.jvp(
+                        lambda a: rm_svd(a, full_matrices=full)[idx],
+                        (rm.tensor(A),), (rm.tensor(dA),))
+                    _, t = torch.func.jvp(
+                        lambda a: torch_svd(a, full_matrices=full)[idx],
+                        (torch.tensor(A),), (torch.tensor(dA),))
+                    j = j.detach().cpu().numpy()
+                    t = t.detach().cpu().numpy()
+                    if which == 'U':
+                        j = j[..., :, :r]
+                        t = t[..., :, :r] * c[..., None, :]
+                    elif which == 'Vh':
+                        j = j[..., :r, :]
+                        t = t[..., :r, :] * c[..., :, None]
+                    case_ok = case_ok and np.allclose(
+                        j, t, rtol=1e-3, atol=1e-3)
+
+                label = f"{shape} full={full} {'复数' if cplx else '实数'}"
+                if IS_RUNNING_AS_SCRIPT:
+                    stats.add_result(label, case_ok)
+                    print(f"  子用例: {label} - "
+                          f"{Colors.OKGREEN if case_ok else Colors.FAIL}"
+                          f"{'通过' if case_ok else '失败'}{Colors.ENDC}")
+                all_passed = all_passed and case_ok
+            self.assertTrue(all_passed, case_name)
+        except Exception as e:
+            if IS_RUNNING_AS_SCRIPT:
+                stats.add_result(case_name, False, [str(e)])
+            raise
+
     def test_svd_output_shape(self):
         """测试SVD的输出形状"""
         case_name = "SVD输出形状测试"

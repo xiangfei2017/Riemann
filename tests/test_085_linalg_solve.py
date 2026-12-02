@@ -166,599 +166,380 @@ class StatisticsCollector:
 # 创建统计收集器实例
 stats = StatisticsCollector()
 
-# 验证AX=B的函数
-def verify_solution(A, X, B, rtol=1e-5, atol=1e-5):
-    """验证AX=B的解是否正确（left=True的情况）"""
-    try:
-        # 只有批量1D向量需要特殊处理，其他情况都直接使用 A @ X
-        
-        # 情况1：批量1D向量 - B是(batch, n) 且 A是3D批量矩阵
-        if len(B.shape) >= 2 and B.shape[-1] != 1:
-            # 使用(A @ X.unsqueeze(-1)).squeeze(-1)验证
-            verification_batch = (A @ X.unsqueeze(-1)).squeeze(-1)
-            result = rm.allclose(verification_batch, B, rtol=rtol, atol=atol)
-            if not result and IS_RUNNING_AS_SCRIPT:
-                print(f"A shape: {A.shape}, X shape: {X.shape}, B shape: {B.shape}")
-                print(f"verification_batch shape: {verification_batch.shape}")
-                print(f"verification_batch: {verification_batch.detach().numpy()}")
-                print(f"B: {B.detach().numpy()}")
-                print(f"差值: {rm.abs(verification_batch - B).detach().numpy()}")
-            return result
-        
-        # 情况2：其他所有情况 - 直接使用 A @ X 验证
-        else:
-            # 包括：
-            # - 单个1D向量 (n,): A(n,n) @ X(n,) = (n,)  
-            # - 单个2D列向量 (n,1): A(n,n) @ X(n,1) = (n,1)
-            # - 批量2D列向量 (batch, n,1): A(batch, n,n) @ X(batch, n,1) = (batch, n,1)
-            # - 批量2D矩阵 (batch, n,m): A(batch, n,n) @ X(batch, n,m) = (batch, n,m)
-            AX = A @ X
-            result = rm.allclose(AX, B, rtol=rtol, atol=atol)
-            if not result and IS_RUNNING_AS_SCRIPT:
-                print(f"A shape: {A.shape}, X shape: {X.shape}, B shape: {B.shape}")
-                print(f"AX shape: {AX.shape}")
-                print(f"AX: {AX.detach().numpy()}")
-                print(f"B: {B.detach().numpy()}")
-                print(f"差值: {rm.abs(AX - B).detach().numpy()}")
-            return result
-            
-    except Exception as e:
-        print(f"验证解时出错: {e}")
-        return False
+# ---------------------------------------------------------------------------
+# 数据驱动用例：所有形状/数值/梯度/JVP 场景集中在下面的表中，测试方法只负责遍历
+# ---------------------------------------------------------------------------
 
-# 验证XA=B的函数
-def verify_solution_right(A, X, B, rtol=1e-5, atol=1e-5):
-    """验证XA=B的解是否正确（left=False的情况）"""
-    try:
-        # 只有批量1D向量需要特殊处理，其他情况都直接使用 X @ A
-        
-        # 情况1：批量1D向量 - B是(batch, n)
-        if len(B.shape) >=2 and B.shape[-2] != 1:
-            # 使用(X.unsqueeze(-2) @ A).squeeze(-2)验证
-            verification_batch = (X.unsqueeze(-2) @ A).squeeze(-2)
-            result = rm.allclose(verification_batch, B, rtol=rtol, atol=atol)
-            if not result and IS_RUNNING_AS_SCRIPT:
-                print(f"A shape: {A.shape}, X shape: {X.shape}, B shape: {B.shape}")
-                print(f"verification_batch shape: {verification_batch.shape}")
-                print(f"verification_batch: {verification_batch.detach().numpy()}")
-                print(f"B: {B.detach().numpy()}")
-                print(f"差值: {rm.abs(verification_batch - B).detach().numpy()}")
-            return result
-        
-        # 情况2：其他所有情况 - 直接使用 X @ A 验证
-        else:
-            # 包括：
-            # - 批量2D行向量 (batch, 1, n): X(batch, 1, n) @ A(batch, n, n) = (batch, 1, n)
-            # - 单个2D行向量 (1, n): X(1, n) @ A(n, n) = (1, n)  
-            # - 其他批量矩阵 (batch, m, n): X(batch, m, n) @ A(batch, n, n) = (batch, m, n)
-            XA = X @ A
-            result = rm.allclose(XA, B, rtol=rtol, atol=atol)
-            if not result and IS_RUNNING_AS_SCRIPT:
-                print(f"A shape: {A.shape}, X shape: {X.shape}, B shape: {B.shape}")
-                print(f"XA shape: {XA.shape}")
-                print(f"XA: {XA.detach().numpy()}")
-                print(f"B: {B.detach().numpy()}")
-                print(f"差值: {rm.abs(XA - B).detach().numpy()}")
-            return result
-            
-    except Exception as e:
-        print(f"验证解时出错: {e}")
-        return False
+def _np(x):
+    """把张量（Riemann 或 numpy）转为 numpy 数组。"""
+    if hasattr(x, 'detach'):
+        return x.detach().cpu().numpy()
+    return np.asarray(x)
 
-# 计算梯度的函数
-def compute_gradients(A_data, B_data, left=True, use_out=False):
-    """计算solve函数的梯度并返回Riemann和PyTorch的结果"""
-    # try:
-    # Riemann计算
-    A_rm = tensor(A_data, requires_grad=True)
-    B_rm = tensor(B_data, requires_grad=True)
-    
-    if use_out:
-        out_rm = rm.zero_like(B_rm)
-        X_rm = rm.linalg.solve(A_rm, B_rm, left=left, out=out_rm)
-        # 当使用out参数时，返回的X不支持梯度跟踪，所以不计算梯度
-        A_grad_rm = None
-        B_grad_rm = None
-    else:
-        X_rm = rm.linalg.solve(A_rm, B_rm, left=left)
-        # 对解求和以便计算梯度
-        loss_rm = X_rm.sum()
-        loss_rm.backward()
-        A_grad_rm = A_rm.grad
-        B_grad_rm = B_rm.grad
-    
-    # PyTorch计算
-    A_grad_torch = None
-    B_grad_torch = None
-    
-    if TORCH_AVAILABLE:
-        if use_out:
-            A_torch = torch.tensor(A_data)
-            B_torch = torch.tensor(B_data)
-            out_torch = torch.zeros(out_shape, dtype=torch.float64)
-            X_torch = torch.linalg.solve(A_torch, B_torch, left=left, out=out_torch)
-        else:
-            A_torch = torch.tensor(A_data, requires_grad=True)
-            B_torch = torch.tensor(B_data, requires_grad=True)
-            X_torch = torch.linalg.solve(A_torch, B_torch, left=left)
-        
-            loss_torch = X_torch.sum()
-            loss_torch.backward()
-            
-            A_grad_torch = A_torch.grad
-            B_grad_torch = B_torch.grad
-    
-    return {
-        'riemann': {'A_grad': A_grad_rm, 'B_grad': B_grad_rm, 'X': X_rm},
-        'torch': {'A_grad': A_grad_torch, 'B_grad': B_grad_torch, 'X': X_torch if TORCH_AVAILABLE else None}
-    }
-        
-    # except Exception as e:
-    #     print(f"计算梯度时出错: {e}")
-    #     return None
 
-class TestLinalgSolve(unittest.TestCase):
+def _torch_np(x):
+    """把 torch 张量转为 numpy 数组（处理复数共轭位）。"""
+    if isinstance(x, torch.Tensor):
+        return x.detach().resolve_conj().cpu().numpy()
+    return np.asarray(x)
+
+
+def _rel(lhs, rhs):
+    """相对残差。"""
+    return np.abs(lhs - rhs).max() / max(np.abs(rhs).max(), 1e-30)
+
+
+def _lhs_left(A, X, vec):
+    """AX 的参考计算；vec=True 表示 B 是向量（或批量向量）。"""
+    if vec:
+        return np.einsum('...ij,...j->...i', A, X)
+    return np.einsum('...ij,...jk->...ik', A, X)
+
+
+def _lhs_right(A, X, kind):
+    """XA 的参考计算；kind 区分 1D 行向量 / 批量行向量 / 矩阵。"""
+    if kind == 'row1d':
+        return np.einsum('j,ji->i', X, A)
+    if kind == 'batchrow':
+        return np.einsum('...j,...ji->...i', X, A)
+    return np.einsum('...ij,...jk->...ik', X, A)
+
+
+def _forward_cases():
+    """前向场景：left=True/False × 向量/矩阵/批量/广播/复数。"""
+    rng = np.random.default_rng(0)
+    cases = []
+
+    def add(name, A, B, left=True, vec=False, kind='matrix',
+            rm_only=False):
+        cases.append(dict(name=name, A=A, B=B, left=left, vec=vec,
+                          kind=kind, rm_only=rm_only))
+
+    A2 = np.array([[2.0, 1.0], [1.0, 3.0]])
+    Ab = np.array([[[2.0, 1.0], [1.0, 3.0]], [[1.0, 2.0], [3.0, 4.0]]])
+    A4 = rng.normal(size=(4, 4)) + np.eye(4) * 5.0
+    A4b = rng.normal(size=(2, 4, 4)) + np.eye(4) * 5.0
+    A4bc = rng.normal(size=(2, 1, 4, 4)) + np.eye(4) * 5.0
+    Ac = (rng.normal(size=(4, 4)) + 1j * rng.normal(size=(4, 4))) + np.eye(4) * 5.0
+
+    # left=True：向量 / 列向量 / 批量向量 / 矩阵右端项 / 广播 / 复数
+    add('left B(n,)', A2, np.array([5.0, 10.0]), vec=True)
+    add('left B(n,1)', A2, np.array([[5.0], [10.0]]))
+    add('left batch B(b,n,1)', Ab, np.array([[[5.0], [10.0]], [[7.0], [15.0]]]))
+    add('left batch B(b,n)', Ab, np.array([[5.0, 10.0], [7.0, 15.0]]), vec=True)
+    add('left B(n,2)', A4, rng.normal(size=(4, 2)))
+    add('left B(n,n)', A4, rng.normal(size=(4, 4)))
+    add('left batch B(b,n,3)', A4b, rng.normal(size=(2, 4, 3)))
+    add('left broadcast A(b,1,n,n) B(c,n,k)', A4bc, rng.normal(size=(3, 4, 2)))
+    add('left broadcast A(b,n,n) B(n,)', A4b, rng.normal(size=(4,)), vec=True)
+    add('left complex B(n,2)', Ac,
+        rng.normal(size=(4, 2)) + 1j * rng.normal(size=(4, 2)))
+
+    # left=False：1D/2D 行向量、批量行向量、矩阵右端项、广播、复数
+    add('right B(n,)', A2, np.array([1.0, 3.0]), left=False,
+        kind='row1d', rm_only=True)
+    add('right B(1,n)', A2, np.array([[1.0, 3.0]]), left=False, kind='rowvec')
+    add('right batch B(b,1,n)', Ab, np.array([[[5.0, 10.0]], [[7.0, 15.0]]]),
+        left=False, kind='rowvec')
+    add('right batch B(b,n)', Ab, np.array([[1.0, 3.0], [5.0, 7.0]]),
+        left=False, kind='batchrow', rm_only=True)
+    add('right B(m,n)', A4, rng.normal(size=(2, 4)), left=False)
+    add('right B(n,n)', A4, rng.normal(size=(4, 4)), left=False)
+    add('right batch B(b,n,n)', A4b, rng.normal(size=(2, 4, 4)), left=False)
+    add('right broadcast B(c,n,n)', A4bc, rng.normal(size=(3, 4, 4)),
+        left=False)
+    add('right complex B(m,n)', Ac,
+        rng.normal(size=(2, 4)) + 1j * rng.normal(size=(2, 4)), left=False)
+    return cases
+
+
+def _gradient_cases():
+    """梯度场景：覆盖向量/列向量/批量/矩阵/广播/复数与 left=False。"""
+    rng = np.random.default_rng(1)
+    cases = []
+
+    def add(name, A, B, left=True, complex_=False, seed=0):
+        cases.append(dict(name=name, A=A, B=B, left=left,
+                          complex=complex_, seed=seed))
+
+    A2 = np.array([[2.0, 1.0], [1.0, 3.0]])
+    Ab = np.array([[[2.0, 1.0], [1.0, 3.0]], [[1.0, 2.0], [3.0, 4.0]]])
+    A4 = rng.normal(size=(4, 4)) + np.eye(4) * 5.0
+    A4b = rng.normal(size=(2, 4, 4)) + np.eye(4) * 5.0
+    A4bc = rng.normal(size=(2, 1, 4, 4)) + np.eye(4) * 5.0
+    Ac = (rng.normal(size=(4, 4)) + 1j * rng.normal(size=(4, 4))) + np.eye(4) * 5.0
+
+    add('left B(n,)', A2, np.array([5.0, 10.0]), seed=1)
+    add('left B(n,1)', A2, np.array([[5.0], [10.0]]), seed=2)
+    add('left batch B(b,n,1)', Ab, np.array([[[5.0], [10.0]], [[7.0], [15.0]]]),
+        seed=3)
+    add('left batch B(b,n)', Ab, np.array([[5.0, 10.0], [7.0, 15.0]]), seed=4)
+    add('left B(n,2)', A4, rng.normal(size=(4, 2)), seed=5)
+    add('left broadcast A(b,1,n,n) B(c,n,k)', A4bc, rng.normal(size=(3, 4, 2)),
+        seed=6)
+    add('left broadcast A(b,n,n) B(n,)', A4b, rng.normal(size=(4,)), seed=7)
+    add('left complex B(n,2)', Ac,
+        rng.normal(size=(4, 2)) + 1j * rng.normal(size=(4, 2)),
+        complex_=True, seed=8)
+    add('right B(1,n)', A2, np.array([[1.0, 3.0]]), left=False, seed=9)
+    add('right batch B(b,1,n)', Ab, np.array([[[5.0, 10.0]], [[7.0, 15.0]]]),
+        left=False, seed=10)
+    add('right B(m,n)', A4, rng.normal(size=(2, 4)), left=False, seed=11)
+    add('right batch B(b,n,n)', A4b, rng.normal(size=(2, 4, 4)), left=False,
+        seed=12)
+    add('right complex B(m,n)', Ac,
+        rng.normal(size=(2, 4)) + 1j * rng.normal(size=(2, 4)),
+        left=False, complex_=True, seed=13)
+    return cases
+
+
+def _jvp_cases():
+    """JVP 场景：双切线、仅 A 切线、仅 B 切线、向量右端项、left=False。"""
+    rng = np.random.default_rng(2)
+    A2 = np.array([[2.0, 1.0], [1.0, 3.0]])
+    A4 = rng.normal(size=(4, 4)) + np.eye(4) * 5.0
+    return [
+        dict(name='left 双切线 B(n,2)', A=A4, B=rng.normal(size=(4, 2)),
+             left=True, mode='both', seed=1),
+        dict(name='left 仅 dA', A=A4, B=rng.normal(size=(4, 2)),
+             left=True, mode='only_a', seed=2),
+        dict(name='left 仅 dB', A=A4, B=rng.normal(size=(4, 2)),
+             left=True, mode='only_b', seed=3),
+        dict(name='left 向量 B(n,)', A=A2, B=np.array([5.0, 10.0]),
+             left=True, mode='both', seed=4),
+        dict(name='right 矩阵 双切线', A=A4, B=rng.normal(size=(2, 4)),
+             left=False, mode='both', seed=5),
+        dict(name='right 矩阵 仅 dA', A=A4, B=rng.normal(size=(2, 4)),
+             left=False, mode='only_a', seed=6),
+    ]
+
+
+def _out_cases():
+    rng = np.random.default_rng(3)
+    A2 = np.array([[2.0, 1.0], [1.0, 3.0]])
+    A4 = rng.normal(size=(4, 4)) + np.eye(4) * 5.0
+    A4b = rng.normal(size=(2, 4, 4)) + np.eye(4) * 5.0
+    return [
+        dict(name='left B(n,2)', A=A4, B=rng.normal(size=(4, 2)),
+             left=True, vec=False, kind='matrix'),
+        dict(name='left B(n,)', A=A2, B=np.array([5.0, 10.0]),
+             left=True, vec=True, kind='vec'),
+        dict(name='left batch B(b,n,2)', A=A4b, B=rng.normal(size=(2, 4, 2)),
+             left=True, vec=False, kind='matrix'),
+        dict(name='right B(m,n)', A=A4, B=rng.normal(size=(2, 4)),
+             left=False, vec=False, kind='matrix'),
+    ]
+
+
+_INVALID_CASES = [
+    ('奇异矩阵', np.array([[1.0, 2.0], [2.0, 4.0]]), np.array([5.0, 10.0]),
+     RuntimeError),
+    ('向量长度不匹配', np.array([[2.0, 1.0], [1.0, 3.0]]),
+     np.array([5.0, 10.0, 15.0]), ValueError),
+    ('A 非方阵', np.ones((3, 4)), np.ones(4), ValueError),
+    ('dtype 不一致', np.eye(3, dtype=np.float32), np.ones((3, 1)), RuntimeError),
+]
+
+
+class _SolveMixin:
+    """脚本模式的统计与数据驱动遍历的公共逻辑。"""
+
     def setUp(self):
-        # 设置随机种子以确保结果可重复
         np.random.seed(42)
         if TORCH_AVAILABLE:
             torch.manual_seed(42)
-        # 获取当前测试方法名
         self.current_test_name = self._testMethodName
-        # 如果是独立脚本运行，则开始记录函数统计
         if IS_RUNNING_AS_SCRIPT:
             stats.start_function(self.current_test_name)
             print(f"\n{Colors.HEADER}开始测试: {self.current_test_name}{Colors.ENDC}")
             print(f"测试描述: {self._testMethodDoc}")
-    
+
     def tearDown(self):
-        # 如果是独立脚本运行，则结束函数统计
         if IS_RUNNING_AS_SCRIPT:
+            name = self.current_test_name
+            rec = stats.function_stats.get(name)
+            # 未在用例内显式 add_result 时，按 unittest 结果自动补记一次
+            if rec is None or rec["total"] == 0:
+                outcome = getattr(self, '_outcome', None)
+                result = getattr(outcome, 'result', None)
+                failed = bool(result) and any(
+                    case is self for case, _ in result.failures + result.errors)
+                stats.add_result(name, not failed)
             stats.end_function()
             print(f"{Colors.OKBLUE}测试完成: {self.current_test_name}{Colors.ENDC}")
-    
-    def test_solve_left_1d_vector(self):
-        """测试left=True时B为1D向量的场景"""
-        # 创建测试数据
-        A = np.array([[2.0, 1.0], [1.0, 3.0]], dtype=np.float64)
-        B = np.array([5.0, 10.0], dtype=np.float64)
-        
-        # Riemann计算
+
+    def _record(self, name, passed):
+        if IS_RUNNING_AS_SCRIPT:
+            stats.add_result(name, passed)
+
+    def _run_cases(self, cases, checker):
+        """遍历用例：失败用 subTest 记录并继续，脚本模式下逐条打印并记入统计。"""
+        for case in cases:
+            ok = True
+            start = time.time()
+            with self.subTest(case['name']):
+                try:
+                    checker(case)
+                except Exception:
+                    ok = False
+                    raise
+                finally:
+                    self._record(case['name'], ok)
+                    if IS_RUNNING_AS_SCRIPT:
+                        status = "通过" if ok else "失败"
+                        color = Colors.OKGREEN if ok else Colors.FAIL
+                        print(f"测试用例: {case['name']} - {color}{status}"
+                              f"{Colors.ENDC} ({time.time() - start:.4f}秒)")
+
+
+class TestLinalgSolveForward(_SolveMixin, unittest.TestCase):
+    """前向：形状、数值与 torch 对拍（数据驱动）"""
+
+    def test_forward_cases(self):
+        """前向：形状/数值/广播/复数与 torch 对拍"""
+        self._run_cases(_forward_cases(), self._check)
+
+    def _check(self, case):
+        A, B, left = case['A'], case['B'], case['left']
+        X = rm.linalg.solve(tensor(A), tensor(B), left=left)
+        X_np = _np(X)
+        lhs = (_lhs_left(A, X_np, case['vec']) if left
+               else _lhs_right(A, X_np, case['kind']))
+        self.assertLess(_rel(lhs, B), 1e-5, case['name'])
+        if TORCH_AVAILABLE and not case['rm_only']:
+            Xt = torch.linalg.solve(torch.tensor(A), torch.tensor(B), left=left)
+            self.assertEqual(tuple(X.shape), tuple(Xt.shape))
+            self.assertTrue(np.allclose(X_np, _torch_np(Xt),
+                                        rtol=1e-6, atol=1e-6))
+
+
+class TestLinalgSolveGradients(_SolveMixin, unittest.TestCase):
+    """反向：A/B 梯度与 torch autograd 对拍（数据驱动）"""
+
+    def test_gradient_cases(self):
+        """反向：A/B 梯度与 torch autograd 对拍"""
+        self._run_cases(_gradient_cases(), self._check)
+
+    def _check(self, case):
+        A, B, left = case['A'], case['B'], case['left']
         A_rm = tensor(A, requires_grad=True)
         B_rm = tensor(B, requires_grad=True)
-        X_rm = rm.linalg.solve(A_rm, B_rm)
-        
-        # 验证解
-        verification_passed = verify_solution(A_rm, X_rm, B_rm)
-        
-        # 计算梯度
-        gradients = compute_gradients(A, B, left=True)
-        
-        # 比较梯度
-        if TORCH_AVAILABLE and gradients:
-            A_grad_match = np.allclose(gradients['riemann']['A_grad'].detach().cpu().numpy(), 
-                                     gradients['torch']['A_grad'].detach().cpu().numpy(), rtol=1e-3, atol=1e-3)
-            B_grad_match = np.allclose(gradients['riemann']['B_grad'].detach().cpu().numpy(), 
-                                     gradients['torch']['B_grad'].detach().cpu().numpy(), rtol=1e-3, atol=1e-3)
-        else:
-            A_grad_match = True
-            B_grad_match = True
-        
-        # 记录结果
-        if IS_RUNNING_AS_SCRIPT:
-            passed = verification_passed and A_grad_match and B_grad_match
-            status_color = Colors.OKGREEN if passed else Colors.FAIL
-            stats.add_result("left=True 1D向量", passed)
-            print(f"解验证: {status_color}{'通过' if verification_passed else '失败'}{Colors.ENDC}")
-            print(f"A梯度匹配: {status_color}{'通过' if A_grad_match else '失败'}{Colors.ENDC}")
-            print(f"B梯度匹配: {status_color}{'通过' if B_grad_match else '失败'}{Colors.ENDC}")
-        
-        # 断言
-        self.assertTrue(verification_passed, f"解验证失败：AX != B, A.shape={A.shape}, B.shape={B.shape}, X.shape={X_rm.shape}")
+        X = rm.linalg.solve(A_rm, B_rm, left=left)
+        rng = np.random.default_rng(case['seed'])
+        G = rng.normal(size=X.shape)
+        if case['complex']:
+            G = G + 1j * rng.normal(size=X.shape)
+        loss = (X * tensor(G)).sum()
+        loss = loss.real if case['complex'] else loss
+        loss.backward()
+        self.assertIsNotNone(A_rm.grad)
+        self.assertIsNotNone(B_rm.grad)
         if TORCH_AVAILABLE:
-            self.assertTrue(A_grad_match, "A梯度不匹配")
-            self.assertTrue(B_grad_match, "B梯度不匹配")
-    
-    def test_solve_left_2d_column_vector(self):
-        """测试left=True时B为2D列向量的场景"""
-        # 创建测试数据
-        A = np.array([[2.0, 1.0], [1.0, 3.0]], dtype=np.float64)
-        B = np.array([[5.0], [10.0]], dtype=np.float64)
-        
-        # Riemann计算
-        A_rm = tensor(A, requires_grad=True)
-        B_rm = tensor(B, requires_grad=True)
-        X_rm = rm.linalg.solve(A_rm, B_rm)
-        
-        # 验证解
-        verification_passed = verify_solution(A_rm, X_rm, B_rm)
-        
-        # 计算梯度
-        gradients = compute_gradients(A, B, left=True)
-        
-        # 比较梯度
-        if TORCH_AVAILABLE and gradients:
-            A_grad_match = np.allclose(gradients['riemann']['A_grad'].detach().cpu().numpy(), 
-                                     gradients['torch']['A_grad'].detach().cpu().numpy(), rtol=1e-3, atol=1e-3)
-            B_grad_match = np.allclose(gradients['riemann']['B_grad'].detach().cpu().numpy(), 
-                                     gradients['torch']['B_grad'].detach().cpu().numpy(), rtol=1e-3, atol=1e-3)
+            A_t = torch.tensor(A, requires_grad=True)
+            B_t = torch.tensor(B, requires_grad=True)
+            Xt = torch.linalg.solve(A_t, B_t, left=left)
+            loss_t = (Xt * torch.tensor(G)).sum()
+            loss_t = loss_t.real if case['complex'] else loss_t
+            loss_t.backward()
+            self.assertTrue(np.allclose(_np(A_rm.grad), _torch_np(A_t.grad),
+                                        rtol=1e-6, atol=1e-6))
+            self.assertTrue(np.allclose(_np(B_rm.grad), _torch_np(B_t.grad),
+                                        rtol=1e-6, atol=1e-6))
+
+
+class TestLinalgSolveJVP(_SolveMixin, unittest.TestCase):
+    """JVP：双切线/单切线/left=False 与 torch.func.jvp 对拍（数据驱动）"""
+
+    def test_jvp_cases(self):
+        """JVP：双切线/单切线/left=False 与 torch.func.jvp 对拍"""
+        self._run_cases(_jvp_cases(), self._check)
+
+    def _check(self, case):
+        A, B = case['A'], case['B']
+        left, mode = case['left'], case['mode']
+        rng = np.random.default_rng(case['seed'])
+        dA = rng.normal(size=A.shape)
+        dB = rng.normal(size=B.shape)
+        if mode == 'both':
+            _, j = rm.func.jvp(
+                lambda a, b: rm.linalg.solve(a, b, left=left),
+                (tensor(A), tensor(B)), (tensor(dA), tensor(dB)))
+        elif mode == 'only_a':
+            _, j = rm.func.jvp(
+                lambda a: rm.linalg.solve(a, tensor(B), left=left),
+                (tensor(A),), (tensor(dA),))
         else:
-            A_grad_match = True
-            B_grad_match = True
-        
-        # 记录结果
-        if IS_RUNNING_AS_SCRIPT:
-            passed = verification_passed and A_grad_match and B_grad_match
-            status_color = Colors.OKGREEN if passed else Colors.FAIL
-            stats.add_result("left=True 2D列向量", passed)
-            print(f"解验证: {status_color}{'通过' if verification_passed else '失败'}{Colors.ENDC}")
-            print(f"A梯度匹配: {status_color}{'通过' if A_grad_match else '失败'}{Colors.ENDC}")
-            print(f"B梯度匹配: {status_color}{'通过' if B_grad_match else '失败'}{Colors.ENDC}")
-        
-        # 断言
-        self.assertTrue(verification_passed, f"解验证失败：AX != B, A.shape={A.shape}, B.shape={B.shape}, X.shape={X_rm.shape}")
-        if TORCH_AVAILABLE:
-            self.assertTrue(A_grad_match, "A梯度不匹配")
-            self.assertTrue(B_grad_match, "B梯度不匹配")
-    
-    def test_solve_left_batch_vectors(self):
-        """测试left=True时A、B为批量向量的场景"""
-        # 创建测试数据 - 批量向量（A是2x2x2，B是2x2x1）
-        A = np.array([[[2.0, 1.0], [1.0, 3.0]], [[1.0, 2.0], [3.0, 4.0]]], dtype=np.float64)
-        B = np.array([[[5.0], [10.0]], [[7.0], [15.0]]], dtype=np.float64)  # 批量列向量 (2,2,1)
-
-        # Riemann计算
-        A_rm = tensor(A, requires_grad=True)
-        B_rm = tensor(B, requires_grad=True)
-        X_rm = rm.linalg.solve(A_rm, B_rm)
-
-        # 验证解
-        verification_passed = verify_solution(A_rm, X_rm, B_rm)
-        
-        # 计算梯度
-        gradients = compute_gradients(A, B, left=True)
-        
-        # 比较梯度
-        if TORCH_AVAILABLE and gradients:
-            A_grad_match = np.allclose(gradients['riemann']['A_grad'].detach().cpu().numpy(), 
-                                     gradients['torch']['A_grad'].detach().cpu().numpy(), rtol=1e-3, atol=1e-3)
-            B_grad_match = np.allclose(gradients['riemann']['B_grad'].detach().cpu().numpy(), 
-                                     gradients['torch']['B_grad'].detach().cpu().numpy(), rtol=1e-3, atol=1e-3)
+            _, j = rm.func.jvp(
+                lambda b: rm.linalg.solve(tensor(A), b, left=left),
+                (tensor(B),), (tensor(dB),))
+        if not TORCH_AVAILABLE:
+            return
+        if mode == 'both':
+            _, tj = torch.func.jvp(
+                lambda a, b: torch.linalg.solve(a, b, left=left),
+                (torch.tensor(A), torch.tensor(B)),
+                (torch.tensor(dA), torch.tensor(dB)))
+        elif mode == 'only_a':
+            _, tj = torch.func.jvp(
+                lambda a: torch.linalg.solve(a, torch.tensor(B), left=left),
+                (torch.tensor(A),), (torch.tensor(dA),))
         else:
-            A_grad_match = True
-            B_grad_match = True
-        
-        # 记录结果
-        if IS_RUNNING_AS_SCRIPT:
-            passed = verification_passed and A_grad_match and B_grad_match
-            status_color = Colors.OKGREEN if passed else Colors.FAIL
-            stats.add_result("left=True 批量向量", passed)
-            print(f"解验证: {status_color}{'通过' if verification_passed else '失败'}{Colors.ENDC}")
-            print(f"A梯度匹配: {status_color}{'通过' if A_grad_match else '失败'}{Colors.ENDC}")
-            print(f"B梯度匹配: {status_color}{'通过' if B_grad_match else '失败'}{Colors.ENDC}")
-        
-        # 断言
-        self.assertTrue(verification_passed, "解验证失败")
-        if TORCH_AVAILABLE:
-            self.assertTrue(A_grad_match, "A梯度不匹配")
-            self.assertTrue(B_grad_match, "B梯度不匹配")
-    
-    def test_solve_left_batch_1d_vector(self):
-        """测试left=True时B为批量1D向量的场景"""
-        # 创建测试数据 - 批量1D向量（shape中-2维不为1）
-        A = np.array([[[2.0, 1.0], [1.0, 3.0]], [[1.0, 2.0], [3.0, 4.0]]], dtype=np.float64)  # (2,2,2)
-        B = np.array([[5.0, 10.0], [7.0, 15.0]], dtype=np.float64)  # (2,2) - 批量1D向量
-        
-        # Riemann计算
+            _, tj = torch.func.jvp(
+                lambda b: torch.linalg.solve(torch.tensor(A), b, left=left),
+                (torch.tensor(B),), (torch.tensor(dB),))
+        self.assertTrue(np.allclose(_np(j), _torch_np(tj),
+                                    rtol=1e-6, atol=1e-6))
+
+
+class TestLinalgSolveMisc(_SolveMixin, unittest.TestCase):
+    """out 参数与非法输入的异常场景（数据驱动）"""
+
+    def test_out_parameter(self):
+        """out 参数：写入并返回 out，且结果正确"""
+        self._run_cases(_out_cases(), self._check_out)
+
+    def _check_out(self, case):
+        A, B, left = case['A'], case['B'], case['left']
+        X_ref = rm.linalg.solve(tensor(A), tensor(B), left=left)
+        out = tensor(np.zeros(X_ref.shape))
+        X = rm.linalg.solve(tensor(A), tensor(B), left=left, out=out)
+        self.assertIs(X, out)
+        self.assertFalse(X.requires_grad)
+        lhs = (_lhs_left(A, _np(out), case['vec']) if left
+               else _lhs_right(A, _np(out), case['kind']))
+        self.assertLess(_rel(lhs, B), 1e-5)
+
+    def test_right_row_vector_extension(self):
+        """left=False 的 1D 行向量扩展：应支持梯度跟踪"""
+        A = np.array([[2.0, 1.0], [1.0, 3.0]])
+        b = np.array([1.0, 3.0])
         A_rm = tensor(A, requires_grad=True)
-        B_rm = tensor(B, requires_grad=True)
-        X_rm = rm.linalg.solve(A_rm, B_rm)
-        
-        # 验证解 - AX = B
-        verification_passed = verify_solution(A_rm, X_rm, B_rm)
-        
-        # 计算梯度
-        gradients = compute_gradients(A, B, left=True)
-        
-        # 比较梯度
-        if TORCH_AVAILABLE and gradients:
-            A_grad_match = np.allclose(gradients['riemann']['A_grad'].detach().cpu().numpy(), 
-                                     gradients['torch']['A_grad'].detach().cpu().numpy(), rtol=1e-3, atol=1e-3)
-            B_grad_match = np.allclose(gradients['riemann']['B_grad'].detach().cpu().numpy(), 
-                                     gradients['torch']['B_grad'].detach().cpu().numpy(), rtol=1e-3, atol=1e-3)
-        else:
-            A_grad_match = True
-            B_grad_match = True
-        
-        # 记录结果
-        if IS_RUNNING_AS_SCRIPT:
-            passed = verification_passed and A_grad_match and B_grad_match
-            status_color = Colors.OKGREEN if passed else Colors.FAIL
-            stats.add_result("left=True 批量1D向量", passed)
-            print(f"解验证: {status_color}{'通过' if verification_passed else '失败'}{Colors.ENDC}")
-            print(f"A梯度匹配: {status_color}{'通过' if A_grad_match else '失败'}{Colors.ENDC}")
-            print(f"B梯度匹配: {status_color}{'通过' if B_grad_match else '失败'}{Colors.ENDC}")
-        
-        # 断言
-        self.assertTrue(verification_passed, "解验证失败")
-        if TORCH_AVAILABLE:
-            self.assertTrue(A_grad_match, "A梯度不匹配")
-            self.assertTrue(B_grad_match, "B梯度不匹配")
+        b_rm = tensor(b, requires_grad=True)
+        X = rm.linalg.solve(A_rm, b_rm, left=False)
+        self.assertTrue(X.requires_grad)
+        X.sum().backward()
+        self.assertIsNotNone(A_rm.grad)
+        self.assertIsNotNone(b_rm.grad)
+
+    def test_invalid_inputs(self):
+        """非法输入：奇异/形状不匹配/非方阵/dtype 不一致"""
+        self._run_cases(
+            [dict(name=n, A=A, B=B, exc=e) for n, A, B, e in _INVALID_CASES],
+            self._check_invalid)
+
+    def _check_invalid(self, case):
+        with self.assertRaises(case['exc']):
+            rm.linalg.solve(tensor(case['A']), tensor(case['B']))
 
 
-
-    def test_solve_right_2d_row_vector(self):
-        """测试left=False时B为2D行向量的场景"""
-        # 创建测试数据 - 2D行向量（A是2x2，B是1x2）
-        A = np.array([[2.0, 1.0], [1.0, 3.0]], dtype=np.float64)
-        B = np.array([[1.0, 3.0]], dtype=np.float64)  # 2D行向量 (1,2) - 使用与try.py一致的数据
-        
-        # Riemann计算
-        A_rm = tensor(A, requires_grad=True)
-        B_rm = tensor(B, requires_grad=True)
-        X_rm = rm.linalg.solve(A_rm, B_rm, left=False)
-        
-        # 验证解 - XA = B
-        verification_passed = verify_solution_right(A_rm, X_rm, B_rm)
-        
-        # 计算梯度
-        gradients = compute_gradients(A, B, left=False)
-        
-        # 比较梯度
-        if TORCH_AVAILABLE and gradients:
-            A_grad_match = np.allclose(gradients['riemann']['A_grad'].detach().cpu().numpy(), 
-                                     gradients['torch']['A_grad'].detach().cpu().numpy(), rtol=1e-3, atol=1e-3)
-            B_grad_match = np.allclose(gradients['riemann']['B_grad'].detach().cpu().numpy(), 
-                                     gradients['torch']['B_grad'].detach().cpu().numpy(), rtol=1e-3, atol=1e-3)
-        else:
-            A_grad_match = True
-            B_grad_match = True
-        
-        # 计算期望结果
-        # XA = B => X = B @ A^(-1)
-        A_inv = np.linalg.inv(A)
-        X_expected = B @ A_inv  # (1,2) @ (2,2) = (1,2)
-        
-        # 记录结果
-        if IS_RUNNING_AS_SCRIPT:
-            passed = verification_passed and A_grad_match and B_grad_match
-            status_color = Colors.OKGREEN if passed else Colors.FAIL
-            stats.add_result("left=False 2D行向量", passed)
-            print(f"解验证: {status_color}{'通过' if verification_passed else '失败'}{Colors.ENDC}")
-            print(f"A梯度匹配: {status_color}{'通过' if A_grad_match else '失败'}{Colors.ENDC}")
-            print(f"B梯度匹配: {status_color}{'通过' if B_grad_match else '失败'}{Colors.ENDC}")
-            print(f"期望解: {X_expected}")
-            print(f"实际解: {X_rm.detach().numpy()}")
-        
-        # 断言
-        self.assertTrue(verification_passed, "解验证失败")
-        if TORCH_AVAILABLE:
-            self.assertTrue(A_grad_match, "A梯度不匹配")
-            self.assertTrue(B_grad_match, "B梯度不匹配")
-
-    def test_solve_right_batch_2d_row_vector(self):
-        """测试left=False时B为批量2D行向量的场景"""
-        # 创建测试数据 - 批量2D行向量（A是批量2x2，B是批量1x2）
-        A = np.array([[[2.0, 1.0], [1.0, 3.0]], [[1.0, 2.0], [3.0, 4.0]]], dtype=np.float64)  # (2,2,2)
-        B = np.array([[[5.0, 10.0]], [[7.0, 15.0]]], dtype=np.float64)  # (2,1,2) - 批量2D行向量
-        
-        # Riemann计算
-        A_rm = tensor(A, requires_grad=True)
-        B_rm = tensor(B, requires_grad=True)
-        X_rm = rm.linalg.solve(A_rm, B_rm, left=False)
-        
-        # 验证解 - XA = B
-        verification_passed = verify_solution_right(A_rm, X_rm, B_rm)
-        
-        # 计算梯度
-        gradients = compute_gradients(A, B, left=False)
-        
-        # 比较梯度
-        if TORCH_AVAILABLE and gradients:
-            A_grad_match = np.allclose(gradients['riemann']['A_grad'].detach().cpu().numpy(), 
-                                     gradients['torch']['A_grad'].detach().cpu().numpy(), rtol=1e-3, atol=1e-3)
-            B_grad_match = np.allclose(gradients['riemann']['B_grad'].detach().cpu().numpy(), 
-                                     gradients['torch']['B_grad'].detach().cpu().numpy(), rtol=1e-3, atol=1e-3)
-        else:
-            A_grad_match = True
-            B_grad_match = True
-        
-        # 记录结果
-        if IS_RUNNING_AS_SCRIPT:
-            passed = verification_passed and A_grad_match and B_grad_match
-            status_color = Colors.OKGREEN if passed else Colors.FAIL
-            stats.add_result("left=False 批量2D行向量", passed)
-            print(f"解验证: {status_color}{'通过' if verification_passed else '失败'}{Colors.ENDC}")
-            print(f"A梯度匹配: {status_color}{'通过' if A_grad_match else '失败'}{Colors.ENDC}")
-            print(f"B梯度匹配: {status_color}{'通过' if B_grad_match else '失败'}{Colors.ENDC}")
-        
-        # 断言
-        self.assertTrue(verification_passed, "解验证失败")
-        if TORCH_AVAILABLE:
-            self.assertTrue(A_grad_match, "A梯度不匹配")
-            self.assertTrue(B_grad_match, "B梯度不匹配")
-    
-    def test_solve_out_parameter(self):
-        """测试out参数非None的场景"""
-        # 创建测试数据
-        A = np.array([[2.0, 1.0], [1.0, 3.0]], dtype=np.float64)
-        B = np.array([5.0, 10.0], dtype=np.float64)
-        
-        # Riemann计算 with out parameter (A和B不需要梯度，因为out参数不支持自动微分)
-        A_rm = tensor(A, requires_grad=False)
-        B_rm = tensor(B, requires_grad=False)
-        out_rm = tensor(np.zeros_like(B))
-        X_rm = rm.linalg.solve(A_rm, B_rm, out=out_rm)
-        
-        # 验证解
-        verification_passed = verify_solution(A_rm, X_rm, B_rm)
-        
-        # 验证out参数被正确使用
-        out_correct = np.allclose(X_rm.detach().numpy(), out_rm.detach().numpy())
-        
-        # 验证返回的X不支持梯度跟踪（与PyTorch行为一致）
-        x_no_grad = not X_rm.requires_grad
-        
-        # 由于A和B不需要梯度，我们不需要计算梯度比较
-        # 但我们仍然可以验证PyTorch在相同情况下的行为
-        
-        # 记录结果
-        if IS_RUNNING_AS_SCRIPT:
-            passed = verification_passed and out_correct and x_no_grad
-            status_color = Colors.OKGREEN if passed else Colors.FAIL
-            stats.add_result("out参数测试", passed)
-            print(f"解验证: {status_color}{'通过' if verification_passed else '失败'}{Colors.ENDC}")
-            print(f"out参数使用: {status_color}{'通过' if out_correct else '失败'}{Colors.ENDC}")
-            print(f"X无梯度跟踪: {status_color}{'通过' if x_no_grad else '失败'}{Colors.ENDC}")
-        
-        # 断言
-        self.assertTrue(verification_passed, "解验证失败")
-        self.assertTrue(out_correct, "out参数使用不正确")
-        self.assertTrue(x_no_grad, "返回的X应该不支持梯度跟踪")
-
-    def test_solve_right_1d_vector(self):
-        """测试left=False时B为单个1D向量的场景（仅Riemann，不与PyTorch比较）"""
-        # 创建测试数据 - 1D向量（A是2x2，B是2维1D向量）
-        A = np.array([[2.0, 1.0], [1.0, 3.0]], dtype=np.float64)
-        B = np.array([1.0, 3.0], dtype=np.float64)  # 1D向量 (2,)
-        
-        # Riemann计算
-        A_rm = tensor(A, requires_grad=True)
-        B_rm = tensor(B, requires_grad=True)
-        X_rm = rm.linalg.solve(A_rm, B_rm, left=False)
-        
-        # 验证解 - XA = B（对于1D向量，B会被视为行向量）
-        # X应该是1D向量，形状与B相同
-        verification_passed = verify_solution_right(A_rm, X_rm, B_rm)
-        
-        # 验证X的形状和梯度跟踪
-        shape_correct = X_rm.shape == B_rm.shape
-        grad_tracking = X_rm.requires_grad
-        
-        # 计算期望结果（手动验证）
-        # XA = B => X = B @ A^(-1)
-        A_inv = np.linalg.inv(A)
-        X_expected = B @ A_inv  # (2,) @ (2,2) = (2,)
-        solution_correct = np.allclose(X_rm.detach().numpy(), X_expected, rtol=1e-5, atol=1e-5)
-        
-        # 记录结果
-        if IS_RUNNING_AS_SCRIPT:
-            passed = verification_passed and shape_correct and grad_tracking and solution_correct
-            status_color = Colors.OKGREEN if passed else Colors.FAIL
-            stats.add_result("left=False 1D向量(Riemann only)", passed)
-            print(f"解验证: {status_color}{'通过' if verification_passed else '失败'}{Colors.ENDC}")
-            print(f"形状正确: {status_color}{'通过' if shape_correct else '失败'}{Colors.ENDC}")
-            print(f"梯度跟踪: {status_color}{'通过' if grad_tracking else '失败'}{Colors.ENDC}")
-            print(f"解正确: {status_color}{'通过' if solution_correct else '失败'}{Colors.ENDC}")
-            print(f"期望解: {X_expected}")
-            print(f"实际解: {X_rm.detach().numpy()}")
-        
-        # 断言
-        self.assertTrue(verification_passed, "解验证失败")
-        self.assertTrue(shape_correct, "X形状不正确")
-        self.assertTrue(grad_tracking, "X应该支持梯度跟踪")
-        self.assertTrue(solution_correct, "解不正确")
-
-    def test_solve_right_batch_1d_vectors(self):
-        """测试left=False时B为批量1D向量的场景（仅Riemann，不与PyTorch比较）"""
-        # 创建测试数据 - 批量1D向量（A是批量2x2，B是批量2维1D向量）
-        A = np.array([[[2.0, 1.0], [1.0, 3.0]], [[1.0, 2.0], [3.0, 4.0]]], dtype=np.float64)  # (2,2,2)
-        B = np.array([[1.0, 3.0], [5.0, 7.0]], dtype=np.float64)  # (2,2) - 批量1D向量
-        
-        # Riemann计算
-        A_rm = tensor(A, requires_grad=True)
-        B_rm = tensor(B, requires_grad=True)
-        X_rm = rm.linalg.solve(A_rm, B_rm, left=False)
-        
-        # 验证解 - XA = B（对于批量1D向量，每个B[i]被视为行向量）
-        verification_passed = verify_solution_right(A_rm, X_rm, B_rm)
-        
-        # 验证X的形状和梯度跟踪
-        shape_correct = X_rm.shape == B_rm.shape
-        grad_tracking = X_rm.requires_grad
-        
-        # 计算期望结果（手动验证）
-        # XA = B => X = B @ A^(-1)（批量计算）
-        X_expected = np.zeros_like(B)
-        for i in range(A.shape[0]):
-            A_inv = np.linalg.inv(A[i])
-            X_expected[i] = B[i] @ A_inv  # (2,) @ (2,2) = (2,)
-        solution_correct = np.allclose(X_rm.detach().numpy(), X_expected, rtol=1e-5, atol=1e-5)
-        
-        # 记录结果
-        if IS_RUNNING_AS_SCRIPT:
-            passed = verification_passed and shape_correct and grad_tracking and solution_correct
-            status_color = Colors.OKGREEN if passed else Colors.FAIL
-            stats.add_result("left=False 批量1D向量(Riemann only)", passed)
-            print(f"解验证: {status_color}{'通过' if verification_passed else '失败'}{Colors.ENDC}")
-            print(f"形状正确: {status_color}{'通过' if shape_correct else '失败'}{Colors.ENDC}")
-            print(f"梯度跟踪: {status_color}{'通过' if grad_tracking else '失败'}{Colors.ENDC}")
-            print(f"解正确: {status_color}{'通过' if solution_correct else '失败'}{Colors.ENDC}")
-            print(f"期望解: {X_expected}")
-            print(f"实际解: {X_rm.detach().numpy()}")
-        
-        # 断言
-        self.assertTrue(verification_passed, "解验证失败")
-        self.assertTrue(shape_correct, "X形状不正确")
-        self.assertTrue(grad_tracking, "X应该支持梯度跟踪")
-        self.assertTrue(solution_correct, "解不正确")
-    
-    def test_solve_singular_matrix(self):
-        """测试矩阵A不可逆的异常场景"""
-        # 创建奇异矩阵
-        A = np.array([[1.0, 2.0], [2.0, 4.0]], dtype=np.float64)  # 奇异矩阵
-        B = np.array([5.0, 10.0], dtype=np.float64)
-        
-        # Riemann计算 - 应该抛出异常
-        A_rm = tensor(A)
-        B_rm = tensor(B)
-        
-        with self.assertRaises(Exception):
-            rm.linalg.solve(A_rm, B_rm)
-        
-        # 记录结果
-        if IS_RUNNING_AS_SCRIPT:
-            stats.add_result("奇异矩阵异常", True)
-            print(f"奇异矩阵异常处理: {Colors.OKGREEN}通过{Colors.ENDC}")
-    
-    def test_solve_shape_mismatch(self):
-        """测试A和B形状不匹配的异常场景"""
-        # 创建形状不匹配的数据
-        A = np.array([[2.0, 1.0], [1.0, 3.0]], dtype=np.float64)  # 2x2
-        B = np.array([5.0, 10.0, 15.0], dtype=np.float64)  # 3维向量，不匹配
-        
-        # Riemann计算 - 应该抛出异常
-        A_rm = tensor(A)
-        B_rm = tensor(B)
-        
-        with self.assertRaises(Exception):
-            rm.linalg.solve(A_rm, B_rm)
-        
-        # 记录结果
-        if IS_RUNNING_AS_SCRIPT:
-            stats.add_result("形状不匹配异常", True)
-            print(f"形状不匹配异常处理: {Colors.OKGREEN}通过{Colors.ENDC}")
-
-# 运行测试
-if __name__ == "__main__":
+if __name__ == '__main__':
     IS_RUNNING_AS_SCRIPT = True
-    # 清屏
     clear_screen()
-    
     print(f"{Colors.HEADER}{Colors.BOLD}===== 开始运行线性代数求解函数测试 ====={Colors.ENDC}")
     print(f"{Colors.OKBLUE}测试时间: {time.strftime('%Y-%m-%d %H:%M:%S')}{Colors.ENDC}")
     print(f"{Colors.OKBLUE}PyTorch 可用: {TORCH_AVAILABLE}{Colors.ENDC}")
     print()
-    
-    # 创建测试套件
-    test_suite = unittest.TestLoader().loadTestsFromTestCase(TestLinalgSolve)
-    # 创建运行器并设置为禁用默认输出
-    runner = unittest.TextTestRunner(verbosity=0)  # 禁用默认输出，使用自定义输出
-    # 运行测试
-    result = runner.run(test_suite)
-    
-    # 打印统计信息
+    suite = unittest.TestLoader().loadTestsFromModule(sys.modules[__name__])
+    result = unittest.TextTestRunner(verbosity=0).run(suite)
     stats.print_summary()
-    
-    # 根据测试结果设置退出码
     sys.exit(0 if result.wasSuccessful() else 1)

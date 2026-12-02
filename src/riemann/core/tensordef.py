@@ -5400,13 +5400,11 @@ def mean(x:TN, dim:int|tuple|None=None, keepdim:bool=False)->TN:
 
 def _abs_grad(result_tensor:TN):
     x = result_tensor.fromvars[0]
-    # 添加安全检查，避免当result_tensor为0时的除零错误
-    # 当result_tensor为0时，梯度应为0
+    # |x|=0 时用 1 代替除数，再用 where 把该点梯度固定为 0（与 torch 一致，
+    # 二阶导在 0 点也为 0）。标量 1.0/0.0 不会改变 dtype，且省去两次全量分配。
     is_zero = (result_tensor == 0)
-    # 使用where操作避免除零，当result_tensor为0时使用1代替
-    safe_divisor = where(is_zero, ones_like(result_tensor), result_tensor)
-    # 当result_tensor为0时，(x / safe_divisor)将被替换为0
-    grad = result_tensor._grad_value * where(is_zero, zeros_like(x), x / safe_divisor)
+    safe_divisor = where(is_zero, 1.0, result_tensor)
+    grad = result_tensor._grad_value * where(is_zero, 0.0, x / safe_divisor)
 
     return (grad,)
 
@@ -5418,9 +5416,9 @@ def _abs_jvp(frame, result_tensor: TN):
         return None
     # 与 _abs_grad 相同的零点保护：|x| 为零时导数为 0
     is_zero = (result_tensor == 0)
-    safe_divisor = where(is_zero, ones_like(result_tensor), result_tensor)
+    safe_divisor = where(is_zero, 1.0, result_tensor)
     tangent = (x.conj() * x_t).real / safe_divisor
-    return where(is_zero, zeros_like(result_tensor), tangent)
+    return where(is_zero, 0.0, tangent)
 
 
 def abs(x:TN)->TN:
