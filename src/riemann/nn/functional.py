@@ -708,9 +708,9 @@ def elu(x: TN, alpha: float = 1.0) -> TN:
     x_data = x._array
     
     # 计算 ELU: x (if x > 0) else alpha * (exp(x) - 1)
-    # exp 只在负半区有意义：先把指数入参截到 <= 0，避免 x 很大时 exp(x) 上溢；
-    # 用 expm1 代替 exp(x)-1，避免 x -> 0- 时的相消误差。
-    negative_part = alpha * arrlib.expm1(arrlib.minimum(x_data, 0.0))
+    # 指数入参先截到 <= 0，exp 不会上溢。这里不用 expm1：部分平台（如 Termux +
+    # NumPy 2.4）的 expm1 会对负输入误报 overflow，而 exp 无此问题。
+    negative_part = alpha * (arrlib.exp(arrlib.minimum(x_data, 0.0)) - 1.0)
     data = arrlib.where(x_data > 0, x_data, negative_part)
     
     ret = TN(
@@ -785,8 +785,8 @@ def celu(x: TN, alpha: float = 1.0) -> TN:
     x_data = x._array
     
     # 计算 CELU: x (if x > 0) else alpha * (exp(x / alpha) - 1)
-    # 与 ELU 相同：指数入参先截到 <= 0 防上溢，用 expm1 避免小值相消。
-    negative_part = alpha * arrlib.expm1(arrlib.minimum(x_data, 0.0) / alpha)
+    # 与 ELU 相同：指数入参先截到 <= 0 防上溢，且不使用 expm1（见 ELU 处说明）。
+    negative_part = alpha * (arrlib.exp(arrlib.minimum(x_data, 0.0) / alpha) - 1.0)
     data = arrlib.where(x_data > 0, x_data, negative_part)
     
     ret = TN(
@@ -921,9 +921,9 @@ def selu(x: TN) -> TN:
     x_data = x._array
     
     # 计算 SELU: scale * x (if x > 0) else scale * alpha * (exp(x) - 1)
-    # 与 ELU 相同：指数入参先截到 <= 0 防上溢，用 expm1 避免小值相消。
+    # 与 ELU 相同：指数入参先截到 <= 0 防上溢，且不使用 expm1（见 ELU 处说明）。
     positive_part = scale * x_data
-    negative_part = scale * alpha * arrlib.expm1(arrlib.minimum(x_data, 0.0))
+    negative_part = scale * alpha * (arrlib.exp(arrlib.minimum(x_data, 0.0)) - 1.0)
     data = arrlib.where(x_data > 0, positive_part, negative_part)
     
     ret = TN(
