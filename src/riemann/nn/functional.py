@@ -1278,9 +1278,13 @@ def mse_loss(input: TN, target: TN, size_average=None, reduce=None, reduction: s
     
     # 计算平方差
     diff = input - target
-    # |diff|²：实数下与 diff² 逐位相同；复数下 diff² 是 z²，不是模方
-    square_diff = abs(diff) ** 2.0
-    
+    # |diff|²：实数直接 diff²（比 abs² 省一次 sqrt）；复数取模后再平方，得到
+    # 连续的实数数组，比 (diff*conj(diff)).real 的非连续视图更利于后续归约。
+    if diff.is_complex():
+        abs_diff = diff.abs()
+        square_diff = abs_diff * abs_diff
+    else:
+        square_diff = diff * diff
     # 根据reduction参数聚合结果
     if reduction == 'none':
         return square_diff
@@ -1382,10 +1386,10 @@ def smooth_l1_loss(input: TN, target: TN, size_average=None, reduce=None, reduct
     # 计算绝对差
     diff = abs(input - target)
     
-    # 分段计算：diff <= beta时使用0.5*dif^2f/beta，否则使用diff - 0.5*beta
+    # 分段计算：diff <= beta时使用0.5*diff^2/beta，否则使用diff - 0.5*beta
     condition = diff < beta
     loss = where(condition, 
-                 0.5 * diff ** 2.0 / beta,
+                 0.5 * (diff * diff) / beta,
                  diff - 0.5 * beta)
 
     # 根据reduction参数聚合结果
@@ -1586,7 +1590,8 @@ def huber_loss(input: TN, target: TN, delta: float = 1.0,
     diff = abs(input - target)
     
     # 分段计算：diff <= delta时使用0.5*diff^2，否则使用delta*(diff - 0.5*delta)
-    loss = where(diff <= delta, 0.5 * diff ** 2.0, delta * (diff - 0.5 * delta))
+    # diff = |input - target| 已为实数（复数输入取模），故 diff*diff 即模平方。
+    loss = where(diff <= delta, 0.5 * (diff * diff), delta * (diff - 0.5 * delta))
     
     # 根据reduction参数聚合结果
     if reduction == 'none':
@@ -3432,8 +3437,11 @@ def rms_norm(input: TN, normalized_shape, weight: TN | None = None, eps: float =
     dims = tuple(range(start_dim, len(input.shape)))
 
     # RMS = sqrt(mean(|x|²) + eps)
-    # abs 后平方：实数下与原式逐位相同，复数下才是正确的模方（x² 不是 |x|²）
-    ms = (abs(input) ** 2).mean(dim=dims, keepdim=True)
+    # 实数：x² 即 |x|²，直接相乘可省去 abs 的 sqrt；复数：abs² 得到模平方。
+    if input.is_complex():
+        ms = (input.abs() ** 2).mean(dim=dims, keepdim=True)
+    else:
+        ms = (input * input).mean(dim=dims, keepdim=True)
     inv_rms = 1.0 / sqrt(ms + eps)
 
     normalized = input * inv_rms

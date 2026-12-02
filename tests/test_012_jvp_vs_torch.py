@@ -431,6 +431,45 @@ class TestJVPvsTorch(unittest.TestCase):
             _run_case(f"{name} - 逐元素", lambda rf=rm_fn, tf=tt_fn, xx=x, vv=v, t=tol:
                       _cmp_jvp(rf, [xx], [vv], f_tt=tf, atol=t, rtol=t))
 
+    def test_abs_boundary_jvp(self):
+        """abs 在 0/±inf/nan 处的 JVP 与 torch 一致（逐位比较切线）"""
+        def check():
+            data = np.array([0.0, -0.0, np.inf, -np.inf, np.nan, 2.0, -3.0])
+            tan = np.ones_like(data)
+            _, rm_tan = func.jvp(
+                lambda z: rm.abs(z), (_rm(data),),
+                (_rm(tan, requires_grad=False),))
+            (_, tt_tan) = torch.func.jvp(
+                torch.abs, (torch.tensor(data),), (torch.tensor(tan),))
+            np.testing.assert_array_equal(_to_numpy(rm_tan), _to_numpy(tt_tan))
+            return True
+        _run_case("abs - 边界 JVP(0/±inf/nan)", check)
+
+    def test_sign_boundary_jvp(self):
+        """sign 在 0/±inf/nan 处的 JVP：实数对 torch.sign，复数对 torch.sgn"""
+        def check():
+            real = np.array([0.0, -0.0, np.inf, -np.inf, np.nan, 2.0, -3.0])
+            tan = np.ones_like(real)
+            rm_out, rm_tan = func.jvp(
+                lambda z: rm.sign(z), (_rm(real),),
+                (_rm(tan, requires_grad=False),))
+            tt_out, tt_tan = torch.func.jvp(
+                torch.sign, (torch.tensor(real),), (torch.tensor(tan),))
+            np.testing.assert_array_equal(_to_numpy(rm_out), _to_numpy(tt_out))
+            np.testing.assert_array_equal(_to_numpy(rm_tan), _to_numpy(tt_tan))
+
+            cplx = np.array([0 + 0j, 1 + 2j, -1 + 2j, np.inf + 0j, np.nan + 0j])
+            ctan = np.ones_like(cplx)
+            rm_out, rm_tan = func.jvp(
+                lambda z: rm.sign(z), (_rm(cplx),),
+                (_rm(ctan, requires_grad=False),))
+            tt_out, tt_tan = torch.func.jvp(
+                torch.sgn, (torch.tensor(cplx),), (torch.tensor(ctan),))
+            np.testing.assert_array_equal(_to_numpy(rm_out), _to_numpy(tt_out))
+            np.testing.assert_array_equal(_to_numpy(rm_tan), _to_numpy(tt_tan))
+            return True
+        _run_case("sign - 边界 JVP(0/±inf/nan)", check)
+
     # ---------------------------------------------------------------
     # 3. 规约与统计
     # ---------------------------------------------------------------

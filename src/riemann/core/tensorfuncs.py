@@ -57,7 +57,8 @@ from .tensordef import *
 from .tensordef import (
     _validate_shape, _require_tn, _get_device,
     _get_broadcast_axis, _apply_out, _apply_out_tuple,
-    _convert_TNindex_to_numpy, _same_device, TangentPair
+    _convert_TNindex_to_numpy, _same_device, TangentPair,
+    _ignore_invalid_float, _real_sign_array
 )
 
 
@@ -703,15 +704,18 @@ def _sign_grad(result_tensor:TN)->tuple[TN]:
     x = result_tensor.fromvars[0]
     g = result_tensor._grad_value
     if x.dtype.kind != 'c':
-        # 实数 sign 在 x=0 处不可导，其他点梯度为 0
-        return (g * zeros_like(x),)
+        # 实数 sign 几乎处处为常数，x=0 处也不可导，梯度恒为 0
+        return (zeros_like(x),)
     # 复数 sgn(z)=z/|z| 是实线性映射，梯度为 (g − u·Re(conj(u)·g))/|z|
     u = result_tensor
-    abs_x = abs(x)
+    abs_x = result_tensor.parms[0]
     is_zero = (abs_x == 0)
-    safe_divisor = where(is_zero, ones_like(abs_x), abs_x)
-    return (where(is_zero, zeros_like(u),
-                  (g - u * (u.conj() * g).real) / safe_divisor),)
+    safe_divisor = where(is_zero, 1.0, abs_x)
+    # ±inf/nan 处结果为 nan（与 torch 一致），抑制预期的 invalid 警告
+    with _ignore_invalid_float(x._get_array_lib()):
+        grad = where(is_zero, zeros_like(u),
+                     (g - u * (u.conj() * g).real) / safe_divisor)
+    return (grad,)
 
 
 def _sign_jvp(frame, result_tensor:TN):
@@ -723,32 +727,55 @@ def _sign_jvp(frame, result_tensor:TN):
     if x.dtype.kind != 'c':
         return zeros_like(result_tensor)
     u = result_tensor
-    abs_x = abs(x)
+    abs_x = result_tensor.parms[0]
     is_zero = (abs_x == 0)
-    safe_divisor = where(is_zero, ones_like(abs_x), abs_x)
-    return where(
-        is_zero, zeros_like(u),
-        (x_t - u * (u.conj() * x_t).real) / safe_divisor)
+    safe_divisor = where(is_zero, 1.0, abs_x)
+    with _ignore_invalid_float(x._get_array_lib()):
+        tangent = where(
+            is_zero, zeros_like(u),
+            (x_t - u * (u.conj() * x_t).real) / safe_divisor)
+    return tangent
 
 
 @api_registry.register
 def sign(x:TN)->TN:
     """计算张量的符号函数
-    
-    对于复数 z = a + bi:
-    - 如果 z ≠ 0: sign(z) = z / |z| = (a + bi) / √(a² + b²)
-    - 如果 z = 0: sign(z) = 0
-    
+
+    实数（对齐 torch.sign）：
+    - z > 0 → 1，z < 0 → -1，z == 0 或 nan → 0
+
+    复数（对齐 torch.sgn）：
+    - z ≠ 0 且有限: sign(z) = z / |z|
+    - z == 0: sign(z) = 0
+    - z 含 inf/nan: sign(z) = nan
+
     该函数支持实数和复数张量，并正确处理反向传播。
     """
     _require_tn(x, 'sign')
     arrlib = x._get_array_lib()
-    ret = TN(arrlib.sign(x._array), is_grad_enabled() and x.requires_grad)
+    arr = x._array
+    abs_data = None
+    if x.dtype.kind == 'c':
+        # torch.sgn(z) = z/|z|：0→0；±inf/nan 时除法产生 nan，与 torch 一致
+        abs_data = arrlib.abs(arr)
+        is_zero = abs_data == 0
+        safe = arrlib.where(is_zero, 1.0, abs_data)
+        with _ignore_invalid_float(arrlib):
+            data = arrlib.where(is_zero, 0.0, arr / safe)
+    else:
+        # 比较式构造符号：nan 落入最后一支得到 0（与 torch.sign 一致），
+        # 且比 np.sign 更快；与 abs 的梯度/JVP 共用底层实现。
+        data = _real_sign_array(arrlib, arr, x.dtype)
+
+    ret = TN(data, requires_grad=is_grad_enabled() and x.requires_grad)
 
     if ret.requires_grad or forward_ad_trace_active():
         ret.fromvars = (x,)
         ret._grad_rule = _sign_grad
         ret._jvp_rule = _sign_jvp
+        if abs_data is not None:
+            # 前向已算出 |x|，保存给梯度/JVP 复用，避免反向再算一次 abs
+            ret.parms = (as_tensor(abs_data, device=x.device),)
 
     return ret
 
@@ -824,7 +851,9 @@ def square(x:TN)->TN:
         >>> square(b)  # 返回[[1, 4, 9], [16, 25, 36]]
     """
     _require_tn(x, 'square')
-    return x ** 2.0
+    # x*x 与 x**2.0 数值等价，但避开 pow 的标量指数处理以及反向中的 x**(p-1)
+    # 重算；直接复用 mul 节点的梯度/JVP 规则。
+    return x * x
 
 
 def _sin_grad(result_tensor:TN):

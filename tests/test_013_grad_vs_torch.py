@@ -477,6 +477,37 @@ class TestGradvsTorch(unittest.TestCase):
             _run_case(f"{name} - 逐元素", lambda rf=rm_fn, tf=tt_fn, xx=x, t=tol:
                       _cmp_grad(rf, [xx], tf, rtol=t, atol=t))
 
+    def test_abs_boundary_grad(self):
+        """abs 在 0/±inf/nan 处的梯度与 torch 一致"""
+        def check():
+            data = np.array([0.0, -0.0, np.inf, -np.inf, np.nan, 2.0, -3.0])
+            rm_x = _rm(data)
+            rm.abs(rm_x).sum().backward()
+            tt_x = _tt(data)
+            torch.abs(tt_x).sum().backward()
+            np.testing.assert_array_equal(_to_numpy(rm_x.grad), _to_numpy(tt_x.grad))
+            return True
+        _run_case("abs - 边界梯度(0/±inf/nan)", check)
+
+    def test_sign_boundary_grad(self):
+        """sign 在 0/±inf/nan 处的梯度：实数对 torch.sign，复数对 torch.sgn"""
+        def check():
+            real = np.array([0.0, -0.0, np.inf, -np.inf, np.nan, 2.0, -3.0])
+            rm_x = _rm(real)
+            rm.sign(rm_x).sum().backward()
+            tt_x = _tt(real)
+            torch.sign(tt_x).sum().backward()
+            np.testing.assert_array_equal(_to_numpy(rm_x.grad), _to_numpy(tt_x.grad))
+
+            cplx = np.array([0 + 0j, 1 + 2j, -1 + 2j, np.inf + 0j, np.nan + 0j])
+            rm_c = _rm(cplx)
+            rm.sign(rm_c).real.sum().backward()
+            tt_c = _tt(cplx)
+            torch.sgn(tt_c).real.sum().backward()
+            np.testing.assert_array_equal(_to_numpy(rm_c.grad), _to_numpy(tt_c.grad))
+            return True
+        _run_case("sign - 边界梯度(0/±inf/nan)", check)
+
     # ---------------------------------------------------------------
     # 3. 规约与统计
     # ---------------------------------------------------------------

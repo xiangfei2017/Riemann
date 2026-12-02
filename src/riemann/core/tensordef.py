@@ -68,7 +68,7 @@ import inspect
 import itertools
 import warnings
 from typing import Callable, Any, Optional, Iterable, Iterator, Mapping
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 import numpy as np
 from ..cuda import Device, cp, get_default_device
 from .dtype import *
@@ -5398,15 +5398,41 @@ def mean(x:TN, dim:int|tuple|None=None, keepdim:bool=False)->TN:
     
     return ret
 
+def _ignore_invalid_float(arrlib):
+    """忽略 invalid 浮点运算警告的上下文管理器。
+
+    NumPy 提供 ``errstate``；CuPy 没有该属性，且 GPU 逐元素运算不会像 NumPy
+    那样发出 RuntimeWarning，因此在 CuPy 下退化为空上下文。
+    """
+    errstate = getattr(arrlib, 'errstate', None)
+    return errstate(invalid='ignore') if errstate is not None else nullcontext()
+
+def _real_sign_array(arrlib, arr, dtype):
+    """实数 sign 的底层数组实现：x>0→1，x<0→-1，x==0/nan→0。
+
+    用 dtype.type 构造常数，避免 Python 标量把 fp16 提升为 fp32。
+    供 abs 的梯度/JVP 与 sign 的前向共用。
+    """
+    one = dtype.type(1.0)
+    neg_one = dtype.type(-1.0)
+    zero = dtype.type(0.0)
+    return arrlib.where(arr > 0, one, arrlib.where(arr < 0, neg_one, zero))
+
 def _abs_grad(result_tensor:TN):
     x = result_tensor.fromvars[0]
-    # |x|=0 时用 1 代替除数，再用 where 把该点梯度固定为 0（与 torch 一致，
-    # 二阶导在 0 点也为 0）。标量 1.0/0.0 不会改变 dtype，且省去两次全量分配。
-    is_zero = (result_tensor == 0)
-    safe_divisor = where(is_zero, 1.0, result_tensor)
-    grad = result_tensor._grad_value * where(is_zero, 0.0, x / safe_divisor)
-
-    return (grad,)
+    arrlib = x._get_array_lib()
+    if x.is_complex():
+        # 复数：grad = g · x/|x|；|x|=0 时用 1 代替除数（分子为 0，商自然为 0）。
+        # inf/nan 处结果为 nan（与 torch 一致），抑制预期的 invalid 警告。
+        is_zero = (result_tensor == 0)
+        with _ignore_invalid_float(arrlib):
+            derivative = x / where(is_zero, 1.0, result_tensor)
+    else:
+        # 实数导数 = sign(x)：±inf→±1、0/nan→0，与 torch 一致；
+        # 构造为不参与计算的常量，避免 false 的二阶梯度。
+        derivative = as_tensor(
+            _real_sign_array(arrlib, x._array, x.dtype), device=x.device)
+    return (result_tensor._grad_value * derivative,)
 
 def _abs_jvp(frame, result_tensor: TN):
     """绝对值 JVP：y_t = Re(conj(x)·x_t)/|x|（实数时退化为 sign(x)·x_t）。"""
@@ -5414,11 +5440,16 @@ def _abs_jvp(frame, result_tensor: TN):
     x_t = frame.tangent(x)
     if x_t is None:
         return None
-    # 与 _abs_grad 相同的零点保护：|x| 为零时导数为 0
-    is_zero = (result_tensor == 0)
-    safe_divisor = where(is_zero, 1.0, result_tensor)
-    tangent = (x.conj() * x_t).real / safe_divisor
-    return where(is_zero, 0.0, tangent)
+    arrlib = x._get_array_lib()
+    if x.is_complex():
+        # 与 _abs_grad 相同：|x|=0 时分子也为 0，商自然为 0；
+        # inf/nan 处的 invalid 警告同样抑制。
+        is_zero = (result_tensor == 0)
+        with _ignore_invalid_float(arrlib):
+            tangent = (x.conj() * x_t).real / where(is_zero, 1.0, result_tensor)
+        return tangent
+    sign_data = _real_sign_array(arrlib, x._array, x.dtype)
+    return as_tensor(sign_data, device=x.device) * x_t
 
 
 def abs(x:TN)->TN:
