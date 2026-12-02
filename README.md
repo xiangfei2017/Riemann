@@ -5,6 +5,17 @@
 Riemann is a neural network programming framework similar to PyTorch. It supports automatic differentiation in tensor computations, provides components for building neural networks, and is designed for learning, education, and research related to neural networks.
 
 
+## Documentation and Books
+
+Riemann's detailed usage guide is available online:
+- **English documentation**: https://riemann-en.readthedocs.io/en/latest/
+- **Chinese documentation**: https://riemann-zh.readthedocs.io/zh-cn/latest/
+
+The `books` directory contains two books, one in Chinese and one in English, that explain Riemann's design ideas and code implementation:
+- **English**: Building a PyTorch-Like Deep Learning Framework from Scratch
+- **Chinese**：《从零开始构建一个类似PyTorch的深度学习框架》
+
+
 ## Feature Introduction
 
 ### 1. Tensor Computation and Automatic Differentiation
@@ -234,11 +245,7 @@ If CUDA is installed successfully, it will display `CUDA available: True`, other
 
 ## Usage Method
 
-### Detailed Documentation
-
-Riemann's detailed usage guide is available online:
-- **English documentation**: https://riemann-en.readthedocs.io/en/latest/
-- **Chinese documentation**: https://riemann-zh.readthedocs.io/zh-cn/latest/
+### Building the Usage Guide Documentation
 
 The documentation source files are located in the `docs` directory, written in reStructuredText format. To build HTML docs locally:
 

@@ -5,6 +5,17 @@
 Riemann是一个类似PyTorch的神经网络编程框架，支持张量计算中的自动求导，提供搭建神经网络所需的组件，为神经网络相关的学习、教育和研究目的而设计。
 
 
+## 文档与书籍
+
+Riemann的详细使用指南已在线发布：
+- **中文文档**: https://riemann-zh.readthedocs.io/zh-cn/latest/
+- **英文文档**: https://riemann-en.readthedocs.io/en/latest/
+
+`books` 目录下提供了中英文各一本书，用于解读 Riemann 的设计思路和代码实现：
+- **中文**：《从零开始构建一个类似PyTorch的深度学习框架》
+- **英文**：Building a PyTorch-Like Deep Learning Framework from Scratch
+
+
 ## 功能介绍
 
 ### 1. 张量计算及自动求导
@@ -231,11 +242,7 @@ print("使用设备:", r.device('cuda' if r.cuda.is_available() else 'cpu'))
 
 ## 使用方法
 
-### 详细文档说明
-
-Riemann的详细使用指南已在线发布：
-- **中文文档**: https://riemann-zh.readthedocs.io/zh-cn/latest/
-- **英文文档**: https://riemann-en.readthedocs.io/en/latest/
+### 使用指南文档构建
 
 文档源文件位于`docs`目录，采用reStructuredText格式编写。本地构建 HTML 文档：
 
