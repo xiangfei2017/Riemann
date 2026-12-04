@@ -1,7 +1,7 @@
 许可证
 ======
 
-Riemann 采用 BSD-3-Clause 许可证。
+adnn 采用 BSD-3-Clause 许可证。
 
 版权所有 (c) 2025, Fei Xiang
 保留所有权利。

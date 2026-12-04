@@ -1,11 +1,11 @@
 """
 tests/test_012_jvp_vs_torch.py
 ==============================
-riemann 算子函数的 JVP（前向自动微分）与 torch.func.jvp 的数值对照测试。
+adnn 算子函数的 JVP（前向自动微分）与 torch.func.jvp 的数值对照测试。
 
 目的:
     按算子的功能类别分组织测试组，每个用例覆盖一个算子的一个 JVP 场景，
-    逐项比较 riemann 与 torch 的输出值和 tangent（float64，默认 atol/rtol=1e-9）。
+    逐项比较 adnn 与 torch 的输出值和 tangent（float64，默认 atol/rtol=1e-9）。
     torch 未提供前向 AD 规则的算子（如部分矩阵分解）自动回退到
     torch.autograd.functional.jvp 或中心差分，并相应放宽容差。
 
@@ -40,9 +40,9 @@ import numpy as np
 
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..', 'src')))
 
-import riemann as rm
-from riemann import func, tensor
-from riemann.core.ad_context import active_primal_frames, forward_ad_trace_active
+import adnn
+from adnn import func, tensor
+from adnn.core.ad_context import active_primal_frames, forward_ad_trace_active
 
 try:
     with warnings.catch_warnings():
@@ -183,7 +183,7 @@ def _dtype_of(arr):
 
 
 def _rm(arr, requires_grad=True):
-    """构造 riemann 张量（复数自动用 complex128，其余 float64）。"""
+    """构造 adnn 张量（复数自动用 complex128，其余 float64）。"""
     a = np.asarray(arr)
     return tensor(np.asarray(a, dtype=_dtype_of(a)), requires_grad=requires_grad)
 
@@ -268,13 +268,13 @@ def _torch_jvp(f, primals, tangents):
 
 
 def _cmp_jvp(f_rm, primals, tangents, f_tt=None, atol=1e-9, rtol=1e-9):
-    """对一组原值与 tangent 比较 riemann / torch 的 (输出, tangent)。"""
+    """对一组原值与 tangent 比较 adnn / torch 的 (输出, tangent)。"""
     f_tt = f_tt if f_tt is not None else f_rm
-    rm_primals = tuple(_rm(p) for p in primals)
-    rm_tangents = tuple(_rm(t, requires_grad=False) for t in tangents)
-    rm_out, rm_tan = func.jvp(f_rm, rm_primals, rm_tangents)
+    adnn_primals = tuple(_rm(p) for p in primals)
+    adnn_tangents = tuple(_rm(t, requires_grad=False) for t in tangents)
+    adnn_out, adnn_tan = func.jvp(f_rm, adnn_primals, adnn_tangents)
     (tt_out, tt_tan), tol = _torch_jvp(f_tt, primals, tangents)
-    return _tree_close((rm_out, rm_tan), (tt_out, tt_tan),
+    return _tree_close((adnn_out, adnn_tan), (tt_out, tt_tan),
                        atol=max(atol, tol), rtol=max(rtol, tol))
 
 
@@ -323,9 +323,9 @@ SPD = np.array([[3.0, 0.5], [0.5, 2.0]], dtype=np.float64)
 SPD_T = np.array([[0.2, -0.1], [-0.1, 0.3]], dtype=np.float64)
 
 
-@unittest.skipUnless(TORCH_AVAILABLE, "未安装 torch，跳过 riemann 算子 JVP 对照测试")
+@unittest.skipUnless(TORCH_AVAILABLE, "未安装 torch，跳过 adnn 算子 JVP 对照测试")
 class TestJVPvsTorch(unittest.TestCase):
-    """riemann 算子函数 JVP 与 torch.func.jvp 的数值对照。"""
+    """adnn 算子函数 JVP 与 torch.func.jvp 的数值对照。"""
 
     def setUp(self):
         self.current_test_name = self._testMethodName
@@ -371,28 +371,28 @@ class TestJVPvsTorch(unittest.TestCase):
             [VA, np.array([[0.1, -0.2], [0.3, 0.4], [-0.5, 0.6]])]))
         _run_case("where - 条件选择", lambda: self._where_case())
         _run_case("maximum - 逐元素最大", lambda: _cmp_jvp(
-            rm.maximum, [A, B], [VA, VB],
+            adnn.maximum, [A, B], [VA, VB],
             f_tt=lambda a, b: torch.maximum(a, b)))
         _run_case("minimum - 逐元素最小", lambda: _cmp_jvp(
-            rm.minimum, [A, B], [VA, VB],
+            adnn.minimum, [A, B], [VA, VB],
             f_tt=lambda a, b: torch.minimum(a, b)))
         _run_case("atan2 - 同形", lambda: _cmp_jvp(
-            rm.atan2, [A, POS], [VA, POS_T],
+            adnn.atan2, [A, POS], [VA, POS_T],
             f_tt=lambda a, b: torch.atan2(a, b)))
         _run_case("atan2 - 广播", lambda: _cmp_jvp(
-            rm.atan2, [A, POS[0:1, :]], [VA, POS_T[0:1, :]],
+            adnn.atan2, [A, POS[0:1, :]], [VA, POS_T[0:1, :]],
             f_tt=lambda a, b: torch.atan2(a, b)))
         _run_case("atan2 - TN 方法", lambda: _cmp_jvp(
             lambda a, b: a.atan2(b), [A, POS], [VA, POS_T],
             f_tt=lambda a, b: a.atan2(b)))
         _run_case("arctan2 - 别名", lambda: _cmp_jvp(
-            rm.arctan2, [A, POS], [VA, POS_T],
+            adnn.arctan2, [A, POS], [VA, POS_T],
             f_tt=lambda a, b: torch.arctan2(a, b)))
 
     def _where_case(self):
         cond = np.array([[True, False, True], [False, True, False]])
         return _cmp_jvp(
-            lambda a, b: rm.where(tensor(cond), a, b),
+            lambda a, b: adnn.where(tensor(cond), a, b),
             [A, B], [VA, VB],
             f_tt=lambda a, b: torch.where(torch.tensor(cond), a, b))
 
@@ -401,34 +401,34 @@ class TestJVPvsTorch(unittest.TestCase):
     # ---------------------------------------------------------------
     def test_unary_math_ops(self):
         cases = [
-            ("abs", rm.abs, torch.abs, SMALL, SMALL_T, 1e-9),
-            ("sin", rm.sin, torch.sin, A, VA, 1e-9),
-            ("cos", rm.cos, torch.cos, A, VA, 1e-9),
-            ("tan", rm.tan, torch.tan, np.array([[0.1, 0.3], [-0.4, 0.6]]),
+            ("abs", adnn.abs, torch.abs, SMALL, SMALL_T, 1e-9),
+            ("sin", adnn.sin, torch.sin, A, VA, 1e-9),
+            ("cos", adnn.cos, torch.cos, A, VA, 1e-9),
+            ("tan", adnn.tan, torch.tan, np.array([[0.1, 0.3], [-0.4, 0.6]]),
              np.array([[0.2, -0.1], [0.3, 0.5]]), 1e-9),
-            ("arcsin", rm.arcsin, torch.arcsin, SMALL, SMALL_T, 1e-9),
-            ("asin - 别名", rm.asin, torch.asin, SMALL, SMALL_T, 1e-9),
-            ("arccos", rm.arccos, torch.arccos, SMALL, SMALL_T, 1e-9),
-            ("acos - 别名", rm.acos, torch.acos, SMALL, SMALL_T, 1e-9),
-            ("arctan", rm.arctan, torch.arctan, A, VA, 1e-9),
-            ("atan - 别名", rm.atan, torch.atan, A, VA, 1e-9),
-            ("sinh", rm.sinh, torch.sinh, SMALL, SMALL_T, 1e-9),
-            ("cosh", rm.cosh, torch.cosh, SMALL, SMALL_T, 1e-9),
-            ("tanh", rm.tanh, torch.tanh, A, VA, 1e-9),
-            ("arcsinh", rm.arcsinh, torch.arcsinh, A, VA, 1e-9),
-            ("asinh - 别名", rm.asinh, torch.asinh, A, VA, 1e-9),
-            ("arccosh", rm.arccosh, torch.arccosh,
+            ("arcsin", adnn.arcsin, torch.arcsin, SMALL, SMALL_T, 1e-9),
+            ("asin - 别名", adnn.asin, torch.asin, SMALL, SMALL_T, 1e-9),
+            ("arccos", adnn.arccos, torch.arccos, SMALL, SMALL_T, 1e-9),
+            ("acos - 别名", adnn.acos, torch.acos, SMALL, SMALL_T, 1e-9),
+            ("arctan", adnn.arctan, torch.arctan, A, VA, 1e-9),
+            ("atan - 别名", adnn.atan, torch.atan, A, VA, 1e-9),
+            ("sinh", adnn.sinh, torch.sinh, SMALL, SMALL_T, 1e-9),
+            ("cosh", adnn.cosh, torch.cosh, SMALL, SMALL_T, 1e-9),
+            ("tanh", adnn.tanh, torch.tanh, A, VA, 1e-9),
+            ("arcsinh", adnn.arcsinh, torch.arcsinh, A, VA, 1e-9),
+            ("asinh - 别名", adnn.asinh, torch.asinh, A, VA, 1e-9),
+            ("arccosh", adnn.arccosh, torch.arccosh,
              np.array([[1.5, 2.5, 3.5], [4.5, 5.5, 6.5]]), POS_T, 1e-9),
-            ("acosh - 别名", rm.acosh, torch.acosh,
+            ("acosh - 别名", adnn.acosh, torch.acosh,
              np.array([[1.5, 2.5, 3.5], [4.5, 5.5, 6.5]]), POS_T, 1e-9),
-            ("arctanh", rm.arctanh, torch.arctanh, SMALL, SMALL_T, 1e-9),
-            ("atanh - 别名", rm.atanh, torch.atanh, SMALL, SMALL_T, 1e-9),
-            ("log", rm.log, torch.log, POS, POS_T, 1e-9),
-            ("exp", rm.exp, torch.exp, SMALL, SMALL_T, 1e-9),
-            ("sign", rm.sign, torch.sign, A, VA, 1e-9),
+            ("arctanh", adnn.arctanh, torch.arctanh, SMALL, SMALL_T, 1e-9),
+            ("atanh - 别名", adnn.atanh, torch.atanh, SMALL, SMALL_T, 1e-9),
+            ("log", adnn.log, torch.log, POS, POS_T, 1e-9),
+            ("exp", adnn.exp, torch.exp, SMALL, SMALL_T, 1e-9),
+            ("sign", adnn.sign, torch.sign, A, VA, 1e-9),
         ]
-        for name, rm_fn, tt_fn, x, v, tol in cases:
-            _run_case(f"{name} - 逐元素", lambda rf=rm_fn, tf=tt_fn, xx=x, vv=v, t=tol:
+        for name, adnn_fn, tt_fn, x, v, tol in cases:
+            _run_case(f"{name} - 逐元素", lambda rf=adnn_fn, tf=tt_fn, xx=x, vv=v, t=tol:
                       _cmp_jvp(rf, [xx], [vv], f_tt=tf, atol=t, rtol=t))
 
     def test_abs_boundary_jvp(self):
@@ -436,12 +436,12 @@ class TestJVPvsTorch(unittest.TestCase):
         def check():
             data = np.array([0.0, -0.0, np.inf, -np.inf, np.nan, 2.0, -3.0])
             tan = np.ones_like(data)
-            _, rm_tan = func.jvp(
-                lambda z: rm.abs(z), (_rm(data),),
+            _, adnn_tan = func.jvp(
+                lambda z: adnn.abs(z), (_rm(data),),
                 (_rm(tan, requires_grad=False),))
             (_, tt_tan) = torch.func.jvp(
                 torch.abs, (torch.tensor(data),), (torch.tensor(tan),))
-            np.testing.assert_array_equal(_to_numpy(rm_tan), _to_numpy(tt_tan))
+            np.testing.assert_array_equal(_to_numpy(adnn_tan), _to_numpy(tt_tan))
             return True
         _run_case("abs - 边界 JVP(0/±inf/nan)", check)
 
@@ -450,23 +450,23 @@ class TestJVPvsTorch(unittest.TestCase):
         def check():
             real = np.array([0.0, -0.0, np.inf, -np.inf, np.nan, 2.0, -3.0])
             tan = np.ones_like(real)
-            rm_out, rm_tan = func.jvp(
-                lambda z: rm.sign(z), (_rm(real),),
+            adnn_out, adnn_tan = func.jvp(
+                lambda z: adnn.sign(z), (_rm(real),),
                 (_rm(tan, requires_grad=False),))
             tt_out, tt_tan = torch.func.jvp(
                 torch.sign, (torch.tensor(real),), (torch.tensor(tan),))
-            np.testing.assert_array_equal(_to_numpy(rm_out), _to_numpy(tt_out))
-            np.testing.assert_array_equal(_to_numpy(rm_tan), _to_numpy(tt_tan))
+            np.testing.assert_array_equal(_to_numpy(adnn_out), _to_numpy(tt_out))
+            np.testing.assert_array_equal(_to_numpy(adnn_tan), _to_numpy(tt_tan))
 
             cplx = np.array([0 + 0j, 1 + 2j, -1 + 2j, np.inf + 0j, np.nan + 0j])
             ctan = np.ones_like(cplx)
-            rm_out, rm_tan = func.jvp(
-                lambda z: rm.sign(z), (_rm(cplx),),
+            adnn_out, adnn_tan = func.jvp(
+                lambda z: adnn.sign(z), (_rm(cplx),),
                 (_rm(ctan, requires_grad=False),))
             tt_out, tt_tan = torch.func.jvp(
                 torch.sgn, (torch.tensor(cplx),), (torch.tensor(ctan),))
-            np.testing.assert_array_equal(_to_numpy(rm_out), _to_numpy(tt_out))
-            np.testing.assert_array_equal(_to_numpy(rm_tan), _to_numpy(tt_tan))
+            np.testing.assert_array_equal(_to_numpy(adnn_out), _to_numpy(tt_out))
+            np.testing.assert_array_equal(_to_numpy(adnn_tan), _to_numpy(tt_tan))
             return True
         _run_case("sign - 边界 JVP(0/±inf/nan)", check)
 
@@ -475,43 +475,43 @@ class TestJVPvsTorch(unittest.TestCase):
     # ---------------------------------------------------------------
     def test_reduction_ops(self):
         _run_case("sum - 全量", lambda: _cmp_jvp(
-            lambda a: rm.sum(a), [A], [VA],
+            lambda a: adnn.sum(a), [A], [VA],
             f_tt=lambda a: torch.sum(a)))
         _run_case("sum - dim/keepdim", lambda: _cmp_jvp(
-            lambda a: rm.sum(a, dim=1, keepdim=True), [A], [VA],
+            lambda a: adnn.sum(a, dim=1, keepdim=True), [A], [VA],
             f_tt=lambda a: torch.sum(a, dim=1, keepdim=True)))
         _run_case("mean - dim", lambda: _cmp_jvp(
-            lambda a: rm.mean(a, dim=0), [A], [VA],
+            lambda a: adnn.mean(a, dim=0), [A], [VA],
             f_tt=lambda a: torch.mean(a, dim=0)))
         _run_case("sumall - 多输入", lambda: _cmp_jvp(
-            lambda a, b: rm.sumall(a, b), [A, B], [VA, VB],
+            lambda a, b: adnn.sumall(a, b), [A, B], [VA, VB],
             f_tt=lambda a, b: a + b))
         _run_case("prod - 全量", lambda: _cmp_jvp(
-            lambda a: rm.prod(a), [POS], [SMALL_T],
+            lambda a: adnn.prod(a), [POS], [SMALL_T],
             f_tt=lambda a: torch.prod(a)))
         _run_case("cumsum - dim", lambda: _cmp_jvp(
-            lambda a: rm.cumsum(a, 1), [A], [VA],
+            lambda a: adnn.cumsum(a, 1), [A], [VA],
             f_tt=lambda a: torch.cumsum(a, 1)))
         _run_case("max - dim", lambda: _cmp_jvp(
-            lambda a: rm.max(a, dim=1).values, [A], [VA],
+            lambda a: adnn.max(a, dim=1).values, [A], [VA],
             f_tt=lambda a: torch.max(a, dim=1).values))
         _run_case("min - dim", lambda: _cmp_jvp(
-            lambda a: rm.min(a, dim=0).values, [A], [VA],
+            lambda a: adnn.min(a, dim=0).values, [A], [VA],
             f_tt=lambda a: torch.min(a, dim=0).values))
         _run_case("sort - values", lambda: _cmp_jvp(
-            lambda a: rm.sort(a, dim=1)[0], [A], [VA],
+            lambda a: adnn.sort(a, dim=1)[0], [A], [VA],
             f_tt=lambda a: torch.sort(a, dim=1).values))
         _run_case("topk - values", lambda: _cmp_jvp(
-            lambda a: rm.topk(a, 2, dim=1)[0], [A], [VA],
+            lambda a: adnn.topk(a, 2, dim=1)[0], [A], [VA],
             f_tt=lambda a: torch.topk(a, 2, dim=1).values))
         _run_case("logsumexp - 全量", lambda: _cmp_jvp(
-            lambda a: rm.logsumexp(a), [A], [VA],
+            lambda a: adnn.logsumexp(a), [A], [VA],
             f_tt=lambda a: torch.logsumexp(a, (0, 1))))
         _run_case("logsumexp - dim/keepdim", lambda: _cmp_jvp(
-            lambda a: rm.logsumexp(a, dim=1, keepdim=True), [A], [VA],
+            lambda a: adnn.logsumexp(a, dim=1, keepdim=True), [A], [VA],
             f_tt=lambda a: torch.logsumexp(a, 1, keepdim=True)))
         _run_case("logsumexp - 元组 dim", lambda: _cmp_jvp(
-            lambda a: rm.logsumexp(a, dim=(0, 1)), [A], [VA],
+            lambda a: adnn.logsumexp(a, dim=(0, 1)), [A], [VA],
             f_tt=lambda a: torch.logsumexp(a, (0, 1))))
         _run_case("logsumexp - TN 方法", lambda: _cmp_jvp(
             lambda a: a.logsumexp(dim=-1), [A], [VA],
@@ -546,29 +546,29 @@ class TestJVPvsTorch(unittest.TestCase):
             lambda a: a.contiguous(), [A], [VA],
             f_tt=lambda a: a.contiguous()))
         _run_case("flip", lambda: _cmp_jvp(
-            lambda a: rm.flip(a, (0, 1)), [A], [VA],
+            lambda a: adnn.flip(a, (0, 1)), [A], [VA],
             f_tt=lambda a: torch.flip(a, (0, 1))))
         _run_case("repeat", lambda: _cmp_jvp(
-            lambda a: rm.repeat(a, (2, 1)), [A], [VA],
+            lambda a: adnn.repeat(a, (2, 1)), [A], [VA],
             f_tt=lambda a: a.repeat(2, 1)))
         _run_case("stack", lambda: _cmp_jvp(
-            lambda a, b: rm.stack((a, b), dim=0), [A, B], [VA, VB],
+            lambda a, b: adnn.stack((a, b), dim=0), [A, B], [VA, VB],
             f_tt=lambda a, b: torch.stack((a, b), dim=0)))
         _run_case("concatenate", lambda: _cmp_jvp(
-            lambda a, b: rm.concatenate((a, b), dim=0), [A, B], [VA, VB],
+            lambda a, b: adnn.concatenate((a, b), dim=0), [A, B], [VA, VB],
             f_tt=lambda a, b: torch.cat((a, b), dim=0)))
         _run_case("split", lambda: _cmp_jvp(
-            lambda a: rm.split(a, 2, 1), [A], [VA],
+            lambda a: adnn.split(a, 2, 1), [A], [VA],
             f_tt=lambda a: torch.split(a, 2, 1)))
         _run_case("tril", lambda: _cmp_jvp(
-            lambda a: rm.tril(a, diagonal=-1), [A], [VA],
+            lambda a: adnn.tril(a, diagonal=-1), [A], [VA],
             f_tt=lambda a: torch.tril(a, diagonal=-1)))
         _run_case("triu", lambda: _cmp_jvp(
-            lambda a: rm.triu(a, diagonal=1), [A], [VA],
+            lambda a: adnn.triu(a, diagonal=1), [A], [VA],
             f_tt=lambda a: torch.triu(a, diagonal=1)))
 
     def test_index_read_ops(self):
-        rindex = lambda v: rm.tensor(v, dtype=np.int64)
+        rindex = lambda v: adnn.tensor(v, dtype=np.int64)
         tindex = lambda v: torch.tensor(v, dtype=torch.int64)
         mask = np.array([[True, False, True], [False, True, True]])
 
@@ -579,20 +579,20 @@ class TestJVPvsTorch(unittest.TestCase):
             lambda a: a[rindex([0, 1, 0]), rindex([2, 0, 1])], [A], [VA],
             f_tt=lambda a: a[tindex([0, 1, 0]), tindex([2, 0, 1])]))
         _run_case("index_select - 重复索引", lambda: _cmp_jvp(
-            lambda a: rm.index_select(a, 0, rindex([1, 0, 1])), [A], [VA],
+            lambda a: adnn.index_select(a, 0, rindex([1, 0, 1])), [A], [VA],
             f_tt=lambda a: torch.index_select(a, 0, tindex([1, 0, 1]))))
         _run_case("masked_select", lambda: _cmp_jvp(
-            lambda a: rm.masked_select(a, rm.tensor(mask)), [A], [VA],
+            lambda a: adnn.masked_select(a, adnn.tensor(mask)), [A], [VA],
             f_tt=lambda a: torch.masked_select(a, torch.tensor(mask))))
         _run_case("take", lambda: _cmp_jvp(
-            lambda a: rm.take(a, rindex([5, 0, 4])), [A], [VA],
+            lambda a: adnn.take(a, rindex([5, 0, 4])), [A], [VA],
             f_tt=lambda a: torch.take(a, tindex([5, 0, 4]))))
         _run_case("gather - 重复读取", lambda: _cmp_jvp(
-            lambda a: rm.gather(a, 1, rindex([[2, 0], [1, 1]])), [A], [VA],
+            lambda a: adnn.gather(a, 1, rindex([[2, 0], [1, 1]])), [A], [VA],
             f_tt=lambda a: torch.gather(a, 1, tindex([[2, 0], [1, 1]]))))
 
     def test_non_inplace_index_write_ops(self):
-        rindex = lambda v: rm.tensor(v, dtype=np.int64)
+        rindex = lambda v: adnn.tensor(v, dtype=np.int64)
         tindex = lambda v: torch.tensor(v, dtype=torch.int64)
         values = np.array([0.5, -1.0, 2.0])
         values_t = np.array([0.2, 0.4, -0.6])
@@ -602,52 +602,52 @@ class TestJVPvsTorch(unittest.TestCase):
         add_src_t = np.linspace(-0.3, 0.3, 9).reshape(3, 3)
 
         _run_case("index_put - 覆盖", lambda: _cmp_jvp(
-            lambda a, v: rm.index_put(
+            lambda a, v: adnn.index_put(
                 a, (rindex([0, 1, 0]), rindex([2, 0, 1])), v),
             [A, values], [VA, values_t],
             f_tt=lambda a, v: torch.index_put(
                 a, (tindex([0, 1, 0]), tindex([2, 0, 1])), v)))
         _run_case("index_put - 重复索引累加", lambda: _cmp_jvp(
-            lambda a, v: rm.index_put(
+            lambda a, v: adnn.index_put(
                 a, (rindex([0, 0, 1]), rindex([1, 1, 2])), v, accumulate=True),
             [A, values], [VA, values_t],
             f_tt=lambda a, v: torch.index_put(
                 a, (tindex([0, 0, 1]), tindex([1, 1, 2])), v, accumulate=True)))
         _run_case("index_copy", lambda: _cmp_jvp(
-            lambda a, s: rm.index_copy(a, 1, rindex([2, 0]), s),
+            lambda a, s: adnn.index_copy(a, 1, rindex([2, 0]), s),
             [A, copy_src], [VA, copy_src_t],
             f_tt=lambda a, s: torch.index_copy(a, 1, tindex([2, 0]), s)))
         _run_case("index_add - alpha/重复索引", lambda: _cmp_jvp(
-            lambda a, s: rm.index_add(a, 0, rindex([1, 0, 1]), s, alpha=-0.5),
+            lambda a, s: adnn.index_add(a, 0, rindex([1, 0, 1]), s, alpha=-0.5),
             [A, add_src], [VA, add_src_t],
             f_tt=lambda a, s: torch.index_add(
                 a, 0, tindex([1, 0, 1]), s, alpha=-0.5)))
         _run_case("index_fill - 0维张量值", lambda: _cmp_jvp(
-            lambda a, v: rm.index_fill(a, 1, rindex([0, -1]), v),
+            lambda a, v: adnn.index_fill(a, 1, rindex([0, -1]), v),
             [A, np.array(0.75)], [VA, np.array(-0.2)],
             f_tt=lambda a, v: torch.index_fill(a, 1, tindex([0, -1]), v)))
         _run_case("put - 覆盖", lambda: _cmp_jvp(
-            lambda a, s: rm.put(a, rindex([4, 0, 2]), s),
+            lambda a, s: adnn.put(a, rindex([4, 0, 2]), s),
             [A, values.reshape(1, 3)], [VA, values_t.reshape(1, 3)],
             f_tt=lambda a, s: torch.put(a, tindex([4, 0, 2]), s)))
         _run_case("put - 重复索引累加", lambda: _cmp_jvp(
-            lambda a, s: rm.put(a, rindex([5, 1, 5]), s, accumulate=True),
+            lambda a, s: adnn.put(a, rindex([5, 1, 5]), s, accumulate=True),
             [A, values.reshape(1, 3)], [VA, values_t.reshape(1, 3)],
             f_tt=lambda a, s: torch.put(a, tindex([5, 1, 5]), s, accumulate=True)))
         _run_case("select_scatter - 负索引", lambda: _cmp_jvp(
-            lambda a, s: rm.select_scatter(a, s, 1, -1),
+            lambda a, s: adnn.select_scatter(a, s, 1, -1),
             [A, np.array([0.7, -0.8])], [VA, np.array([0.2, 0.5])],
             f_tt=lambda a, s: torch.select_scatter(a, s, 1, -1)))
         _run_case("slice_scatter", lambda: _cmp_jvp(
-            lambda a, s: rm.slice_scatter(a, s, 1, 0, 3, 2),
+            lambda a, s: adnn.slice_scatter(a, s, 1, 0, 3, 2),
             [A, copy_src], [VA, copy_src_t],
             f_tt=lambda a, s: torch.slice_scatter(a, s, 1, 0, 3, 2)))
         _run_case("scatter - src", lambda: _cmp_jvp(
-            lambda a, s: rm.scatter(a, 1, rindex([[2, 0], [1, 2]]), s),
+            lambda a, s: adnn.scatter(a, 1, rindex([[2, 0], [1, 2]]), s),
             [A, copy_src], [VA, copy_src_t],
             f_tt=lambda a, s: torch.scatter(a, 1, tindex([[2, 0], [1, 2]]), s)))
         _run_case("scatter_add - 重复索引", lambda: _cmp_jvp(
-            lambda a, s: rm.scatter_add(a, 1, rindex([[1, 1], [2, 0]]), s),
+            lambda a, s: adnn.scatter_add(a, 1, rindex([[1, 1], [2, 0]]), s),
             [A, copy_src], [VA, copy_src_t],
             f_tt=lambda a, s: torch.scatter_add(a, 1, tindex([[1, 1], [2, 0]]), s)))
 
@@ -656,7 +656,7 @@ class TestJVPvsTorch(unittest.TestCase):
                 _run_case(
                     f"scatter_reduce - {reduce}/include_self={include_self}",
                     lambda reduce=reduce, include_self=include_self: _cmp_jvp(
-                        lambda a, s: rm.scatter_reduce(
+                        lambda a, s: adnn.scatter_reduce(
                             a, 1, rindex([[1, 1], [2, 0]]), s, reduce,
                             include_self=include_self),
                         [A, copy_src], [VA, copy_src_t],
@@ -672,7 +672,7 @@ class TestJVPvsTorch(unittest.TestCase):
                     _run_case(
                         f"index_reduce - {reduce}/include_self={include_self}",
                         lambda reduce=reduce, include_self=include_self: _cmp_jvp(
-                            lambda a, s: rm.index_reduce(
+                            lambda a, s: adnn.index_reduce(
                                 a, 0, rindex([1, 0, 1]), s, reduce,
                                 include_self=include_self),
                             [A, add_src], [VA, add_src_t],
@@ -686,11 +686,11 @@ class TestJVPvsTorch(unittest.TestCase):
         mask_src = np.array([0.1, 0.2, 0.3, 0.4, 0.5, 0.6])
         mask_src_t = np.array([-0.1, 0.2, -0.3, 0.4, -0.5, 0.6])
         _run_case("masked_scatter - 双向广播/多余来源", lambda: _cmp_jvp(
-            lambda a, s: rm.masked_scatter(a, rm.tensor(mask), s),
+            lambda a, s: adnn.masked_scatter(a, adnn.tensor(mask), s),
             [mask_input, mask_src], [mask_input_t, mask_src_t],
             f_tt=lambda a, s: torch.masked_scatter(a, torch.tensor(mask), s)))
         _run_case("masked_fill - mask广播/0维值", lambda: _cmp_jvp(
-            lambda a, v: rm.masked_fill(a, rm.tensor(mask[:1]), v),
+            lambda a, v: adnn.masked_fill(a, adnn.tensor(mask[:1]), v),
             [A, np.array(0.75)], [VA, np.array(-0.2)],
             f_tt=lambda a, v: torch.masked_fill(a, torch.tensor(mask[:1]), v)))
 
@@ -699,52 +699,52 @@ class TestJVPvsTorch(unittest.TestCase):
     # ---------------------------------------------------------------
     def test_linalg_ops(self):
         _run_case("cross", lambda: _cmp_jvp(
-            lambda a, b: rm.linalg.cross(a, b, dim=1),
+            lambda a, b: adnn.linalg.cross(a, b, dim=1),
             [A, B], [VA, VB],
             f_tt=lambda a, b: torch.linalg.cross(a, b, dim=1)))
         _run_case("det", lambda: _cmp_jvp(
-            lambda a: rm.linalg.det(a), [SQUARE], [SQUARE_T],
+            lambda a: adnn.linalg.det(a), [SQUARE], [SQUARE_T],
             f_tt=lambda a: torch.linalg.det(a)))
         _run_case("inv", lambda: _cmp_jvp(
-            lambda a: rm.linalg.inv(a), [SQUARE], [SQUARE_T],
+            lambda a: adnn.linalg.inv(a), [SQUARE], [SQUARE_T],
             f_tt=lambda a: torch.linalg.inv(a)))
         _run_case("cholesky", lambda: _cmp_jvp(
-            lambda a: rm.linalg.cholesky(a), [SPD], [SPD_T],
+            lambda a: adnn.linalg.cholesky(a), [SPD], [SPD_T],
             f_tt=lambda a: torch.linalg.cholesky(a)))
         _run_case("svd - 奇异值", lambda: _cmp_jvp(
-            lambda a: rm.linalg.svd(a, full_matrices=False)[1],
+            lambda a: adnn.linalg.svd(a, full_matrices=False)[1],
             [SQUARE], [SQUARE_T],
             f_tt=lambda a: torch.linalg.svd(a, full_matrices=False).S))
         _run_case("svd - 重建 A_t", lambda: self._svd_reconstruct())
         _run_case("qr - 重建 A_t", lambda: self._qr_reconstruct())
         _run_case("eigh - 特征值", lambda: _cmp_jvp(
-            lambda a: rm.linalg.eigh(a)[0], [SPD], [SPD_T],
+            lambda a: adnn.linalg.eigh(a)[0], [SPD], [SPD_T],
             f_tt=lambda a: torch.linalg.eigh(a).eigenvalues))
         _run_case("eig - 特征值实部和", lambda: _cmp_jvp(
-            lambda a: rm.linalg.eig(a)[0].real.sum(), [SQUARE], [SQUARE_T],
+            lambda a: adnn.linalg.eig(a)[0].real.sum(), [SQUARE], [SQUARE_T],
             f_tt=lambda a: torch.linalg.eig(a).eigenvalues.real.sum()))
         _run_case("lu - L (方阵)", lambda: _cmp_jvp(
-            lambda a: rm.linalg.lu(a)[1], [SQUARE], [SQUARE_T],
+            lambda a: adnn.linalg.lu(a)[1], [SQUARE], [SQUARE_T],
             f_tt=lambda a: torch.linalg.lu(a)[1]))
         _run_case("lu - U (方阵)", lambda: _cmp_jvp(
-            lambda a: rm.linalg.lu(a)[2], [SQUARE], [SQUARE_T],
+            lambda a: adnn.linalg.lu(a)[2], [SQUARE], [SQUARE_T],
             f_tt=lambda a: torch.linalg.lu(a)[2]))
         _run_case("lu - L (宽矩阵)", lambda: _cmp_jvp(
-            lambda a: rm.linalg.lu(a)[1], [A], [VA],
+            lambda a: adnn.linalg.lu(a)[1], [A], [VA],
             f_tt=lambda a: torch.linalg.lu(a)[1]))
         _run_case("lu - U (宽矩阵)", lambda: _cmp_jvp(
-            lambda a: rm.linalg.lu(a)[2], [A], [VA],
+            lambda a: adnn.linalg.lu(a)[2], [A], [VA],
             f_tt=lambda a: torch.linalg.lu(a)[2]))
         _run_case("lu - L (高矩阵)", lambda: _cmp_jvp(
-            lambda a: rm.linalg.lu(a)[1], [A.T], [VA.T],
+            lambda a: adnn.linalg.lu(a)[1], [A.T], [VA.T],
             f_tt=lambda a: torch.linalg.lu(a)[1]))
         _run_case("lu - U (高矩阵)", lambda: _cmp_jvp(
-            lambda a: rm.linalg.lu(a)[2], [A.T], [VA.T],
+            lambda a: adnn.linalg.lu(a)[2], [A.T], [VA.T],
             f_tt=lambda a: torch.linalg.lu(a)[2]))
         _run_case("lu - 重建 dA (pivot=False)", lambda: self._lu_reconstruct())
 
     def _svd_reconstruct(self):
-        f = lambda a: rm.linalg.svd(a, full_matrices=False)
+        f = lambda a: adnn.linalg.svd(a, full_matrices=False)
         (u, s, vh), (ut, st, vht) = func.jvp(
             f, (_rm(SQUARE),), (_rm(SQUARE_T, requires_grad=False),))
         rec = (ut.array() @ np.diag(s.array()) @ vh.array()
@@ -753,7 +753,7 @@ class TestJVPvsTorch(unittest.TestCase):
         return np.allclose(rec, SQUARE_T, atol=1e-8)
 
     def _qr_reconstruct(self):
-        f = lambda a: rm.linalg.qr(a, mode="reduced")
+        f = lambda a: adnn.linalg.qr(a, mode="reduced")
         (q, r), (qt, rt) = func.jvp(
             f, (_rm(SQUARE),), (_rm(SQUARE_T, requires_grad=False),))
         rec = qt.array() @ r.array() + q.array() @ rt.array()
@@ -761,7 +761,7 @@ class TestJVPvsTorch(unittest.TestCase):
 
     def _lu_reconstruct(self):
         # pivot=False 时 A = L·U，切线满足 dA = dL·U + L·dU
-        f = lambda a: rm.linalg.lu(a, pivot=False)
+        f = lambda a: adnn.linalg.lu(a, pivot=False)
         _, (_, lt, ut) = func.jvp(
             f, (_rm(SQUARE),), (_rm(SQUARE_T, requires_grad=False),))
         _, l, u = f(_rm(SQUARE))
@@ -773,48 +773,48 @@ class TestJVPvsTorch(unittest.TestCase):
     # ---------------------------------------------------------------
     def test_nn_functional_ops(self):
         _run_case("sigmoid", lambda: _cmp_jvp(
-            rm.nn.functional.sigmoid, [A], [VA],
+            adnn.nn.functional.sigmoid, [A], [VA],
             f_tt=torch.sigmoid))
         _run_case("softmax", lambda: _cmp_jvp(
-            lambda a: rm.nn.functional.softmax(a, dim=1), [A], [VA],
+            lambda a: adnn.nn.functional.softmax(a, dim=1), [A], [VA],
             f_tt=lambda a: torch.softmax(a, dim=1)))
         _run_case("log_softmax", lambda: _cmp_jvp(
-            lambda a: rm.nn.functional.log_softmax(a, dim=1), [A], [VA],
+            lambda a: adnn.nn.functional.log_softmax(a, dim=1), [A], [VA],
             f_tt=lambda a: torch.log_softmax(a, dim=1)))
         _run_case("relu", lambda: _cmp_jvp(
-            rm.nn.functional.relu, [A], [VA],
+            adnn.nn.functional.relu, [A], [VA],
             f_tt=torch.relu))
         _run_case("leaky_relu", lambda: _cmp_jvp(
-            lambda a: rm.nn.functional.leaky_relu(a, 0.1), [A], [VA],
+            lambda a: adnn.nn.functional.leaky_relu(a, 0.1), [A], [VA],
             f_tt=lambda a: tF.leaky_relu(a, 0.1)))
         _run_case("prelu", lambda: _cmp_jvp(
-            lambda a, w: rm.nn.functional.prelu(a, w),
+            lambda a, w: adnn.nn.functional.prelu(a, w),
             [A, np.array([0.1, 0.2, 0.3])],
             [VA, np.array([0.5, -0.4, 0.3])],
             f_tt=lambda a, w: tF.prelu(a, w)))
         _run_case("rrelu - eval", lambda: _cmp_jvp(
-            lambda a: rm.nn.functional.rrelu(a, training=False), [A], [VA],
+            lambda a: adnn.nn.functional.rrelu(a, training=False), [A], [VA],
             f_tt=lambda a: tF.rrelu(a, training=False)))
         _run_case("elu", lambda: _cmp_jvp(
-            lambda a: rm.nn.functional.elu(a, 0.5), [A], [VA],
+            lambda a: adnn.nn.functional.elu(a, 0.5), [A], [VA],
             f_tt=lambda a: tF.elu(a, 0.5)))
         _run_case("celu", lambda: _cmp_jvp(
-            lambda a: rm.nn.functional.celu(a, 1.0), [A], [VA],
+            lambda a: adnn.nn.functional.celu(a, 1.0), [A], [VA],
             f_tt=lambda a: tF.celu(a, 1.0)))
         _run_case("selu", lambda: _cmp_jvp(
-            rm.nn.functional.selu, [A], [VA],
+            adnn.nn.functional.selu, [A], [VA],
             f_tt=tF.selu))
         _run_case("gelu", lambda: _cmp_jvp(
-            rm.nn.functional.gelu, [A], [VA],
+            adnn.nn.functional.gelu, [A], [VA],
             f_tt=lambda a: tF.gelu(a, approximate="tanh")))
         _run_case("tanh - nn", lambda: _cmp_jvp(
-            rm.nn.functional.tanh, [A], [VA],
+            adnn.nn.functional.tanh, [A], [VA],
             f_tt=torch.tanh))
         _run_case("silu", lambda: _cmp_jvp(
-            rm.nn.functional.silu, [A], [VA],
+            adnn.nn.functional.silu, [A], [VA],
             f_tt=tF.silu))
         _run_case("softplus", lambda: _cmp_jvp(
-            rm.nn.functional.softplus, [A], [VA],
+            adnn.nn.functional.softplus, [A], [VA],
             f_tt=tF.softplus))
         _run_case("embedding", lambda: self._embedding_case())
 
@@ -822,10 +822,10 @@ class TestJVPvsTorch(unittest.TestCase):
         idx = np.array([0, 2, 1, 2], dtype=np.int64)
         w = np.array([[0.5, -1.0], [2.0, 0.3], [-0.7, 1.5]], dtype=np.float64)
         vw = np.array([[0.1, 0.2], [-0.3, 0.4], [0.5, -0.6]], dtype=np.float64)
-        rm_idx = tensor(idx)
+        adnn_idx = tensor(idx)
         tt_idx = torch.tensor(idx)
-        rm_out, rm_tan = func.jvp(
-            lambda weight: rm.nn.functional.embedding(rm_idx, weight),
+        adnn_out, adnn_tan = func.jvp(
+            lambda weight: adnn.nn.functional.embedding(adnn_idx, weight),
             (_rm(w),), (_rm(vw, requires_grad=False),))
         try:
             tt_out, tt_tan = torch.func.jvp(
@@ -836,7 +836,7 @@ class TestJVPvsTorch(unittest.TestCase):
             tt_out, tt_tan = (tF.embedding(tt_idx, _tt(w)),
                               tF.embedding(tt_idx, _tt(vw, requires_grad=False)))
             tol = 1e-9
-        return _tree_close((rm_out, rm_tan), (tt_out, tt_tan), atol=tol, rtol=tol)
+        return _tree_close((adnn_out, adnn_tan), (tt_out, tt_tan), atol=tol, rtol=tol)
 
     # ---------------------------------------------------------------
     # 7. 复数
@@ -856,20 +856,20 @@ class TestJVPvsTorch(unittest.TestCase):
             lambda a: a.imag, [z], [vz],
             f_tt=lambda a: a.imag))
         _run_case("conj", lambda: _cmp_jvp(
-            rm.conj, [z], [vz],
+            adnn.conj, [z], [vz],
             f_tt=torch.conj))
         _run_case("logsumexp - 复数", lambda: _cmp_jvp(
-            lambda a: rm.logsumexp(a, dim=1), [z], [vz],
+            lambda a: adnn.logsumexp(a, dim=1), [z], [vz],
             f_tt=lambda a: torch.logsumexp(a, 1)))
         _run_case("asin - 复数", lambda: _cmp_jvp(
-            rm.asin, [z / 3.0], [vz / 3.0],
+            adnn.asin, [z / 3.0], [vz / 3.0],
             f_tt=torch.asin))
 
     # ---------------------------------------------------------------
     # 8. 原地写操作
     # ---------------------------------------------------------------
     def test_inplace_write_ops(self):
-        rindex = lambda v: rm.tensor(v, dtype=np.int64)
+        rindex = lambda v: adnn.tensor(v, dtype=np.int64)
         tindex = lambda v: torch.tensor(v, dtype=torch.int64)
         values = np.array([0.5, -1.0, 2.0])
         values_t = np.array([0.2, 0.4, -0.6])
@@ -900,7 +900,7 @@ class TestJVPvsTorch(unittest.TestCase):
         _run_case("neg_ - 取负", lambda: _cmp_jvp(
             lambda a: a.clone().neg_(), [A], [VA]))
         _run_case("masked_fill_ - mask广播/0维值", lambda: _cmp_jvp(
-            lambda a, v: a.clone().masked_fill_(rm.tensor(mask), v),
+            lambda a, v: a.clone().masked_fill_(adnn.tensor(mask), v),
             [A, np.array(0.75)], [VA, np.array(-0.2)],
             f_tt=lambda a, v: a.clone().masked_fill_(torch.tensor(mask), v)))
         _run_case("index_put_ - 覆盖", lambda: _cmp_jvp(
@@ -968,10 +968,10 @@ class TestJVPvsTorch(unittest.TestCase):
         outer_tt = lambda x: torch.func.jvp(inner, (x,), (x * 0.5,))[1]
         x = np.array([1.0, 2.0, 3.0])
         v = np.array([0.3, -0.2, 0.5])
-        rm_out, rm_tan = func.jvp(outer_rm, (_rm(x),), (_rm(v, requires_grad=False),))
+        adnn_out, adnn_tan = func.jvp(outer_rm, (_rm(x),), (_rm(v, requires_grad=False),))
         tt_out, tt_tan = torch.func.jvp(
             outer_tt, (_tt(x),), (_tt(v, requires_grad=False),))
-        return _tree_close((rm_out, rm_tan), (tt_out, tt_tan),
+        return _tree_close((adnn_out, adnn_tan), (tt_out, tt_tan),
                            atol=1e-8, rtol=1e-8)
 
     def _context_depth(self):
@@ -1003,11 +1003,11 @@ class TestJVPvsTorch(unittest.TestCase):
         f_rm = lambda a, b: (a * b, a + b, (a ** 2).sum())
         x, y = A, B
         vx, vy = VA, VB
-        rm_out, rm_tan = func.jvp(f_rm, (_rm(x), _rm(y)),
+        adnn_out, adnn_tan = func.jvp(f_rm, (_rm(x), _rm(y)),
                                   (_rm(vx, False), _rm(vy, False)))
         tt_out, tt_tan = torch.func.jvp(f_rm, (_tt(x), _tt(y)),
                                         (_tt(vx, False), _tt(vy, False)))
-        return _tree_close((rm_out, rm_tan), (tt_out, tt_tan))
+        return _tree_close((adnn_out, adnn_tan), (tt_out, tt_tan))
 
     def _consecutive_calls(self):
         f = lambda x: (x ** 3).sum()
@@ -1040,11 +1040,11 @@ class TestJVPvsTorch(unittest.TestCase):
         v = _rm([0.3, 0.2], requires_grad=False)
 
         # ① strict=False：返回零 tangent，数值与 torch 一致。
-        rm_res = func.jvp(const, (x,), (v,), strict=False)
+        adnn_res = func.jvp(const, (x,), (v,), strict=False)
         tt_res = torch.func.jvp(
             lambda t: torch.tensor([3.0], dtype=torch.float64),
             (_tt([1.0, 2.0]),), (_tt([0.3, 0.2]),), strict=False)
-        if not _tree_close(rm_res, tt_res):
+        if not _tree_close(adnn_res, tt_res):
             return False
 
         # ② strict=True + 不连通输出：必须报错，且错误信息可区分于普通异常。
@@ -1058,10 +1058,10 @@ class TestJVPvsTorch(unittest.TestCase):
 
         # ③ strict=True + 连通输出：正常返回，结果与 torch 一致。
         f = lambda t: (t ** 2).sum()
-        rm_res = func.jvp(f, (x,), (v,), strict=True)
+        adnn_res = func.jvp(f, (x,), (v,), strict=True)
         tt_res = torch.func.jvp(f, (_tt([1.0, 2.0]),), (_tt([0.3, 0.2]),),
                                 strict=True)
-        return _tree_close(rm_res, tt_res)
+        return _tree_close(adnn_res, tt_res)
 
 
 # ---------------------------------------------------------------------------
@@ -1077,7 +1077,7 @@ if __name__ == "__main__":
         os.system("clear")
 
     print(f"{Colors.HEADER}{Colors.BOLD}"
-          f"===== riemann 算子 JVP vs torch.func.jvp 对照测试 ====="
+          f"===== adnn 算子 JVP vs torch.func.jvp 对照测试 ====="
           f"{Colors.ENDC}")
     print(f"{Colors.OKBLUE}测试时间: {time.strftime('%Y-%m-%d %H:%M:%S')}{Colors.ENDC}")
     if not TORCH_AVAILABLE:

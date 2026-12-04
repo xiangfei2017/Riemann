@@ -1,10 +1,10 @@
 """
 tests/test_011_func_vs_torch.py
 ==============================
-riemann.func 与 torch.func 的数值对照测试（含高阶导数）。
+adnn.func 与 torch.func 的数值对照测试（含高阶导数）。
 
 目的:
-    逐个接口比较 riemann.func 与 torch.func 的输出，验证两者在以下场景下
+    逐个接口比较 adnn.func 与 torch.func 的输出，验证两者在以下场景下
     数值一致（float64，atol/rtol = 1e-9）:
         grad / grad_and_value, jvp, vjp, jacrev, jacfwd,
         hessian, vmap, functional_call
@@ -14,7 +14,7 @@ riemann.func 与 torch.func 的数值对照测试（含高阶导数）。
 
 已知语义差异（在 test_api_differences 中显式核对，而不是当作失败）:
     1. torch.func.hessian(argnums=(0,1)) 返回完整的分块矩阵（含交叉块）；
-       riemann.func.hessian 只返回各 argnums 位置的对角块。
+       adnn.func.hessian 只返回各 argnums 位置的对角块。
 
 接口已对齐的部分（签名与 torch.func 一致）:
     grad / grad_and_value / jvp / vjp / linearize / jacrev / jacfwd / hessian /
@@ -40,8 +40,8 @@ import numpy as np
 
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..', 'src')))
 
-import riemann as rm
-from riemann import func, tensor
+import adnn
+from adnn import func, tensor
 
 try:
     with warnings.catch_warnings():
@@ -181,7 +181,7 @@ IS_RUNNING_AS_SCRIPT = False
 # ---------------------------------------------------------------------------
 
 def _rm(arr, requires_grad=True):
-    """构造 riemann float64 张量（arr 可为标量、list 或 ndarray）。"""
+    """构造 adnn float64 张量（arr 可为标量、list 或 ndarray）。"""
     return tensor(np.asarray(arr, dtype=np.float64), requires_grad=requires_grad)
 
 
@@ -252,9 +252,9 @@ def _run_case(case_name, fn):
 # 对照测试
 # ---------------------------------------------------------------------------
 
-@unittest.skipUnless(TORCH_AVAILABLE, "未安装 torch，跳过 riemann.func 与 torch.func 的对照测试")
+@unittest.skipUnless(TORCH_AVAILABLE, "未安装 torch，跳过 adnn.func 与 torch.func 的对照测试")
 class TestFuncVsTorch(unittest.TestCase):
-    """riemann.func 与 torch.func 的逐接口数值对照。"""
+    """adnn.func 与 torch.func 的逐接口数值对照。"""
 
     def setUp(self):
         self.current_test_name = self._testMethodName
@@ -283,31 +283,31 @@ class TestFuncVsTorch(unittest.TestCase):
 
     def _cmp_grad_vector(self):
         f = lambda x: (x ** 3).sum()
-        rm_x = _rm([1.0, 2.0, 3.0])
+        adnn_x = _rm([1.0, 2.0, 3.0])
         tt_x = _tt([1.0, 2.0, 3.0])
-        return _tree_close(func.grad(f)(rm_x), torch.func.grad(f)(tt_x))
+        return _tree_close(func.grad(f)(adnn_x), torch.func.grad(f)(tt_x))
 
     def _cmp_grad_matrix(self):
         f = lambda m: (m ** 3).sum()
-        rm_m = _rm([[1.0, 2.0], [3.0, 4.0]])
+        adnn_m = _rm([[1.0, 2.0], [3.0, 4.0]])
         tt_m = _tt([[1.0, 2.0], [3.0, 4.0]])
-        return _tree_close(func.grad(f)(rm_m), torch.func.grad(f)(tt_m))
+        return _tree_close(func.grad(f)(adnn_m), torch.func.grad(f)(tt_m))
 
     def _cmp_grad_multi_argnums(self):
         f = lambda x, w: (x * w).sum()
-        rm_x, rm_w = _rm([1.0, 2.0]), _rm([0.5, 1.0])
+        adnn_x, adnn_w = _rm([1.0, 2.0]), _rm([0.5, 1.0])
         tt_x, tt_w = _tt([1.0, 2.0]), _tt([0.5, 1.0])
         return _tree_close(
-            func.grad(f, argnums=(0, 1))(rm_x, rm_w),
+            func.grad(f, argnums=(0, 1))(adnn_x, adnn_w),
             torch.func.grad(f, argnums=(0, 1))(tt_x, tt_w),
         )
 
     def _cmp_grad_argnums_second(self):
         f = lambda x, w: (x**2 * w).sum()
-        rm_x, rm_w = _rm([1.0, 2.0]), _rm([0.5, 1.0])
+        adnn_x, adnn_w = _rm([1.0, 2.0]), _rm([0.5, 1.0])
         tt_x, tt_w = _tt([1.0, 2.0]), _tt([0.5, 1.0])
         return _tree_close(
-            func.grad(f, argnums=1)(rm_x, rm_w),
+            func.grad(f, argnums=1)(adnn_x, adnn_w),
             torch.func.grad(f, argnums=1)(tt_x, tt_w),
         )
 
@@ -316,15 +316,15 @@ class TestFuncVsTorch(unittest.TestCase):
             # torch.func 的 has_aux 要求 aux 是张量（或张量组成的 pytree）
             return (x ** 2).sum(), x.sum()
 
-        rm_g, rm_aux = func.grad(f, has_aux=True)(_rm([1.0, 2.0]))
+        adnn_g, adnn_aux = func.grad(f, has_aux=True)(_rm([1.0, 2.0]))
         tt_g, tt_aux = torch.func.grad(f, has_aux=True)(_tt([1.0, 2.0]))
-        return _tree_close(rm_g, tt_g) and _tree_close(rm_aux, tt_aux)
+        return _tree_close(adnn_g, tt_g) and _tree_close(adnn_aux, tt_aux)
 
     def _cmp_grad_create_graph(self):
         f = lambda x: (x ** 3).sum()
-        rm_g = func.grad(f)(_rm([1.0, 2.0]))
+        adnn_g = func.grad(f)(_rm([1.0, 2.0]))
         tt_g = torch.func.grad(f)(_tt([1.0, 2.0]))
-        return _tree_close(rm_g, tt_g) and rm_g.requires_grad
+        return _tree_close(adnn_g, tt_g) and adnn_g.requires_grad
 
     def _cmp_grad_unused(self):
         f = lambda a, b: (a * 2).sum()
@@ -335,24 +335,24 @@ class TestFuncVsTorch(unittest.TestCase):
 
     def _cmp_grad_const(self):
         return _tree_close(
-            func.grad(lambda a: rm.tensor(1.0))(_rm([1.0, 2.0])),
+            func.grad(lambda a: adnn.tensor(1.0))(_rm([1.0, 2.0])),
             torch.func.grad(lambda a: torch.tensor(1.0))(_tt([1.0, 2.0])),
         )
 
     def _cmp_grad_plain(self):
-        rm_x = _rm([1.0, 2.0], requires_grad=False)
+        adnn_x = _rm([1.0, 2.0], requires_grad=False)
         tt_x = _tt([1.0, 2.0], requires_grad=False)
         ok = _tree_close(
-            func.grad(lambda a: (a ** 3).sum())(rm_x),
+            func.grad(lambda a: (a ** 3).sum())(adnn_x),
             torch.func.grad(lambda a: (a ** 3).sum())(tt_x),
         )
-        return ok and not rm_x.requires_grad
+        return ok and not adnn_x.requires_grad
 
     def _cmp_grad_and_value(self):
         f = lambda x: (x ** 3).sum()
-        rm_x, tt_x = _rm([1.0, 2.0]), _tt([1.0, 2.0])
-        rm_g, rm_v = func.grad_and_value(f)(rm_x)
-        return _tree_close(rm_g, torch.func.grad(f)(tt_x)) and _tree_close(rm_v, f(tt_x))
+        adnn_x, tt_x = _rm([1.0, 2.0]), _tt([1.0, 2.0])
+        adnn_g, adnn_v = func.grad_and_value(f)(adnn_x)
+        return _tree_close(adnn_g, torch.func.grad(f)(tt_x)) and _tree_close(adnn_v, f(tt_x))
 
     # ---------------------------------------------------------------
     # jvp
@@ -366,49 +366,49 @@ class TestFuncVsTorch(unittest.TestCase):
 
     def _cmp_jvp_scalar_output(self):
         f = lambda x: (x ** 3).sum()
-        rm_x, rm_v = _rm([1.0, 2.0]), _rm([1.0, -1.0], requires_grad=False)
+        adnn_x, adnn_v = _rm([1.0, 2.0]), _rm([1.0, -1.0], requires_grad=False)
         tt_x, tt_v = _tt([1.0, 2.0]), _tt([1.0, -1.0], requires_grad=False)
-        rm_out, rm_jvp = func.jvp(f, (rm_x,), (rm_v,))
+        adnn_out, adnn_jvp = func.jvp(f, (adnn_x,), (adnn_v,))
         tt_out, tt_jvp = torch.func.jvp(f, (tt_x,), (tt_v,))
-        return _tree_close((rm_out, rm_jvp), (tt_out, tt_jvp))
+        return _tree_close((adnn_out, adnn_jvp), (tt_out, tt_jvp))
 
     def _cmp_jvp_vector_output(self):
         f = lambda x: x ** 3
-        rm_x, rm_v = _rm([1.0, 2.0]), _rm([0.5, 2.0], requires_grad=False)
+        adnn_x, adnn_v = _rm([1.0, 2.0]), _rm([0.5, 2.0], requires_grad=False)
         tt_x, tt_v = _tt([1.0, 2.0]), _tt([0.5, 2.0], requires_grad=False)
-        rm_out, rm_jvp = func.jvp(f, (rm_x,), (rm_v,))
+        adnn_out, adnn_jvp = func.jvp(f, (adnn_x,), (adnn_v,))
         tt_out, tt_jvp = torch.func.jvp(f, (tt_x,), (tt_v,))
-        return _tree_close((rm_out, rm_jvp), (tt_out, tt_jvp))
+        return _tree_close((adnn_out, adnn_jvp), (tt_out, tt_jvp))
 
     def _cmp_jvp_multi_input(self):
         f = lambda x, y: (x * y).sum()
-        rm_x, rm_y = _rm([1.0, 2.0]), _rm([3.0, 4.0])
+        adnn_x, adnn_y = _rm([1.0, 2.0]), _rm([3.0, 4.0])
         tt_x, tt_y = _tt([1.0, 2.0]), _tt([3.0, 4.0])
-        rm_vx = _rm([1.0, 0.0], requires_grad=False)
-        rm_vy = _rm([0.0, 1.0], requires_grad=False)
+        adnn_vx = _rm([1.0, 0.0], requires_grad=False)
+        adnn_vy = _rm([0.0, 1.0], requires_grad=False)
         tt_vx = _tt([1.0, 0.0], requires_grad=False)
         tt_vy = _tt([0.0, 1.0], requires_grad=False)
-        rm_out, rm_jvp = func.jvp(f, (rm_x, rm_y), (rm_vx, rm_vy))
+        adnn_out, adnn_jvp = func.jvp(f, (adnn_x, adnn_y), (adnn_vx, adnn_vy))
         tt_out, tt_jvp = torch.func.jvp(f, (tt_x, tt_y), (tt_vx, tt_vy))
-        return _tree_close((rm_out, rm_jvp), (tt_out, tt_jvp))
+        return _tree_close((adnn_out, adnn_jvp), (tt_out, tt_jvp))
 
     def _cmp_jvp_multi_output(self):
         f = lambda x: (x.sum(), (x ** 2).sum())
-        rm_x, rm_v = _rm([1.0, 2.0, 3.0]), _rm([1.0, 0.0, 1.0], requires_grad=False)
+        adnn_x, adnn_v = _rm([1.0, 2.0, 3.0]), _rm([1.0, 0.0, 1.0], requires_grad=False)
         tt_x, tt_v = _tt([1.0, 2.0, 3.0]), _tt([1.0, 0.0, 1.0], requires_grad=False)
-        rm_out, rm_jvp = func.jvp(f, (rm_x,), (rm_v,))
+        adnn_out, adnn_jvp = func.jvp(f, (adnn_x,), (adnn_v,))
         tt_out, tt_jvp = torch.func.jvp(f, (tt_x,), (tt_v,))
-        return _tree_close((rm_out, rm_jvp), (tt_out, tt_jvp))
+        return _tree_close((adnn_out, adnn_jvp), (tt_out, tt_jvp))
 
     def _cmp_jvp_default_tangent(self):
-        # riemann 扩展：tangents=None 表示全 1 方向；torch 需显式传入 ones
+        # adnn 扩展：tangents=None 表示全 1 方向；torch 需显式传入 ones
         f = lambda x: (x ** 3).sum()
-        rm_x, tt_x = _rm([1.0, 2.0]), _tt([1.0, 2.0])
-        rm_out, rm_jvp = func.jvp(f, (rm_x,), (func.ones_like(rm_x),))
+        adnn_x, tt_x = _rm([1.0, 2.0]), _tt([1.0, 2.0])
+        adnn_out, adnn_jvp = func.jvp(f, (adnn_x,), (func.ones_like(adnn_x),))
         tt_out, tt_jvp = torch.func.jvp(
             f, (tt_x,), (torch.ones_like(tt_x, requires_grad=False),)
         )
-        return _tree_close((rm_out, rm_jvp), (tt_out, tt_jvp))
+        return _tree_close((adnn_out, adnn_jvp), (tt_out, tt_jvp))
 
     # ---------------------------------------------------------------
     # vjp
@@ -423,65 +423,65 @@ class TestFuncVsTorch(unittest.TestCase):
 
     def _cmp_vjp_scalar_output(self):
         f = lambda x: (x ** 3).sum()
-        rm_x, tt_x = _rm([1.0, 2.0]), _tt([1.0, 2.0])
-        rm_out, rm_vfn = func.vjp(f, rm_x)
-        rm_g = rm_vfn(_rm(2.0, requires_grad=False))
+        adnn_x, tt_x = _rm([1.0, 2.0]), _tt([1.0, 2.0])
+        adnn_out, adnn_vfn = func.vjp(f, adnn_x)
+        adnn_g = adnn_vfn(_rm(2.0, requires_grad=False))
         tt_out, tt_vfn = torch.func.vjp(f, tt_x)
         tt_g = tt_vfn(_tt(2.0, requires_grad=False))
-        return _tree_close((rm_out, rm_g), (tt_out, tt_g))
+        return _tree_close((adnn_out, adnn_g), (tt_out, tt_g))
 
     def _cmp_vjp_vector_output(self):
         f = lambda x: x ** 3
-        rm_x, tt_x = _rm([1.0, 2.0]), _tt([1.0, 2.0])
-        rm_cot = _rm([1.0, 2.0], requires_grad=False)
+        adnn_x, tt_x = _rm([1.0, 2.0]), _tt([1.0, 2.0])
+        adnn_cot = _rm([1.0, 2.0], requires_grad=False)
         tt_cot = _tt([1.0, 2.0], requires_grad=False)
-        rm_out, rm_vfn = func.vjp(f, rm_x)
-        rm_g = rm_vfn(rm_cot)
+        adnn_out, adnn_vfn = func.vjp(f, adnn_x)
+        adnn_g = adnn_vfn(adnn_cot)
         tt_out, tt_vfn = torch.func.vjp(f, tt_x)
         tt_g = tt_vfn(tt_cot)
-        return _tree_close((rm_out, rm_g), (tt_out, tt_g))
+        return _tree_close((adnn_out, adnn_g), (tt_out, tt_g))
 
     def _cmp_vjp_multi_input(self):
         f = lambda x, y: (x * y).sum()
-        rm_x, rm_y = _rm([1.0, 2.0]), _rm([3.0, 4.0])
+        adnn_x, adnn_y = _rm([1.0, 2.0]), _rm([3.0, 4.0])
         tt_x, tt_y = _tt([1.0, 2.0]), _tt([3.0, 4.0])
-        rm_out, rm_vfn = func.vjp(f, rm_x, rm_y)
-        rm_g = rm_vfn(_rm(1.0, requires_grad=False))
+        adnn_out, adnn_vfn = func.vjp(f, adnn_x, adnn_y)
+        adnn_g = adnn_vfn(_rm(1.0, requires_grad=False))
         tt_out, tt_vfn = torch.func.vjp(f, tt_x, tt_y)
         tt_g = tt_vfn(_tt(1.0, requires_grad=False))
-        return _tree_close((rm_out, rm_g), (tt_out, tt_g))
+        return _tree_close((adnn_out, adnn_g), (tt_out, tt_g))
 
     def _cmp_vjp_multi_output(self):
         f = lambda x: (x.sum(), (x ** 2).sum())
-        rm_x, tt_x = _rm([1.0, 2.0]), _tt([1.0, 2.0])
-        rm_cot = (_rm(2.0, requires_grad=False), _rm(3.0, requires_grad=False))
+        adnn_x, tt_x = _rm([1.0, 2.0]), _tt([1.0, 2.0])
+        adnn_cot = (_rm(2.0, requires_grad=False), _rm(3.0, requires_grad=False))
         tt_cot = (_tt(2.0, requires_grad=False), _tt(3.0, requires_grad=False))
-        rm_out, rm_vfn = func.vjp(f, rm_x)
-        rm_g = rm_vfn(rm_cot)
+        adnn_out, adnn_vfn = func.vjp(f, adnn_x)
+        adnn_g = adnn_vfn(adnn_cot)
         tt_out, tt_vfn = torch.func.vjp(f, tt_x)
         tt_g = tt_vfn(tt_cot)
-        return _tree_close((rm_out, rm_g), (tt_out, tt_g))
+        return _tree_close((adnn_out, adnn_g), (tt_out, tt_g))
 
     def _cmp_vjp_default_cotangent(self):
         # 显式传入全 1 cotangent（两边接口一致，不存在隐式默认）
         f = lambda x: x ** 3
-        rm_x, tt_x = _rm([1.0, 2.0]), _tt([1.0, 2.0])
-        rm_out, rm_vfn = func.vjp(f, rm_x)
-        rm_g = rm_vfn(rm.ones_like(rm_x, requires_grad=False))
+        adnn_x, tt_x = _rm([1.0, 2.0]), _tt([1.0, 2.0])
+        adnn_out, adnn_vfn = func.vjp(f, adnn_x)
+        adnn_g = adnn_vfn(adnn.ones_like(adnn_x, requires_grad=False))
         tt_out, tt_vfn = torch.func.vjp(f, tt_x)
         tt_g = tt_vfn(torch.ones_like(tt_x, requires_grad=False))
-        return _tree_close((rm_out, rm_g), (tt_out, tt_g))
+        return _tree_close((adnn_out, adnn_g), (tt_out, tt_g))
 
     def _cmp_vjp_create_graph(self):
         f = lambda x: (x ** 3).sum()
-        rm_x, tt_x = _rm([1.0, 2.0]), _tt([1.0, 2.0])
-        rm_out, rm_vfn = func.vjp(f, rm_x)
-        rm_g = rm_vfn(_rm(2.0, requires_grad=False))
+        adnn_x, tt_x = _rm([1.0, 2.0]), _tt([1.0, 2.0])
+        adnn_out, adnn_vfn = func.vjp(f, adnn_x)
+        adnn_g = adnn_vfn(_rm(2.0, requires_grad=False))
         tt_out, tt_vfn = torch.func.vjp(f, tt_x)
         tt_g = tt_vfn(_tt(2.0, requires_grad=False))
         # create_graph 默认取当前梯度模式（此处为 True），结果可再求导
-        return (_tree_close((rm_out, rm_g), (tt_out, tt_g))
-                and rm_g[0].requires_grad)
+        return (_tree_close((adnn_out, adnn_g), (tt_out, tt_g))
+                and adnn_g[0].requires_grad)
 
     # ---------------------------------------------------------------
     # jacrev
@@ -496,7 +496,7 @@ class TestFuncVsTorch(unittest.TestCase):
         _run_case("jacrev - scalar_input", lambda: self._cmp_jacrev_scalar_input())
 
     def _cmp_jacrev_vector(self):
-        f = lambda x: rm.stack([x[0] ** 2 * x[1], x[1] ** 3])
+        f = lambda x: adnn.stack([x[0] ** 2 * x[1], x[1] ** 3])
         tf = lambda x: torch.stack([x[0] ** 2 * x[1], x[1] ** 3])
         return _tree_close(func.jacrev(f)(_rm([1.0, 2.0])) , torch.func.jacrev(tf)(_tt([1.0, 2.0])))
 
@@ -517,20 +517,20 @@ class TestFuncVsTorch(unittest.TestCase):
     def _cmp_jacrev_multi_input(self):
         # 两个输出同时依赖 x 与 y
         f = lambda x, y: ((x * y).sum(), (x * y ** 2).sum())
-        rm_x, rm_y = _rm([1.0, 2.0]), _rm([3.0, 4.0])
+        adnn_x, adnn_y = _rm([1.0, 2.0]), _rm([3.0, 4.0])
         tt_x, tt_y = _tt([1.0, 2.0]), _tt([3.0, 4.0])
         return _tree_close(
-            func.jacrev(f, argnums=(0, 1))(rm_x, rm_y),
+            func.jacrev(f, argnums=(0, 1))(adnn_x, adnn_y),
             torch.func.jacrev(f, argnums=(0, 1))(tt_x, tt_y),
         )
 
     def _cmp_jacrev_noncontiguous(self):
         # 中间参数 w 未被使用：未连通位置按零块返回（与 torch 一致）
         f = lambda x, w, z: (x ** 2 * z).sum() + (z ** 3).sum()
-        rm_args = (_rm([1.0, 2.0]), _rm([1.0, 1.0]), _rm([2.0, 3.0]))
+        adnn_args = (_rm([1.0, 2.0]), _rm([1.0, 1.0]), _rm([2.0, 3.0]))
         tt_args = (_tt([1.0, 2.0]), _tt([1.0, 1.0]), _tt([2.0, 3.0]))
         return _tree_close(
-            func.jacrev(f, argnums=(0, 2))(*rm_args),
+            func.jacrev(f, argnums=(0, 2))(*adnn_args),
             torch.func.jacrev(f, argnums=(0, 2))(*tt_args),
         )
 
@@ -554,7 +554,7 @@ class TestFuncVsTorch(unittest.TestCase):
         _run_case("jacfwd - 原地算子链", lambda: self._cmp_jacfwd_inplace())
 
     def _cmp_jacfwd_vector(self):
-        f = lambda x: rm.stack([x[0] ** 2 * x[1], x[1] ** 3])
+        f = lambda x: adnn.stack([x[0] ** 2 * x[1], x[1] ** 3])
         tf = lambda x: torch.stack([x[0] ** 2 * x[1], x[1] ** 3])
         return _tree_close(func.jacfwd(f)(_rm([1.0, 2.0])) , torch.func.jacfwd(tf)(_tt([1.0, 2.0])))
 
@@ -574,19 +574,19 @@ class TestFuncVsTorch(unittest.TestCase):
 
     def _cmp_jacfwd_multi_input(self):
         f = lambda x, y: (x.sum(), (x * y).sum())
-        rm_x, rm_y = _rm([1.0, 2.0]), _rm([3.0, 4.0])
+        adnn_x, adnn_y = _rm([1.0, 2.0]), _rm([3.0, 4.0])
         tt_x, tt_y = _tt([1.0, 2.0]), _tt([3.0, 4.0])
         return _tree_close(
-            func.jacfwd(f, argnums=(0, 1))(rm_x, rm_y),
+            func.jacfwd(f, argnums=(0, 1))(adnn_x, adnn_y),
             torch.func.jacfwd(f, argnums=(0, 1))(tt_x, tt_y),
         )
 
     def _cmp_jacfwd_noncontiguous(self):
         f = lambda x, w, z: (x ** 2 * z).sum() + (z ** 3).sum()
-        rm_args = (_rm([1.0, 2.0]), _rm([1.0, 1.0]), _rm([2.0, 3.0]))
+        adnn_args = (_rm([1.0, 2.0]), _rm([1.0, 1.0]), _rm([2.0, 3.0]))
         tt_args = (_tt([1.0, 2.0]), _tt([1.0, 1.0]), _tt([2.0, 3.0]))
         return _tree_close(
-            func.jacfwd(f, argnums=(0, 2))(*rm_args),
+            func.jacfwd(f, argnums=(0, 2))(*adnn_args),
             torch.func.jacfwd(f, argnums=(0, 2))(*tt_args),
         )
 
@@ -595,27 +595,27 @@ class TestFuncVsTorch(unittest.TestCase):
         return _tree_close(func.jacfwd(f)(_rm(2.0)), torch.func.jacfwd(f)(_tt(2.0)))
 
     def _cmp_jacfwd_equals_jacrev(self):
-        f = lambda x: rm.stack([x[0] ** 2 * x[1], x[1] ** 3])
+        f = lambda x: adnn.stack([x[0] ** 2 * x[1], x[1] ** 3])
         tf = lambda x: torch.stack([x[0] ** 2 * x[1], x[1] ** 3])
-        rm_x, tt_x = _rm([1.0, 2.0]), _tt([1.0, 2.0])
-        return (_tree_close(func.jacfwd(f)(rm_x), func.jacrev(f)(rm_x))
-                and _tree_close(func.jacfwd(f)(rm_x), torch.func.jacfwd(tf)(tt_x)))
+        adnn_x, tt_x = _rm([1.0, 2.0]), _tt([1.0, 2.0])
+        return (_tree_close(func.jacfwd(f)(adnn_x), func.jacrev(f)(adnn_x))
+                and _tree_close(func.jacfwd(f)(adnn_x), torch.func.jacfwd(tf)(tt_x)))
 
     def _cmp_jacfwd_matches_jvp(self):
         # jacfwd 现在由直接前向规则的 jvp 逐列堆叠而成，验证两者一致
-        f = lambda x: rm.stack([x[0] ** 2 * x[1], x[1] ** 3])
+        f = lambda x: adnn.stack([x[0] ** 2 * x[1], x[1] ** 3])
         tf = lambda x: torch.stack([x[0] ** 2 * x[1], x[1] ** 3])
-        rm_x, tt_x = _rm([1.0, 2.0]), _tt([1.0, 2.0])
+        adnn_x, tt_x = _rm([1.0, 2.0]), _tt([1.0, 2.0])
 
         cols = []
         for k in range(2):
             e_k = np.zeros(2)
             e_k[k] = 1.0
-            _, col = func.jvp(f, (rm_x,), (_rm(e_k),))
+            _, col = func.jvp(f, (adnn_x,), (_rm(e_k),))
             cols.append(col)
-        manual = rm.stack(cols, dim=-1)
+        manual = adnn.stack(cols, dim=-1)
 
-        jac = func.jacfwd(f)(rm_x)
+        jac = func.jacfwd(f)(adnn_x)
         return (_tree_close(jac, manual)
                 and _tree_close(manual, torch.func.jacfwd(tf)(tt_x)))
 
@@ -647,40 +647,40 @@ class TestFuncVsTorch(unittest.TestCase):
 
     def _cmp_hess_quadratic(self):
         f = lambda x: (x ** 2).sum()
-        rm_h = func.hessian(f)(_rm([1.0, 2.0]))
+        adnn_h = func.hessian(f)(_rm([1.0, 2.0]))
         tt_h = torch.func.hessian(f)(_tt([1.0, 2.0]))
-        return _tree_close(rm_h, tt_h)
+        return _tree_close(adnn_h, tt_h)
 
     def _cmp_hess_cubic(self):
         f = lambda x: (x ** 3).sum()
-        rm_h = func.hessian(f)(_rm([1.0, 2.0]))
+        adnn_h = func.hessian(f)(_rm([1.0, 2.0]))
         tt_h = torch.func.hessian(f)(_tt([1.0, 2.0]))
-        return _tree_close(rm_h, tt_h)
+        return _tree_close(adnn_h, tt_h)
 
     def _cmp_hess_matrix_input(self):
         f = lambda m: (m ** 3).sum()
-        rm_h = func.hessian(f)(_rm([[1.0, 2.0], [3.0, 4.0]]))
+        adnn_h = func.hessian(f)(_rm([[1.0, 2.0], [3.0, 4.0]]))
         tt_h = torch.func.hessian(f)(_tt([[1.0, 2.0], [3.0, 4.0]]))
-        return _tree_close(rm_h, tt_h)
+        return _tree_close(adnn_h, tt_h)
 
     def _cmp_hess_scalar_input(self):
         f = lambda x: x ** 4
         return _tree_close(func.hessian(f)(_rm(2.0)), torch.func.hessian(f)(_tt(2.0)))
 
     def _cmp_hess_multi_argnums(self):
-        # torch 返回完整分块矩阵，riemann 只返回对角块（见 test_api_differences）
+        # torch 返回完整分块矩阵，adnn 只返回对角块（见 test_api_differences）
         f = lambda x, y: (x ** 2 * y ** 2).sum()
-        rm_h = func.hessian(f, argnums=(0, 1))(_rm([1.0, 2.0]), _rm([3.0, 4.0]))
+        adnn_h = func.hessian(f, argnums=(0, 1))(_rm([1.0, 2.0]), _rm([3.0, 4.0]))
         tt_h = torch.func.hessian(f, argnums=(0, 1))(_tt([1.0, 2.0]), _tt([3.0, 4.0]))
-        return (_tree_close(rm_h[0], tt_h[0][0]) and _tree_close(rm_h[1], tt_h[1][1]))
+        return (_tree_close(adnn_h[0], tt_h[0][0]) and _tree_close(adnn_h[1], tt_h[1][1]))
 
     def _cmp_hess_noncontiguous(self):
         f = lambda x, w, z: (x ** 2 * z).sum() + (z ** 3).sum()
-        rm_args = (_rm([1.0, 2.0]), _rm([1.0, 1.0]), _rm([2.0, 3.0]))
+        adnn_args = (_rm([1.0, 2.0]), _rm([1.0, 1.0]), _rm([2.0, 3.0]))
         tt_args = (_tt([1.0, 2.0]), _tt([1.0, 1.0]), _tt([2.0, 3.0]))
-        rm_h = func.hessian(f, argnums=(0, 2))(*rm_args)
+        adnn_h = func.hessian(f, argnums=(0, 2))(*adnn_args)
         tt_h = torch.func.hessian(f, argnums=(0, 2))(*tt_args)
-        return (_tree_close(rm_h[0], tt_h[0][0]) and _tree_close(rm_h[1], tt_h[1][1]))
+        return (_tree_close(adnn_h[0], tt_h[0][0]) and _tree_close(adnn_h[1], tt_h[1][1]))
 
     # ---------------------------------------------------------------
     # vmap
@@ -711,12 +711,12 @@ class TestFuncVsTorch(unittest.TestCase):
 
     def _cmp_vmap_multi_in_out(self):
         f = lambda x, y: (x + y, x * y)
-        rm_a = _rm([[1.0, 2.0], [3.0, 4.0]])
-        rm_b = _rm([[5.0, 6.0], [7.0, 8.0]])
+        adnn_a = _rm([[1.0, 2.0], [3.0, 4.0]])
+        adnn_b = _rm([[5.0, 6.0], [7.0, 8.0]])
         tt_a = _tt([[1.0, 2.0], [3.0, 4.0]])
         tt_b = _tt([[5.0, 6.0], [7.0, 8.0]])
         return _tree_close(
-            func.vmap(f, in_dims=(0, 0), out_dims=(0, 1))(rm_a, rm_b),
+            func.vmap(f, in_dims=(0, 0), out_dims=(0, 1))(adnn_a, adnn_b),
             torch.func.vmap(f, in_dims=(0, 0), out_dims=(0, 1))(tt_a, tt_b),
         )
 
@@ -729,31 +729,31 @@ class TestFuncVsTorch(unittest.TestCase):
 
     def _cmp_vmap_unbatched(self):
         f = lambda x, c: x * c
-        rm_x, rm_c = _rm([[1.0, 2.0], [3.0, 4.0]]), _rm(2.0)
+        adnn_x, adnn_c = _rm([[1.0, 2.0], [3.0, 4.0]]), _rm(2.0)
         tt_x, tt_c = _tt([[1.0, 2.0], [3.0, 4.0]]), _tt(2.0)
         return _tree_close(
-            func.vmap(f, in_dims=(0, None))(rm_x, rm_c),
+            func.vmap(f, in_dims=(0, None))(adnn_x, adnn_c),
             torch.func.vmap(f, in_dims=(0, None))(tt_x, tt_c),
         )
 
     def _cmp_vmap_grad(self):
         f = lambda m: func.vmap(lambda row: (row ** 3).sum())(m).sum()
         tf = lambda m: torch.func.vmap(lambda row: (row ** 3).sum())(m).sum()
-        rm_g = func.grad(f)(_rm([[1.0, 2.0], [3.0, 4.0]]))
+        adnn_g = func.grad(f)(_rm([[1.0, 2.0], [3.0, 4.0]]))
         tt_g = torch.func.grad(tf)(_tt([[1.0, 2.0], [3.0, 4.0]]))
-        return _tree_close(rm_g, tt_g)
+        return _tree_close(adnn_g, tt_g)
 
     def _cmp_vmap_jacrev(self):
         f = lambda row: (row ** 2).sum()
-        rm_j = func.vmap(func.jacrev(f))(_rm([[1.0, 2.0], [3.0, 4.0]]))
+        adnn_j = func.vmap(func.jacrev(f))(_rm([[1.0, 2.0], [3.0, 4.0]]))
         tt_j = torch.func.vmap(torch.func.jacrev(f))(_tt([[1.0, 2.0], [3.0, 4.0]]))
-        return _tree_close(rm_j, tt_j)
+        return _tree_close(adnn_j, tt_j)
 
     def _cmp_vmap_hessian(self):
         f = lambda row: (row ** 3).sum()
-        rm_h = func.vmap(func.hessian(f))(_rm([[1.0, 2.0], [3.0, 4.0]]))
+        adnn_h = func.vmap(func.hessian(f))(_rm([[1.0, 2.0], [3.0, 4.0]]))
         tt_h = torch.func.vmap(torch.func.hessian(f))(_tt([[1.0, 2.0], [3.0, 4.0]]))
-        return _tree_close(rm_h, tt_h)
+        return _tree_close(adnn_h, tt_h)
 
     # ---------------------------------------------------------------
     # functional_call
@@ -766,51 +766,51 @@ class TestFuncVsTorch(unittest.TestCase):
 
     @staticmethod
     def _build_linear_pair():
-        """构造参数完全一致的 riemann / torch 线性层。"""
-        rm_layer = rm.nn.Linear(2, 3)
+        """构造参数完全一致的 adnn / torch 线性层。"""
+        adnn_layer = adnn.nn.Linear(2, 3)
         tt_layer = tnn.Linear(2, 3).double()
         with torch.no_grad():
-            tt_layer.weight.copy_(torch.tensor(np.asarray(rm_layer.weight._array,
+            tt_layer.weight.copy_(torch.tensor(np.asarray(adnn_layer.weight._array,
                                                           dtype=np.float64)))
-            tt_layer.bias.copy_(torch.tensor(np.asarray(rm_layer.bias._array,
+            tt_layer.bias.copy_(torch.tensor(np.asarray(adnn_layer.bias._array,
                                                         dtype=np.float64)))
-        return rm_layer, tt_layer
+        return adnn_layer, tt_layer
 
     def _cmp_fc_default(self):
-        rm_layer, tt_layer = self._build_linear_pair()
-        rm_x, tt_x = _rm([[1.0, 2.0], [3.0, 4.0]]), _tt([[1.0, 2.0], [3.0, 4.0]])
-        rm_y = func.functional_call(rm_layer, None, (rm_x,))
+        adnn_layer, tt_layer = self._build_linear_pair()
+        adnn_x, tt_x = _rm([[1.0, 2.0], [3.0, 4.0]]), _tt([[1.0, 2.0], [3.0, 4.0]])
+        adnn_y = func.functional_call(adnn_layer, None, (adnn_x,))
         tt_y = torch.func.functional_call(tt_layer, dict(tt_layer.named_parameters()),
                                           (tt_x,))
-        return _tree_close(rm_y, tt_y)
+        return _tree_close(adnn_y, tt_y)
 
     def _cmp_fc_custom(self):
-        rm_layer, tt_layer = self._build_linear_pair()
+        adnn_layer, tt_layer = self._build_linear_pair()
         w_np = np.array([[1.0, 2.0], [3.0, 4.0], [5.0, 6.0]])
         b_np = np.array([1.0, 1.0, 1.0])
-        rm_x, tt_x = _rm([[1.0, 2.0]]), _tt([[1.0, 2.0]])
-        rm_y = func.functional_call(rm_layer, [_rm(w_np), _rm(b_np)], (rm_x,))
+        adnn_x, tt_x = _rm([[1.0, 2.0]]), _tt([[1.0, 2.0]])
+        adnn_y = func.functional_call(adnn_layer, [_rm(w_np), _rm(b_np)], (adnn_x,))
         tt_y = torch.func.functional_call(tt_layer, {"weight": _tt(w_np),
                                                      "bias": _tt(b_np)}, (tt_x,))
-        return _tree_close(rm_y, tt_y)
+        return _tree_close(adnn_y, tt_y)
 
     def _cmp_fc_grad(self):
-        rm_layer, tt_layer = self._build_linear_pair()
+        adnn_layer, tt_layer = self._build_linear_pair()
         w_np = np.array([[1.0, 2.0], [3.0, 4.0], [5.0, 6.0]])
         b_np = np.array([1.0, 1.0, 1.0])
-        rm_x = _rm([[1.0, 2.0], [3.0, 4.0]], requires_grad=False)
+        adnn_x = _rm([[1.0, 2.0], [3.0, 4.0]], requires_grad=False)
         tt_x = _tt([[1.0, 2.0], [3.0, 4.0]], requires_grad=False)
 
-        def rm_loss(w, b):
-            return (func.functional_call(rm_layer, [w, b], (rm_x,)) ** 2).sum()
+        def adnn_loss(w, b):
+            return (func.functional_call(adnn_layer, [w, b], (adnn_x,)) ** 2).sum()
 
         def tt_loss(w, b):
             return (torch.func.functional_call(
                 tt_layer, {"weight": w, "bias": b}, (tt_x,)) ** 2).sum()
 
-        rm_g = func.grad(rm_loss, argnums=(0, 1))(_rm(w_np), _rm(b_np))
+        adnn_g = func.grad(adnn_loss, argnums=(0, 1))(_rm(w_np), _rm(b_np))
         tt_g = torch.func.grad(tt_loss, argnums=(0, 1))(_tt(w_np), _tt(b_np))
-        return _tree_close(rm_g, tt_g)
+        return _tree_close(adnn_g, tt_g)
 
     def _cmp_fc_kwargs(self):
         class RmScale:
@@ -821,10 +821,10 @@ class TestFuncVsTorch(unittest.TestCase):
             def forward(self, x, scale):
                 return x * scale
 
-        rm_x, tt_x = _rm([[1.0, 2.0]]), _tt([[1.0, 2.0]])
-        rm_y = func.functional_call(RmScale(), None, (rm_x,), {"scale": 2.0})
+        adnn_x, tt_x = _rm([[1.0, 2.0]]), _tt([[1.0, 2.0]])
+        adnn_y = func.functional_call(RmScale(), None, (adnn_x,), {"scale": 2.0})
         tt_y = torch.func.functional_call(TtScale(), {}, (tt_x,), {"scale": 2.0})
-        return _tree_close(rm_y, tt_y)
+        return _tree_close(adnn_y, tt_y)
 
     # ---------------------------------------------------------------
     # linearize
@@ -856,29 +856,29 @@ class TestFuncVsTorch(unittest.TestCase):
 
     def _cmp_linearize(self):
         f = lambda x: (x ** 3).sum()
-        rm_out, rm_lin = func.linearize(f, _rm([1.0, 2.0, 3.0]))
+        adnn_out, adnn_lin = func.linearize(f, _rm([1.0, 2.0, 3.0]))
         tt_out, tt_lin = self._torch_linearize(f, _tt([1.0, 2.0, 3.0]))
         v_np = np.array([0.5, -1.0, 2.0])
-        return (_tree_close(rm_out, tt_out)
-                and _tree_close(rm_lin(_rm(v_np)), tt_lin(_tt(v_np))))
+        return (_tree_close(adnn_out, tt_out)
+                and _tree_close(adnn_lin(_rm(v_np)), tt_lin(_tt(v_np))))
 
     def _cmp_linearize_multi(self):
         f = lambda x: ((x ** 2).sum(), x * 2.0)
-        rm_out, rm_lin = func.linearize(f, _rm([1.0, 2.0, 3.0]))
+        adnn_out, adnn_lin = func.linearize(f, _rm([1.0, 2.0, 3.0]))
         tt_out, tt_lin = self._torch_linearize(f, _tt([1.0, 2.0, 3.0]))
         v_np = np.array([1.0, 0.0, -1.0])
-        return _tree_close(rm_out, tt_out) and _tree_close(
-            rm_lin(_rm(v_np)), tt_lin(_tt(v_np)))
+        return _tree_close(adnn_out, tt_out) and _tree_close(
+            adnn_lin(_rm(v_np)), tt_lin(_tt(v_np)))
 
     def _cmp_linearize_second_order(self):
         f = lambda x: (x ** 3).sum()
-        _, rm_lin = func.linearize(f, _rm([1.0, 2.0]))
+        _, adnn_lin = func.linearize(f, _rm([1.0, 2.0]))
         _, tt_lin = self._torch_linearize(f, _tt([1.0, 2.0]))
-        rm_g = func.grad(
-            lambda t: func.grad(lambda u: rm_lin(u).sum())(t).sum())(_rm([1.0, 1.0]))
+        adnn_g = func.grad(
+            lambda t: func.grad(lambda u: adnn_lin(u).sum())(t).sum())(_rm([1.0, 1.0]))
         tt_g = torch.func.grad(
             lambda t: torch.func.grad(lambda u: tt_lin(u).sum())(t).sum())(_tt([1.0, 1.0]))
-        return _tree_close(rm_g, tt_g)
+        return _tree_close(adnn_g, tt_g)
 
     # ---------------------------------------------------------------
     # has_aux
@@ -895,19 +895,19 @@ class TestFuncVsTorch(unittest.TestCase):
 
     def _cmp_aux_jvp(self):
         x_np, v_np = np.array([1.0, 2.0, 3.0]), np.array([0.5, -1.0, 2.0])
-        rm_res = func.jvp(self._aux_fn, (_rm(x_np),), (_rm(v_np),), has_aux=True)
+        adnn_res = func.jvp(self._aux_fn, (_rm(x_np),), (_rm(v_np),), has_aux=True)
         tt_res = torch.func.jvp(self._aux_fn, (_tt(x_np),), (_tt(v_np),),
                                 has_aux=True)
-        return _tree_close(rm_res, tt_res)
+        return _tree_close(adnn_res, tt_res)
 
     def _cmp_aux_vjp(self):
         x_np = np.array([1.0, 2.0, 3.0])
-        rm_out, rm_vfn, rm_aux = func.vjp(self._aux_fn, _rm(x_np),
+        adnn_out, adnn_vfn, adnn_aux = func.vjp(self._aux_fn, _rm(x_np),
                                            has_aux=True)
-        rm_g = rm_vfn(_rm(1.0))
+        adnn_g = adnn_vfn(_rm(1.0))
         tt_out, tt_fn, tt_aux = torch.func.vjp(self._aux_fn, _tt(x_np),
                                               has_aux=True)
-        return _tree_close((rm_out, rm_g, rm_aux),
+        return _tree_close((adnn_out, adnn_g, adnn_aux),
                            (tt_out, tt_fn(_tt(1.0)), tt_aux))
 
     def _cmp_aux_jacrev(self):
@@ -947,7 +947,7 @@ class TestFuncVsTorch(unittest.TestCase):
     # 参数校验：错误类型与关键信息需与 torch.func 一致
     # ---------------------------------------------------------------
     @staticmethod
-    def _cmp_error(rm_fn, tt_fn, exc_type, msg_part):
+    def _cmp_error(adnn_fn, tt_fn, exc_type, msg_part):
         """两侧调用都必须抛出 exc_type，且消息包含同一关键片段。"""
         def _hit(fn):
             try:
@@ -955,7 +955,7 @@ class TestFuncVsTorch(unittest.TestCase):
             except exc_type as e:
                 return msg_part in str(e)
             return False
-        return _hit(rm_fn) and _hit(tt_fn)
+        return _hit(adnn_fn) and _hit(tt_fn)
 
     def test_argument_validation(self):
         _run_case("validation - vmap invalid randomness", lambda: self._cmp_error(
@@ -1014,10 +1014,10 @@ class TestFuncVsTorch(unittest.TestCase):
 
     @staticmethod
     def _build_scalar_stack(values):
-        class RmM(rm.nn.Module):
+        class RmM(adnn.nn.Module):
             def __init__(self, v):
                 super().__init__()
-                self.w = rm.nn.Parameter(_rm([v]))
+                self.w = adnn.nn.Parameter(_rm([v]))
                 self.register_buffer("b", _rm([v * 2.0]))
 
             def forward(self, x):
@@ -1035,29 +1035,29 @@ class TestFuncVsTorch(unittest.TestCase):
         return [RmM(v) for v in values], [TtM(v) for v in values]
 
     def _cmp_stack_state(self):
-        rm_models, tt_models = self._build_scalar_stack((1.0, 2.0, 3.0))
-        rm_params, rm_buffers = func.stack_module_state(rm_models)
+        adnn_models, tt_models = self._build_scalar_stack((1.0, 2.0, 3.0))
+        adnn_params, adnn_buffers = func.stack_module_state(adnn_models)
         tt_params, tt_buffers = torch.func.stack_module_state(tt_models)
-        return (_tree_close(rm_params["w"], tt_params["w"])
-                and _tree_close(rm_buffers["b"], tt_buffers["b"]))
+        return (_tree_close(adnn_params["w"], tt_params["w"])
+                and _tree_close(adnn_buffers["b"], tt_buffers["b"]))
 
     def _cmp_stack_ensemble(self):
-        rm_models, tt_models = self._build_scalar_stack((1.0, 2.0, 3.0))
-        rm_params, rm_buffers = func.stack_module_state(rm_models)
+        adnn_models, tt_models = self._build_scalar_stack((1.0, 2.0, 3.0))
+        adnn_params, adnn_buffers = func.stack_module_state(adnn_models)
         tt_params, tt_buffers = torch.func.stack_module_state(tt_models)
         x_np = np.array([2.0])
 
-        def rm_f(w, b, x):
-            return func.functional_call(rm_models[0], {"w": w, "b": b}, (x,))
+        def adnn_f(w, b, x):
+            return func.functional_call(adnn_models[0], {"w": w, "b": b}, (x,))
 
         def tt_f(w, b, x):
             return torch.func.functional_call(tt_models[0], {"w": w, "b": b}, (x,))
 
-        rm_out = func.vmap(rm_f, in_dims=(0, 0, None))(
-            rm_params["w"], rm_buffers["b"], _rm(x_np, requires_grad=False))
+        adnn_out = func.vmap(adnn_f, in_dims=(0, 0, None))(
+            adnn_params["w"], adnn_buffers["b"], _rm(x_np, requires_grad=False))
         tt_out = torch.func.vmap(tt_f, in_dims=(0, 0, None))(
             tt_params["w"], tt_buffers["b"], _tt(x_np, requires_grad=False))
-        return _tree_close(rm_out, tt_out)
+        return _tree_close(adnn_out, tt_out)
 
     # ---------------------------------------------------------------
     # 高阶导数（嵌套变换）
@@ -1075,40 +1075,40 @@ class TestFuncVsTorch(unittest.TestCase):
 
     def _ho_grad2_scalar(self):
         f = lambda x: x ** 4
-        rm_g2 = func.grad(func.grad(f))(_rm(1.5))
+        adnn_g2 = func.grad(func.grad(f))(_rm(1.5))
         tt_g2 = torch.func.grad(torch.func.grad(f))(_tt(1.5))
-        return _tree_close(rm_g2, tt_g2)
+        return _tree_close(adnn_g2, tt_g2)
 
     def _ho_grad3_scalar(self):
         f = lambda x: x ** 4
-        rm_g3 = func.grad(func.grad(func.grad(f)))(_rm(1.5))
+        adnn_g3 = func.grad(func.grad(func.grad(f)))(_rm(1.5))
         tt_g3 = torch.func.grad(torch.func.grad(torch.func.grad(f)))(_tt(1.5))
-        return _tree_close(rm_g3, tt_g3)
+        return _tree_close(adnn_g3, tt_g3)
 
     @staticmethod
     def _vector_func_pair():
-        rm_f = lambda x: rm.stack([x[0] ** 2 * x[1], x[1] ** 3])
+        adnn_f = lambda x: adnn.stack([x[0] ** 2 * x[1], x[1] ** 3])
         tt_f = lambda x: torch.stack([x[0] ** 2 * x[1], x[1] ** 3])
-        return rm_f, tt_f
+        return adnn_f, tt_f
 
     def _ho_jacrev_jacfwd(self):
-        rm_f, tt_f = self._vector_func_pair()
+        adnn_f, tt_f = self._vector_func_pair()
         return _tree_close(
-            func.jacrev(func.jacfwd(rm_f))(_rm([1.0, 2.0])),
+            func.jacrev(func.jacfwd(adnn_f))(_rm([1.0, 2.0])),
             torch.func.jacrev(torch.func.jacfwd(tt_f))(_tt([1.0, 2.0])),
         )
 
     def _ho_jacfwd_jacrev(self):
-        rm_f, tt_f = self._vector_func_pair()
+        adnn_f, tt_f = self._vector_func_pair()
         return _tree_close(
-            func.jacfwd(func.jacrev(rm_f))(_rm([1.0, 2.0])),
+            func.jacfwd(func.jacrev(adnn_f))(_rm([1.0, 2.0])),
             torch.func.jacfwd(torch.func.jacrev(tt_f))(_tt([1.0, 2.0])),
         )
 
     def _ho_jacrev_jacrev(self):
-        rm_f, tt_f = self._vector_func_pair()
+        adnn_f, tt_f = self._vector_func_pair()
         return _tree_close(
-            func.jacrev(func.jacrev(rm_f))(_rm([1.0, 2.0])),
+            func.jacrev(func.jacrev(adnn_f))(_rm([1.0, 2.0])),
             torch.func.jacrev(torch.func.jacrev(tt_f))(_tt([1.0, 2.0])),
         )
 
@@ -1130,20 +1130,20 @@ class TestFuncVsTorch(unittest.TestCase):
     def _ho_grad_jvp(self):
         f = lambda x: (x ** 3).sum()
         v_np = np.array([1.0, 0.0])
-        rm_g = func.grad(lambda x: func.jvp(
+        adnn_g = func.grad(lambda x: func.jvp(
             f, (x,), (_rm(v_np, requires_grad=False),))[1])(_rm([1.0, 2.0]))
         tt_g = torch.func.grad(lambda x: torch.func.jvp(
             f, (x,), (_tt(v_np, requires_grad=False),))[1])(_tt([1.0, 2.0]))
-        return _tree_close(rm_g, tt_g)
+        return _tree_close(adnn_g, tt_g)
 
     def _ho_grad_vjp(self):
         f = lambda x: (x ** 3).sum()
-        rm_g = func.grad(lambda x: func.vjp(f, x)[1](
+        adnn_g = func.grad(lambda x: func.vjp(f, x)[1](
             _rm(1.0, requires_grad=False))[0].sum())(
             _rm([1.0, 2.0]))
         tt_g = torch.func.grad(lambda x: torch.func.vjp(f, x)[1](
             _tt(1.0, requires_grad=False))[0].sum())(_tt([1.0, 2.0]))
-        return _tree_close(rm_g, tt_g)
+        return _tree_close(adnn_g, tt_g)
 
     # ---------------------------------------------------------------
     # 显式核对的 API 语义差异
@@ -1159,65 +1159,65 @@ class TestFuncVsTorch(unittest.TestCase):
                   lambda: self._diff_vjp_container())
 
     def _diff_grad_nesting(self):
-        """rm.grad 嵌套求导（默认建图）与 torch.func.grad 行为一致。"""
+        """adnn.grad 嵌套求导（默认建图）与 torch.func.grad 行为一致。"""
         f = lambda x: x ** 4
-        rm_x = _rm(1.5)
-        rm_g2 = func.grad(func.grad(f))(rm_x)
+        adnn_x = _rm(1.5)
+        adnn_g2 = func.grad(func.grad(f))(adnn_x)
         tt_g2 = torch.func.grad(torch.func.grad(f))(_tt(1.5))
-        return _tree_close(rm_g2, tt_g2)
+        return _tree_close(adnn_g2, tt_g2)
 
     def _diff_jacrev_strict_default(self):
         """未使用输入：两边都返回零块（接口已无 strict 参数）。"""
         f = lambda x, y: (x ** 2).sum()
-        rm_x, rm_y = _rm([1.0, 2.0]), _rm([3.0, 4.0])
+        adnn_x, adnn_y = _rm([1.0, 2.0]), _rm([3.0, 4.0])
         tt_x, tt_y = _tt([1.0, 2.0]), _tt([3.0, 4.0])
-        rm_res = func.jacrev(f, argnums=(0, 1))(rm_x, rm_y)
+        adnn_res = func.jacrev(f, argnums=(0, 1))(adnn_x, adnn_y)
         tt_res = torch.func.jacrev(f, argnums=(0, 1))(tt_x, tt_y)
-        return (_tree_close(rm_res, tt_res)
-                and _tree_close(rm_res[1], np.zeros(2)))
+        return (_tree_close(adnn_res, tt_res)
+                and _tree_close(adnn_res[1], np.zeros(2)))
 
     def _diff_hessian_structure(self):
-        """差异：torch 返回完整分块矩阵，riemann 只返回对角块。"""
+        """差异：torch 返回完整分块矩阵，adnn 只返回对角块。"""
         f = lambda x, y: (x ** 2 * y ** 2).sum()
-        rm_h = func.hessian(f, argnums=(0, 1))(_rm([1.0, 2.0]), _rm([3.0, 4.0]))
+        adnn_h = func.hessian(f, argnums=(0, 1))(_rm([1.0, 2.0]), _rm([3.0, 4.0]))
         tt_h = torch.func.hessian(f, argnums=(0, 1))(_tt([1.0, 2.0]), _tt([3.0, 4.0]))
 
-        # 结构差异：torch 2x2 块矩阵，riemann 2 个对角块
-        structure_differs = (len(rm_h) == 2 and len(tt_h) == 2 and len(tt_h[0]) == 2)
+        # 结构差异：torch 2x2 块矩阵，adnn 2 个对角块
+        structure_differs = (len(adnn_h) == 2 and len(tt_h) == 2 and len(tt_h[0]) == 2)
         # 对角块数值一致
-        diag_ok = _tree_close(rm_h[0], tt_h[0][0]) and _tree_close(rm_h[1], tt_h[1][1])
-        # 交叉块可用 riemann 的 jacrev(grad) 复现
-        rm_cross = func.jacrev(func.grad(f, argnums=0), argnums=1)(
+        diag_ok = _tree_close(adnn_h[0], tt_h[0][0]) and _tree_close(adnn_h[1], tt_h[1][1])
+        # 交叉块可用 adnn 的 jacrev(grad) 复现
+        adnn_cross = func.jacrev(func.grad(f, argnums=0), argnums=1)(
             _rm([1.0, 2.0]), _rm([3.0, 4.0]))
-        cross_ok = (_tree_close(rm_cross, tt_h[0][1])
-                    and _tree_close(rm_cross, tt_h[1][0]))
+        cross_ok = (_tree_close(adnn_cross, tt_h[0][1])
+                    and _tree_close(adnn_cross, tt_h[1][0]))
         return structure_differs and diag_ok and cross_ok
 
     def _diff_vjp_container(self):
         """vjp_fn 恒返回 tuple，与 torch.func 一致（单 primal 为 1-tuple）。"""
         f = lambda x: x ** 3
-        rm_x, tt_x = _rm([1.0, 2.0]), _tt([1.0, 2.0])
-        rm_cot = _rm([1.0, 2.0], requires_grad=False)
+        adnn_x, tt_x = _rm([1.0, 2.0]), _tt([1.0, 2.0])
+        adnn_cot = _rm([1.0, 2.0], requires_grad=False)
         tt_cot = _tt([1.0, 2.0], requires_grad=False)
-        rm_out, rm_vfn = func.vjp(f, rm_x)
+        adnn_out, adnn_vfn = func.vjp(f, adnn_x)
         tt_out, tt_vfn = torch.func.vjp(f, tt_x)
-        rm_g = rm_vfn(rm_cot)
+        adnn_g = adnn_vfn(adnn_cot)
         tt_g = tt_vfn(tt_cot)
-        single_ok = (isinstance(rm_g, tuple) and isinstance(tt_g, tuple)
-                     and len(rm_g) == len(tt_g) == 1
-                     and _tree_close(rm_g, tt_g))
+        single_ok = (isinstance(adnn_g, tuple) and isinstance(tt_g, tuple)
+                     and len(adnn_g) == len(tt_g) == 1
+                     and _tree_close(adnn_g, tt_g))
 
         # 多输入：两边都返回与 primal 一一对应的 tuple
         g = lambda a, b: (a * b).sum()
-        rm_x2, rm_y2 = _rm([1.0, 2.0]), _rm([3.0, 4.0])
+        adnn_x2, adnn_y2 = _rm([1.0, 2.0]), _rm([3.0, 4.0])
         tt_x2, tt_y2 = _tt([1.0, 2.0]), _tt([3.0, 4.0])
-        _, rm_vfn2 = func.vjp(g, rm_x2, rm_y2)
+        _, adnn_vfn2 = func.vjp(g, adnn_x2, adnn_y2)
         _, tt_vfn2 = torch.func.vjp(g, tt_x2, tt_y2)
-        rm_g2 = rm_vfn2(_rm(1.0, requires_grad=False))
+        adnn_g2 = adnn_vfn2(_rm(1.0, requires_grad=False))
         tt_g2 = tt_vfn2(_tt(1.0, requires_grad=False))
-        multi_ok = (isinstance(rm_g2, tuple) and isinstance(tt_g2, tuple)
-                    and len(rm_g2) == len(tt_g2) == 2
-                    and _tree_close(rm_g2, tt_g2))
+        multi_ok = (isinstance(adnn_g2, tuple) and isinstance(tt_g2, tuple)
+                    and len(adnn_g2) == len(tt_g2) == 2
+                    and _tree_close(adnn_g2, tt_g2))
         return single_ok and multi_ok
 
 
@@ -1234,7 +1234,7 @@ if __name__ == "__main__":
         os.system("clear")
 
     print(f"{Colors.HEADER}{Colors.BOLD}"
-          f"===== riemann.func vs torch.func 对照测试 ====="
+          f"===== adnn.func vs torch.func 对照测试 ====="
           f"{Colors.ENDC}")
     print(f"{Colors.OKBLUE}测试时间: {time.strftime('%Y-%m-%d %H:%M:%S')}{Colors.ENDC}")
     if not TORCH_AVAILABLE:

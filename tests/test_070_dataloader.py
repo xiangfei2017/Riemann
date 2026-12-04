@@ -9,9 +9,9 @@ from tqdm import tqdm
 # 添加项目根目录到Python路径
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..', 'src')))
 
-import riemann as rm
-from riemann.utils.data import Dataset, DataLoader
-from riemann.vision.datasets import MNIST
+import adnn
+from adnn.utils.data import Dataset, DataLoader
+from adnn.vision.datasets import MNIST
 
 # 定义颜色类用于美化输出
 class Colors:
@@ -149,7 +149,7 @@ stats = StatisticsCollector()
 class SimpleTestDataset(Dataset):
     """简单的测试数据集"""
     def __init__(self, size=1000, transform=None):
-        self.data = [(i, rm.tensor([i, i*2]), rm.tensor(i*3)) for i in range(size)]
+        self.data = [(i, adnn.tensor([i, i*2]), adnn.tensor(i*3)) for i in range(size)]
         self.transform = transform
     
     def __len__(self):
@@ -260,7 +260,7 @@ class TestDataLoader(unittest.TestCase):
         # 至少有一个元素应该不同（概率上几乎总是成立）
         all_same = True
         for no_shuffle, shuffle in zip(first_batch_no_shuffle, first_batch_shuffle):
-            if isinstance(no_shuffle, rm.TN) and isinstance(shuffle, rm.TN):
+            if isinstance(no_shuffle, adnn.TN) and isinstance(shuffle, adnn.TN):
                 if not (no_shuffle == shuffle).all().item():
                     all_same = False
                     break
@@ -377,7 +377,7 @@ class TestDataLoader(unittest.TestCase):
                 stats.add_result("多进程性能测试", False, str(e))
     
     def test_dataloader_mnist(self):
-        """测试MNIST数据集加载（使用riemann的MNIST数据集类）"""
+        """测试MNIST数据集加载（使用adnn的MNIST数据集类）"""
         if not self.mnist_dataset or len(self.mnist_dataset) == 0:
             self.skipTest("MNIST测试数据集不可用")
             return
@@ -386,10 +386,10 @@ class TestDataLoader(unittest.TestCase):
         
         # 创建带transform的MNIST数据集，将PIL Image转换为tensor
         def pil_to_tensor(pil_img):
-            """将PIL Image转换为riemann tensor"""
+            """将PIL Image转换为adnn tensor"""
             import numpy as np
             np_array = np.array(pil_img, dtype=np.float32) / 255.0
-            return rm.tensor(np_array).reshape(1, 28, 28)  # (1, 28, 28)
+            return adnn.tensor(np_array).reshape(1, 28, 28)  # (1, 28, 28)
         
         data_root = get_data_path()
         mnist_dataset_transformed = MNIST(
@@ -433,7 +433,7 @@ def run_all_tests():
     """运行所有测试并显示结果"""
     clear_screen()
     print("=" * 80)
-    print("Riemann DataLoader 测试")
+    print("adnn DataLoader 测试")
     print("=" * 80)
     print("测试内容：")
     print("1. 单进程数据加载测试")
@@ -441,7 +441,7 @@ def run_all_tests():
     print("3. 丢弃最后批次功能测试")
     print("4. 多进程数据加载测试")
     print("5. 单进程和多进程性能比较")
-    print("6. MNIST数据集加载测试（使用riemann的MNIST数据集类）")
+    print("6. MNIST数据集加载测试（使用adnn的MNIST数据集类）")
     print("\n")
     
     # 创建测试用例

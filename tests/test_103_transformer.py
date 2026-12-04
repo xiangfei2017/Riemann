@@ -7,12 +7,12 @@ import warnings
 # 添加项目根目录到sys.path
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..', 'src')))
 
-# 导入riemann模块
+# 导入adnn模块
 try:
-    import riemann as rm
-    import riemann.nn as rm_nn
+    import adnn
+    import adnn.nn as adnn_nn
 except ImportError:
-    print("无法导入riemann模块，请确保项目路径设置正确")
+    print("无法导入adnn模块，请确保项目路径设置正确")
     sys.exit(1)
 
 # 尝试导入PyTorch进行比较
@@ -21,7 +21,7 @@ try:
     import torch.nn as torch_nn
     TORCH_AVAILABLE = True
 except ImportError:
-    print("警告: 无法导入PyTorch，将只测试riemann的Transformer")
+    print("警告: 无法导入PyTorch，将只测试adnn的Transformer")
     TORCH_AVAILABLE = False
 
 # 定义颜色类用于美化输出
@@ -164,118 +164,118 @@ stats = StatisticsCollector()
 IS_RUNNING_AS_SCRIPT = False
 
 # 比较值的函数
-def compare_values(rm_result, torch_result, atol=5e-4, rtol=2e-3):
-    """比较Riemann和PyTorch的值是否接近，同时检查形状是否一致"""
+def compare_values(adnn_result, torch_result, atol=5e-4, rtol=2e-3):
+    """比较adnn和PyTorch的值是否接近，同时检查形状是否一致"""
     if not TORCH_AVAILABLE:
-        return rm_result is not None
+        return adnn_result is not None
     
-    if rm_result is None and torch_result is None:
+    if adnn_result is None and torch_result is None:
         return True
-    if rm_result is None or torch_result is None:
+    if adnn_result is None or torch_result is None:
         return False
     
-    if isinstance(rm_result, (list, tuple)) and isinstance(torch_result, (list, tuple)):
-        if len(rm_result) != len(torch_result):
+    if isinstance(adnn_result, (list, tuple)) and isinstance(torch_result, (list, tuple)):
+        if len(adnn_result) != len(torch_result):
             return False
         
         all_passed = True
-        for r, t in zip(rm_result, torch_result):
+        for r, t in zip(adnn_result, torch_result):
             if not compare_values(r, t, atol, rtol):
                 all_passed = False
                 break
         
         return all_passed
     
-    if rm_result.shape != torch_result.shape:
+    if adnn_result.shape != torch_result.shape:
         return False
     
-    rm_data = rm_result.detach().cpu().numpy()
+    adnn_data = adnn_result.detach().cpu().numpy()
     torch_data = torch_result.detach().cpu().numpy()
     
-    return np.allclose(rm_data, torch_data, atol=atol, rtol=rtol)
+    return np.allclose(adnn_data, torch_data, atol=atol, rtol=rtol)
 
-def sync_transformer(rm_transformer, torch_transformer, num_encoder_layers, num_decoder_layers):
+def sync_transformer(adnn_transformer, torch_transformer, num_encoder_layers, num_decoder_layers):
     """同步Transformer的所有层参数"""
     
     # 同步Encoder
-    rm_encoder = rm_transformer.encoder
+    adnn_encoder = adnn_transformer.encoder
     torch_encoder = torch_transformer.encoder
     
     for i in range(num_encoder_layers):
-        rm_layer = rm_encoder.layers[i]
+        adnn_layer = adnn_encoder.layers[i]
         torch_layer = torch_encoder.layers[i]
         
         # 自注意力
-        rm_layer.self_attn.in_proj_weight.detach().copy_(torch_layer.self_attn.in_proj_weight.detach().numpy())
+        adnn_layer.self_attn.in_proj_weight.detach().copy_(torch_layer.self_attn.in_proj_weight.detach().numpy())
         if torch_layer.self_attn.in_proj_bias is not None:
-            rm_layer.self_attn.in_proj_bias.detach().copy_(torch_layer.self_attn.in_proj_bias.detach().numpy())
-        rm_layer.self_attn.out_proj.weight.detach().copy_(torch_layer.self_attn.out_proj.weight.detach().numpy())
+            adnn_layer.self_attn.in_proj_bias.detach().copy_(torch_layer.self_attn.in_proj_bias.detach().numpy())
+        adnn_layer.self_attn.out_proj.weight.detach().copy_(torch_layer.self_attn.out_proj.weight.detach().numpy())
         if torch_layer.self_attn.out_proj.bias is not None:
-            rm_layer.self_attn.out_proj.bias.detach().copy_(torch_layer.self_attn.out_proj.bias.detach().numpy())
+            adnn_layer.self_attn.out_proj.bias.detach().copy_(torch_layer.self_attn.out_proj.bias.detach().numpy())
         
         # FFN
-        rm_layer.linear1.weight.detach().copy_(torch_layer.linear1.weight.detach().numpy())
+        adnn_layer.linear1.weight.detach().copy_(torch_layer.linear1.weight.detach().numpy())
         if torch_layer.linear1.bias is not None:
-            rm_layer.linear1.bias.detach().copy_(torch_layer.linear1.bias.detach().numpy())
-        rm_layer.linear2.weight.detach().copy_(torch_layer.linear2.weight.detach().numpy())
+            adnn_layer.linear1.bias.detach().copy_(torch_layer.linear1.bias.detach().numpy())
+        adnn_layer.linear2.weight.detach().copy_(torch_layer.linear2.weight.detach().numpy())
         if torch_layer.linear2.bias is not None:
-            rm_layer.linear2.bias.detach().copy_(torch_layer.linear2.bias.detach().numpy())
+            adnn_layer.linear2.bias.detach().copy_(torch_layer.linear2.bias.detach().numpy())
         
         # LayerNorm
-        rm_layer.norm1.weight.detach().copy_(torch_layer.norm1.weight.detach().numpy())
-        rm_layer.norm1.bias.detach().copy_(torch_layer.norm1.bias.detach().numpy())
-        rm_layer.norm2.weight.detach().copy_(torch_layer.norm2.weight.detach().numpy())
-        rm_layer.norm2.bias.detach().copy_(torch_layer.norm2.bias.detach().numpy())
+        adnn_layer.norm1.weight.detach().copy_(torch_layer.norm1.weight.detach().numpy())
+        adnn_layer.norm1.bias.detach().copy_(torch_layer.norm1.bias.detach().numpy())
+        adnn_layer.norm2.weight.detach().copy_(torch_layer.norm2.weight.detach().numpy())
+        adnn_layer.norm2.bias.detach().copy_(torch_layer.norm2.bias.detach().numpy())
     
     # Encoder最后的norm
-    if rm_encoder.norm is not None and torch_encoder.norm is not None:
-        rm_encoder.norm.weight.detach().copy_(torch_encoder.norm.weight.detach().cpu().numpy())
-        rm_encoder.norm.bias.detach().copy_(torch_encoder.norm.bias.detach().cpu().numpy())
+    if adnn_encoder.norm is not None and torch_encoder.norm is not None:
+        adnn_encoder.norm.weight.detach().copy_(torch_encoder.norm.weight.detach().cpu().numpy())
+        adnn_encoder.norm.bias.detach().copy_(torch_encoder.norm.bias.detach().cpu().numpy())
     
     # 同步Decoder
-    rm_decoder = rm_transformer.decoder
+    adnn_decoder = adnn_transformer.decoder
     torch_decoder = torch_transformer.decoder
     
     for i in range(num_decoder_layers):
-        rm_layer = rm_decoder.layers[i]
+        adnn_layer = adnn_decoder.layers[i]
         torch_layer = torch_decoder.layers[i]
         
         # 自注意力
-        rm_layer.self_attn.in_proj_weight.detach().copy_(torch_layer.self_attn.in_proj_weight.detach().numpy())
+        adnn_layer.self_attn.in_proj_weight.detach().copy_(torch_layer.self_attn.in_proj_weight.detach().numpy())
         if torch_layer.self_attn.in_proj_bias is not None:
-            rm_layer.self_attn.in_proj_bias.detach().copy_(torch_layer.self_attn.in_proj_bias.detach().numpy())
-        rm_layer.self_attn.out_proj.weight.detach().copy_(torch_layer.self_attn.out_proj.weight.detach().numpy())
+            adnn_layer.self_attn.in_proj_bias.detach().copy_(torch_layer.self_attn.in_proj_bias.detach().numpy())
+        adnn_layer.self_attn.out_proj.weight.detach().copy_(torch_layer.self_attn.out_proj.weight.detach().numpy())
         if torch_layer.self_attn.out_proj.bias is not None:
-            rm_layer.self_attn.out_proj.bias.detach().copy_(torch_layer.self_attn.out_proj.bias.detach().numpy())
+            adnn_layer.self_attn.out_proj.bias.detach().copy_(torch_layer.self_attn.out_proj.bias.detach().numpy())
         
         # 交叉注意力
-        rm_layer.multihead_attn.in_proj_weight.detach().copy_(torch_layer.multihead_attn.in_proj_weight.detach().numpy())
+        adnn_layer.multihead_attn.in_proj_weight.detach().copy_(torch_layer.multihead_attn.in_proj_weight.detach().numpy())
         if torch_layer.multihead_attn.in_proj_bias is not None:
-            rm_layer.multihead_attn.in_proj_bias.detach().copy_(torch_layer.multihead_attn.in_proj_bias.detach().numpy())
-        rm_layer.multihead_attn.out_proj.weight.detach().copy_(torch_layer.multihead_attn.out_proj.weight.detach().numpy())
+            adnn_layer.multihead_attn.in_proj_bias.detach().copy_(torch_layer.multihead_attn.in_proj_bias.detach().numpy())
+        adnn_layer.multihead_attn.out_proj.weight.detach().copy_(torch_layer.multihead_attn.out_proj.weight.detach().numpy())
         if torch_layer.multihead_attn.out_proj.bias is not None:
-            rm_layer.multihead_attn.out_proj.bias.detach().copy_(torch_layer.multihead_attn.out_proj.bias.detach().numpy())
+            adnn_layer.multihead_attn.out_proj.bias.detach().copy_(torch_layer.multihead_attn.out_proj.bias.detach().numpy())
         
         # FFN
-        rm_layer.linear1.weight.detach().copy_(torch_layer.linear1.weight.detach().numpy())
+        adnn_layer.linear1.weight.detach().copy_(torch_layer.linear1.weight.detach().numpy())
         if torch_layer.linear1.bias is not None:
-            rm_layer.linear1.bias.detach().copy_(torch_layer.linear1.bias.detach().numpy())
-        rm_layer.linear2.weight.detach().copy_(torch_layer.linear2.weight.detach().numpy())
+            adnn_layer.linear1.bias.detach().copy_(torch_layer.linear1.bias.detach().numpy())
+        adnn_layer.linear2.weight.detach().copy_(torch_layer.linear2.weight.detach().numpy())
         if torch_layer.linear2.bias is not None:
-            rm_layer.linear2.bias.detach().copy_(torch_layer.linear2.bias.detach().numpy())
+            adnn_layer.linear2.bias.detach().copy_(torch_layer.linear2.bias.detach().numpy())
         
         # LayerNorm
-        rm_layer.norm1.weight.detach().copy_(torch_layer.norm1.weight.detach().numpy())
-        rm_layer.norm1.bias.detach().copy_(torch_layer.norm1.bias.detach().numpy())
-        rm_layer.norm2.weight.detach().copy_(torch_layer.norm2.weight.detach().numpy())
-        rm_layer.norm2.bias.detach().copy_(torch_layer.norm2.bias.detach().numpy())
-        rm_layer.norm3.weight.detach().copy_(torch_layer.norm3.weight.detach().numpy())
-        rm_layer.norm3.bias.detach().copy_(torch_layer.norm3.bias.detach().numpy())
+        adnn_layer.norm1.weight.detach().copy_(torch_layer.norm1.weight.detach().numpy())
+        adnn_layer.norm1.bias.detach().copy_(torch_layer.norm1.bias.detach().numpy())
+        adnn_layer.norm2.weight.detach().copy_(torch_layer.norm2.weight.detach().numpy())
+        adnn_layer.norm2.bias.detach().copy_(torch_layer.norm2.bias.detach().numpy())
+        adnn_layer.norm3.weight.detach().copy_(torch_layer.norm3.weight.detach().numpy())
+        adnn_layer.norm3.bias.detach().copy_(torch_layer.norm3.bias.detach().numpy())
     
     # Decoder最后的norm
-    if rm_decoder.norm is not None and torch_decoder.norm is not None:
-        rm_decoder.norm.weight.detach().copy_(torch_decoder.norm.weight.detach().cpu().numpy())
-        rm_decoder.norm.bias.detach().copy_(torch_decoder.norm.bias.detach().cpu().numpy())
+    if adnn_decoder.norm is not None and torch_decoder.norm is not None:
+        adnn_decoder.norm.weight.detach().copy_(torch_decoder.norm.weight.detach().cpu().numpy())
+        adnn_decoder.norm.bias.detach().copy_(torch_decoder.norm.bias.detach().cpu().numpy())
 
 class TestTransformer(unittest.TestCase):
     def setUp(self):
@@ -318,12 +318,12 @@ class TestTransformer(unittest.TestCase):
                 src_np = np.random.randn(src_len, batch_size, d_model).astype(np.float32)
                 tgt_np = np.random.randn(tgt_len, batch_size, d_model).astype(np.float32)
             
-            rm_src = rm.tensor(src_np)
-            rm_tgt = rm.tensor(tgt_np)
-            rm_src.requires_grad = True
-            rm_tgt.requires_grad = True
+            adnn_src = adnn.tensor(src_np)
+            adnn_tgt = adnn.tensor(tgt_np)
+            adnn_src.requires_grad = True
+            adnn_tgt.requires_grad = True
             
-            rm_transformer = rm_nn.Transformer(
+            adnn_transformer = adnn_nn.Transformer(
                 d_model=d_model,
                 nhead=nhead,
                 num_encoder_layers=num_encoder_layers,
@@ -336,12 +336,12 @@ class TestTransformer(unittest.TestCase):
                 norm_first=norm_first
             )
             
-            rm_tgt_mask = None
+            adnn_tgt_mask = None
             if use_tgt_mask:
                 tgt_mask_np = np.where(
                     np.triu(np.ones((tgt_len, tgt_len), dtype=np.float32), k=1) == 1, -np.inf, 0.0
                 ).astype(np.float32)
-                rm_tgt_mask = rm.tensor(tgt_mask_np)
+                adnn_tgt_mask = adnn.tensor(tgt_mask_np)
             
             if TORCH_AVAILABLE:
                 torch_src = torch.tensor(src_np, requires_grad=True)
@@ -405,9 +405,9 @@ class TestTransformer(unittest.TestCase):
                     custom_decoder=decoder
                 )
                 
-                sync_transformer(rm_transformer, torch_transformer, num_encoder_layers, num_decoder_layers)
+                sync_transformer(adnn_transformer, torch_transformer, num_encoder_layers, num_decoder_layers)
                 
-                rm_transformer.eval()
+                adnn_transformer.eval()
                 torch_transformer.eval()
                 
                 with torch.no_grad():
@@ -420,24 +420,24 @@ class TestTransformer(unittest.TestCase):
                         tgt_mask=torch_tgt_mask
                     )
                 
-                rm_output = rm_transformer(
-                    rm_src, rm_tgt,
-                    tgt_mask=rm_tgt_mask
+                adnn_output = adnn_transformer(
+                    adnn_src, adnn_tgt,
+                    tgt_mask=adnn_tgt_mask
                 )
                 
-                passed_output = compare_values(rm_output, torch_output)
+                passed_output = compare_values(adnn_output, torch_output)
                 
-                rm_src.grad = None
-                rm_tgt.grad = None
+                adnn_src.grad = None
+                adnn_tgt.grad = None
                 torch_src.grad = None
                 torch_tgt.grad = None
                 
-                rm_transformer.train()
+                adnn_transformer.train()
                 torch_transformer.train()
                 
-                rm_output_train = rm_transformer(
-                    rm_src, rm_tgt,
-                    tgt_mask=rm_tgt_mask
+                adnn_output_train = adnn_transformer(
+                    adnn_src, adnn_tgt,
+                    tgt_mask=adnn_tgt_mask
                 )
                 
                 torch_output_train = torch_transformer(
@@ -445,28 +445,28 @@ class TestTransformer(unittest.TestCase):
                     tgt_mask=torch_tgt_mask
                 )
                 
-                rm_loss = rm_output_train.sum()
-                rm_loss.backward()
+                adnn_loss = adnn_output_train.sum()
+                adnn_loss.backward()
                 
                 torch_loss = torch_output_train.sum()
                 torch_loss.backward()
                 
-                passed_input_grad_src = compare_values(rm_src.grad, torch_src.grad)
-                passed_input_grad_tgt = compare_values(rm_tgt.grad, torch_tgt.grad)
+                passed_input_grad_src = compare_values(adnn_src.grad, torch_src.grad)
+                passed_input_grad_tgt = compare_values(adnn_tgt.grad, torch_tgt.grad)
                 
                 passed = passed_output and passed_input_grad_src and passed_input_grad_tgt
             else:
-                rm_output = rm_transformer(
-                    rm_src, rm_tgt,
-                    tgt_mask=rm_tgt_mask
+                adnn_output = adnn_transformer(
+                    adnn_src, adnn_tgt,
+                    tgt_mask=adnn_tgt_mask
                 )
                 
-                rm_loss = rm_output.sum()
-                rm_loss.backward()
+                adnn_loss = adnn_output.sum()
+                adnn_loss.backward()
                 
-                passed_output = rm_output is not None
-                passed_input_grad_src = rm_src.grad is not None
-                passed_input_grad_tgt = rm_tgt.grad is not None
+                passed_output = adnn_output is not None
+                passed_input_grad_src = adnn_src.grad is not None
+                passed_input_grad_tgt = adnn_tgt.grad is not None
                 
                 passed = passed_output and passed_input_grad_src and passed_input_grad_tgt
             
@@ -480,9 +480,9 @@ class TestTransformer(unittest.TestCase):
                 print(f"测试用例: {case_name} - {status_color}{status}{Colors.ENDC} ({time_taken:.4f}秒)")
                 
                 if TORCH_AVAILABLE and passed_output:
-                    rm_out_np = rm_output.detach().cpu().numpy() if rm_output.requires_grad else rm_output.numpy()
+                    adnn_out_np = adnn_output.detach().cpu().numpy() if adnn_output.requires_grad else adnn_output.numpy()
                     torch_out_np = torch_output.detach().numpy() if torch_output.requires_grad else torch_output.numpy()
-                    print(f"  输出最大差异: {np.max(np.abs(rm_out_np - torch_out_np)):.2e}")
+                    print(f"  输出最大差异: {np.max(np.abs(adnn_out_np - torch_out_np)):.2e}")
             
             self.assertTrue(passed, f"测试失败: {case_name}")
             
@@ -588,13 +588,13 @@ def test_generate_square_subsequent_mask():
     for sz in sz_list:
         print(f"\n  测试 sz={sz}")
         
-        rm_mask = rm_nn.Transformer.generate_square_subsequent_mask(sz)
+        adnn_mask = adnn_nn.Transformer.generate_square_subsequent_mask(sz)
         
-        passed = rm_mask is not None and rm_mask.shape == (sz, sz)
+        passed = adnn_mask is not None and adnn_mask.shape == (sz, sz)
         
         if TORCH_AVAILABLE:
             torch_mask = torch_nn.Transformer.generate_square_subsequent_mask(sz)
-            passed = passed and compare_values(rm_mask, torch_mask, atol=1e-10, rtol=1e-10)
+            passed = passed and compare_values(adnn_mask, torch_mask, atol=1e-10, rtol=1e-10)
         
         stats.add_result(f"sz={sz}", passed)
         print(f"    结果: {Colors.OKGREEN if passed else Colors.FAIL}{'通过' if passed else '失败'}{Colors.ENDC}")
@@ -610,14 +610,14 @@ def main():
     
     print(f"{Colors.HEADER}{Colors.BOLD}")
     print("="*80)
-    print("Riemann Transformer 测试套件")
+    print("adnn Transformer 测试套件")
     print("="*80)
     print(f"{Colors.ENDC}")
     
     if TORCH_AVAILABLE:
         print(f"{Colors.OKBLUE}PyTorch已加载，将进行数值一致性对比{Colors.ENDC}")
     else:
-        print(f"{Colors.WARNING}PyTorch未加载，仅测试Riemann的基本功能{Colors.ENDC}")
+        print(f"{Colors.WARNING}PyTorch未加载，仅测试adnn的基本功能{Colors.ENDC}")
     
     # 运行所有unittest测试
     test_cases = [

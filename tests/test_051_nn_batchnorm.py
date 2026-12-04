@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Riemann nn.BatchNorm 批量归一化模块测试脚本
+adnn nn.BatchNorm 批量归一化模块测试脚本
 
 测试脚本文件名：test_051_nn_batchnorm.py
 存在tests目录下，可以作为独立脚本运行，也可以被pytest调用
@@ -11,7 +11,7 @@ Riemann nn.BatchNorm 批量归一化模块测试脚本
 对BatchNorm1d、BatchNorm2d、BatchNorm3d三个类模块，各设计一个测试用例，
 每个测试用例包含多个子用例，用于覆盖参数组合（训练/评估模式、affine参数、track_running_stats参数等）
 
-每个子用例均要比较riemann的BatchNorm模块和torch的BatchNorm模块，二者输入数据一样，模块参数完全一样，
+每个子用例均要比较adnn的BatchNorm模块和torch的BatchNorm模块，二者输入数据一样，模块参数完全一样，
 比较前向函数结果值和权重参数的反向跟踪梯度
 
 测试代码结构清晰、简洁，重复代码设计为函数以便重用
@@ -23,18 +23,18 @@ import time
 import numpy as np
 from typing import Tuple, Dict, Any
 
-# 添加Riemann库路径
+# 添加adnn库路径
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'src'))
 
-# 导入Riemann库
-import riemann as rm
-from riemann.nn import BatchNorm1d, BatchNorm2d, BatchNorm3d
-from riemann.nn import LayerNorm, RMSNorm
-from riemann.nn import MSELoss
+# 导入adnn库
+import adnn
+from adnn.nn import BatchNorm1d, BatchNorm2d, BatchNorm3d
+from adnn.nn import LayerNorm, RMSNorm
+from adnn.nn import MSELoss
 
 # 从rm.cuda获取cupy引用和CUDA可用性
-CUDA_AVAILABLE = rm.cuda.CUPY_AVAILABLE
-cp = rm.cuda.cp
+CUDA_AVAILABLE = adnn.cuda.CUPY_AVAILABLE
+cp = adnn.cuda.cp
 
 import torch
 import torch.nn as tnn
@@ -234,54 +234,54 @@ class StatisticsCollector:
 
 # ==================== 工具函数 ====================
 
-def copy_weights_torch_to_riemann(torch_layer, riemann_layer):
-    """将PyTorch层的权重复制到Riemann层（独立拷贝，不共享内存，不直接访问data属性）"""
+def copy_weights_torch_to_adnn(torch_layer, adnn_layer):
+    """将PyTorch层的权重复制到adnn层（独立拷贝，不共享内存，不直接访问data属性）"""
     # 复制权重参数（Parameter）：用新的Parameter对象替换，自动处理dtype/设备
-    if hasattr(torch_layer, 'weight') and hasattr(riemann_layer, 'weight'):
+    if hasattr(torch_layer, 'weight') and hasattr(adnn_layer, 'weight'):
         if torch_layer.weight is not None:
-            old = riemann_layer.weight
-            riemann_layer.weight = rm.Parameter(
-                rm.tensor(torch_layer.weight.detach().numpy(), dtype=old.dtype, device=old.device),
+            old = adnn_layer.weight
+            adnn_layer.weight = adnn.Parameter(
+                adnn.tensor(torch_layer.weight.detach().numpy(), dtype=old.dtype, device=old.device),
                 requires_grad=old.requires_grad,
             )
 
     # 复制偏置参数（Parameter）
-    if hasattr(torch_layer, 'bias') and hasattr(riemann_layer, 'bias'):
+    if hasattr(torch_layer, 'bias') and hasattr(adnn_layer, 'bias'):
         if torch_layer.bias is not None:
-            old = riemann_layer.bias
-            riemann_layer.bias = rm.Parameter(
-                rm.tensor(torch_layer.bias.detach().numpy(), dtype=old.dtype, device=old.device),
+            old = adnn_layer.bias
+            adnn_layer.bias = adnn.Parameter(
+                adnn.tensor(torch_layer.bias.detach().numpy(), dtype=old.dtype, device=old.device),
                 requires_grad=old.requires_grad,
             )
 
     # 复制BatchNorm的运行时统计量（缓冲区，普通TN）：直接构造新张量替换
     for attr in ('running_mean', 'running_var'):
-        if hasattr(torch_layer, attr) and hasattr(riemann_layer, attr):
+        if hasattr(torch_layer, attr) and hasattr(adnn_layer, attr):
             src = getattr(torch_layer, attr)
             if src is not None:
-                old = getattr(riemann_layer, attr)
-                setattr(riemann_layer, attr,
-                        rm.tensor(src.detach().numpy(), dtype=old.dtype, device=old.device))
+                old = getattr(adnn_layer, attr)
+                setattr(adnn_layer, attr,
+                        adnn.tensor(src.detach().numpy(), dtype=old.dtype, device=old.device))
 
 
-def tensor_allclose(rm_tensor, torch_tensor, rtol=1e-4, atol=1e-6):
-    """比较Riemann张量和PyTorch张量是否接近"""
-    # 处理Riemann结果
-    rm_data = rm_tensor.detach().cpu().numpy()
+def tensor_allclose(adnn_tensor, torch_tensor, rtol=1e-4, atol=1e-6):
+    """比较adnn张量和PyTorch张量是否接近"""
+    # 处理adnn结果
+    adnn_data = adnn_tensor.detach().cpu().numpy()
     
     # 处理PyTorch结果
     torch_data = torch_tensor.detach().cpu().numpy()
         
-    return np.allclose(rm_data, torch_data, rtol=rtol, atol=atol)
+    return np.allclose(adnn_data, torch_data, rtol=rtol, atol=atol)
 
 
-def compare_gradients(torch_param, riemann_param, name="parameter"):
-    """比较PyTorch和Riemann参数的梯度"""
-    if torch_param.grad is None and riemann_param.grad is None:
+def compare_gradients(torch_param, adnn_param, name="parameter"):
+    """比较PyTorch和adnn参数的梯度"""
+    if torch_param.grad is None and adnn_param.grad is None:
         return True, "两个梯度都为None"
     
-    if torch_param.grad is None or riemann_param.grad is None:
-        return False, f"梯度状态不一致: torch={torch_param.grad is not None}, riemann={riemann_param.grad is not None}"
+    if torch_param.grad is None or adnn_param.grad is None:
+        return False, f"梯度状态不一致: torch={torch_param.grad is not None}, adnn={adnn_param.grad is not None}"
     
     # 处理PyTorch梯度
     if torch_param.grad.is_cuda:
@@ -289,25 +289,25 @@ def compare_gradients(torch_param, riemann_param, name="parameter"):
     else:
         torch_grad = torch_param.grad.detach().numpy()
     
-    # 处理Riemann梯度 - 使用与PyTorch相同的转换方式
-    if riemann_param.grad.is_cuda:
-        riemann_grad = riemann_param.grad.detach().cpu().numpy()
+    # 处理adnn梯度 - 使用与PyTorch相同的转换方式
+    if adnn_param.grad.is_cuda:
+        adnn_grad = adnn_param.grad.detach().cpu().numpy()
     else:
-        riemann_grad = riemann_param.grad.detach().cpu().numpy()
+        adnn_grad = adnn_param.grad.detach().cpu().numpy()
     
     # 对于CUDA设备，增加容差阈值，因为不同实现之间可能存在细微差异
-    if torch_param.grad.is_cuda or riemann_param.grad.is_cuda:
-        close_result = np.allclose(torch_grad, riemann_grad, rtol=1e-3, atol=1e-3)
+    if torch_param.grad.is_cuda or adnn_param.grad.is_cuda:
+        close_result = np.allclose(torch_grad, adnn_grad, rtol=1e-3, atol=1e-3)
     else:
-        close_result = np.allclose(torch_grad, riemann_grad, rtol=1e-4, atol=1e-6)
+        close_result = np.allclose(torch_grad, adnn_grad, rtol=1e-4, atol=1e-6)
     
-    diff = np.abs(torch_grad - riemann_grad).max()
+    diff = np.abs(torch_grad - adnn_grad).max()
     
     return close_result, f"梯度差异: {diff:.6f}"
 
 
-def compare_layer_norm(rm_ln_class, torch_ln, input_data, test_name, stats, **rm_ln_kwargs):
-    """测试Riemann LayerNorm与PyTorch LayerNorm的比较"""
+def compare_layer_norm(adnn_ln_class, torch_ln, input_data, test_name, stats, **adnn_ln_kwargs):
+    """测试adnn LayerNorm与PyTorch LayerNorm的比较"""
     try:
         # 定义要测试的设备列表
         devices = ["cpu"]
@@ -317,8 +317,8 @@ def compare_layer_norm(rm_ln_class, torch_ln, input_data, test_name, stats, **rm
         for device in devices:
             device_test_name = f"{test_name}-{device}"
             
-            # 创建新的Riemann LayerNorm层实例，指定设备
-            rm_ln = rm_ln_class(device=device, **rm_ln_kwargs)
+            # 创建新的adnn LayerNorm层实例，指定设备
+            adnn_ln = adnn_ln_class(device=device, **adnn_ln_kwargs)
             
             # 为每个设备测试创建一个新的PyTorch LayerNorm层
             # 获取原始LayerNorm的参数
@@ -336,50 +336,50 @@ def compare_layer_norm(rm_ln_class, torch_ln, input_data, test_name, stats, **rm
                     new_torch_ln.bias.copy_(torch_ln.bias)
             
             # 复制权重，确保两个模块参数完全一致
-            copy_weights_torch_to_riemann(new_torch_ln, rm_ln)
+            copy_weights_torch_to_adnn(new_torch_ln, adnn_ln)
             
             # 确保输入数据完全一致：使用深拷贝创建独立的numpy数组，避免内存共享
             input_data_copy = np.array(input_data, copy=True)
             
-            # 创建Riemann张量，指定设备
-            rm_input = rm.tensor(input_data_copy, requires_grad=True, device=device)
+            # 创建adnn张量，指定设备
+            adnn_input = adnn.tensor(input_data_copy, requires_grad=True, device=device)
             
             # 创建PyTorch张量，指定设备
             torch_input = torch.tensor(input_data_copy, requires_grad=True, device=device)
             new_torch_ln.to(device)
             
-            # 将Riemann层移动到指定设备
-            rm_ln.to(device)
+            # 将adnn层移动到指定设备
+            adnn_ln.to(device)
             
             # 验证输入张量形状一致
-            input_shape_match = rm_input.shape == torch_input.shape
+            input_shape_match = adnn_input.shape == torch_input.shape
             stats.add_result(f"{device_test_name}-输入形状", input_shape_match,
-                            f"Riemann: {rm_input.shape}, PyTorch: {torch_input.shape}")
+                            f"adnn: {adnn_input.shape}, PyTorch: {torch_input.shape}")
             
             # 前向传播
-            rm_output = rm_ln(rm_input)
+            adnn_output = adnn_ln(adnn_input)
             torch_output = new_torch_ln(torch_input)
             
             # 比较输出
-            forward_close = tensor_allclose(rm_output, torch_output, rtol=1e-4, atol=1e-6)
+            forward_close = tensor_allclose(adnn_output, torch_output, rtol=1e-4, atol=1e-6)
             stats.add_result(f"{device_test_name}-前向传播", forward_close, 
-                            f"输出形状: rm={rm_output.shape}, torch={torch_output.shape}")
+                            f"输出形状: adnn={adnn_output.shape}, torch={torch_output.shape}")
             
             # 计算损失
-            target_data = np.random.randn(*rm_output.shape).astype(np.float32)
-            target_rm = rm.tensor(target_data, device=device)
+            target_data = np.random.randn(*adnn_output.shape).astype(np.float32)
+            target_rm = adnn.tensor(target_data, device=device)
             target_torch = torch.tensor(target_data, device=device)
             
-            rm_loss = MSELoss()(rm_output, target_rm)
+            adnn_loss = MSELoss()(adnn_output, target_rm)
             torch_loss = tnn.MSELoss()(torch_output, target_torch)
             
             # 比较损失
-            loss_close = tensor_allclose(rm_loss, torch_loss, rtol=1e-4, atol=1e-6)
+            loss_close = tensor_allclose(adnn_loss, torch_loss, rtol=1e-4, atol=1e-6)
             stats.add_result(f"{device_test_name}-损失计算", loss_close,
-                            f"损失值: rm={rm_loss.item():.6f}, torch={torch_loss.item():.6f}")
+                            f"损失值: adnn={adnn_loss.item():.6f}, torch={torch_loss.item():.6f}")
             
             # 反向传播
-            rm_loss.backward()
+            adnn_loss.backward()
             torch_loss.backward()
             
             # 比较梯度
@@ -387,17 +387,17 @@ def compare_layer_norm(rm_ln_class, torch_ln, input_data, test_name, stats, **rm
             gradient_tests_total = 0
             
             # 比较权重梯度
-            if hasattr(rm_ln, 'weight') and rm_ln.weight is not None:
+            if hasattr(adnn_ln, 'weight') and adnn_ln.weight is not None:
                 gradient_tests_total += 1
-                weight_close, weight_msg = compare_gradients(new_torch_ln.weight, rm_ln.weight, "weight")
+                weight_close, weight_msg = compare_gradients(new_torch_ln.weight, adnn_ln.weight, "weight")
                 stats.add_result(f"{device_test_name}-weight梯度", weight_close, weight_msg)
                 if weight_close:
                     gradient_tests_passed += 1
             
             # 比较偏置梯度
-            if hasattr(rm_ln, 'bias') and rm_ln.bias is not None:
+            if hasattr(adnn_ln, 'bias') and adnn_ln.bias is not None:
                 gradient_tests_total += 1
-                bias_close, bias_msg = compare_gradients(new_torch_ln.bias, rm_ln.bias, "bias")
+                bias_close, bias_msg = compare_gradients(new_torch_ln.bias, adnn_ln.bias, "bias")
                 stats.add_result(f"{device_test_name}-bias梯度", bias_close, bias_msg)
                 if bias_close:
                     gradient_tests_passed += 1
@@ -412,8 +412,8 @@ def compare_layer_norm(rm_ln_class, torch_ln, input_data, test_name, stats, **rm
         stats.add_result(f"{test_name}", False, f"测试异常: {str(e)}")
 
 
-def compare_rms_norm(rm_rn_class, torch_rn, input_data, test_name, stats, **rm_rn_kwargs):
-    """测试Riemann RMSNorm与PyTorch RMSNorm的比较（仅weight, 无bias）"""
+def compare_rms_norm(adnn_rn_class, torch_rn, input_data, test_name, stats, **adnn_rn_kwargs):
+    """测试adnn RMSNorm与PyTorch RMSNorm的比较（仅weight, 无bias）"""
     try:
         devices = ["cpu"]
         if CUDA_AVAILABLE and TORCH_AVAILABLE:
@@ -422,7 +422,7 @@ def compare_rms_norm(rm_rn_class, torch_rn, input_data, test_name, stats, **rm_r
         for device in devices:
             device_test_name = f"{test_name}-{device}"
 
-            rm_rn = rm_rn_class(device=device, **rm_rn_kwargs)
+            adnn_rn = adnn_rn_class(device=device, **adnn_rn_kwargs)
 
             normalized_shape = torch_rn.normalized_shape
             eps = torch_rn.eps
@@ -434,60 +434,60 @@ def compare_rms_norm(rm_rn_class, torch_rn, input_data, test_name, stats, **rm_r
                 with torch.no_grad():
                     new_torch_rn.weight.copy_(torch_rn.weight)
 
-            copy_weights_torch_to_riemann(new_torch_rn, rm_rn)
+            copy_weights_torch_to_adnn(new_torch_rn, adnn_rn)
 
             input_data_copy = np.array(input_data, copy=True)
 
-            rm_input = rm.tensor(input_data_copy, requires_grad=True, device=device)
+            adnn_input = adnn.tensor(input_data_copy, requires_grad=True, device=device)
             torch_input = torch.tensor(input_data_copy, requires_grad=True, device=device)
             new_torch_rn.to(device)
-            rm_rn.to(device)
+            adnn_rn.to(device)
 
             stats.add_result(
                 f"{device_test_name}-输入形状",
-                rm_input.shape == torch_input.shape,
-                f"Riemann: {rm_input.shape}, PyTorch: {torch_input.shape}",
+                adnn_input.shape == torch_input.shape,
+                f"adnn: {adnn_input.shape}, PyTorch: {torch_input.shape}",
             )
 
-            rm_output = rm_rn(rm_input)
+            adnn_output = adnn_rn(adnn_input)
             torch_output = new_torch_rn(torch_input)
 
-            forward_close = tensor_allclose(rm_output, torch_output, rtol=1e-4, atol=1e-6)
+            forward_close = tensor_allclose(adnn_output, torch_output, rtol=1e-4, atol=1e-6)
             stats.add_result(
                 f"{device_test_name}-前向传播",
                 forward_close,
-                f"输出形状: rm={rm_output.shape}, torch={torch_output.shape}",
+                f"输出形状: adnn={adnn_output.shape}, torch={torch_output.shape}",
             )
 
-            target_data = np.random.randn(*rm_output.shape).astype(np.float32)
-            target_rm = rm.tensor(target_data, device=device)
+            target_data = np.random.randn(*adnn_output.shape).astype(np.float32)
+            target_rm = adnn.tensor(target_data, device=device)
             target_torch = torch.tensor(target_data, device=device)
 
-            rm_loss = MSELoss()(rm_output, target_rm)
+            adnn_loss = MSELoss()(adnn_output, target_rm)
             torch_loss = tnn.MSELoss()(torch_output, target_torch)
 
-            loss_close = tensor_allclose(rm_loss, torch_loss, rtol=1e-4, atol=1e-6)
+            loss_close = tensor_allclose(adnn_loss, torch_loss, rtol=1e-4, atol=1e-6)
             stats.add_result(
                 f"{device_test_name}-损失计算",
                 loss_close,
-                f"损失值: rm={rm_loss.item():.6f}, torch={torch_loss.item():.6f}",
+                f"损失值: adnn={adnn_loss.item():.6f}, torch={torch_loss.item():.6f}",
             )
 
-            rm_loss.backward()
+            adnn_loss.backward()
             torch_loss.backward()
 
             gradient_tests_passed = 0
             gradient_tests_total = 0
 
-            if rm_rn.weight is not None:
+            if adnn_rn.weight is not None:
                 gradient_tests_total += 1
-                weight_close, weight_msg = compare_gradients(new_torch_rn.weight, rm_rn.weight, "weight")
+                weight_close, weight_msg = compare_gradients(new_torch_rn.weight, adnn_rn.weight, "weight")
                 stats.add_result(f"{device_test_name}-weight梯度", weight_close, weight_msg)
                 if weight_close:
                     gradient_tests_passed += 1
 
             # 检查输入梯度（RMSNorm 唯一的梯度来源）
-            input_grad_close, input_grad_msg = compare_gradients(torch_input.grad, rm_input.grad, "input")
+            input_grad_close, input_grad_msg = compare_gradients(torch_input.grad, adnn_input.grad, "input")
             stats.add_result(f"{device_test_name}-input梯度", input_grad_close, input_grad_msg)
             gradient_tests_total += 1
             if input_grad_close:
@@ -505,8 +505,8 @@ def compare_rms_norm(rm_rn_class, torch_rn, input_data, test_name, stats, **rm_r
         stats.add_result(f"{test_name}", False, f"测试异常: {str(e)}")
 
 
-def compare_batch_norm(rm_bn_class, torch_bn, input_data, test_name, stats, mode="train", **rm_bn_kwargs):
-    """测试Riemann BatchNorm与PyTorch BatchNorm的比较"""
+def compare_batch_norm(adnn_bn_class, torch_bn, input_data, test_name, stats, mode="train", **adnn_bn_kwargs):
+    """测试adnn BatchNorm与PyTorch BatchNorm的比较"""
     try:
         # 定义要测试的设备列表
         devices = ["cpu"]
@@ -516,8 +516,8 @@ def compare_batch_norm(rm_bn_class, torch_bn, input_data, test_name, stats, mode
         for device in devices:
             device_test_name = f"{test_name}-{device}"
             
-            # 创建新的Riemann BatchNorm层实例，指定设备
-            rm_bn = rm_bn_class(device=device, **rm_bn_kwargs)
+            # 创建新的adnn BatchNorm层实例，指定设备
+            adnn_bn = adnn_bn_class(device=device, **adnn_bn_kwargs)
             
             # 为每个设备测试创建一个新的PyTorch BatchNorm层，确保状态一致
             # 获取原始PyTorch层的参数
@@ -526,8 +526,8 @@ def compare_batch_norm(rm_bn_class, torch_bn, input_data, test_name, stats, mode
             track_running_stats = torch_bn.track_running_stats
             
             # 创建新的PyTorch BatchNorm层
-            new_torch_bn = tnn.BatchNorm1d(num_features, affine=affine, track_running_stats=track_running_stats) if rm_bn_class.__name__ == 'BatchNorm1d' else \
-                         tnn.BatchNorm2d(num_features, affine=affine, track_running_stats=track_running_stats) if rm_bn_class.__name__ == 'BatchNorm2d' else \
+            new_torch_bn = tnn.BatchNorm1d(num_features, affine=affine, track_running_stats=track_running_stats) if adnn_bn_class.__name__ == 'BatchNorm1d' else \
+                         tnn.BatchNorm2d(num_features, affine=affine, track_running_stats=track_running_stats) if adnn_bn_class.__name__ == 'BatchNorm2d' else \
                          tnn.BatchNorm3d(num_features, affine=affine, track_running_stats=track_running_stats)
             
             # 复制原始PyTorch层的权重和运行时统计量到新层
@@ -541,57 +541,57 @@ def compare_batch_norm(rm_bn_class, torch_bn, input_data, test_name, stats, mode
             
             # 设置模式
             if mode == "train":
-                rm_bn.train()
+                adnn_bn.train()
                 new_torch_bn.train()
             else:
-                rm_bn.eval()
+                adnn_bn.eval()
                 new_torch_bn.eval()
             
-            # 复制权重和运行时统计量到Riemann层
-            copy_weights_torch_to_riemann(new_torch_bn, rm_bn)
+            # 复制权重和运行时统计量到adnn层
+            copy_weights_torch_to_adnn(new_torch_bn, adnn_bn)
             
             # 确保输入数据完全一致：使用深拷贝创建独立的numpy数组，避免内存共享
             input_data_copy = np.array(input_data, copy=True)
             
-            # 创建Riemann张量，指定设备
-            rm_input = rm.tensor(input_data_copy, requires_grad=True, device=device)
+            # 创建adnn张量，指定设备
+            adnn_input = adnn.tensor(input_data_copy, requires_grad=True, device=device)
             
             # 创建PyTorch张量，指定设备
             torch_input = torch.tensor(input_data_copy, requires_grad=True, device=device)
             new_torch_bn.to(device)
             
-            # 将Riemann层移动到指定设备
-            rm_bn.to(device)
+            # 将adnn层移动到指定设备
+            adnn_bn.to(device)
             
             # 验证输入张量形状一致
-            input_shape_match = rm_input.shape == torch_input.shape
+            input_shape_match = adnn_input.shape == torch_input.shape
             stats.add_result(f"{device_test_name}-输入形状", input_shape_match,
-                            f"Riemann: {rm_input.shape}, PyTorch: {torch_input.shape}")
+                            f"adnn: {adnn_input.shape}, PyTorch: {torch_input.shape}")
             
             # 前向传播
-            rm_output = rm_bn(rm_input)
+            adnn_output = adnn_bn(adnn_input)
             torch_output = new_torch_bn(torch_input)
             
             # 比较输出
-            forward_close = tensor_allclose(rm_output, torch_output, rtol=1e-4, atol=1e-6)
+            forward_close = tensor_allclose(adnn_output, torch_output, rtol=1e-4, atol=1e-6)
             stats.add_result(f"{device_test_name}-前向传播", forward_close, 
-                            f"输出形状: rm={rm_output.shape}, torch={torch_output.shape}")
+                            f"输出形状: adnn={adnn_output.shape}, torch={torch_output.shape}")
             
             # 计算损失
-            target_data = np.random.randn(*rm_output.shape).astype(np.float32)
-            target_rm = rm.tensor(target_data, device=device)
+            target_data = np.random.randn(*adnn_output.shape).astype(np.float32)
+            target_rm = adnn.tensor(target_data, device=device)
             target_torch = torch.tensor(target_data, device=device)
             
-            rm_loss = MSELoss()(rm_output, target_rm)
+            adnn_loss = MSELoss()(adnn_output, target_rm)
             torch_loss = tnn.MSELoss()(torch_output, target_torch)
             
             # 比较损失
-            loss_close = tensor_allclose(rm_loss, torch_loss, rtol=1e-4, atol=1e-6)
+            loss_close = tensor_allclose(adnn_loss, torch_loss, rtol=1e-4, atol=1e-6)
             stats.add_result(f"{device_test_name}-损失计算", loss_close,
-                            f"损失值: rm={rm_loss.item():.6f}, torch={torch_loss.item():.6f}")
+                            f"损失值: adnn={adnn_loss.item():.6f}, torch={torch_loss.item():.6f}")
             
             # 反向传播
-            rm_loss.backward()
+            adnn_loss.backward()
             torch_loss.backward()
             
             # 比较梯度
@@ -599,17 +599,17 @@ def compare_batch_norm(rm_bn_class, torch_bn, input_data, test_name, stats, mode
             gradient_tests_total = 0
             
             # 比较权重梯度
-            if rm_bn.weight is not None:
+            if adnn_bn.weight is not None:
                 gradient_tests_total += 1
-                weight_close, weight_msg = compare_gradients(new_torch_bn.weight, rm_bn.weight, "weight")
+                weight_close, weight_msg = compare_gradients(new_torch_bn.weight, adnn_bn.weight, "weight")
                 stats.add_result(f"{device_test_name}-weight梯度", weight_close, weight_msg)
                 if weight_close:
                     gradient_tests_passed += 1
             
             # 比较偏置梯度
-            if rm_bn.bias is not None:
+            if adnn_bn.bias is not None:
                 gradient_tests_total += 1
-                bias_close, bias_msg = compare_gradients(new_torch_bn.bias, rm_bn.bias, "bias")
+                bias_close, bias_msg = compare_gradients(new_torch_bn.bias, adnn_bn.bias, "bias")
                 stats.add_result(f"{device_test_name}-bias梯度", bias_close, bias_msg)
                 if bias_close:
                     gradient_tests_passed += 1
@@ -894,7 +894,7 @@ def test_batch_norm_3d(stats=None):
 
 def main():
     """主测试函数"""
-    print(f"{Colors.HEADER}Riemann nn.归一化模块测试{Colors.ENDC}")
+    print(f"{Colors.HEADER}adnn nn.归一化模块测试{Colors.ENDC}")
     print(f"{Colors.OKCYAN}测试BatchNorm1d、BatchNorm2d、BatchNorm3d和LayerNorm模块的前向传播和反向传播{Colors.ENDC}")
     
     # 创建测试统计对象

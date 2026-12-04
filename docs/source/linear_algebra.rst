@@ -1,7 +1,7 @@
 Linear Algebra
 ==============
 
-Riemann provides comprehensive linear algebra operations through the ``riemann.linalg`` module.
+adnn provides comprehensive linear algebra operations through the ``adnn.linalg`` module.
 All functions accept tensors with optional leading batch dimensions and participate in automatic
 differentiation unless stated otherwise.
 
@@ -32,21 +32,21 @@ matrices, and higher-dimensional inputs as batches of matrices with broadcasting
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.linalg as linalg
+    import adnn
+    import adnn.linalg as linalg
 
-    A = rm.randn(3, 4)
-    B = rm.randn(4, 5)
+    A = adnn.randn(3, 4)
+    B = adnn.randn(4, 5)
     C = linalg.matmul(A, B)
     print(C.shape)  # (3, 5)
 
     # Matrix-vector product
-    v = rm.randn(4)
+    v = adnn.randn(4)
     print(linalg.matmul(A, v).shape)  # (3,)
 
     # Batched matrix multiplication
-    A_batch = rm.randn(10, 3, 4)
-    B_batch = rm.randn(10, 4, 5)
+    A_batch = adnn.randn(10, 3, 4)
+    B_batch = adnn.randn(10, 4, 5)
     print(linalg.matmul(A_batch, B_batch).shape)  # (10, 3, 5)
 
 Cross Product
@@ -67,16 +67,16 @@ The two inputs are broadcast to a common shape.
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.linalg as linalg
+    import adnn
+    import adnn.linalg as linalg
 
-    a = rm.tensor([1.0, 2.0, 3.0])
-    b = rm.tensor([4.0, 5.0, 6.0])
+    a = adnn.tensor([1.0, 2.0, 3.0])
+    b = adnn.tensor([4.0, 5.0, 6.0])
     print(linalg.cross(a, b))  # tensor([-3., 6., -3.])
 
     # Batched cross product
-    a_batch = rm.tensor([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]])
-    b_batch = rm.tensor([[7.0, 8.0, 9.0], [10.0, 11.0, 12.0]])
+    a_batch = adnn.tensor([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]])
+    b_batch = adnn.tensor([[7.0, 8.0, 9.0], [10.0, 11.0, 12.0]])
     print(linalg.cross(a_batch, b_batch).shape)  # (2, 3)
 
 Matrix Inverse
@@ -94,13 +94,13 @@ Matrix Inverse
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.linalg as linalg
+    import adnn
+    import adnn.linalg as linalg
 
-    A = rm.randn(3, 3)
+    A = adnn.randn(3, 3)
     A_inv = linalg.inv(A)
     print(A_inv.shape)  # (3, 3)
-    print(rm.allclose(A @ A_inv, rm.eye(3), rtol=1e-4, atol=1e-4))  # True
+    print(adnn.allclose(A @ A_inv, adnn.eye(3), rtol=1e-4, atol=1e-4))  # True
 
 Moore-Penrose Pseudoinverse
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -123,13 +123,13 @@ Singular values below ``atol + rtol * sigma_max`` are treated as zero.
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.linalg as linalg
+    import adnn
+    import adnn.linalg as linalg
 
-    A = rm.randn(3, 4)
+    A = adnn.randn(3, 4)
     A_pinv = linalg.pinv(A)
     print(A_pinv.shape)  # (4, 3)
-    print(rm.allclose(A @ A_pinv @ A, A, rtol=1e-4, atol=1e-4))  # True
+    print(adnn.allclose(A @ A_pinv @ A, A, rtol=1e-4, atol=1e-4))  # True
 
 Matrix Determinant
 ~~~~~~~~~~~~~~~~~~
@@ -146,14 +146,14 @@ Matrix Determinant
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.linalg as linalg
+    import adnn
+    import adnn.linalg as linalg
 
-    A = rm.randn(3, 3)
+    A = adnn.randn(3, 3)
     print(linalg.det(A).shape)  # ()
-    print(linalg.det(rm.eye(3)))  # tensor(1.)
+    print(linalg.det(adnn.eye(3)))  # tensor(1.)
 
-    A_batch = rm.randn(10, 3, 3)
+    A_batch = adnn.randn(10, 3, 3)
     print(linalg.det(A_batch).shape)  # (10,)
 
 Skew-Symmetric Part
@@ -171,12 +171,12 @@ Skew-Symmetric Part
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.linalg as linalg
+    import adnn
+    import adnn.linalg as linalg
 
-    A = rm.randn(3, 3)
+    A = adnn.randn(3, 3)
     S = linalg.skew(A)
-    print(rm.allclose(S + S.T, rm.zeros(3, 3), rtol=1e-6, atol=1e-6))  # True
+    print(adnn.allclose(S + S.T, adnn.zeros(3, 3), rtol=1e-6, atol=1e-6))  # True
 
 Condition Number
 ~~~~~~~~~~~~~~~~
@@ -203,14 +203,14 @@ Singular matrices produce ``inf``. Batched inputs are supported.
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.linalg as linalg
+    import adnn
+    import adnn.linalg as linalg
 
-    A = rm.randn(3, 3)
+    A = adnn.randn(3, 3)
     print(linalg.cond(A))       # 2-norm condition number
     print(linalg.cond(A, p=1))  # 1-norm condition number
 
-    A_batch = rm.randn(5, 3, 3)
+    A_batch = adnn.randn(5, 3, 3)
     print(linalg.cond(A_batch, p='fro').shape)  # (5,)
 
 Decompositions
@@ -235,13 +235,13 @@ Singular Value Decomposition (SVD)
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.linalg as linalg
+    import adnn
+    import adnn.linalg as linalg
 
-    A = rm.randn(4, 3)
+    A = adnn.randn(4, 3)
     U, S, Vh = linalg.svd(A, full_matrices=False)
     print(U.shape, S.shape, Vh.shape)  # (4, 3) (3,) (3, 3)
-    print(rm.allclose(U @ rm.diag(S) @ Vh, A, rtol=1e-4, atol=1e-4))  # True
+    print(adnn.allclose(U @ adnn.diag(S) @ Vh, A, rtol=1e-4, atol=1e-4))  # True
 
     U_full, S_full, Vh_full = linalg.svd(A)
     print(U_full.shape, Vh_full.shape)  # (4, 4) (3, 3)
@@ -261,14 +261,14 @@ Singular Values
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.linalg as linalg
+    import adnn
+    import adnn.linalg as linalg
 
-    A = rm.randn(4, 3)
+    A = adnn.randn(4, 3)
     S = linalg.svdvals(A)
     print(S.shape)  # (3,)
 
-    A_batch = rm.randn(2, 4, 3)
+    A_batch = adnn.randn(2, 4, 3)
     print(linalg.svdvals(A_batch).shape)  # (2, 3)
 
 Eigenvalue Decomposition
@@ -289,15 +289,15 @@ eigenvector satisfying ``A @ V = V @ diag(w)``.
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.linalg as linalg
+    import adnn
+    import adnn.linalg as linalg
 
     # A symmetric matrix has real eigenvalues and orthonormal eigenvectors
-    A = rm.randn(3, 3)
+    A = adnn.randn(3, 3)
     A = A + A.T
     w, V = linalg.eig(A)
     print(w.shape, V.shape)  # (3,) (3, 3)
-    print(rm.allclose(A @ V, V @ rm.diag(w), rtol=1e-4, atol=1e-4))  # True
+    print(adnn.allclose(A @ V, V @ adnn.diag(w), rtol=1e-4, atol=1e-4))  # True
 
 Hermitian Eigenvalue Decomposition
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -318,14 +318,14 @@ orthonormal eigenvectors satisfying ``A @ V = V @ diag(w)``.
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.linalg as linalg
+    import adnn
+    import adnn.linalg as linalg
 
-    A = rm.randn(3, 3)
+    A = adnn.randn(3, 3)
     A = A + A.T
     w, V = linalg.eigh(A)
     print(w.shape, V.shape)  # (3,) (3, 3)
-    print(rm.allclose(A @ V, V @ rm.diag(w), rtol=1e-4, atol=1e-4))  # True
+    print(adnn.allclose(A @ V, V @ adnn.diag(w), rtol=1e-4, atol=1e-4))  # True
 
 QR Decomposition
 ~~~~~~~~~~~~~~~~
@@ -349,13 +349,13 @@ QR Decomposition
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.linalg as linalg
+    import adnn
+    import adnn.linalg as linalg
 
-    A = rm.randn(4, 3)
+    A = adnn.randn(4, 3)
     Q, R = linalg.qr(A)
     print(Q.shape, R.shape)  # (4, 3) (3, 3)
-    print(rm.allclose(Q @ R, A, rtol=1e-4, atol=1e-4))  # True
+    print(adnn.allclose(Q @ R, A, rtol=1e-4, atol=1e-4))  # True
 
     Q_c, R_c = linalg.qr(A, mode='complete')
     print(Q_c.shape, R_c.shape)  # (4, 4) (4, 3)
@@ -380,16 +380,16 @@ LU Decomposition
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.linalg as linalg
+    import adnn
+    import adnn.linalg as linalg
 
-    A = rm.randn(4, 4)
+    A = adnn.randn(4, 4)
     P, L, U = linalg.lu(A)
     print(P.shape, L.shape, U.shape)  # (4, 4) (4, 4) (4, 4)
-    print(rm.allclose(P @ L @ U, A, rtol=1e-4, atol=1e-4))  # True
+    print(adnn.allclose(P @ L @ U, A, rtol=1e-4, atol=1e-4))  # True
 
     # Rectangular matrices are supported
-    P, L, U = linalg.lu(rm.randn(3, 5))
+    P, L, U = linalg.lu(adnn.randn(3, 5))
     print(P.shape, L.shape, U.shape)  # (3, 3) (3, 3) (3, 5)
 
 Cholesky Decomposition
@@ -411,20 +411,20 @@ positive-definite matrices.
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.linalg as linalg
+    import adnn
+    import adnn.linalg as linalg
 
-    A = rm.randn(3, 3)
+    A = adnn.randn(3, 3)
     A = A @ A.T  # symmetric positive-definite
     L = linalg.cholesky(A)
     print(L.shape)  # (3, 3)
-    print(rm.allclose(L @ L.T, A, rtol=1e-4, atol=1e-4))  # True
+    print(adnn.allclose(L @ L.T, A, rtol=1e-4, atol=1e-4))  # True
 
     U = linalg.cholesky(A, upper=True)
-    print(rm.allclose(U.T @ U, A, rtol=1e-4, atol=1e-4))  # True
+    print(adnn.allclose(U.T @ U, A, rtol=1e-4, atol=1e-4))  # True
 
     # Batched input
-    A_batch = rm.randn(4, 3, 3)
+    A_batch = adnn.randn(4, 3, 3)
     A_batch = A_batch @ A_batch.transpose(1, 2)
     print(linalg.cholesky(A_batch).shape)  # (4, 3, 3)
 
@@ -458,22 +458,22 @@ General Norm
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.linalg as linalg
+    import adnn
+    import adnn.linalg as linalg
 
-    v = rm.randn(5)
+    v = adnn.randn(5)
     print(linalg.norm(v))                          # L2 norm
     print(linalg.norm(v, ord=1))                   # L1 norm
     print(linalg.norm(v, ord=float('inf')))        # infinity norm
 
-    A = rm.randn(3, 4)
+    A = adnn.randn(3, 4)
     print(linalg.norm(A, ord='fro'))               # Frobenius norm
     print(linalg.norm(A, ord='nuc'))               # nuclear norm
     print(linalg.norm(A, ord=2))                   # spectral norm
     print(linalg.norm(A, dim=1).shape)             # (3,)
 
     # Batched multi-axis norm
-    A_batch = rm.randn(2, 3, 4)
+    A_batch = adnn.randn(2, 3, 4)
     print(linalg.norm(A_batch, ord='fro', dim=(-2, -1)).shape)   # (2,)
     print(linalg.norm(A_batch, dim=(-2, -1), keepdim=True).shape)  # (2, 1, 1)
 
@@ -497,14 +497,14 @@ are not accepted.
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.linalg as linalg
+    import adnn
+    import adnn.linalg as linalg
 
-    v = rm.randn(5)
+    v = adnn.randn(5)
     print(linalg.vector_norm(v))          # L2 norm
     print(linalg.vector_norm(v, p=1))     # L1 norm
 
-    A = rm.randn(3, 4)
+    A = adnn.randn(3, 4)
     print(linalg.vector_norm(A, p=2, dim=1).shape)  # (3,)
 
 Matrix Norm
@@ -526,15 +526,15 @@ Matrix Norm
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.linalg as linalg
+    import adnn
+    import adnn.linalg as linalg
 
-    A = rm.randn(3, 4)
+    A = adnn.randn(3, 4)
     print(linalg.matrix_norm(A))            # Frobenius norm
     print(linalg.matrix_norm(A, p='nuc'))   # nuclear norm
     print(linalg.matrix_norm(A, p=2))       # spectral norm
 
-    A_batch = rm.randn(2, 3, 4)
+    A_batch = adnn.randn(2, 3, 4)
     print(linalg.matrix_norm(A_batch, p='fro', dim=(1, 2)).shape)  # (2,)
 
 Linear Systems
@@ -560,23 +560,23 @@ Solving Linear Systems
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.linalg as linalg
+    import adnn
+    import adnn.linalg as linalg
 
-    A = rm.randn(3, 3)
-    b = rm.randn(3)
+    A = adnn.randn(3, 3)
+    b = adnn.randn(3)
     x = linalg.solve(A, b)
     print(x.shape)  # (3,)
-    print(rm.allclose(A @ x, b, rtol=1e-4, atol=1e-4))  # True
+    print(adnn.allclose(A @ x, b, rtol=1e-4, atol=1e-4))  # True
 
     # Matrix right-hand side
-    B = rm.randn(3, 2)
+    B = adnn.randn(3, 2)
     X = linalg.solve(A, B)
     print(X.shape)  # (3, 2)
 
     # Batched
-    A_batch = rm.randn(10, 3, 3)
-    b_batch = rm.randn(10, 3)
+    A_batch = adnn.randn(10, 3, 3)
+    b_batch = adnn.randn(10, 3)
     print(linalg.solve(A_batch, b_batch).shape)  # (10, 3)
 
 Triangular Solve
@@ -598,21 +598,21 @@ common case. ``B`` is a matrix (or batch of matrices) with shape ``(..., n, p)``
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.linalg as linalg
+    import adnn
+    import adnn.linalg as linalg
 
-    L = rm.tensor([[2.0, 0.0, 0.0],
+    L = adnn.tensor([[2.0, 0.0, 0.0],
                    [1.0, 3.0, 0.0],
                    [4.0, 5.0, 6.0]])
-    B = rm.randn(3, 2)
+    B = adnn.randn(3, 2)
 
     X = linalg.solve_triangular(L, B)
     print(X.shape)  # (3, 2)
-    print(rm.allclose(L @ X, B, rtol=1e-5, atol=1e-5))  # True
+    print(adnn.allclose(L @ X, B, rtol=1e-5, atol=1e-5))  # True
 
     U = L.T
     X = linalg.solve_triangular(U, B, upper=True)
-    print(rm.allclose(U @ X, B, rtol=1e-5, atol=1e-5))  # True
+    print(adnn.allclose(U @ X, B, rtol=1e-5, atol=1e-5))  # True
 
 Least Squares
 ~~~~~~~~~~~~~
@@ -640,19 +640,19 @@ Least Squares
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.linalg as linalg
+    import adnn
+    import adnn.linalg as linalg
 
     # Overdetermined system: more equations than unknowns
-    A = rm.randn(5, 3)
-    b = rm.randn(5)
+    A = adnn.randn(5, 3)
+    b = adnn.randn(5)
     X, residuals, rank, s = linalg.lstsq(A, b)
     print(X.shape, residuals.shape, rank.shape, s.shape)  # (3,) (1,) () (3,)
     print(rank)
 
     # Underdetermined system: fewer equations than unknowns
-    A = rm.randn(3, 5)
-    b = rm.randn(3)
+    A = adnn.randn(3, 5)
+    b = adnn.randn(3)
     X, residuals, rank, s = linalg.lstsq(A, b)
     print(X.shape)         # (5,)
     print(residuals.shape)  # (0,)  because m <= n
@@ -660,26 +660,26 @@ Least Squares
 Related Matrix Helpers
 ----------------------
 
-The following convenience functions live in the top-level ``riemann`` namespace and are often
-used together with ``riemann.linalg``.
+The following convenience functions live in the top-level ``adnn`` namespace and are often
+used together with ``adnn.linalg``.
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
 
     # Identity matrix
-    I = rm.eye(3)
+    I = adnn.eye(3)
     print(I.shape)  # (3, 3)
 
     # Build a diagonal matrix from a vector, or extract the diagonal of a matrix
-    v = rm.randn(3)
-    print(rm.diag(v).shape)          # (3, 3)
-    print(rm.diag(rm.randn(3, 3)).shape)  # (3,)
+    v = adnn.randn(3)
+    print(adnn.diag(v).shape)          # (3, 3)
+    print(adnn.diag(adnn.randn(3, 3)).shape)  # (3,)
 
     # Upper and lower triangular parts
-    A = rm.randn(3, 3)
-    print(rm.triu(A).shape)  # (3, 3)
-    print(rm.tril(A).shape)  # (3, 3)
+    A = adnn.randn(3, 3)
+    print(adnn.triu(A).shape)  # (3, 3)
+    print(adnn.tril(A).shape)  # (3, 3)
 
 Automatic Differentiation
 -------------------------
@@ -688,10 +688,10 @@ Linear algebra functions are differentiable and can be used inside a computation
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.linalg as linalg
+    import adnn
+    import adnn.linalg as linalg
 
-    A = rm.randn(3, 3, requires_grad=True)
+    A = adnn.randn(3, 3, requires_grad=True)
     loss = linalg.norm(A @ A.T, ord='fro')
     loss.backward()
     print(A.grad.shape)  # (3, 3)

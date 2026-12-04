@@ -1,9 +1,9 @@
-Riemann Documentation
+adnn Documentation
 =====================
 
 **中文文档**: https://riemann-zh.readthedocs.io/zh-cn/latest/
 
-**Riemann** is a lightweight, open-source automatic differentiation library and neural network framework designed for learning, teaching, and research in deep learning.
+**adnn** (AD + NN) is a lightweight, open-source automatic differentiation and neural network framework supporting forward-mode and backward-mode AD, with a PyTorch-inspired API for a familiar developer experience.
 
 .. toctree::
    :maxdepth: 2

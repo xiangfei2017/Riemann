@@ -7,10 +7,10 @@ import sys, os
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..', 'src')))
 
 try:
-    import riemann as rm
-    from riemann.linalg import cholesky as rm_cholesky
+    import adnn
+    from adnn.linalg import cholesky as adnn_cholesky
 except ImportError:
-    print("无法导入riemann模块，请确保项目路径设置正确")
+    print("无法导入adnn模块，请确保项目路径设置正确")
     sys.exit(1)
 
 try:
@@ -18,7 +18,7 @@ try:
     from torch.linalg import cholesky as torch_cholesky
     TORCH_AVAILABLE = True
 except ImportError:
-    print("警告: 无法导入PyTorch，将只测试riemann的cholesky函数")
+    print("警告: 无法导入PyTorch，将只测试adnn的cholesky函数")
     TORCH_AVAILABLE = False
 
 # 用于终端彩色输出
@@ -172,29 +172,29 @@ stats = StatisticsCollector()
 # 是否作为独立脚本运行
 IS_RUNNING_AS_SCRIPT = False
 
-# 比较riemann和torch的结果
-def compare_values(rm_result, torch_result, atol=1e-6, rtol=1e-6):
-    """比较riemann张量和torch张量的值"""
-    if isinstance(rm_result, tuple) and isinstance(torch_result, tuple):
-        if len(rm_result) != len(torch_result):
+# 比较adnn和torch的结果
+def compare_values(adnn_result, torch_result, atol=1e-6, rtol=1e-6):
+    """比较adnn张量和torch张量的值"""
+    if isinstance(adnn_result, tuple) and isinstance(torch_result, tuple):
+        if len(adnn_result) != len(torch_result):
             return False
-        return all(compare_values(r, t, atol, rtol) for r, t in zip(rm_result, torch_result))
+        return all(compare_values(r, t, atol, rtol) for r, t in zip(adnn_result, torch_result))
     
     # 获取numpy数组
-    rm_array = rm_result.detach().cpu().numpy()    
+    adnn_array = adnn_result.detach().cpu().numpy()    
     torch_array = torch_result.detach().cpu().numpy()
     
     # 处理复数情况
-    if np.iscomplexobj(rm_array) or np.iscomplexobj(torch_array):
-        rm_real = np.real(rm_array)
-        rm_imag = np.imag(rm_array)
+    if np.iscomplexobj(adnn_array) or np.iscomplexobj(torch_array):
+        adnn_real = np.real(adnn_array)
+        adnn_imag = np.imag(adnn_array)
         torch_real = np.real(torch_array)
         torch_imag = np.imag(torch_array)
-        return (np.allclose(rm_real, torch_real, atol=atol, rtol=rtol) and 
-                np.allclose(rm_imag, torch_imag, atol=atol, rtol=rtol))
+        return (np.allclose(adnn_real, torch_real, atol=atol, rtol=rtol) and 
+                np.allclose(adnn_imag, torch_imag, atol=atol, rtol=rtol))
     
     # 实数情况
-    return np.allclose(rm_array, torch_array, atol=atol, rtol=rtol)
+    return np.allclose(adnn_array, torch_array, atol=atol, rtol=rtol)
 
 # 检查Cholesky分解的重构
 def check_cholesky_reconstruction(A, L, upper=False, atol=1e-6):
@@ -260,8 +260,8 @@ def gradient_for_cholesky(A, case_name, upper=False):
     """
     start_time = time.time()
     try:
-        # 转换为riemann张量
-        rm_A = rm.tensor(A.copy(), requires_grad=True)
+        # 转换为adnn张量
+        adnn_A = adnn.tensor(A.copy(), requires_grad=True)
         
         # 转换为torch张量
         if TORCH_AVAILABLE:
@@ -270,10 +270,10 @@ def gradient_for_cholesky(A, case_name, upper=False):
             torch_A = None
         
         # 执行Cholesky分解
-        rm_L = rm_cholesky(rm_A, upper=upper)
+        adnn_L = adnn_cholesky(adnn_A, upper=upper)
         
         # 检查重构
-        reconstruction_ok = check_cholesky_reconstruction(rm_A, rm_L, upper=upper)
+        reconstruction_ok = check_cholesky_reconstruction(adnn_A, adnn_L, upper=upper)
         if not reconstruction_ok:
             error_msg = f"Cholesky {case_name}重构失败"
             if IS_RUNNING_AS_SCRIPT:
@@ -287,7 +287,7 @@ def gradient_for_cholesky(A, case_name, upper=False):
             try:
                 torch_L = torch_cholesky(torch_A, upper=upper)
                 # 比较分解结果
-                result_equal = compare_values(rm_L, torch_L)
+                result_equal = compare_values(adnn_L, torch_L)
                 if not result_equal:
                     error_msg = f"Cholesky {case_name}结果与PyTorch不一致"
                     if IS_RUNNING_AS_SCRIPT:
@@ -300,11 +300,11 @@ def gradient_for_cholesky(A, case_name, upper=False):
                 pass
         
         # 计算梯度
-        # Riemann梯度
-        if rm_L.dtype in [np.complex64, np.complex128]:
-            loss_rm = rm_L.abs().sum()
+        # adnn梯度
+        if adnn_L.dtype in [np.complex64, np.complex128]:
+            loss_rm = adnn_L.abs().sum()
         else:
-            loss_rm = rm_L.sum()
+            loss_rm = adnn_L.sum()
         loss_rm.backward()
         
         if TORCH_AVAILABLE:
@@ -316,9 +316,9 @@ def gradient_for_cholesky(A, case_name, upper=False):
             loss_torch.backward()
             
             # 比较梯度
-            rm_grad_np = rm_A.grad.detach().numpy()            
+            adnn_grad_np = adnn_A.grad.detach().numpy()            
             torch_grad_np = torch_A.grad.detach().numpy()
-            grad_close = np.allclose(rm_grad_np, torch_grad_np, rtol=1e-3, atol=1e-3)
+            grad_close = np.allclose(adnn_grad_np, torch_grad_np, rtol=1e-3, atol=1e-3)
             
             if not grad_close:
                 error_msg = f"Cholesky {case_name}梯度与PyTorch不一致"
@@ -372,8 +372,8 @@ class TestLinalgCholeskyBasic(unittest.TestCase):
         """统一的cholesky测试用例处理函数"""
         start_time = time.time()
         try:
-            # 转换为riemann张量
-            riemann_tensor = rm.tensor(np_data, requires_grad=True)
+            # 转换为adnn张量
+            adnn_tensor = adnn.tensor(np_data, requires_grad=True)
             
             # 转换为torch张量
             if TORCH_AVAILABLE:
@@ -382,20 +382,20 @@ class TestLinalgCholeskyBasic(unittest.TestCase):
                 torch_tensor = None
             
             # 执行cholesky分解
-            rm_L = rm_cholesky(riemann_tensor, upper=upper)
+            adnn_L = adnn_cholesky(adnn_tensor, upper=upper)
             
             # 检查重构
-            reconstruction_ok = check_cholesky_reconstruction(riemann_tensor, rm_L, upper=upper)
+            reconstruction_ok = check_cholesky_reconstruction(adnn_tensor, adnn_L, upper=upper)
             
             # 检查数据类型
-            dtype_ok = rm_L.dtype == riemann_tensor.dtype
+            dtype_ok = adnn_L.dtype == adnn_tensor.dtype
             
             # 与torch结果比较
             torch_comparison_ok = True
             if TORCH_AVAILABLE:
                 try:
                     torch_L = torch_cholesky(torch_tensor, upper=upper)
-                    torch_comparison_ok = compare_values(rm_L, torch_L)
+                    torch_comparison_ok = compare_values(adnn_L, torch_L)
                 except Exception as e:
                     # PyTorch可能不支持某些情况，跳过比较
                     torch_comparison_ok = True
@@ -506,7 +506,7 @@ class TestLinalgCholeskyBasic(unittest.TestCase):
             else:
                 A = B @ np.swapaxes(B, -1, -2) + shape[-1] * np.eye(shape[-1])
 
-            L = rm_cholesky(rm.tensor(A), upper=True)
+            L = adnn_cholesky(adnn.tensor(A), upper=True)
             Lt = torch_cholesky(torch.tensor(A), upper=True)
             L_np = L.detach().cpu().numpy()
             ok = np.allclose(L_np, Lt.detach().cpu().numpy(), rtol=1e-4, atol=1e-5)
@@ -544,8 +544,8 @@ class TestLinalgCholeskyBasic(unittest.TestCase):
             if cplx:
                 dA = dA + 1j * rng.normal(size=shape)
 
-            _, j = rm.func.jvp(lambda a: rm_cholesky(a, upper=upper),
-                               (rm.tensor(A),), (rm.tensor(dA),))
+            _, j = adnn.func.jvp(lambda a: adnn_cholesky(a, upper=upper),
+                               (adnn.tensor(A),), (adnn.tensor(dA),))
             _, t = torch.func.jvp(lambda a: torch_cholesky(a, upper=upper),
                                   (torch.tensor(A),), (torch.tensor(dA),))
             ok = np.allclose(j.detach().cpu().numpy(), t.detach().cpu().numpy(),
@@ -571,9 +571,9 @@ class TestLinalgCholeskyBasic(unittest.TestCase):
         G = rng.normal(size=(3, 3)) + 1j * rng.normal(size=(3, 3))
 
         for upper in (False, True):
-            A_rm = rm.tensor(A, requires_grad=True)
-            L = rm_cholesky(A_rm, upper=upper)
-            ((L * rm.tensor(G)).sum()).real.backward()
+            A_rm = adnn.tensor(A, requires_grad=True)
+            L = adnn_cholesky(A_rm, upper=upper)
+            ((L * adnn.tensor(G)).sum()).real.backward()
             g_rm = A_rm.grad._array.copy()
 
             A_t = torch.tensor(A, requires_grad=True)
@@ -603,7 +603,7 @@ class TestLinalgCholeskyBasic(unittest.TestCase):
         non_square = np.random.randn(3, 2)
         case_name = "非方阵异常"
         with self.assertRaises(Exception):
-            rm_cholesky(rm.tensor(non_square))
+            adnn_cholesky(adnn.tensor(non_square))
         if IS_RUNNING_AS_SCRIPT:
             stats.add_result(case_name, True)
             print(f"测试用例: {case_name} - {Colors.OKGREEN}通过{Colors.ENDC}")
@@ -612,7 +612,7 @@ class TestLinalgCholeskyBasic(unittest.TestCase):
         non_positive_definite = np.array([[1, 2], [2, 1]])  # 非正定
         case_name = "非正定矩阵异常"
         with self.assertRaises(Exception):
-            rm_cholesky(rm.tensor(non_positive_definite))
+            adnn_cholesky(adnn.tensor(non_positive_definite))
         if IS_RUNNING_AS_SCRIPT:
             stats.add_result(case_name, True)
             print(f"测试用例: {case_name} - {Colors.OKGREEN}通过{Colors.ENDC}")
@@ -621,7 +621,7 @@ class TestLinalgCholeskyBasic(unittest.TestCase):
         one_dimensional = np.random.randn(3)
         case_name = "一维张量异常"
         with self.assertRaises(Exception):
-            rm_cholesky(rm.tensor(one_dimensional))
+            adnn_cholesky(adnn.tensor(one_dimensional))
         if IS_RUNNING_AS_SCRIPT:
             stats.add_result(case_name, True)
             print(f"测试用例: {case_name} - {Colors.OKGREEN}通过{Colors.ENDC}")
@@ -755,7 +755,7 @@ if __name__ == '__main__':
     # 清屏
     clear_screen()
     
-    print(f"{Colors.HEADER}开始测试 Riemann Cholesky 函数{Colors.ENDC}")
+    print(f"{Colors.HEADER}开始测试 adnn Cholesky 函数{Colors.ENDC}")
     print("="*80)
     
     # 运行基本测试

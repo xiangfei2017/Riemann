@@ -6,9 +6,9 @@ import time
 
 # 添加项目根目录到sys.path
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..', 'src')))
-from riemann.linalg import norm
-from riemann.core import tensor
-import riemann as rm
+from adnn.linalg import norm
+from adnn.core import tensor
+import adnn
 
 
 # 定义颜色类用于美化输出
@@ -158,11 +158,11 @@ class TestLinalgNorm(unittest.TestCase):
         """运行单个梯度用例并与 torch 对比，返回失败描述或 None"""
         case = _case(label, ord_, dim, keepdim)
         try:
-            riemann_tensor = tensor(data, requires_grad=True)
-            riemann_result = norm(riemann_tensor, ord=ord_, dim=dim, keepdim=keepdim)
-            if riemann_result.ndim:
-                riemann_result = riemann_result.sum()
-            riemann_result.backward()
+            adnn_tensor = tensor(data, requires_grad=True)
+            adnn_result = norm(adnn_tensor, ord=ord_, dim=dim, keepdim=keepdim)
+            if adnn_result.ndim:
+                adnn_result = adnn_result.sum()
+            adnn_result.backward()
 
             torch_tensor = torch.tensor(data, requires_grad=True)
             torch_result = torch.linalg.norm(torch_tensor, ord=ord_, dim=dim, keepdim=keepdim)
@@ -171,7 +171,7 @@ class TestLinalgNorm(unittest.TestCase):
             torch_result.backward()
 
             np.testing.assert_allclose(
-                riemann_tensor.grad.detach().cpu().numpy(),
+                adnn_tensor.grad.detach().cpu().numpy(),
                 torch_tensor.grad.numpy(), rtol=rtol, atol=atol)
         except AssertionError as e:
             detail = f"{case}: {e}"
@@ -189,7 +189,7 @@ class TestLinalgNorm(unittest.TestCase):
     # ------------------------------------------------------------------
     def test_vector_norm(self):
         """向量范数：1D 全 ord，以及 3D 单轴 dim/keepdim"""
-        dtype = rm.get_default_dtype()
+        dtype = adnn.get_default_dtype()
         rng = np.random.default_rng(0)
         fails = []
         fails += self._sweep(
@@ -207,7 +207,7 @@ class TestLinalgNorm(unittest.TestCase):
     # ------------------------------------------------------------------
     def test_matrix_norm(self):
         """矩阵范数：2D/4D、dim 顺序、keepdim 与全局 Frobenius"""
-        dtype = rm.get_default_dtype()
+        dtype = adnn.get_default_dtype()
         rng = np.random.default_rng(1)
         fails = []
         data2d = rng.normal(size=(3, 4)).astype(dtype)
@@ -232,7 +232,7 @@ class TestLinalgNorm(unittest.TestCase):
 
     def test_norm_batch_negdim(self):
         """批量矩阵范数：dim=(-2,-1) 与单元素批量维"""
-        dtype = rm.get_default_dtype()
+        dtype = adnn.get_default_dtype()
         rng = np.random.default_rng(2)
         fails = []
         fails += self._sweep(rng.normal(size=(2, 3, 4)).astype(dtype), MAT_ORDS,
@@ -243,7 +243,7 @@ class TestLinalgNorm(unittest.TestCase):
 
     def test_norm_nuc_dims(self):
         """核范数：批量与任意 dim 对（含复数）"""
-        dtype = rm.get_default_dtype()
+        dtype = adnn.get_default_dtype()
         rng = np.random.default_rng(3)
         fails = self._sweep(
             rng.normal(size=(2, 3, 4)).astype(dtype), ['nuc'],
@@ -259,7 +259,7 @@ class TestLinalgNorm(unittest.TestCase):
     # ------------------------------------------------------------------
     def test_special_values(self):
         """特殊值：全零向量/矩阵与单位矩阵"""
-        dtype = rm.get_default_dtype()
+        dtype = adnn.get_default_dtype()
         fails = []
         fails += self._sweep(
             np.zeros(5, dtype=dtype), VEC_ORDS,
@@ -277,7 +277,7 @@ class TestLinalgNorm(unittest.TestCase):
     # ------------------------------------------------------------------
     def test_multi_axis_p_norm(self):
         """多轴通用 p-范数（非整数 p）"""
-        dtype = rm.get_default_dtype()
+        dtype = adnn.get_default_dtype()
         rng = np.random.default_rng(4)
         data = rng.normal(size=(2, 3, 4, 5)).astype(dtype)
         data_abs = np.abs(data)
@@ -312,7 +312,7 @@ class TestLinalgNorm(unittest.TestCase):
     # ------------------------------------------------------------------
     def test_complex_norm(self):
         """复数张量：前向全 ord 与典型梯度"""
-        dtype = rm.get_default_dtype()
+        dtype = adnn.get_default_dtype()
         rng = np.random.default_rng(5)
         cvec = rng.normal(size=5).astype(dtype) + 1j * rng.normal(size=5).astype(dtype)
         cmat = (rng.normal(size=(3, 4)).astype(dtype)
@@ -336,7 +336,7 @@ class TestLinalgNorm(unittest.TestCase):
     # ------------------------------------------------------------------
     def test_norm_grad(self):
         """梯度：向量、2D 矩阵、批量矩阵与多轴矩阵范数"""
-        dtype = rm.get_default_dtype()
+        dtype = adnn.get_default_dtype()
         rng = np.random.default_rng(6)
         fails = []
         vec = rng.normal(size=5).astype(dtype)
@@ -373,15 +373,15 @@ class TestLinalgNorm(unittest.TestCase):
                                       (np.float32, torch.float32)):
             case = f"dtype={np_dtype.__name__}"
             try:
-                riemann_result = norm(
+                adnn_result = norm(
                     tensor(data.astype(np_dtype), requires_grad=True),
                     ord=2, dtype=np_dtype)
                 torch_result = torch.linalg.norm(
                     torch.tensor(data, dtype=torch_dtype), ord=2)
                 np.testing.assert_allclose(
-                    riemann_result.detach().cpu().numpy(),
+                    adnn_result.detach().cpu().numpy(),
                     torch_result.numpy(), rtol=1e-6, atol=1e-8)
-                self.assertEqual(riemann_result.dtype, np_dtype)
+                self.assertEqual(adnn_result.dtype, np_dtype)
             except AssertionError as e:
                 detail = f"{case}: {e}"
                 self._report(case, False, detail)
@@ -392,18 +392,18 @@ class TestLinalgNorm(unittest.TestCase):
 
     def test_norm_out(self):
         """out 参数：写入指定张量并返回同一对象"""
-        dtype = rm.get_default_dtype()
+        dtype = adnn.get_default_dtype()
         rng = np.random.default_rng(8)
         data = rng.normal(size=5).astype(dtype)
-        riemann_out = tensor(np.zeros((), dtype=dtype))
+        adnn_out = tensor(np.zeros((), dtype=dtype))
         torch_out = torch.zeros((), dtype=torch.tensor(data).dtype)
         try:
-            riemann_result = norm(tensor(data), ord=2, out=riemann_out)
+            adnn_result = norm(tensor(data), ord=2, out=adnn_out)
             torch_result = torch.linalg.norm(torch.tensor(data), ord=2, out=torch_out)
             np.testing.assert_allclose(
-                riemann_result.detach().cpu().numpy(),
+                adnn_result.detach().cpu().numpy(),
                 torch_result.numpy(), rtol=1e-6, atol=1e-8)
-            self.assertIs(riemann_result, riemann_out)
+            self.assertIs(adnn_result, adnn_out)
         except AssertionError as e:
             self._report("out", False, str(e))
             raise
@@ -456,7 +456,7 @@ if __name__ == '__main__':
     clear_screen()
     print(f"{Colors.HEADER}{Colors.BOLD}===== 开始运行矩阵范数测试 ====={Colors.ENDC}")
     print(f"{Colors.OKBLUE}测试时间: {time.strftime('%Y-%m-%d %H:%M:%S')}{Colors.ENDC}")
-    print(f"{Colors.OKBLUE}测试框架: Riemann vs PyTorch{Colors.ENDC}\n")
+    print(f"{Colors.OKBLUE}测试框架: adnn vs PyTorch{Colors.ENDC}\n")
 
     test_suite = unittest.TestLoader().loadTestsFromTestCase(TestLinalgNorm)
     runner = unittest.TextTestRunner(verbosity=0)

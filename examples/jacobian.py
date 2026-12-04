@@ -1,7 +1,7 @@
 """
-演示Riemann的Jacobian矩阵计算功能
+演示adnn的Jacobian矩阵计算功能
 
-本示例展示了如何使用Riemann的jacobian()函数计算向量值函数的Jacobian矩阵。
+本示例展示了如何使用adnn的jacobian()函数计算向量值函数的Jacobian矩阵。
 Jacobian矩阵是一阶偏导数组成的矩阵，描述了向量函数的局部线性化。
 
 主要功能：
@@ -21,15 +21,15 @@ def clear_screen():
 
 clear_screen()
 
-import riemann as rm
-from riemann.autograd.functional import jacobian, jvp, vjp
+import adnn
+from adnn.autograd.functional import jacobian, jvp, vjp
 
 # 输入为单个 Tensor，输出也为单个 Tensor
 print('1、输入为单个 Tensor，输出也为单个 Tensor')
 def simple_func(x):
     return x ** 2.  # 一个简单的向量函数
 
-x_input = rm.tensor([1.0, 2.0, 3.0] , requires_grad=True)
+x_input = adnn.tensor([1.0, 2.0, 3.0] , requires_grad=True)
 J = jacobian(simple_func, x_input)
 print(J)
 # 输出应为：
@@ -42,8 +42,8 @@ print('2、输入为多个 Tensor (以元组形式传入)')
 def multi_input_func(x,y):
     return x * y + y ** 2.
 
-x_in = rm.tensor(2.0, requires_grad=True)
-y_in = rm.tensor(3.0, requires_grad=True)
+x_in = adnn.tensor(2.0, requires_grad=True)
+y_in = adnn.tensor(3.0, requires_grad=True)
 J_multi = jacobian(multi_input_func, (x_in, y_in))
 print(J_multi)
 # 输出是一个元组，包含两个雅可比矩阵（每个输入对应一个）：
@@ -53,10 +53,10 @@ print(J_multi)
 print('3、单输入，返回两个输出')
 def multi_output_func(x):
     output1 = x ** 2.  # 第一个输出
-    output2 = rm.sin(x)  # 第二个输出
+    output2 = adnn.sin(x)  # 第二个输出
     return output1, output2  # 以元组形式返回多个输出
 
-x_input = rm.tensor([1.0, 2.0], requires_grad=True)
+x_input = adnn.tensor([1.0, 2.0], requires_grad=True)
 
 # 计算雅可比矩阵
 J_multi = jacobian(multi_output_func, x_input) # J_multi 是一个元组
@@ -81,8 +81,8 @@ def func(x,y):
     return out1, out2        # 返回一个包含两个输出张量的元组
 
 # 创建输入张量
-x_in = rm.tensor([1.0, 2.0], requires_grad=True)  # 第一个输入，形状 (2,)
-y_in = rm.tensor([3.0, 4.0], requires_grad=True)  # 第二个输入，形状 (2,)
+x_in = adnn.tensor([1.0, 2.0], requires_grad=True)  # 第一个输入，形状 (2,)
+y_in = adnn.tensor([3.0, 4.0], requires_grad=True)  # 第二个输入，形状 (2,)
 
 # 将输入组合成一个元组传递给 jacobian 函数
 inputs = (x_in, y_in)
@@ -111,17 +111,17 @@ def func_jvp(x):
     return x ** 3.  # 一个简单的立方函数
 
 # 创建输入张量和向量v
-x = rm.tensor([1.0, 2.0, 3.0], requires_grad=True)
-v = rm.tensor([0.1, 0.2, 0.3], requires_grad=True)
+x = adnn.tensor([1.0, 2.0, 3.0], requires_grad=True)
+v = adnn.tensor([0.1, 0.2, 0.3], requires_grad=True)
 
 print(f"输入张量x: {x}")
 print(f"输入向量v: {v}")
 print(f"x形状: {x.shape}, v形状: {v.shape}")
 
-# 方法1: 直接计算雅可比矩阵，然后使用riemann的@运算符与向量v相乘
+# 方法1: 直接计算雅可比矩阵，然后使用adnn的@运算符与向量v相乘
 start_time = time.time()
 J = jacobian(func_jvp, x)
-# 使用riemann的@运算符进行矩阵乘法，需要将v重塑为列向量
+# 使用adnn的@运算符进行矩阵乘法，需要将v重塑为列向量
 v_col = v.reshape(-1, 1)  # 重塑为列向量
 jvp_manual = (J @ v_col).reshape(-1)  # 矩阵乘法后再重塑回一维向量
 manual_time = time.time() - start_time
@@ -149,17 +149,17 @@ def func_vjp(x):
     return x ** 3.  # 一个简单的立方函数
 
 # 创建输入张量和向量v（与输出形状匹配）
-x = rm.tensor([1.0, 2.0, 3.0], requires_grad=True)
-v = rm.tensor([0.1, 0.2, 0.3], requires_grad=True)
+x = adnn.tensor([1.0, 2.0, 3.0], requires_grad=True)
+v = adnn.tensor([0.1, 0.2, 0.3], requires_grad=True)
 
 print(f"输入张量x: {x}")
 print(f"输入向量v: {v}")
 print(f"x形状: {x.shape}, v形状: {v.shape}")
 
-# 方法1: 直接计算雅可比矩阵，然后使用riemann的@运算符计算v @ J
+# 方法1: 直接计算雅可比矩阵，然后使用adnn的@运算符计算v @ J
 start_time = time.time()
 J = jacobian(func_vjp, x)
-# 使用riemann的@运算符进行矩阵乘法，需要将v重塑为行向量
+# 使用adnn的@运算符进行矩阵乘法，需要将v重塑为行向量
 v_row = v.reshape(1, -1)  # 重塑为行向量
 vjp_manual = (v_row @ J).reshape(-1)  # 矩阵乘法后再重塑回一维向量
 manual_time = time.time() - start_time

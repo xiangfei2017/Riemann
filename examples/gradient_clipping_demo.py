@@ -11,20 +11,20 @@
 4. 统计并比较两种情况下的最大/平均梯度范数
 """
 
-import riemann as rm
+import adnn
 import numpy as np
 
 # 1. 定义一个简单的神经网络模型
-class SimpleNet(rm.nn.Module):
+class SimpleNet(adnn.nn.Module):
     def __init__(self):
         super(SimpleNet, self).__init__()
-        self.fc1 = rm.nn.Linear(10, 100)
-        self.fc2 = rm.nn.Linear(100, 100)
-        self.fc3 = rm.nn.Linear(100, 1)
+        self.fc1 = adnn.nn.Linear(10, 100)
+        self.fc2 = adnn.nn.Linear(100, 100)
+        self.fc3 = adnn.nn.Linear(100, 1)
     
     def forward(self, x):
-        x = rm.nn.functional.relu(self.fc1(x))
-        x = rm.nn.functional.relu(self.fc2(x))
+        x = adnn.nn.functional.relu(self.fc1(x))
+        x = adnn.nn.functional.relu(self.fc2(x))
         x = self.fc3(x)
         return x
 
@@ -42,8 +42,8 @@ def train_with_gradient_clipping():
     
     # 创建模型、损失函数和优化器
     model = SimpleNet()
-    criterion = rm.nn.MSELoss()
-    optimizer = rm.optim.SGD(model.parameters(), lr=0.01)
+    criterion = adnn.nn.MSELoss()
+    optimizer = adnn.optim.SGD(model.parameters(), lr=0.01)
     
     # 生成数据
     X, y = generate_data()
@@ -70,9 +70,9 @@ def train_with_gradient_clipping():
             batch_X = X_shuffled[i:batch_end]
             batch_y = y_shuffled[i:batch_end]
             
-            # 转换为Riemann张量
-            inputs = rm.tensor(batch_X)
-            targets = rm.tensor(batch_y)
+            # 转换为adnn张量
+            inputs = adnn.tensor(batch_X)
+            targets = adnn.tensor(batch_y)
             
             # 前向传播
             outputs = model(inputs)
@@ -83,10 +83,10 @@ def train_with_gradient_clipping():
             loss.backward()
             
             # 应用梯度修剪 (按范数裁剪)
-            rm.utils.data.clip_grad_norm_(model.parameters(), clip_value)
+            adnn.utils.data.clip_grad_norm_(model.parameters(), clip_value)
             
             # 计算并记录梯度范数 (修剪后)
-            grad_norm_after = rm.utils.data.clip_grad_norm_(model.parameters(), float('inf'))
+            grad_norm_after = adnn.utils.data.clip_grad_norm_(model.parameters(), float('inf'))
             grad_norms.append(grad_norm_after)
             
             # 更新参数
@@ -105,8 +105,8 @@ def train_without_gradient_clipping():
     
     # 创建模型、损失函数和优化器
     model = SimpleNet()
-    criterion = rm.nn.MSELoss()
-    optimizer = rm.optim.SGD(model.parameters(), lr=0.01)
+    criterion = adnn.nn.MSELoss()
+    optimizer = adnn.optim.SGD(model.parameters(), lr=0.01)
     
     # 生成数据
     X, y = generate_data()
@@ -132,9 +132,9 @@ def train_without_gradient_clipping():
             batch_X = X_shuffled[i:batch_end]
             batch_y = y_shuffled[i:batch_end]
             
-            # 转换为Riemann张量
-            inputs = rm.tensor(batch_X)
-            targets = rm.tensor(batch_y)
+            # 转换为adnn张量
+            inputs = adnn.tensor(batch_X)
+            targets = adnn.tensor(batch_y)
             
             # 前向传播
             outputs = model(inputs)
@@ -145,7 +145,7 @@ def train_without_gradient_clipping():
             loss.backward()
             
             # 计算并记录梯度范数
-            grad_norm = rm.utils.data.clip_grad_norm_(model.parameters(), float('inf'))
+            grad_norm = adnn.utils.data.clip_grad_norm_(model.parameters(), float('inf'))
             grad_norms.append(grad_norm)
             
             # 直接更新参数 (无梯度修剪)

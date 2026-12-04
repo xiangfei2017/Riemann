@@ -6,15 +6,15 @@ import sys, os
 # 添加项目根目录到sys.path
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..','src')))
 
-# 导入riemann模块
+# 导入adnn模块
 try:
-    import riemann as rm
+    import adnn
     # 尝试从rm.cuda获取cupy引用和CUDA可用性
-    CUDA_AVAILABLE = rm.cuda.CUPY_AVAILABLE
-    cp = rm.cuda.cp
+    CUDA_AVAILABLE = adnn.cuda.CUPY_AVAILABLE
+    cp = adnn.cuda.cp
     
 except ImportError:
-    print("无法导入riemann模块，请确保项目路径设置正确")
+    print("无法导入adnn模块，请确保项目路径设置正确")
     sys.exit(1)
 
 # 尝试导入PyTorch进行比较
@@ -41,7 +41,7 @@ try:
     print(f"PyTorch预热完成，耗时: {time.time() - warmup_start:.4f}秒")
     
 except ImportError:
-    print("警告: 无法导入PyTorch，将只测试riemann的原地操作")
+    print("警告: 无法导入PyTorch，将只测试adnn的原地操作")
     TORCH_AVAILABLE = False
 
 # 定义颜色类用于美化输出
@@ -199,25 +199,25 @@ stats = StatisticsCollector()
 IS_RUNNING_AS_SCRIPT = False
 
 # 比较值的函数
-def compare_values(rm_result, torch_result, atol=1e-6, rtol=1e-6):
-    """比较Riemann和PyTorch的值是否接近"""
+def compare_values(adnn_result, torch_result, atol=1e-6, rtol=1e-6):
+    """比较adnn和PyTorch的值是否接近"""
     # 处理None值的情况
     if not TORCH_AVAILABLE:
-        # 如果没有PyTorch，只检查riemann结果是否存在
-        return rm_result is not None
+        # 如果没有PyTorch，只检查adnn结果是否存在
+        return adnn_result is not None
     
-    if rm_result is None and torch_result is None:
+    if adnn_result is None and torch_result is None:
         return True
-    if rm_result is None or torch_result is None:
+    if adnn_result is None or torch_result is None:
         return False
     
     # 处理嵌套元组/列表的情况
-    if isinstance(rm_result, (list, tuple)) and isinstance(torch_result, (list, tuple)):
-        if len(rm_result) != len(torch_result):
+    if isinstance(adnn_result, (list, tuple)) and isinstance(torch_result, (list, tuple)):
+        if len(adnn_result) != len(torch_result):
             return False
         
         all_passed = True
-        for i, (r, t) in enumerate(zip(rm_result, torch_result)):
+        for i, (r, t) in enumerate(zip(adnn_result, torch_result)):
             if not compare_values(r, t, atol, rtol):
                 all_passed = False
                 break
@@ -225,35 +225,35 @@ def compare_values(rm_result, torch_result, atol=1e-6, rtol=1e-6):
         return all_passed
     
     # 检查形状是否一致
-    if rm_result.shape != torch_result.shape:
+    if adnn_result.shape != torch_result.shape:
         return False
     
-    # 处理Riemann结果
-    rm_data = rm_result.detach().cpu().numpy()
+    # 处理adnn结果
+    adnn_data = adnn_result.detach().cpu().numpy()
     # 处理PyTorch结果
     torch_data = torch_result.detach().cpu().numpy()
     
     # 处理形状不匹配的情况
     try:
         # 增加容差参数
-        np.testing.assert_allclose(rm_data, torch_data, rtol=rtol, atol=atol)
+        np.testing.assert_allclose(adnn_data, torch_data, rtol=rtol, atol=atol)
         return True
     except AssertionError:
         return False
 
 # 比较梯度的函数
-def compare_grads(rm_tensor, torch_tensor, atol=1e-6, rtol=1e-6):
-    """比较Riemann和PyTorch的梯度是否接近"""
+def compare_grads(adnn_tensor, torch_tensor, atol=1e-6, rtol=1e-6):
+    """比较adnn和PyTorch的梯度是否接近"""
     if not TORCH_AVAILABLE:
-        # 如果没有PyTorch，只检查Riemann是否有梯度
-        return rm_tensor.grad is not None
+        # 如果没有PyTorch，只检查adnn是否有梯度
+        return adnn_tensor.grad is not None
     
-    if rm_tensor.grad is None and torch_tensor.grad is None:
+    if adnn_tensor.grad is None and torch_tensor.grad is None:
         return True
-    if rm_tensor.grad is None or torch_tensor.grad is None:
+    if adnn_tensor.grad is None or torch_tensor.grad is None:
         return False
     
-    return compare_values(rm_tensor.grad, torch_tensor.grad, atol, rtol)
+    return compare_values(adnn_tensor.grad, torch_tensor.grad, atol, rtol)
 
 # 定义索引方式的测试用例
 INDEX_CASES = [
@@ -300,11 +300,11 @@ if CUDA_AVAILABLE:
 
 # 定义原地操作的测试用例
 INPLACE_OPS = [
-    {"name": "原地赋值", "op": "=", "rm_func": lambda x, idx, y: setattr(x, "data", np.copy(x.numpy())), "torch_func": lambda x, idx, y: x},  # 占位符，实际使用赋值操作
-    {"name": "原地加法", "op": "+", "rm_func": lambda x, idx, y: x[idx].__iadd__(y), "torch_func": lambda x, idx, y: x[idx].__iadd__(y)},
-    {"name": "原地减法", "op": "-", "rm_func": lambda x, idx, y: x[idx].__isub__(y), "torch_func": lambda x, idx, y: x[idx].__isub__(y)},
-    {"name": "原地乘法", "op": "*", "rm_func": lambda x, idx, y: x[idx].__imul__(y), "torch_func": lambda x, idx, y: x[idx].__imul__(y)},
-    {"name": "原地除法", "op": "/", "rm_func": lambda x, idx, y: x[idx].__itruediv__(y), "torch_func": lambda x, idx, y: x[idx].__itruediv__(y)}
+    {"name": "原地赋值", "op": "=", "adnn_func": lambda x, idx, y: setattr(x, "data", np.copy(x.numpy())), "torch_func": lambda x, idx, y: x},  # 占位符，实际使用赋值操作
+    {"name": "原地加法", "op": "+", "adnn_func": lambda x, idx, y: x[idx].__iadd__(y), "torch_func": lambda x, idx, y: x[idx].__iadd__(y)},
+    {"name": "原地减法", "op": "-", "adnn_func": lambda x, idx, y: x[idx].__isub__(y), "torch_func": lambda x, idx, y: x[idx].__isub__(y)},
+    {"name": "原地乘法", "op": "*", "adnn_func": lambda x, idx, y: x[idx].__imul__(y), "torch_func": lambda x, idx, y: x[idx].__imul__(y)},
+    {"name": "原地除法", "op": "/", "adnn_func": lambda x, idx, y: x[idx].__itruediv__(y), "torch_func": lambda x, idx, y: x[idx].__itruediv__(y)}
 ]
 
 # 多次重叠索引赋值用例（迁移自 test_007_inplace_setitem.py）
@@ -810,14 +810,14 @@ class TestInplaceOperations(unittest.TestCase):
         self.assertTrue(passed, f"测试用例失败: {case_name}")
 
     def _new_pair(self, data, device):
-        """创建 Riemann / PyTorch 非叶子张量对（均保留梯度）"""
-        rm_x = rm.tensor(data, requires_grad=True, device=device).clone()
-        rm_x.retain_grad()
+        """创建 adnn / PyTorch 非叶子张量对（均保留梯度）"""
+        adnn_x = adnn.tensor(data, requires_grad=True, device=device).clone()
+        adnn_x.retain_grad()
         torch_x = None
         if TORCH_AVAILABLE:
             torch_x = torch.tensor(data, requires_grad=True, device=device).clone()
             torch_x.retain_grad()
-        return rm_x, torch_x
+        return adnn_x, torch_x
 
     def _create_operand(self, spec, base_shape, device):
         """按 (kind, data) 描述创建可求梯度的操作数"""
@@ -826,16 +826,16 @@ class TestInplaceOperations(unittest.TestCase):
             data = np.random.randn(*base_shape)
         elif kind == "broadcast":
             data = np.random.randn(base_shape[0], 1)
-        rm_operand = rm.tensor(data, requires_grad=True, device=device)
+        adnn_operand = adnn.tensor(data, requires_grad=True, device=device)
         torch_operand = torch.tensor(data, requires_grad=True, device=device) if TORCH_AVAILABLE else None
-        return rm_operand, torch_operand
+        return adnn_operand, torch_operand
 
     def _execute_inplace_operation(self, tensor, index, value, op_case):
         """执行原地操作的辅助函数"""
         if op_case["op"] == "=":
             tensor[index] = value
         else:
-            op_case["rm_func"](tensor, index, value)
+            op_case["adnn_func"](tensor, index, value)
 
     @staticmethod
     def _is_chained_index(index):
@@ -850,22 +850,22 @@ class TestInplaceOperations(unittest.TestCase):
         case_name = f"{op_case['name']} - {index_case['name']}{label} - {device}"
 
         def body():
-            rm_x, torch_x = self._new_pair(base_tensor, device)
-            rm_view, torch_view = rm_x, torch_x
+            adnn_x, torch_x = self._new_pair(base_tensor, device)
+            adnn_view, torch_view = adnn_x, torch_x
             levels = []
             prefix = ()
             for step in view_chain:
                 prefix = prefix + (step,)
-                rm_view = rm_view[step]
-                rm_view.retain_grad()
+                adnn_view = adnn_view[step]
+                adnn_view.retain_grad()
                 if TORCH_AVAILABLE:
                     torch_view = torch_view[step]
                     torch_view.retain_grad()
-                levels.append((prefix, rm_view, torch_view))
+                levels.append((prefix, adnn_view, torch_view))
 
             if is_chain_index:
-                rm_view = rm_view[index_case["index"][0]]
-                rm_view.retain_grad()
+                adnn_view = adnn_view[index_case["index"][0]]
+                adnn_view.retain_grad()
                 if TORCH_AVAILABLE:
                     torch_view = torch_view[index_case["index"][0]]
                     torch_view.retain_grad()
@@ -874,38 +874,38 @@ class TestInplaceOperations(unittest.TestCase):
                 target_index = index_case["index"]
                 # 布尔索引长度与当前视图首维不一致时，改用适配长度的布尔掩码
                 if index_case["name"] in ("布尔索引", "NumPy布尔数组索引"):
-                    if np.shape(target_index[0])[0] != rm_view.shape[0]:
+                    if np.shape(target_index[0])[0] != adnn_view.shape[0]:
                         target_index = (np.array([True, False, True]),)
 
-            target_shape = np.zeros(rm_view.shape)[target_index].shape
+            target_shape = np.zeros(adnn_view.shape)[target_index].shape
             y_shape = (1,) if (y_mode == "broadcast" and not is_chain_index) else target_shape
-            rm_y, torch_y = self._new_pair(np.ones(y_shape) * 5, device)
+            adnn_y, torch_y = self._new_pair(np.ones(y_shape) * 5, device)
 
-            self._execute_inplace_operation(rm_view, target_index, rm_y, op_case)
+            self._execute_inplace_operation(adnn_view, target_index, adnn_y, op_case)
             if TORCH_AVAILABLE:
                 if op_case["op"] == "=":
                     torch_view[target_index] = torch_y
                 else:
                     op_case["torch_func"](torch_view, target_index, torch_y)
 
-            rm_x.sum().backward()
+            adnn_x.sum().backward()
             if TORCH_AVAILABLE:
                 torch_x.sum().backward()
 
             details = {
-                "前向传播比较": compare_values(rm_x, torch_x),
-                "X梯度比较": compare_grads(rm_x, torch_x),
-                "Y梯度比较": True if is_chain_index else compare_grads(rm_y, torch_y),
+                "前向传播比较": compare_values(adnn_x, torch_x),
+                "X梯度比较": compare_grads(adnn_x, torch_x),
+                "Y梯度比较": True if is_chain_index else compare_grads(adnn_y, torch_y),
             }
             if levels:
                 consistent = True
-                for level_prefix, rm_level, torch_level in levels:
-                    rm_ref, torch_ref = rm_x, torch_x
+                for level_prefix, adnn_level, torch_level in levels:
+                    adnn_ref, torch_ref = adnn_x, torch_x
                     for step in level_prefix:
-                        rm_ref = rm_ref[step]
+                        adnn_ref = adnn_ref[step]
                         if TORCH_AVAILABLE:
                             torch_ref = torch_ref[step]
-                    level_ok = compare_values(rm_level, rm_ref)
+                    level_ok = compare_values(adnn_level, adnn_ref)
                     if TORCH_AVAILABLE:
                         level_ok = level_ok and compare_values(torch_level, torch_ref)
                     consistent = consistent and level_ok
@@ -965,8 +965,8 @@ class TestInplaceOperations(unittest.TestCase):
         base_tensor = np.random.randn(5, 4)
         device = "cuda"
         for op_case in INPLACE_OPS:
-            rm_x = rm.tensor(base_tensor, requires_grad=True, device=device).clone()
-            rm_x.retain_grad()
+            adnn_x = adnn.tensor(base_tensor, requires_grad=True, device=device).clone()
+            adnn_x.retain_grad()
 
             test_scenarios = [
                 {"name": "CuPy整数数组索引", "base_index": (slice(1, 4),), "current_index": (cp.array([0, 2]),)},
@@ -978,18 +978,18 @@ class TestInplaceOperations(unittest.TestCase):
                 start_time = time.time()
                 print(f"Test case: {case_name}")
                 try:
-                    merged_index = rm.merge_indices(rm_x, scenario['base_index'], scenario['current_index'])
+                    merged_index = adnn.merge_indices(adnn_x, scenario['base_index'], scenario['current_index'])
                     print(f"Merged index: {merged_index}")
 
-                    view1 = rm_x[scenario['base_index']]
+                    view1 = adnn_x[scenario['base_index']]
                     # 将 CuPy 索引转换为 NumPy 索引，用于计算目标形状
                     numpy_index = tuple(idx.get() if isinstance(idx, cp.ndarray) else idx
                                         for idx in scenario['current_index'])
                     target_shape = np.zeros(view1.shape)[numpy_index].shape
-                    rm_y = rm.tensor(np.ones(target_shape) * 5, requires_grad=True, device=device)
+                    adnn_y = adnn.tensor(np.ones(target_shape) * 5, requires_grad=True, device=device)
 
-                    view1[scenario['current_index']] = rm_y
-                    rm_x.sum().backward()
+                    view1[scenario['current_index']] = adnn_y
+                    adnn_x.sum().backward()
 
                     stats.add_result(case_name, True)
                     print(f"✓ Test passed! ({time.time() - start_time:.4f}秒)")
@@ -1006,46 +1006,46 @@ class TestInplaceOperations(unittest.TestCase):
         case_name = f"{op_name} - {case['name']} - {device}"
 
         def body():
-            rm_tensor, torch_tensor = self._new_pair(base, device)
+            adnn_tensor, torch_tensor = self._new_pair(base, device)
 
             if op_name.startswith("masked_fill"):
                 mask_shape = (base.shape[0], 1) if case["mask_type"] == "broadcast_bool" else base.shape
                 mask_data = np.random.choice([True, False], size=mask_shape)
-                rm_mask = rm.tensor(mask_data, device=device)
+                adnn_mask = adnn.tensor(mask_data, device=device)
                 torch_mask = torch.tensor(mask_data, device=device) if TORCH_AVAILABLE else None
-                rm_value, torch_value = self._create_operand(case.get("value", ("scalar", 0.0)),
+                adnn_value, torch_value = self._create_operand(case.get("value", ("scalar", 0.0)),
                                                              base.shape, device)
-                rm_func = rm_tensor.masked_fill_ if inplace else rm_tensor.masked_fill
+                adnn_func = adnn_tensor.masked_fill_ if inplace else adnn_tensor.masked_fill
                 torch_func = torch_tensor.masked_fill_ if inplace else torch_tensor.masked_fill
-                args, torch_args = (rm_mask, rm_value), (torch_mask, torch_value)
+                args, torch_args = (adnn_mask, adnn_value), (torch_mask, torch_value)
             else:
                 spec = case["src"] if op_name == "copy_" else case["value"]
-                rm_value, torch_value = self._create_operand(spec, base.shape, device)
-                rm_func = rm_tensor.copy_ if op_name == "copy_" else rm_tensor.fill_
+                adnn_value, torch_value = self._create_operand(spec, base.shape, device)
+                adnn_func = adnn_tensor.copy_ if op_name == "copy_" else adnn_tensor.fill_
                 torch_func = torch_tensor.copy_ if op_name == "copy_" else torch_tensor.fill_
-                args, torch_args = (rm_value,), (torch_value,)
+                args, torch_args = (adnn_value,), (torch_value,)
 
-            rm_original = rm_tensor.clone()
-            rm_result = rm_func(*args)
+            adnn_original = adnn_tensor.clone()
+            adnn_result = adnn_func(*args)
             torch_result = torch_func(*torch_args) if TORCH_AVAILABLE else None
 
             if inplace:
-                rm_tensor.sum().backward()
+                adnn_tensor.sum().backward()
                 if TORCH_AVAILABLE:
                     torch_tensor.sum().backward()
                 details = {
-                    "函数值": compare_values(rm_tensor, torch_tensor),
-                    "self梯度": compare_grads(rm_tensor, torch_tensor),
-                    "右值梯度": compare_grads(rm_value, torch_value) if TORCH_AVAILABLE else True,
+                    "函数值": compare_values(adnn_tensor, torch_tensor),
+                    "self梯度": compare_grads(adnn_tensor, torch_tensor),
+                    "右值梯度": compare_grads(adnn_value, torch_value) if TORCH_AVAILABLE else True,
                 }
             else:
-                details = {"原张量未被修改": compare_values(rm_tensor, rm_original)}
-                rm_result.sum().backward()
+                details = {"原张量未被修改": compare_values(adnn_tensor, adnn_original)}
+                adnn_result.sum().backward()
                 if TORCH_AVAILABLE:
                     torch_result.sum().backward()
-                details["函数值"] = compare_values(rm_result, torch_result)
-                details["self梯度"] = compare_grads(rm_tensor, torch_tensor) if TORCH_AVAILABLE else True
-                details["右值梯度"] = compare_grads(rm_value, torch_value) if TORCH_AVAILABLE else True
+                details["函数值"] = compare_values(adnn_result, torch_result)
+                details["self梯度"] = compare_grads(adnn_tensor, torch_tensor) if TORCH_AVAILABLE else True
+                details["右值梯度"] = compare_grads(adnn_value, torch_value) if TORCH_AVAILABLE else True
 
             return all(details.values()), details
 
@@ -1077,8 +1077,8 @@ class TestInplaceOperations(unittest.TestCase):
 
     # ==================== 索引合并测试 ====================
     def _index_merge_body(self, base_tensor, scenario, device):
-        rm_x = rm.tensor(base_tensor, requires_grad=True, device=device)
-        merged_index = rm.merge_indices(rm_x, scenario['base_index'], scenario['current_index'])
+        adnn_x = adnn.tensor(base_tensor, requires_grad=True, device=device)
+        merged_index = adnn.merge_indices(adnn_x, scenario['base_index'], scenario['current_index'])
         index_passed = safe_compare_index(merged_index, scenario['expected'])
 
         view_passed = True
@@ -1086,9 +1086,9 @@ class TestInplaceOperations(unittest.TestCase):
                                 and scenario['current_index'] == ())
         # note 标记的场景跳过视图内容验证（如 numpy 广播行为导致的差异）
         if index_passed and not current_idx_is_empty and 'note' not in scenario:
-            view1 = rm_x[scenario['base_index']]
+            view1 = adnn_x[scenario['base_index']]
             view2 = view1[scenario['current_index']]
-            direct = rm_x[merged_index]
+            direct = adnn_x[merged_index]
             try:
                 if view2.shape == () and direct.shape == ():
                     view_passed = abs(float(view2) - float(direct)) < 1e-10
@@ -1136,31 +1136,31 @@ class TestInplaceOperations(unittest.TestCase):
 
     def _simple_case_body(self, case, device):
         base = np.array(case["base"], copy=True)
-        rm_x = rm.tensor(base, requires_grad=True, device=device) * 1
-        rm_x.retain_grad()
+        adnn_x = adnn.tensor(base, requires_grad=True, device=device) * 1
+        adnn_x.retain_grad()
         torch_x = None
         if TORCH_AVAILABLE:
             torch_x = torch.tensor(base, requires_grad=True, device=device) * 1
             torch_x.retain_grad()
 
-        rm_target, torch_target = rm_x, torch_x
+        adnn_target, torch_target = adnn_x, torch_x
         for step in case.get("view", ()):
-            rm_target = rm_target[step]
+            adnn_target = adnn_target[step]
             if TORCH_AVAILABLE:
                 torch_target = torch_target[step]
 
         for index, op, value in case["ops"]:
-            self._apply_simple_op(rm_target, index, op, value)
+            self._apply_simple_op(adnn_target, index, op, value)
             if TORCH_AVAILABLE:
                 self._apply_simple_op(torch_target, index, op, value, is_torch=True)
 
-        rm_x.sum().backward()
+        adnn_x.sum().backward()
         if TORCH_AVAILABLE:
             torch_x.sum().backward()
 
         details = {
-            "前向传播比较": compare_values(rm_x, torch_x),
-            "梯度比较": compare_grads(rm_x, torch_x),
+            "前向传播比较": compare_values(adnn_x, torch_x),
+            "梯度比较": compare_grads(adnn_x, torch_x),
         }
         return all(details.values()), details
 
@@ -1264,11 +1264,11 @@ class TestInplaceOperations(unittest.TestCase):
 
         for device in self._devices():
             def view_body(base=base_2d, src=src_2d, dev=device):
-                rm_x = rm.tensor(base, requires_grad=True, device=dev).clone()
-                rm_x.retain_grad()
-                rm_src = rm.tensor(src, requires_grad=True, device=dev).clone()
-                rm_src.retain_grad()
-                rm_x[1:3].copy_(rm_src)
+                adnn_x = adnn.tensor(base, requires_grad=True, device=dev).clone()
+                adnn_x.retain_grad()
+                adnn_src = adnn.tensor(src, requires_grad=True, device=dev).clone()
+                adnn_src.retain_grad()
+                adnn_x[1:3].copy_(adnn_src)
 
                 torch_x = torch.tensor(base, requires_grad=True, device=dev).clone()
                 torch_x.retain_grad()
@@ -1276,23 +1276,23 @@ class TestInplaceOperations(unittest.TestCase):
                 torch_src.retain_grad()
                 torch_x[1:3].copy_(torch_src)
 
-                rm_x.sum().backward()
+                adnn_x.sum().backward()
                 torch_x.sum().backward()
                 details = {
-                    "前向传播比较": compare_values(rm_x, torch_x),
-                    "目标梯度比较": compare_grads(rm_x, torch_x),
-                    "源梯度比较": compare_grads(rm_src, torch_src),
+                    "前向传播比较": compare_values(adnn_x, torch_x),
+                    "目标梯度比较": compare_grads(adnn_x, torch_x),
+                    "源梯度比较": compare_grads(adnn_src, torch_src),
                 }
                 return all(details.values()), details
 
             self._run_case(f"Ellipsis copy_ - 视图写入 - {device}", view_body)
 
             def scalar_body(dev=device):
-                rm_s = rm.tensor(np.array(1.0), requires_grad=True, device=dev) * 1
-                rm_s.retain_grad()
-                rm_v = rm.tensor(np.array(2.0), requires_grad=True, device=dev) * 1
-                rm_v.retain_grad()
-                rm_s.copy_(rm_v)
+                adnn_s = adnn.tensor(np.array(1.0), requires_grad=True, device=dev) * 1
+                adnn_s.retain_grad()
+                adnn_v = adnn.tensor(np.array(2.0), requires_grad=True, device=dev) * 1
+                adnn_v.retain_grad()
+                adnn_s.copy_(adnn_v)
 
                 torch_s = torch.tensor(1.0, requires_grad=True, device=dev) * 1
                 torch_s.retain_grad()
@@ -1300,12 +1300,12 @@ class TestInplaceOperations(unittest.TestCase):
                 torch_v.retain_grad()
                 torch_s.copy_(torch_v)
 
-                rm_s.sum().backward()
+                adnn_s.sum().backward()
                 torch_s.sum().backward()
                 details = {
-                    "前向传播比较": compare_values(rm_s, torch_s),
-                    "目标梯度比较": compare_grads(rm_s, torch_s),
-                    "源梯度比较": compare_grads(rm_v, torch_v),
+                    "前向传播比较": compare_values(adnn_s, torch_s),
+                    "目标梯度比较": compare_grads(adnn_s, torch_s),
+                    "源梯度比较": compare_grads(adnn_v, torch_v),
                 }
                 return all(details.values()), details
 
@@ -1330,57 +1330,57 @@ class TestInplaceOperations(unittest.TestCase):
 
         for device in self._devices():
             def whole_body(dev=device):
-                rm_x, torch_x = self._new_pair(base, dev)
-                rm_y = rm_x * 2
-                rm_y.retain_grad()
+                adnn_x, torch_x = self._new_pair(base, dev)
+                adnn_y = adnn_x * 2
+                adnn_y.retain_grad()
                 torch_y = torch_x * 2
                 torch_y.retain_grad()
-                rm_y.neg_()
+                adnn_y.neg_()
                 torch_y.neg_()
-                rm_y.abs_()
+                adnn_y.abs_()
                 torch_y.abs_()
-                rm_y.sum().backward()
+                adnn_y.sum().backward()
                 torch_y.sum().backward()
                 details = {
-                    "前向传播比较": compare_values(rm_y, torch_y),
-                    "输入梯度比较": compare_grads(rm_x, torch_x),
-                    "结果梯度比较": compare_grads(rm_y, torch_y),
+                    "前向传播比较": compare_values(adnn_y, torch_y),
+                    "输入梯度比较": compare_grads(adnn_x, torch_x),
+                    "结果梯度比较": compare_grads(adnn_y, torch_y),
                 }
                 return all(details.values()), details
 
             self._run_case(f"neg_ + abs_ - 整张量 - {device}", whole_body)
 
             def view_body(dev=device):
-                rm_x, torch_x = self._new_pair(base2d, dev)
-                rm_y = rm_x * 2
-                rm_y.retain_grad()
+                adnn_x, torch_x = self._new_pair(base2d, dev)
+                adnn_y = adnn_x * 2
+                adnn_y.retain_grad()
                 torch_y = torch_x * 2
                 torch_y.retain_grad()
-                rm_y[1:3].neg_()
+                adnn_y[1:3].neg_()
                 torch_y[1:3].neg_()
-                rm_y[:, 1:3].abs_()
+                adnn_y[:, 1:3].abs_()
                 torch_y[:, 1:3].abs_()
-                rm_y.sum().backward()
+                adnn_y.sum().backward()
                 torch_y.sum().backward()
                 details = {
-                    "前向传播比较": compare_values(rm_y, torch_y),
-                    "输入梯度比较": compare_grads(rm_x, torch_x),
+                    "前向传播比较": compare_values(adnn_y, torch_y),
+                    "输入梯度比较": compare_grads(adnn_x, torch_x),
                 }
                 return all(details.values()), details
 
             self._run_case(f"neg_ + abs_ - 视图 - {device}", view_body)
 
             def scalar_body(dev=device):
-                rm_x, torch_x = self._new_pair(base_scalar, dev)
-                rm_y = rm_x * 2
+                adnn_x, torch_x = self._new_pair(base_scalar, dev)
+                adnn_y = adnn_x * 2
                 torch_y = torch_x * 2
-                rm_y.neg_()
+                adnn_y.neg_()
                 torch_y.neg_()
-                rm_y.sum().backward()
+                adnn_y.sum().backward()
                 torch_y.sum().backward()
                 details = {
-                    "前向传播比较": compare_values(rm_y, torch_y),
-                    "输入梯度比较": compare_grads(rm_x, torch_x),
+                    "前向传播比较": compare_values(adnn_y, torch_y),
+                    "输入梯度比较": compare_grads(adnn_x, torch_x),
                 }
                 return all(details.values()), details
 
@@ -1391,13 +1391,13 @@ class TestInplaceOperations(unittest.TestCase):
                 # 无符号整型取负按位宽回绕并保持 dtype，与 torch 一致
                 for name, data in (("uint8", np.array([0, 1, 2], dtype=np.uint8)),
                                    ("int8", np.array([0, -1, 2], dtype=np.int8))):
-                    rm_t = rm.neg_(rm.tensor(data, device=dev))
+                    adnn_t = adnn.neg_(adnn.tensor(data, device=dev))
                     details[f"{name} neg_"] = compare_values(
-                        rm_t, torch.neg_(torch.tensor(data, device=dev)))
+                        adnn_t, torch.neg_(torch.tensor(data, device=dev)))
                 # 无符号整型取绝对值为恒等操作
                 data = np.array([0, 1, 2], dtype=np.uint8)
                 details["uint8 abs_"] = compare_values(
-                    rm.abs_(rm.tensor(data, device=dev)),
+                    adnn.abs_(adnn.tensor(data, device=dev)),
                     torch.abs_(torch.tensor(data, device=dev)))
                 return all(details.values()), details
 
@@ -1406,27 +1406,27 @@ class TestInplaceOperations(unittest.TestCase):
     def test_neg_abs_inplace_exceptions(self):
         """测试 neg_ / abs_ 的类型限制、叶子张量保护与返回同一对象"""
         # 布尔张量：neg_ / abs_ 均不支持（与 torch 一致）
-        bool_t = rm.tensor(np.array([True, False]))
-        for fn, name in ((rm.neg_, "neg_"), (rm.abs_, "abs_")):
+        bool_t = adnn.tensor(np.array([True, False]))
+        for fn, name in ((adnn.neg_, "neg_"), (adnn.abs_, "abs_")):
             with self.assertRaises(NotImplementedError, msg=f"{name} 应拒绝布尔张量"):
                 fn(bool_t)
 
         # 复数张量：abs_ 不支持（与 torch 一致），neg_ 支持
-        complex_t = rm.tensor(np.array([1 + 2j]))
+        complex_t = adnn.tensor(np.array([1 + 2j]))
         with self.assertRaises(RuntimeError, msg="abs_ 应拒绝复数张量"):
-            rm.abs_(complex_t)
-        self.assertTrue(compare_values(rm.neg_(complex_t), torch.neg_(torch.tensor(np.array([1 + 2j])))))
+            adnn.abs_(complex_t)
+        self.assertTrue(compare_values(adnn.neg_(complex_t), torch.neg_(torch.tensor(np.array([1 + 2j])))))
 
         # 需要梯度的叶子张量：原地操作应报错
-        leaf = rm.tensor(np.array([1.0]), requires_grad=True)
-        for fn, name in ((rm.neg_, "neg_"), (rm.abs_, "abs_")):
+        leaf = adnn.tensor(np.array([1.0]), requires_grad=True)
+        for fn, name in ((adnn.neg_, "neg_"), (adnn.abs_, "abs_")):
             with self.assertRaises(RuntimeError, msg=f"{name} 应拒绝需要梯度的叶子张量"):
                 fn(leaf)
 
         # 模块函数就地修改并返回同一对象
-        t = rm.tensor(np.array([1.0, -2.0]))
-        self.assertIs(rm.neg_(t), t)
-        self.assertIs(rm.abs_(t), t)
+        t = adnn.tensor(np.array([1.0, -2.0]))
+        self.assertIs(adnn.neg_(t), t)
+        self.assertIs(adnn.abs_(t), t)
 
     def test_floordiv_mod_forward(self):
         """测试 // 与 % 的前向运算、% 的梯度，以及与 torch 对齐的 // 反向报错"""
@@ -1437,42 +1437,42 @@ class TestInplaceOperations(unittest.TestCase):
 
         for device in self._devices():
             def forward_body(a=a, b=b, ai=ai, bi=bi, dev=device):
-                rm_a, rm_b = rm.tensor(a, device=dev), rm.tensor(b, device=dev)
+                adnn_a, adnn_b = adnn.tensor(a, device=dev), adnn.tensor(b, device=dev)
                 t_a, t_b = torch.tensor(a, device=dev), torch.tensor(b, device=dev)
-                rm_ai, rm_bi = rm.tensor(ai, device=dev), rm.tensor(bi, device=dev)
+                adnn_ai, adnn_bi = adnn.tensor(ai, device=dev), adnn.tensor(bi, device=dev)
                 t_ai, t_bi = torch.tensor(ai, device=dev), torch.tensor(bi, device=dev)
                 details = {
-                    "x // y": compare_values(rm_a // rm_b, t_a // t_b),
-                    "x % y": compare_values(rm_a % rm_b, t_a % t_b),
-                    "x // 2": compare_values(rm_a // 2, t_a // 2),
-                    "5 // x": compare_values(5 // rm_a, 5 // t_a),
-                    "5 % x": compare_values(5 % rm_a, 5 % t_a),
-                    "整数 x // y": compare_values(rm_ai // rm_bi, t_ai // t_bi),
-                    "整数 x % y": compare_values(rm_ai % rm_bi, t_ai % t_bi),
+                    "x // y": compare_values(adnn_a // adnn_b, t_a // t_b),
+                    "x % y": compare_values(adnn_a % adnn_b, t_a % t_b),
+                    "x // 2": compare_values(adnn_a // 2, t_a // 2),
+                    "5 // x": compare_values(5 // adnn_a, 5 // t_a),
+                    "5 % x": compare_values(5 % adnn_a, 5 % t_a),
+                    "整数 x // y": compare_values(adnn_ai // adnn_bi, t_ai // t_bi),
+                    "整数 x % y": compare_values(adnn_ai % adnn_bi, t_ai % t_bi),
                 }
                 return all(details.values()), details
 
             self._run_case(f"// 与 % 前向 - {device}", forward_body)
 
             def grad_body(a=a, b=b, dev=device):
-                rm_a = rm.tensor(a, requires_grad=True, device=dev)
-                rm_b = rm.tensor(b, requires_grad=True, device=dev)
-                (rm_a % rm_b).sum().backward()
+                adnn_a = adnn.tensor(a, requires_grad=True, device=dev)
+                adnn_b = adnn.tensor(b, requires_grad=True, device=dev)
+                (adnn_a % adnn_b).sum().backward()
                 t_a = torch.tensor(a, requires_grad=True, device=dev)
                 t_b = torch.tensor(b, requires_grad=True, device=dev)
                 (t_a % t_b).sum().backward()
                 details = {
-                    "左值梯度": compare_grads(rm_a, t_a),
-                    "右值梯度": compare_grads(rm_b, t_b),
+                    "左值梯度": compare_grads(adnn_a, t_a),
+                    "右值梯度": compare_grads(adnn_b, t_b),
                 }
                 return all(details.values()), details
 
             self._run_case(f"% 梯度 - {device}", grad_body)
 
             def floordiv_grad_body(a=a, dev=device):
-                rm_a = rm.tensor(a, requires_grad=True, device=dev)
+                adnn_a = adnn.tensor(a, requires_grad=True, device=dev)
                 try:
-                    (rm_a // 2).sum().backward()
+                    (adnn_a // 2).sum().backward()
                     return False, {"// backward 应报未实现": False}
                 except RuntimeError as e:
                     ok = 'floor_divide' in str(e)
@@ -1490,46 +1490,46 @@ class TestInplaceOperations(unittest.TestCase):
                 details = {}
 
                 # 一维 //=、%=
-                rm_x, t_x = rm.tensor(base, device=dev), torch.tensor(base, device=dev)
-                rm_x //= 2
+                adnn_x, t_x = adnn.tensor(base, device=dev), torch.tensor(base, device=dev)
+                adnn_x //= 2
                 t_x //= 2
-                rm_x %= 3
+                adnn_x %= 3
                 t_x %= 3
-                details["一维 //= 与 %="] = compare_values(rm_x, t_x)
+                details["一维 //= 与 %="] = compare_values(adnn_x, t_x)
 
                 # 二维视图 + 省略号
-                rm_y, t_y = rm.tensor(base2, device=dev), torch.tensor(base2, device=dev)
-                rm_y[:, 1:3] //= 2
+                adnn_y, t_y = adnn.tensor(base2, device=dev), torch.tensor(base2, device=dev)
+                adnn_y[:, 1:3] //= 2
                 t_y[:, 1:3] //= 2
-                rm_y[..., 1] %= 2
+                adnn_y[..., 1] %= 2
                 t_y[..., 1] %= 2
-                details["二维视图"] = compare_values(rm_y, t_y)
+                details["二维视图"] = compare_values(adnn_y, t_y)
 
                 # 0 维
-                rm_s, t_s = rm.tensor(np.array(7.0), device=dev), torch.tensor(7.0, device=dev)
-                rm_s //= 2
+                adnn_s, t_s = adnn.tensor(np.array(7.0), device=dev), torch.tensor(7.0, device=dev)
+                adnn_s //= 2
                 t_s //= 2
-                rm_s %= 3
+                adnn_s %= 3
                 t_s %= 3
-                details["0维"] = compare_values(rm_s, t_s)
+                details["0维"] = compare_values(adnn_s, t_s)
 
                 return all(details.values()), details
 
             self._run_case(f"//= 与 %= 原地 - {device}", body)
 
             def mod_grad_body(dev=device):
-                rm_x = rm.tensor(base2, requires_grad=True, device=dev) * 1
-                rm_x.retain_grad()
-                rm_x[:, 1:3] %= 3
-                rm_x.sum().backward()
+                adnn_x = adnn.tensor(base2, requires_grad=True, device=dev) * 1
+                adnn_x.retain_grad()
+                adnn_x[:, 1:3] %= 3
+                adnn_x.sum().backward()
 
                 t_x = torch.tensor(base2, requires_grad=True, device=dev) * 1
                 t_x.retain_grad()
                 t_x[:, 1:3] %= 3
                 t_x.sum().backward()
 
-                grad_ok = compare_grads(rm_x, t_x)
-                value_ok = compare_values(rm_x, t_x)
+                grad_ok = compare_grads(adnn_x, t_x)
+                value_ok = compare_values(adnn_x, t_x)
                 details = {"原地 %= 前向": value_ok, "原地 %= 梯度": grad_ok}
                 return all(details.values()), details
 
@@ -1562,18 +1562,18 @@ class TestInplaceOperations(unittest.TestCase):
         def body():
             out_shape = case["out_shape"]
 
-            # Riemann 侧：各输入为叶子张量，结果张量由零张量克隆而来（非叶子）
-            rm_inputs = [rm.tensor(np.asarray(v, dtype=np.float32), requires_grad=True, device=device)
+            # adnn 侧：各输入为叶子张量，结果张量由零张量克隆而来（非叶子）
+            adnn_inputs = [adnn.tensor(np.asarray(v, dtype=np.float32), requires_grad=True, device=device)
                          for v in case["inputs"]]
-            rm_result = rm.tensor(np.zeros(out_shape, dtype=np.float32),
+            adnn_result = adnn.tensor(np.zeros(out_shape, dtype=np.float32),
                                   requires_grad=True, device=device).clone()
             for i, (idx, src, sub_idx) in enumerate(case["ops"]):
-                value = rm_inputs[src] if sub_idx is None else rm_inputs[src][sub_idx]
-                rm_result[idx] = value
+                value = adnn_inputs[src] if sub_idx is None else adnn_inputs[src][sub_idx]
+                adnn_result[idx] = value
                 if i < len(case["ops"]) - 1:
-                    rm_result = rm_result.clone()
-            rm_result.sum().backward()
-            rm_grads = [t.grad for t in rm_inputs]
+                    adnn_result = adnn_result.clone()
+            adnn_result.sum().backward()
+            adnn_grads = [t.grad for t in adnn_inputs]
 
             # PyTorch 侧：完全相同的操作序列
             torch_result, torch_grads = None, None
@@ -1591,8 +1591,8 @@ class TestInplaceOperations(unittest.TestCase):
                 torch_grads = [t.grad for t in torch_inputs]
 
             details = {
-                "前向值比较": compare_values(rm_result, torch_result),
-                "梯度比较": compare_values(rm_grads, torch_grads),
+                "前向值比较": compare_values(adnn_result, torch_result),
+                "梯度比较": compare_values(adnn_grads, torch_grads),
             }
             return all(details.values()), details
 

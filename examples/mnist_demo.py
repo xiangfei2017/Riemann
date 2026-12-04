@@ -3,7 +3,7 @@
 MNIST手写数字识别GUI程序
 
 本程序实现了一个基于tkinter的GUI界面，用于：
-1. 基于riemann库对MNIST数据集进行训练，显示训练进度
+1. 基于adnn库对MNIST数据集进行训练，显示训练进度
 2. 保存、恢复模型的参数和超参数
 3. 鼠标手写数字，用已训练模型识别并动态显示预测结果
 """
@@ -19,15 +19,15 @@ from PIL import Image, ImageDraw
 # 添加项目根目录到Python路径
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..', 'src')))
 
-# 导入riemann库模块
-import riemann
-import riemann.nn as nn
-import riemann.optim as opt
-from riemann.vision.datasets import MNIST
-from riemann.vision import transforms
-from riemann.utils.data import DataLoader
-from riemann import tensor
-from riemann.nn.functional import softmax
+# 导入adnn库模块
+import adnn
+import adnn.nn as nn
+import adnn.optim as opt
+from adnn.vision.datasets import MNIST
+from adnn.vision import transforms
+from adnn.utils.data import DataLoader
+from adnn import tensor
+from adnn.nn.functional import softmax
 
 
 class MNISTGUI:
@@ -53,7 +53,7 @@ class MNISTGUI:
         # 检测是否有可用的GPU
         try:
             # 直接检查 cuda 是否可用，不检查属性是否存在
-            if hasattr(riemann, 'cuda') and riemann.cuda.is_available():
+            if hasattr(adnn, 'cuda') and adnn.cuda.is_available():
                 self.device = 'cuda'
             else:
                 self.device = 'cpu'
@@ -1029,13 +1029,13 @@ class Classifier(nn.Module):
             'model_state_dict': self.state_dict(),
             'device': self.device
         }
-        # 使用 Riemann 内置的 save 函数
-        riemann.save(checkpoint, path)
+        # 使用 adnn 内置的 save 函数
+        adnn.save(checkpoint, path)
 
     def load(self, path):
         """加载模型"""
-        # 使用 Riemann 内置的 load 函数
-        checkpoint = riemann.load(path)
+        # 使用 adnn 内置的 load 函数
+        checkpoint = adnn.load(path)
         
         # 加载模型状态（不进行设备迁移，保持原始设备）
         self.load_state_dict(checkpoint['model_state_dict'])

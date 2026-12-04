@@ -6,14 +6,14 @@ import sys, os
 # 添加项目根目录到sys.path
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..','src')))
 
-# 导入riemann模块
+# 导入adnn模块
 try:
-    import riemann as rm
+    import adnn
     # 从rm.cuda获取cupy引用和CUDA可用性
-    CUDA_AVAILABLE = rm.cuda.CUPY_AVAILABLE
-    cp = rm.cuda.cp
+    CUDA_AVAILABLE = adnn.cuda.CUPY_AVAILABLE
+    cp = adnn.cuda.cp
 except ImportError as e:
-    print(f"无法导入riemann模块: {e}")
+    print(f"无法导入adnn模块: {e}")
     sys.exit(1)
 
 # 尝试导入PyTorch进行比较
@@ -21,7 +21,7 @@ try:
     import torch
     TORCH_AVAILABLE = True
 except ImportError:
-    print("警告: 无法导入PyTorch，将只测试riemann的张量值判断函数")
+    print("警告: 无法导入PyTorch，将只测试adnn的张量值判断函数")
     TORCH_AVAILABLE = False
 
 # 定义颜色类用于美化输出
@@ -175,25 +175,25 @@ stats = StatisticsCollector()
 IS_RUNNING_AS_SCRIPT = False
 
 # 比较值的函数
-def compare_values(rm_result, expected_result, atol=1e-6, rtol=1e-6):
-    """比较Riemann结果和预期结果是否接近或相等"""
+def compare_values(adnn_result, expected_result, atol=1e-6, rtol=1e-6):
+    """比较adnn结果和预期结果是否接近或相等"""
     # 处理None值的情况
-    if rm_result is None and expected_result is None:
+    if adnn_result is None and expected_result is None:
         return True
-    if rm_result is None or expected_result is None:
+    if adnn_result is None or expected_result is None:
         return False
     
     # 处理布尔值的情况
-    if isinstance(rm_result, bool) and isinstance(expected_result, bool):
-        return rm_result == expected_result
+    if isinstance(adnn_result, bool) and isinstance(expected_result, bool):
+        return adnn_result == expected_result
     
     # 处理元组/列表的情况
-    if isinstance(rm_result, (list, tuple)) and isinstance(expected_result, (list, tuple)):
-        if len(rm_result) != len(expected_result):
+    if isinstance(adnn_result, (list, tuple)) and isinstance(expected_result, (list, tuple)):
+        if len(adnn_result) != len(expected_result):
             return False
         
         all_passed = True
-        for i, (r, e) in enumerate(zip(rm_result, expected_result)):
+        for i, (r, e) in enumerate(zip(adnn_result, expected_result)):
             if not compare_values(r, e, atol, rtol):
                 all_passed = False
                 break
@@ -202,7 +202,7 @@ def compare_values(rm_result, expected_result, atol=1e-6, rtol=1e-6):
     
     # 处理张量和numpy数组的情况
     try:
-        rm_data = rm_result.detach().cpu().numpy()
+        adnn_data = adnn_result.detach().cpu().numpy()
 
         # 转换预期结果为numpy数组
         if isinstance(expected_result, (list, tuple)):
@@ -213,14 +213,14 @@ def compare_values(rm_result, expected_result, atol=1e-6, rtol=1e-6):
             expected_data = np.array(expected_result)
         
         # 比较形状
-        if np.shape(rm_data) != np.shape(expected_data):
+        if np.shape(adnn_data) != np.shape(expected_data):
             return False
         
         # 比较数据
-        if np.issubdtype(np.array(rm_data).dtype, np.floating):
-            return np.allclose(rm_data, expected_data, rtol=rtol, atol=atol)
+        if np.issubdtype(np.array(adnn_data).dtype, np.floating):
+            return np.allclose(adnn_data, expected_data, rtol=rtol, atol=atol)
         else:
-            return np.array_equal(rm_data, expected_data)
+            return np.array_equal(adnn_data, expected_data)
     except Exception as e:
         print(f"比较值转换错误: {e}")
         return False
@@ -270,22 +270,22 @@ class TestTensorValueFunctions(unittest.TestCase):
                 try:
                     # 创建测试数据 - 只有浮点型张量才设置requires_grad=True
                     requires_grad = isinstance(case["data"], np.ndarray) and np.issubdtype(case["data"].dtype, np.floating)
-                    rm_x = rm.tensor(case["data"], requires_grad=requires_grad, device=device)
+                    adnn_x = adnn.tensor(case["data"], requires_grad=requires_grad, device=device)
                     
                     # 测试all函数
-                    rm_result = rm_x.all(dim=case["dim"], keepdim=case["keepdim"])
+                    adnn_result = adnn_x.all(dim=case["dim"], keepdim=case["keepdim"])
                     
                     # 如果没有指定维度，结果应该是标量
                     if case["dim"] is None or case["dim"] == ():
-                        rm_result_value = rm_result.item()
+                        adnn_result_value = adnn_result.item()
                     else:
-                        rm_result_value = rm_result
+                        adnn_result_value = adnn_result
                     
                     # 比较结果
-                    passed = compare_values(rm_result_value, case["expected"])
+                    passed = compare_values(adnn_result_value, case["expected"])
                     
                     # 检查数据类型
-                    type_passed = isinstance(rm_result, rm.TN) and rm_result.dtype == np.bool_
+                    type_passed = isinstance(adnn_result, adnn.TN) and adnn_result.dtype == np.bool_
                     passed = passed and type_passed
                     
                     time_taken = time.time() - start_time
@@ -296,8 +296,8 @@ class TestTensorValueFunctions(unittest.TestCase):
                         print(f"测试用例: {case_name} - {Colors.OKGREEN if passed else Colors.FAIL}{status}{Colors.ENDC} ({time_taken:.4f}秒)")
                         if not passed:
                             print(f"  预期结果: {case['expected']}")
-                            print(f"  实际结果: {rm_result_value}")
-                            print(f"  数据类型: {rm_result.dtype}")
+                            print(f"  实际结果: {adnn_result_value}")
+                            print(f"  数据类型: {adnn_result.dtype}")
                     
                     # 断言确保测试通过
                     self.assertTrue(passed, f"all测试失败: {case_name}")
@@ -334,22 +334,22 @@ class TestTensorValueFunctions(unittest.TestCase):
                 try:
                     # 创建测试数据 - 只有浮点型张量才设置requires_grad=True
                     requires_grad = isinstance(case["data"], np.ndarray) and np.issubdtype(case["data"].dtype, np.floating)
-                    rm_x = rm.tensor(case["data"], requires_grad=requires_grad, device=device)
+                    adnn_x = adnn.tensor(case["data"], requires_grad=requires_grad, device=device)
                     
                     # 测试any函数
-                    rm_result = rm_x.any(dim=case["dim"], keepdim=case["keepdim"])
+                    adnn_result = adnn_x.any(dim=case["dim"], keepdim=case["keepdim"])
                     
                     # 如果没有指定维度，结果应该是标量
                     if case["dim"] is None or case["dim"] == ():
-                        rm_result_value = rm_result.item()
+                        adnn_result_value = adnn_result.item()
                     else:
-                        rm_result_value = rm_result
+                        adnn_result_value = adnn_result
                     
                     # 比较结果
-                    passed = compare_values(rm_result_value, case["expected"])
+                    passed = compare_values(adnn_result_value, case["expected"])
                     
                     # 检查数据类型
-                    type_passed = isinstance(rm_result, rm.TN) and rm_result.dtype == np.bool_
+                    type_passed = isinstance(adnn_result, adnn.TN) and adnn_result.dtype == np.bool_
                     passed = passed and type_passed
                     
                     time_taken = time.time() - start_time
@@ -360,8 +360,8 @@ class TestTensorValueFunctions(unittest.TestCase):
                         print(f"测试用例: {case_name} - {Colors.OKGREEN if passed else Colors.FAIL}{status}{Colors.ENDC} ({time_taken:.4f}秒)")
                         if not passed:
                             print(f"  预期结果: {case['expected']}")
-                            print(f"  实际结果: {rm_result_value}")
-                            print(f"  数据类型: {rm_result.dtype}")
+                            print(f"  实际结果: {adnn_result_value}")
+                            print(f"  数据类型: {adnn_result.dtype}")
                     
                     # 断言确保测试通过
                     self.assertTrue(passed, f"any测试失败: {case_name}")
@@ -393,17 +393,17 @@ class TestTensorValueFunctions(unittest.TestCase):
                 # 创建测试数据 - 只有浮点型张量才设置requires_grad=True
                 requires_grad1 = isinstance(case["data1"], np.ndarray) and np.issubdtype(case["data1"].dtype, np.floating)
                 requires_grad2 = isinstance(case["data2"], np.ndarray) and np.issubdtype(case["data2"].dtype, np.floating)
-                rm_x1 = rm.tensor(case["data1"], requires_grad=requires_grad1)
-                rm_x2 = rm.tensor(case["data2"], requires_grad=requires_grad2)
+                adnn_x1 = adnn.tensor(case["data1"], requires_grad=requires_grad1)
+                adnn_x2 = adnn.tensor(case["data2"], requires_grad=requires_grad2)
                 
                 # 测试equal函数
-                rm_result = rm.equal(rm_x1, rm_x2)
+                adnn_result = adnn.equal(adnn_x1, adnn_x2)
                 
                 # 比较结果
-                passed = compare_values(rm_result, case["expected"])
+                passed = compare_values(adnn_result, case["expected"])
                 
                 # 检查结果是否为布尔类型
-                type_passed = isinstance(rm_result, bool)
+                type_passed = isinstance(adnn_result, bool)
                 passed = passed and type_passed
                 
                 time_taken = time.time() - start_time
@@ -414,8 +414,8 @@ class TestTensorValueFunctions(unittest.TestCase):
                     print(f"测试用例: {case_name} - {Colors.OKGREEN if passed else Colors.FAIL}{status}{Colors.ENDC} ({time_taken:.4f}秒)")
                     if not passed:
                         print(f"  预期结果: {case['expected']}")
-                        print(f"  实际结果: {rm_result}")
-                        print(f"  数据类型: {type(rm_result).__name__}")
+                        print(f"  实际结果: {adnn_result}")
+                        print(f"  数据类型: {type(adnn_result).__name__}")
                 
                 # 断言确保测试通过
                 self.assertTrue(passed, f"equal测试失败: {case_name}")
@@ -453,17 +453,17 @@ class TestTensorValueFunctions(unittest.TestCase):
                     # 创建测试数据 - 仅对浮点型张量设置requires_grad
                     requires_grad1 = isinstance(case["data1"].flatten()[0], (np.float16, np.float32, np.float64)) if len(case["data1"].flatten()) > 0 else False
                     requires_grad2 = isinstance(case["data2"].flatten()[0], (np.float16, np.float32, np.float64)) if len(case["data2"].flatten()) > 0 else False
-                    rm_x1 = rm.tensor(case["data1"], requires_grad=requires_grad1, device=device)
-                    rm_x2 = rm.tensor(case["data2"], requires_grad=requires_grad2, device=device)
+                    adnn_x1 = adnn.tensor(case["data1"], requires_grad=requires_grad1, device=device)
+                    adnn_x2 = adnn.tensor(case["data2"], requires_grad=requires_grad2, device=device)
                     
                     # 测试not_equal函数
-                    rm_result = rm.not_equal(rm_x1, rm_x2)
+                    adnn_result = adnn.not_equal(adnn_x1, adnn_x2)
                     
                     # 比较结果
-                    passed = compare_values(rm_result, case["expected"])
+                    passed = compare_values(adnn_result, case["expected"])
                     
                     # 检查结果是否为布尔类型
-                    type_passed = isinstance(rm_result, bool)
+                    type_passed = isinstance(adnn_result, bool)
                     passed = passed and type_passed
                     
                     time_taken = time.time() - start_time
@@ -474,8 +474,8 @@ class TestTensorValueFunctions(unittest.TestCase):
                         print(f"测试用例: {case_name} - {Colors.OKGREEN if passed else Colors.FAIL}{status}{Colors.ENDC} ({time_taken:.4f}秒)")
                         if not passed:
                             print(f"  预期结果: {case['expected']}")
-                            print(f"  实际结果: {rm_result}")
-                            print(f"  数据类型: {type(rm_result).__name__}")
+                            print(f"  实际结果: {adnn_result}")
+                            print(f"  数据类型: {type(adnn_result).__name__}")
                     
                     # 断言确保测试通过
                     self.assertTrue(passed, f"not_equal测试失败: {case_name}")
@@ -521,17 +521,17 @@ class TestTensorValueFunctions(unittest.TestCase):
                     # 创建测试数据 - 仅对浮点型张量设置requires_grad
                     requires_grad1 = isinstance(case["data1"].flatten()[0], (np.float16, np.float32, np.float64)) if len(case["data1"].flatten()) > 0 else False
                     requires_grad2 = isinstance(case["data2"].flatten()[0], (np.float16, np.float32, np.float64)) if len(case["data2"].flatten()) > 0 else False
-                    rm_x1 = rm.tensor(case["data1"], requires_grad=requires_grad1, device=device)
-                    rm_x2 = rm.tensor(case["data2"], requires_grad=requires_grad2, device=device)
+                    adnn_x1 = adnn.tensor(case["data1"], requires_grad=requires_grad1, device=device)
+                    adnn_x2 = adnn.tensor(case["data2"], requires_grad=requires_grad2, device=device)
                     
                     # 测试allclose函数
-                    rm_result = rm.allclose(rm_x1, rm_x2, rtol=case["rtol"], atol=case["atol"], equal_nan=case["equal_nan"])
+                    adnn_result = adnn.allclose(adnn_x1, adnn_x2, rtol=case["rtol"], atol=case["atol"], equal_nan=case["equal_nan"])
                     
                     # 比较结果
-                    passed = compare_values(rm_result, case["expected"])
+                    passed = compare_values(adnn_result, case["expected"])
                     
                     # 检查结果是否为布尔类型
-                    type_passed = isinstance(rm_result, bool)
+                    type_passed = isinstance(adnn_result, bool)
                     passed = passed and type_passed
                     
                     time_taken = time.time() - start_time
@@ -542,8 +542,8 @@ class TestTensorValueFunctions(unittest.TestCase):
                         print(f"测试用例: {case_name} - {Colors.OKGREEN if passed else Colors.FAIL}{status}{Colors.ENDC} ({time_taken:.4f}秒)")
                         if not passed:
                             print(f"  预期结果: {case['expected']}")
-                            print(f"  实际结果: {rm_result}")
-                            print(f"  数据类型: {type(rm_result).__name__}")
+                            print(f"  实际结果: {adnn_result}")
+                            print(f"  数据类型: {type(adnn_result).__name__}")
                     
                     # 断言确保测试通过
                     self.assertTrue(passed, f"allclose测试失败: {case_name}")
@@ -582,11 +582,11 @@ class TestTensorValueFunctions(unittest.TestCase):
                 try:
                     # 创建测试数据 - 仅对浮点型张量设置requires_grad
                     requires_grad = isinstance(case["data"].flatten()[0], (np.float16, np.float32, np.float64)) if len(case["data"].flatten()) > 0 else False
-                    rm_x = rm.tensor(case["data"], requires_grad=requires_grad, device=device)
+                    adnn_x = adnn.tensor(case["data"], requires_grad=requires_grad, device=device)
                 
                     # 测试unique函数
-                    rm_result = rm.unique(
-                        rm_x, 
+                    adnn_result = adnn.unique(
+                        adnn_x, 
                         sorted=case["sorted"],
                         return_inverse=case["return_inverse"],
                         return_counts=case["return_counts"],
@@ -594,18 +594,18 @@ class TestTensorValueFunctions(unittest.TestCase):
                     )
                     
                     # 比较结果
-                    passed = compare_values(rm_result, case["expected"])
+                    passed = compare_values(adnn_result, case["expected"])
                     
                     # 检查返回类型
                     if case["return_inverse"] or case["return_counts"] or case["return_indices"]:
                         # 应该返回元组
-                        type_passed = isinstance(rm_result, tuple)
+                        type_passed = isinstance(adnn_result, tuple)
                         # 检查元组中每个元素是否为TN类型
-                        for item in rm_result:
-                            type_passed = type_passed and isinstance(item, rm.TN)
+                        for item in adnn_result:
+                            type_passed = type_passed and isinstance(item, adnn.TN)
                     else:
                         # 应该返回单个TN对象
-                        type_passed = isinstance(rm_result, rm.TN)
+                        type_passed = isinstance(adnn_result, adnn.TN)
                     
                     passed = passed and type_passed
                     
@@ -617,7 +617,7 @@ class TestTensorValueFunctions(unittest.TestCase):
                         print(f"测试用例: {case_name} - {Colors.OKGREEN if passed else Colors.FAIL}{status}{Colors.ENDC} ({time_taken:.4f}秒)")
                         if not passed:
                             print(f"  预期结果类型: {type(case['expected']).__name__}")
-                            print(f"  实际结果类型: {type(rm_result).__name__}")
+                            print(f"  实际结果类型: {type(adnn_result).__name__}")
                     
                     # 断言确保测试通过
                     self.assertTrue(passed, f"unique测试失败: {case_name}")
@@ -662,24 +662,24 @@ class TestTensorValueFunctions(unittest.TestCase):
                 try:
                     # 创建测试数据 - 只有浮点型张量才设置requires_grad=True
                     requires_grad = isinstance(case["data"], np.ndarray) and np.issubdtype(case["data"].dtype, np.floating)
-                    rm_x = rm.tensor(case["data"], requires_grad=requires_grad, device=device)
+                    adnn_x = adnn.tensor(case["data"], requires_grad=requires_grad, device=device)
                     
                     # 测试nonzero函数
-                    rm_result = rm.nonzero(rm_x, as_tuple=case["as_tuple"])
+                    adnn_result = adnn.nonzero(adnn_x, as_tuple=case["as_tuple"])
                     
                     # 比较结果
-                    passed = compare_values(rm_result, case["expected"])
+                    passed = compare_values(adnn_result, case["expected"])
                     
                     # 检查返回类型
                     if case["as_tuple"]:
                         # as_tuple=True时应该返回元组
-                        type_passed = isinstance(rm_result, tuple)
+                        type_passed = isinstance(adnn_result, tuple)
                         # 检查元组中每个元素是否为TN类型
-                        for item in rm_result:
-                            type_passed = type_passed and isinstance(item, rm.TN)
+                        for item in adnn_result:
+                            type_passed = type_passed and isinstance(item, adnn.TN)
                     else:
                         # as_tuple=False时应该返回TN类型
-                        type_passed = isinstance(rm_result, rm.TN)
+                        type_passed = isinstance(adnn_result, adnn.TN)
                     
                     passed = passed and type_passed
                     
@@ -691,8 +691,8 @@ class TestTensorValueFunctions(unittest.TestCase):
                         print(f"测试用例: {case_name} - {Colors.OKGREEN if passed else Colors.FAIL}{status}{Colors.ENDC} ({time_taken:.4f}秒)")
                         if not passed:
                             print(f"  预期结果: {case['expected']}")
-                            print(f"  实际结果: {rm_result}")
-                            print(f"  返回类型: {type(rm_result).__name__}")
+                            print(f"  实际结果: {adnn_result}")
+                            print(f"  返回类型: {type(adnn_result).__name__}")
                     
                     # 断言确保测试通过
                     self.assertTrue(passed, f"nonzero测试失败: {case_name}")

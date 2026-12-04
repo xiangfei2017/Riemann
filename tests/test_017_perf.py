@@ -7,13 +7,13 @@ from collections import deque
 # 添加项目根目录到sys.path
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..','src')))
 
-# 导入riemann模块
+# 导入adnn模块
 try:
-    import riemann as rm
-    # 导入riemann.nn.functional模块，用于激活函数
-    from riemann.nn import functional as F
+    import adnn
+    # 导入adnn.nn.functional模块，用于激活函数
+    from adnn.nn import functional as F
 except ImportError:
-    print("无法导入riemann模块，请确保项目路径设置正确")
+    print("无法导入adnn模块，请确保项目路径设置正确")
     sys.exit(1)
 
 # 尝试导入PyTorch进行比较
@@ -21,7 +21,7 @@ try:
     import torch
     TORCH_AVAILABLE = True
 except ImportError:
-    print("警告: 无法导入PyTorch，将只测试riemann的性能")
+    print("警告: 无法导入PyTorch，将只测试adnn的性能")
     TORCH_AVAILABLE = False
 
 # 定义颜色类用于美化输出
@@ -43,7 +43,7 @@ class PerformanceCollector:
         self.results = []
         self.comparison_results = []  # 存储一致性比较结果
     
-    def add_result(self, test_name, graph_size, forward_time, backward_time, framework="Riemann"):
+    def add_result(self, test_name, graph_size, forward_time, backward_time, framework="adnn"):
         self.results.append({
             'test_name': test_name,
             'framework': framework,
@@ -137,7 +137,7 @@ def count_graph_nodes(root_tensor):
         # 只遍历TN来源；非TN操作数不是计算图节点，且list等对象不可哈希
         if tensor.fromvars:
             for var in tensor.fromvars:
-                if isinstance(var, rm.TN) and var not in visited:
+                if isinstance(var, adnn.TN) and var not in visited:
                     queue.append(var)
     
     return count
@@ -145,13 +145,13 @@ def count_graph_nodes(root_tensor):
 # 辅助函数：比较两个值是否接近（考虑浮点数精度）
 def values_are_close(val1, val2, rtol=1e-4, atol=1e-6):
     """比较两个值是否足够接近"""
-    if isinstance(val1, rm.TN) and isinstance(val2, torch.Tensor):
+    if isinstance(val1, adnn.TN) and isinstance(val2, torch.Tensor):
         return np.allclose(val1.numpy(), val2.detach().numpy(), rtol=rtol, atol=atol)
     elif isinstance(val1, np.ndarray) and isinstance(val2, torch.Tensor):
         return np.allclose(val1, val2.detach().numpy(), rtol=rtol, atol=atol)
-    elif isinstance(val1, torch.Tensor) and isinstance(val2, rm.TN):
+    elif isinstance(val1, torch.Tensor) and isinstance(val2, adnn.TN):
         return np.allclose(val1.detach().numpy(), val2.numpy(), rtol=rtol, atol=atol)
-    elif isinstance(val1, rm.TN) and isinstance(val2, rm.TN):
+    elif isinstance(val1, adnn.TN) and isinstance(val2, adnn.TN):
         return np.allclose(val1.numpy(), val2.numpy(), rtol=rtol, atol=atol)
     elif isinstance(val1, torch.Tensor) and isinstance(val2, torch.Tensor):
         return torch.allclose(val1, val2, rtol=rtol, atol=atol)
@@ -237,7 +237,7 @@ def create_complex_graph(input_size=20, depth=4, width=2, seed=None):
         np.random.seed(seed)
     
     # 创建输入张量 - 使用较小的数值范围以避免溢出
-    x = rm.tensor(np.random.randn(input_size) * 0.1, requires_grad=True)
+    x = adnn.tensor(np.random.randn(input_size) * 0.1, requires_grad=True)
     inputs = [x]
     
     # 构建计算图
@@ -252,19 +252,19 @@ def create_complex_graph(input_size=20, depth=4, width=2, seed=None):
             for tensor in current_tensors:
                 # 使用不同的数学运算组合
                 if j % 5 == 0:
-                    y = rm.sin(tensor) * rm.cos(tensor)
+                    y = adnn.sin(tensor) * adnn.cos(tensor)
                 elif j % 5 == 1:
                     # 限制指数运算的输入范围以避免溢出
                     scaled_tensor = tensor * 0.05
-                    y = rm.exp(scaled_tensor) + rm.log(rm.abs(tensor) + 1e-8)
+                    y = adnn.exp(scaled_tensor) + adnn.log(adnn.abs(tensor) + 1e-8)
                 elif j % 5 == 2:
                     # 使用较小的幂次运算以避免数值爆炸
                     y = tensor ** 2 - tensor * 0.5
                 elif j % 5 == 3:
-                    # 使用riemann.nn.functional中的激活函数
+                    # 使用adnn.nn.functional中的激活函数
                     y = F.relu(tensor) + F.sigmoid(tensor * 0.5)
                 else:
-                    # 使用riemann.nn.functional中的激活函数
+                    # 使用adnn.nn.functional中的激活函数
                     y = F.tanh(tensor) * tensor
                 
                 next_tensors.append(y)
@@ -289,10 +289,10 @@ def create_complex_graph(input_size=20, depth=4, width=2, seed=None):
             
             # 应用层归一化
             for idx, tensor in enumerate(current_tensors):
-                current_tensors[idx] = (tensor - mean_tensor) / rm.sqrt(var_tensor + 1e-8)
+                current_tensors[idx] = (tensor - mean_tensor) / adnn.sqrt(var_tensor + 1e-8)
     
     # 最终输出是所有张量的加权和
-    weights = rm.tensor(np.random.randn(len(current_tensors)) * 0.1, requires_grad=True)
+    weights = adnn.tensor(np.random.randn(len(current_tensors)) * 0.1, requires_grad=True)
     inputs.append(weights)
     
     # 计算加权和作为最终输出
@@ -345,23 +345,23 @@ class TestBackwardPerformance(unittest.TestCase):
         # 打印详细的测试标题信息
         print(f"\n{Colors.OKBLUE}测试: {test_name} - 节点数: {count_graph_nodes(create_complex_graph(input_size, depth, width, seed=42)[0])}, 深度: {depth}, 宽度: {width}, 输入形状: ({input_size},){Colors.ENDC}")
         
-        # ===== Riemann 版本 =====
-        print("  Riemann 版本:")
+        # ===== adnn 版本 =====
+        print("  adnn 版本:")
         # 创建并测试小型计算图 - 只统计计算图创建和前向传播的时间
         start_time = time.time()
         output_rm, inputs_rm = create_complex_graph(input_size=input_size, depth=depth, width=width, seed=42)
-        rm_forward_time = time.time() - start_time
+        adnn_forward_time = time.time() - start_time
         
         # 在时间统计之外计算图节点数量（不再打印，因为标题中已有）
         graph_size = count_graph_nodes(output_rm)
         # 移除重复的节点数量打印
-        print(f"  前向计算时间: {rm_forward_time:.6f}秒")
+        print(f"  前向计算时间: {adnn_forward_time:.6f}秒")
         
         # 测试反向传播时间
         start_time = time.time()
         output_rm.backward()
-        rm_backward_time = time.time() - start_time
-        print(f"  反向传播时间: {rm_backward_time:.6f}秒")
+        adnn_backward_time = time.time() - start_time
+        print(f"  反向传播时间: {adnn_backward_time:.6f}秒")
         
         # 验证梯度是否正确计算（时间不计入统计）
         has_valid_grad = False
@@ -374,8 +374,8 @@ class TestBackwardPerformance(unittest.TestCase):
         if not has_valid_grad:
             print(f"  {Colors.WARNING}警告: 未检测到有效梯度{Colors.ENDC}")
         
-        # 记录Riemann的性能结果
-        self.perf_collector.add_result(test_name, graph_size, rm_forward_time, rm_backward_time, framework="Riemann")
+        # 记录adnn的性能结果
+        self.perf_collector.add_result(test_name, graph_size, adnn_forward_time, adnn_backward_time, framework="adnn")
         
         # ===== PyTorch 版本 =====
         if TORCH_AVAILABLE:
@@ -439,23 +439,23 @@ class TestBackwardPerformance(unittest.TestCase):
         # 打印详细的测试标题信息
         print(f"\n{Colors.OKBLUE}测试: {test_name} - 节点数: {count_graph_nodes(create_complex_graph(input_size, depth, width, seed=42)[0])}, 深度: {depth}, 宽度: {width}, 输入形状: ({input_size},){Colors.ENDC}")
         
-        # ===== Riemann 版本 =====
-        print("  Riemann 版本:")
+        # ===== adnn 版本 =====
+        print("  adnn 版本:")
         # 创建并测试中型计算图 - 只统计计算图创建和前向传播的时间
         start_time = time.time()
         output_rm, inputs_rm = create_complex_graph(input_size=input_size, depth=depth, width=width, seed=42)
-        rm_forward_time = time.time() - start_time
+        adnn_forward_time = time.time() - start_time
         
         # 在时间统计之外计算图节点数量（不再打印，因为标题中已有）
         graph_size = count_graph_nodes(output_rm)
         # 移除重复的节点数量打印
-        print(f"  前向计算时间: {rm_forward_time:.6f}秒")
+        print(f"  前向计算时间: {adnn_forward_time:.6f}秒")
         
         # 测试反向传播时间
         start_time = time.time()
         output_rm.backward()
-        rm_backward_time = time.time() - start_time
-        print(f"  反向传播时间: {rm_backward_time:.6f}秒")
+        adnn_backward_time = time.time() - start_time
+        print(f"  反向传播时间: {adnn_backward_time:.6f}秒")
         
         # 验证梯度是否正确计算（时间不计入统计）
         has_valid_grad = False
@@ -468,8 +468,8 @@ class TestBackwardPerformance(unittest.TestCase):
         if not has_valid_grad:
             print(f"  {Colors.WARNING}警告: 未检测到有效梯度{Colors.ENDC}")
         
-        # 记录Riemann的性能结果
-        self.perf_collector.add_result(test_name, graph_size, rm_forward_time, rm_backward_time, framework="Riemann")
+        # 记录adnn的性能结果
+        self.perf_collector.add_result(test_name, graph_size, adnn_forward_time, adnn_backward_time, framework="adnn")
         
         # ===== PyTorch 版本 =====
         if TORCH_AVAILABLE:
@@ -532,23 +532,23 @@ class TestBackwardPerformance(unittest.TestCase):
         # 打印详细的测试标题信息
         print(f"\n{Colors.OKBLUE}测试: {test_name} - 节点数: {count_graph_nodes(create_complex_graph(input_size, depth, width, seed=42)[0])}, 深度: {depth}, 宽度: {width}, 输入形状: ({input_size},){Colors.ENDC}")
         
-        # ===== Riemann 版本 =====
-        print("  Riemann 版本:")
+        # ===== adnn 版本 =====
+        print("  adnn 版本:")
         # 创建并测试大型计算图 - 只统计计算图创建和前向传播的时间
         start_time = time.time()
         output_rm, inputs_rm = create_complex_graph(input_size=input_size, depth=depth, width=width, seed=42)
-        rm_forward_time = time.time() - start_time
+        adnn_forward_time = time.time() - start_time
         
         # 在时间统计之外计算图节点数量（不再打印，因为标题中已有）
         graph_size = count_graph_nodes(output_rm)
         # 移除重复的节点数量打印
-        print(f"  前向计算时间: {rm_forward_time:.6f}秒")
+        print(f"  前向计算时间: {adnn_forward_time:.6f}秒")
         
         # 测试反向传播时间
         start_time = time.time()
         output_rm.backward()
-        rm_backward_time = time.time() - start_time
-        print(f"  反向传播时间: {rm_backward_time:.6f}秒")
+        adnn_backward_time = time.time() - start_time
+        print(f"  反向传播时间: {adnn_backward_time:.6f}秒")
         
         # 验证梯度是否正确计算（时间不计入统计）
         has_valid_grad = False
@@ -561,8 +561,8 @@ class TestBackwardPerformance(unittest.TestCase):
         if not has_valid_grad:
             print(f"  {Colors.WARNING}警告: 未检测到有效梯度{Colors.ENDC}")
         
-        # 记录Riemann的性能结果
-        self.perf_collector.add_result(test_name, graph_size, rm_forward_time, rm_backward_time, framework="Riemann")
+        # 记录adnn的性能结果
+        self.perf_collector.add_result(test_name, graph_size, adnn_forward_time, adnn_backward_time, framework="adnn")
         
         # ===== PyTorch 版本 =====
         if TORCH_AVAILABLE:
@@ -626,18 +626,18 @@ class TestBackwardPerformance(unittest.TestCase):
         # 打印比较结果
         for test_name in sorted(by_test_name.keys(), key=lambda x: test_order.get(x, 999)):
             frameworks = by_test_name[test_name]
-            if 'Riemann' in frameworks and 'PyTorch' in frameworks:
-                rm = frameworks['Riemann']
+            if 'adnn' in frameworks and 'PyTorch' in frameworks:
+                adnn_bench = frameworks['adnn']
                 torch = frameworks['PyTorch']
                 
-                forward_ratio = rm['forward_time'] / torch['forward_time'] if torch['forward_time'] > 0 else float('inf')
-                backward_ratio = rm['backward_time'] / torch['backward_time'] if torch['backward_time'] > 0 else float('inf')
-                total_ratio = rm['total_time'] / torch['total_time'] if torch['total_time'] > 0 else float('inf')
+                forward_ratio = adnn_bench['forward_time'] / torch['forward_time'] if torch['forward_time'] > 0 else float('inf')
+                backward_ratio = adnn_bench['backward_time'] / torch['backward_time'] if torch['backward_time'] > 0 else float('inf')
+                total_ratio = adnn_bench['total_time'] / torch['total_time'] if torch['total_time'] > 0 else float('inf')
                 
                 print(f"\n{test_name}:")
-                print(f"  Riemann前向时间 / PyTorch前向时间: {forward_ratio:.2f}x")
-                print(f"  Riemann反向时间 / PyTorch反向时间: {backward_ratio:.2f}x")
-                print(f"  Riemann总时间 / PyTorch总时间: {total_ratio:.2f}x")
+                print(f"  adnn前向时间 / PyTorch前向时间: {forward_ratio:.2f}x")
+                print(f"  adnn反向时间 / PyTorch反向时间: {backward_ratio:.2f}x")
+                print(f"  adnn总时间 / PyTorch总时间: {total_ratio:.2f}x")
     
     @classmethod
     def tearDownClass(cls):
@@ -654,7 +654,7 @@ if __name__ == '__main__':
     # 清屏
     os.system('cls' if os.name == 'nt' else 'clear')
     
-    print(f"{Colors.HEADER}===== Riemann 反向传播性能测试 ====={Colors.ENDC}")
+    print(f"{Colors.HEADER}===== adnn 反向传播性能测试 ====={Colors.ENDC}")
     print(f"测试日期: {time.strftime('%Y-%m-%d %H:%M:%S')}")
     print(f"Python版本: {sys.version.split()[0]}")
     print(f"PyTorch可用: {TORCH_AVAILABLE}")

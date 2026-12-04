@@ -6,14 +6,14 @@ import sys, os
 # 添加项目根目录到sys.path
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..','src')))
 
-# 导入riemann模块
+# 导入adnn模块
 try:
-    import riemann as rm
+    import adnn
     # 从rm.cuda获取cupy引用和CUDA可用性
-    CUDA_AVAILABLE = rm.cuda.CUPY_AVAILABLE
-    cp = rm.cuda.cp
+    CUDA_AVAILABLE = adnn.cuda.CUPY_AVAILABLE
+    cp = adnn.cuda.cp
 except ImportError as e:
-    print(f"无法导入riemann模块: {e}")
+    print(f"无法导入adnn模块: {e}")
     print("请确保项目路径设置正确")
     sys.exit(1)
 
@@ -38,7 +38,7 @@ try:
     print(f"PyTorch预热完成，耗时: {time.time() - warmup_start:.4f}秒")
     
 except ImportError:
-    print("警告: 无法导入PyTorch，将只测试riemann的形状操作函数")
+    print("警告: 无法导入PyTorch，将只测试adnn的形状操作函数")
     TORCH_AVAILABLE = False
 
 # 定义颜色类用于美化输出
@@ -192,25 +192,25 @@ stats = StatisticsCollector()
 IS_RUNNING_AS_SCRIPT = False
 
 # 比较值的函数
-def compare_values(rm_result, torch_result, atol=1e-6, rtol=1e-6):
-    """比较Riemann和PyTorch的值是否接近"""
+def compare_values(adnn_result, torch_result, atol=1e-6, rtol=1e-6):
+    """比较adnn和PyTorch的值是否接近"""
     # 处理None值的情况
     if not TORCH_AVAILABLE:
-        # 如果没有PyTorch，只检查riemann结果是否存在
-        return rm_result is not None
+        # 如果没有PyTorch，只检查adnn结果是否存在
+        return adnn_result is not None
     
-    if rm_result is None and torch_result is None:
+    if adnn_result is None and torch_result is None:
         return True
-    if rm_result is None or torch_result is None:
+    if adnn_result is None or torch_result is None:
         return False
     
     # 处理嵌套元组/列表的情况
-    if isinstance(rm_result, (list, tuple)) and isinstance(torch_result, (list, tuple)):
-        if len(rm_result) != len(torch_result):
+    if isinstance(adnn_result, (list, tuple)) and isinstance(torch_result, (list, tuple)):
+        if len(adnn_result) != len(torch_result):
             return False
         
         all_passed = True
-        for i, (r, t) in enumerate(zip(rm_result, torch_result)):
+        for i, (r, t) in enumerate(zip(adnn_result, torch_result)):
             if not compare_values(r, t, atol, rtol):
                 all_passed = False
                 break
@@ -218,13 +218,13 @@ def compare_values(rm_result, torch_result, atol=1e-6, rtol=1e-6):
         return all_passed
     
     # 检查形状是否一致
-    if rm_result.shape != torch_result.shape:
+    if adnn_result.shape != torch_result.shape:
         return False
     
     # 转换为numpy数组
     try:
-        # 处理Riemann结果
-        rm_data = rm_result.detach().cpu().numpy()
+        # 处理adnn结果
+        adnn_data = adnn_result.detach().cpu().numpy()
         
         # 处理PyTorch结果
         torch_data = torch_result.detach().cpu().numpy()
@@ -235,7 +235,7 @@ def compare_values(rm_result, torch_result, atol=1e-6, rtol=1e-6):
     # 处理形状不匹配的情况
     try:
         # 增加容差参数
-        np.testing.assert_allclose(rm_data, torch_data, rtol=rtol, atol=atol)
+        np.testing.assert_allclose(adnn_data, torch_data, rtol=rtol, atol=atol)
         return True
     except AssertionError:
         return False
@@ -298,20 +298,20 @@ class TestShapeOperations(unittest.TestCase):
                     
                     # 根据设备创建张量
                     if device == "cpu":
-                        rm_x = rm.tensor(np_x, requires_grad=True)
+                        adnn_x = adnn.tensor(np_x, requires_grad=True)
                         if TORCH_AVAILABLE:
                             torch_x = torch.tensor(np_x, requires_grad=True)
                         else:
                             torch_x = None
                     else:  # cuda
-                        rm_x = rm.tensor(np_x, requires_grad=True, device=device)
+                        adnn_x = adnn.tensor(np_x, requires_grad=True, device=device)
                         if TORCH_AVAILABLE:
                             torch_x = torch.tensor(np_x, requires_grad=True, device=device)
                         else:
                             torch_x = None
                     
                     # 前向传播测试
-                    rm_result = rm_x.reshape(*case["new_shape"])
+                    adnn_result = adnn_x.reshape(*case["new_shape"])
                     torch_result = None
                     if TORCH_AVAILABLE:
                         # 检查new_shape是否包含除-1以外的负数
@@ -325,30 +325,30 @@ class TestShapeOperations(unittest.TestCase):
                     
                     # 比较前向传播结果
                     if torch_result is not None:
-                        forward_passed = compare_values(rm_result, torch_result)
+                        forward_passed = compare_values(adnn_result, torch_result)
                     else:
-                        # 当torch_result为None时，只测试Riemann的结果是否有正确的形状
-                        forward_passed = rm_result.shape is not None
+                        # 当torch_result为None时，只测试adnn的结果是否有正确的形状
+                        forward_passed = adnn_result.shape is not None
                     
                     # 检查设备一致性
-                    device_passed = rm_result.device == rm_x.device
+                    device_passed = adnn_result.device == adnn_x.device
                     
                     # 反向传播测试
                     backward_passed = True
                     if TORCH_AVAILABLE and torch_result is not None:
                         # 计算损失
-                        rm_loss = rm_result.sum()
+                        adnn_loss = adnn_result.sum()
                         torch_loss = torch_result.sum()
                         # 反向传播
-                        rm_loss.backward()
+                        adnn_loss.backward()
                         torch_loss.backward()
                         # 比较梯度
-                        backward_passed = compare_values(rm_x.grad, torch_x.grad)
+                        backward_passed = compare_values(adnn_x.grad, torch_x.grad)
                     elif TORCH_AVAILABLE and torch_result is None:
-                        # 当torch_result为None时，只测试Riemann的反向传播
-                        rm_loss = rm_result.sum()
-                        rm_loss.backward()
-                        backward_passed = rm_x.grad is not None
+                        # 当torch_result为None时，只测试adnn的反向传播
+                        adnn_loss = adnn_result.sum()
+                        adnn_loss.backward()
+                        backward_passed = adnn_x.grad is not None
                     
                     passed = forward_passed and backward_passed and device_passed
                     
@@ -361,7 +361,7 @@ class TestShapeOperations(unittest.TestCase):
                         if not passed and TORCH_AVAILABLE:
                             print(f"  前向传播比较: {'通过' if forward_passed else '失败'}")
                             print(f"  反向传播比较: {'通过' if backward_passed else '失败'}")
-                            print(f"  Riemann形状: {rm_result.shape}, PyTorch形状: {torch_result.shape if torch_result is not None else 'N/A'}")
+                            print(f"  adnn形状: {adnn_result.shape}, PyTorch形状: {torch_result.shape if torch_result is not None else 'N/A'}")
                     
                     # 断言确保测试通过
                     self.assertTrue(passed, f"reshape测试失败: {case_name}")
@@ -396,45 +396,45 @@ class TestShapeOperations(unittest.TestCase):
                     
                     # 根据设备创建张量
                     if device == "cpu":
-                        rm_x = rm.tensor(np_x, requires_grad=True)
+                        adnn_x = adnn.tensor(np_x, requires_grad=True)
                         if TORCH_AVAILABLE:
                             torch_x = torch.tensor(np_x, requires_grad=True)
                         else:
                             torch_x = None
                     else:  # cuda
-                        rm_x = rm.tensor(np_x, requires_grad=True, device=device)
+                        adnn_x = adnn.tensor(np_x, requires_grad=True, device=device)
                         if TORCH_AVAILABLE:
                             torch_x = torch.tensor(np_x, requires_grad=True, device=device)
                         else:
                             torch_x = None
                     
                     # 前向传播测试
-                    rm_result = rm_x.view(*case["new_shape"])
+                    adnn_result = adnn_x.view(*case["new_shape"])
                     torch_result = None
                     if TORCH_AVAILABLE:
                         try:
                             torch_result = torch_x.view(*case["new_shape"])
                         except RuntimeError:
-                            # 如果PyTorch报错，我们也期望Riemann报错
-                            self.fail(f"PyTorch view失败但Riemann成功: {case_name}")
+                            # 如果PyTorch报错，我们也期望adnn报错
+                            self.fail(f"PyTorch view失败但adnn成功: {case_name}")
                     
                     # 比较前向传播结果
-                    forward_passed = compare_values(rm_result, torch_result)
+                    forward_passed = compare_values(adnn_result, torch_result)
                     
                     # 检查设备一致性
-                    device_passed = rm_result.device == rm_x.device
+                    device_passed = adnn_result.device == adnn_x.device
                     
                     # 反向传播测试
                     backward_passed = True
                     if TORCH_AVAILABLE:
                         # 计算损失
-                        rm_loss = rm_result.sum()
+                        adnn_loss = adnn_result.sum()
                         torch_loss = torch_result.sum()
                         # 反向传播
-                        rm_loss.backward()
+                        adnn_loss.backward()
                         torch_loss.backward()
                         # 比较梯度
-                        backward_passed = compare_values(rm_x.grad, torch_x.grad)
+                        backward_passed = compare_values(adnn_x.grad, torch_x.grad)
                     
                     passed = forward_passed and backward_passed and device_passed
                     
@@ -481,13 +481,13 @@ class TestShapeOperations(unittest.TestCase):
                     
                     # 根据设备创建张量
                     if device == "cpu":
-                        rm_x = rm.tensor(np_x, requires_grad=True)
+                        adnn_x = adnn.tensor(np_x, requires_grad=True)
                         if TORCH_AVAILABLE:
                             torch_x = torch.tensor(np_x, requires_grad=True)
                         else:
                             torch_x = None
                     else:  # cuda
-                        rm_x = rm.tensor(np_x, requires_grad=True, device=device)
+                        adnn_x = adnn.tensor(np_x, requires_grad=True, device=device)
                         if TORCH_AVAILABLE:
                             torch_x = torch.tensor(np_x, requires_grad=True, device=device)
                         else:
@@ -495,35 +495,35 @@ class TestShapeOperations(unittest.TestCase):
                     
                     # 前向传播测试
                     if case["start_dim"] is None and case["end_dim"] is None:
-                        rm_result = rm_x.flatten()
+                        adnn_result = adnn_x.flatten()
                         if TORCH_AVAILABLE:
                             torch_result = torch_x.flatten()
                     elif case["end_dim"] is None:
-                        rm_result = rm_x.flatten(start_dim=case["start_dim"])
+                        adnn_result = adnn_x.flatten(start_dim=case["start_dim"])
                         if TORCH_AVAILABLE:
                             torch_result = torch_x.flatten(start_dim=case["start_dim"])
                     else:
-                        rm_result = rm_x.flatten(start_dim=case["start_dim"], end_dim=case["end_dim"])
+                        adnn_result = adnn_x.flatten(start_dim=case["start_dim"], end_dim=case["end_dim"])
                         if TORCH_AVAILABLE:
                             torch_result = torch_x.flatten(start_dim=case["start_dim"], end_dim=case["end_dim"])
                     
                     # 比较前向传播结果
-                    forward_passed = compare_values(rm_result, torch_result if TORCH_AVAILABLE else None)
+                    forward_passed = compare_values(adnn_result, torch_result if TORCH_AVAILABLE else None)
                     
                     # 检查设备一致性
-                    device_passed = rm_result.device == rm_x.device
+                    device_passed = adnn_result.device == adnn_x.device
                     
                     # 反向传播测试
                     backward_passed = True
                     if TORCH_AVAILABLE:
                         # 计算损失
-                        rm_loss = rm_result.sum()
+                        adnn_loss = adnn_result.sum()
                         torch_loss = torch_result.sum()
                         # 反向传播
-                        rm_loss.backward()
+                        adnn_loss.backward()
                         torch_loss.backward()
                         # 比较梯度
-                        backward_passed = compare_values(rm_x.grad, torch_x.grad)
+                        backward_passed = compare_values(adnn_x.grad, torch_x.grad)
                     
                     passed = forward_passed and backward_passed and device_passed
                     
@@ -577,13 +577,13 @@ class TestShapeOperations(unittest.TestCase):
                     
                     # 根据设备创建张量
                     if device == "cpu":
-                        rm_x = rm.tensor(np_x, requires_grad=True)
+                        adnn_x = adnn.tensor(np_x, requires_grad=True)
                         if TORCH_AVAILABLE:
                             torch_x = torch.tensor(np_x, requires_grad=True)
                         else:
                             torch_x = None
                     else:  # cuda
-                        rm_x = rm.tensor(np_x, requires_grad=True, device=device)
+                        adnn_x = adnn.tensor(np_x, requires_grad=True, device=device)
                         if TORCH_AVAILABLE:
                             torch_x = torch.tensor(np_x, requires_grad=True, device=device)
                         else:
@@ -591,11 +591,11 @@ class TestShapeOperations(unittest.TestCase):
                     
                     # 前向传播测试
                     if case["dim"] is None:
-                        rm_result = rm_x.squeeze()
+                        adnn_result = adnn_x.squeeze()
                         if TORCH_AVAILABLE:
                             torch_result = torch_x.squeeze()
                     else:
-                        rm_result = rm_x.squeeze(case["dim"])
+                        adnn_result = adnn_x.squeeze(case["dim"])
                         if TORCH_AVAILABLE:
                             try:
                                 torch_result = torch_x.squeeze(case["dim"])
@@ -604,25 +604,25 @@ class TestShapeOperations(unittest.TestCase):
                                 pass
                     
                     # 比较前向传播结果
-                    forward_passed = compare_values(rm_result, torch_result if TORCH_AVAILABLE else None)
+                    forward_passed = compare_values(adnn_result, torch_result if TORCH_AVAILABLE else None)
                     
                     # 检查设备一致性
-                    device_passed = rm_result.device == rm_x.device
+                    device_passed = adnn_result.device == adnn_x.device
                     
                     # 反向传播测试
                     backward_passed = True
                     if TORCH_AVAILABLE:
                         # 计算损失
-                        rm_loss = rm_result.sum()
+                        adnn_loss = adnn_result.sum()
                         if torch_result is not None:
                             torch_loss = torch_result.sum()
                             # 反向传播
                             torch_loss.backward()
                         # 反向传播
-                        rm_loss.backward()
+                        adnn_loss.backward()
                         
                         # 比较梯度
-                        backward_passed = compare_values(rm_x.grad, torch_x.grad if torch_result is not None else None)
+                        backward_passed = compare_values(adnn_x.grad, torch_x.grad if torch_result is not None else None)
                     
                     passed = forward_passed and backward_passed and device_passed
                     
@@ -671,45 +671,45 @@ class TestShapeOperations(unittest.TestCase):
                     
                     # 根据设备创建张量
                     if device == "cpu":
-                        rm_x = rm.tensor(np_x, requires_grad=True)
+                        adnn_x = adnn.tensor(np_x, requires_grad=True)
                         if TORCH_AVAILABLE:
                             torch_x = torch.tensor(np_x, requires_grad=True)
                         else:
                             torch_x = None
                     else:  # cuda
-                        rm_x = rm.tensor(np_x, requires_grad=True, device=device)
+                        adnn_x = adnn.tensor(np_x, requires_grad=True, device=device)
                         if TORCH_AVAILABLE:
                             torch_x = torch.tensor(np_x, requires_grad=True, device=device)
                         else:
                             torch_x = None
                     
                     # 前向传播测试
-                    rm_result = rm_x.repeat(*case["repeats"])
+                    adnn_result = adnn_x.repeat(*case["repeats"])
                     torch_result = None
                     if TORCH_AVAILABLE:
                         try:
                             torch_result = torch_x.repeat(*case["repeats"])
                         except RuntimeError:
-                            # 如果PyTorch报错，我们也期望Riemann报错
-                            self.fail(f"PyTorch repeat失败但Riemann成功: {case_name}")
+                            # 如果PyTorch报错，我们也期望adnn报错
+                            self.fail(f"PyTorch repeat失败但adnn成功: {case_name}")
                     
                     # 比较前向传播结果
-                    forward_passed = compare_values(rm_result, torch_result)
+                    forward_passed = compare_values(adnn_result, torch_result)
                     
                     # 检查设备一致性
-                    device_passed = rm_result.device == rm_x.device
+                    device_passed = adnn_result.device == adnn_x.device
                     
                     # 反向传播测试
                     backward_passed = True
                     if TORCH_AVAILABLE:
                         # 计算损失
-                        rm_loss = rm_result.sum()
+                        adnn_loss = adnn_result.sum()
                         torch_loss = torch_result.sum()
                         # 反向传播
-                        rm_loss.backward()
+                        adnn_loss.backward()
                         torch_loss.backward()
                         # 比较梯度
-                        backward_passed = compare_values(rm_x.grad, torch_x.grad)
+                        backward_passed = compare_values(adnn_x.grad, torch_x.grad)
                     
                     passed = forward_passed and backward_passed and device_passed
                     
@@ -722,7 +722,7 @@ class TestShapeOperations(unittest.TestCase):
                         if not passed and TORCH_AVAILABLE:
                             print(f"  前向传播比较: {'通过' if forward_passed else '失败'}")
                             print(f"  反向传播比较: {'通过' if backward_passed else '失败'}")
-                            print(f"  Riemann形状: {rm_result.shape}, PyTorch形状: {torch_result.shape if torch_result is not None else 'N/A'}")
+                            print(f"  adnn形状: {adnn_result.shape}, PyTorch形状: {torch_result.shape if torch_result is not None else 'N/A'}")
                     
                     # 断言确保测试通过
                     self.assertTrue(passed, f"repeat测试失败: {case_name}")
@@ -763,20 +763,20 @@ class TestShapeOperations(unittest.TestCase):
                     
                     # 根据设备创建张量
                     if device == "cpu":
-                        rm_x = rm.tensor(np_x, requires_grad=True)
+                        adnn_x = adnn.tensor(np_x, requires_grad=True)
                         if TORCH_AVAILABLE:
                             torch_x = torch.tensor(np_x, requires_grad=True)
                         else:
                             torch_x = None
                     else:  # cuda
-                        rm_x = rm.tensor(np_x, requires_grad=True, device=device)
+                        adnn_x = adnn.tensor(np_x, requires_grad=True, device=device)
                         if TORCH_AVAILABLE:
                             torch_x = torch.tensor(np_x, requires_grad=True, device=device)
                         else:
                             torch_x = None
                     
                     # 前向传播测试
-                    rm_result = rm_x.unsqueeze(case["dim"])
+                    adnn_result = adnn_x.unsqueeze(case["dim"])
                     torch_result = None
                     if TORCH_AVAILABLE:
                         # 检查是否是元组维度，PyTorch不支持元组维度
@@ -792,38 +792,38 @@ class TestShapeOperations(unittest.TestCase):
                     
                     # 修改前向传播比较逻辑
                     if isinstance(case["dim"], tuple):
-                        # 对于元组维度（包括空元组），我们只验证Riemann的结果
+                        # 对于元组维度（包括空元组），我们只验证adnn的结果
                         # 对于空元组，验证结果是否与原张量相同
                         if len(case["dim"]) == 0:
-                            forward_passed = (rm_result is rm_x)  # 空元组应返回原张量
+                            forward_passed = (adnn_result is adnn_x)  # 空元组应返回原张量
                         else:
-                            forward_passed = True  # 非空元组维度测试只验证Riemann是否正常运行
+                            forward_passed = True  # 非空元组维度测试只验证adnn是否正常运行
                     else:
-                        forward_passed = compare_values(rm_result, torch_result if TORCH_AVAILABLE else None)
+                        forward_passed = compare_values(adnn_result, torch_result if TORCH_AVAILABLE else None)
                     
                     # 检查设备一致性
-                    device_passed = rm_result.device == rm_x.device
+                    device_passed = adnn_result.device == adnn_x.device
                     
                     # 初始化backward_passed，确保在所有情况下都有定义
                     backward_passed = True
                     if TORCH_AVAILABLE:
                         # 计算损失
-                        rm_loss = rm_result.sum()
+                        adnn_loss = adnn_result.sum()
                         # 只有当不是元组维度测试时才计算PyTorch的损失和反向传播
                         if not isinstance(case["dim"], tuple):
                             if torch_result is not None:
                                 torch_loss = torch_result.sum()
                                 torch_loss.backward()
                     
-                    # 执行Riemann的反向传播（修正缩进，确保总是执行）
-                    rm_loss.backward()
+                    # 执行adnn的反向传播（修正缩进，确保总是执行）
+                    adnn_loss.backward()
                     
                     # 修改反向传播比较逻辑
                     if isinstance(case["dim"], tuple):
-                        # 对于元组维度（包括空元组），我们只验证Riemann是否能正常反向传播
-                        backward_passed = rm_x.grad is not None  # 只要梯度存在就认为通过
+                        # 对于元组维度（包括空元组），我们只验证adnn是否能正常反向传播
+                        backward_passed = adnn_x.grad is not None  # 只要梯度存在就认为通过
                     else:
-                        backward_passed = compare_values(rm_x.grad, torch_x.grad if torch_result is not None else None)
+                        backward_passed = compare_values(adnn_x.grad, torch_x.grad if torch_result is not None else None)
                     
                     passed = forward_passed and backward_passed
                     
@@ -836,7 +836,7 @@ class TestShapeOperations(unittest.TestCase):
                         if not passed and TORCH_AVAILABLE:
                             print(f"  前向传播比较: {'通过' if forward_passed else '失败'}")
                             print(f"  反向传播比较: {'通过' if backward_passed else '失败'}")
-                            print(f"  Riemann形状: {rm_result.shape}, PyTorch形状: {torch_result.shape if torch_result is not None else 'N/A'}")
+                            print(f"  adnn形状: {adnn_result.shape}, PyTorch形状: {torch_result.shape if torch_result is not None else 'N/A'}")
                     
                     # 断言确保测试通过
                     self.assertTrue(passed, f"unsqueeze测试失败: {case_name}")
@@ -875,12 +875,12 @@ class TestShapeOperations(unittest.TestCase):
                     
                     # 根据设备创建张量
                     if device == "cpu":
-                        rm_x = rm.tensor(np_x, requires_grad=True)
+                        adnn_x = adnn.tensor(np_x, requires_grad=True)
                     else:  # cuda
-                        rm_x = rm.tensor(np_x, requires_grad=True, device=device)
+                        adnn_x = adnn.tensor(np_x, requires_grad=True, device=device)
                     
                     # 尝试执行squeeze操作
-                    rm_result = rm_x.squeeze(case["dim"])
+                    adnn_result = adnn_x.squeeze(case["dim"])
                     
                     # 如果预期应该抛出异常但没有抛出，则测试失败
                     if case["should_raise"]:
@@ -941,12 +941,12 @@ class TestShapeOperations(unittest.TestCase):
                     
                     # 根据设备创建张量
                     if device == "cpu":
-                        rm_x = rm.tensor(np_x, requires_grad=True)
+                        adnn_x = adnn.tensor(np_x, requires_grad=True)
                     else:  # cuda
-                        rm_x = rm.tensor(np_x, requires_grad=True, device=device)
+                        adnn_x = adnn.tensor(np_x, requires_grad=True, device=device)
                     
                     # 尝试执行unsqueeze操作
-                    rm_result = rm_x.unsqueeze(case["dim"])
+                    adnn_result = adnn_x.unsqueeze(case["dim"])
                     
                     # 如果预期应该抛出异常但没有抛出，则测试失败
                     if case["should_raise"]:
@@ -1005,12 +1005,12 @@ class TestShapeOperations(unittest.TestCase):
                     
                     # 根据设备创建张量
                     if device == "cpu":
-                        rm_x = rm.tensor(np_x, requires_grad=True)
+                        adnn_x = adnn.tensor(np_x, requires_grad=True)
                     else:  # cuda
-                        rm_x = rm.tensor(np_x, requires_grad=True, device=device)
+                        adnn_x = adnn.tensor(np_x, requires_grad=True, device=device)
                     
                     # 尝试执行reshape操作
-                    rm_result = rm_x.reshape(*case["new_shape"])
+                    adnn_result = adnn_x.reshape(*case["new_shape"])
                     
                     # 如果预期应该抛出异常但没有抛出，则测试失败
                     if case["should_raise"]:
@@ -1071,42 +1071,42 @@ class TestShapeOperations(unittest.TestCase):
                     
                     # 根据设备创建张量
                     if device == "cpu":
-                        rm_x = rm.tensor(np_x, requires_grad=True)
+                        adnn_x = adnn.tensor(np_x, requires_grad=True)
                         if TORCH_AVAILABLE:
                             torch_x = torch.tensor(np_x, requires_grad=True)
                         else:
                             torch_x = None
                     else:  # cuda
-                        rm_x = rm.tensor(np_x, requires_grad=True, device=device)
+                        adnn_x = adnn.tensor(np_x, requires_grad=True, device=device)
                         if TORCH_AVAILABLE:
                             torch_x = torch.tensor(np_x, requires_grad=True, device=device)
                         else:
                             torch_x = None
                     
                     # 前向传播测试
-                    rm_result = rm_x.expand(*case["size"])
+                    adnn_result = adnn_x.expand(*case["size"])
                     torch_result = None
                     if TORCH_AVAILABLE:
                         try:
                             torch_result = torch_x.expand(*case["size"])
                         except RuntimeError:
-                            # 如果PyTorch报错，我们也期望Riemann报错
-                            self.fail(f"PyTorch expand失败但Riemann成功: {case_name}")
+                            # 如果PyTorch报错，我们也期望adnn报错
+                            self.fail(f"PyTorch expand失败但adnn成功: {case_name}")
                     
                     # 比较前向传播结果
-                    forward_passed = compare_values(rm_result, torch_result if TORCH_AVAILABLE else None)
+                    forward_passed = compare_values(adnn_result, torch_result if TORCH_AVAILABLE else None)
                     
                     # 验证设备是否正确
                     device_passed = True
                     if device == "cuda":
-                        # 验证Riemann结果是否在CUDA设备上
-                        device_passed = rm_result.is_cuda
+                        # 验证adnn结果是否在CUDA设备上
+                        device_passed = adnn_result.is_cuda
                         if TORCH_AVAILABLE:
                             # 验证PyTorch结果是否在CUDA设备上
                             device_passed = device_passed and torch_result.is_cuda
                     else:
-                        # 验证Riemann结果是否在CPU设备上
-                        device_passed = not rm_result.is_cuda
+                        # 验证adnn结果是否在CPU设备上
+                        device_passed = not adnn_result.is_cuda
                         if TORCH_AVAILABLE:
                             # 验证PyTorch结果是否在CPU设备上
                             device_passed = device_passed and not torch_result.is_cuda
@@ -1115,15 +1115,15 @@ class TestShapeOperations(unittest.TestCase):
                     backward_passed = True
                     if TORCH_AVAILABLE:
                         # 计算损失
-                        rm_loss = rm_result.sum()
+                        adnn_loss = adnn_result.sum()
                         torch_loss = torch_result.sum()
                         
                         # 反向传播
-                        rm_loss.backward()
+                        adnn_loss.backward()
                         torch_loss.backward()
                         
                         # 比较梯度
-                        backward_passed = compare_values(rm_x.grad, torch_x.grad)
+                        backward_passed = compare_values(adnn_x.grad, torch_x.grad)
                     
                     passed = forward_passed and backward_passed and device_passed
                     
@@ -1170,16 +1170,16 @@ class TestShapeOperations(unittest.TestCase):
                     
                     # 根据设备创建源张量
                     if device == "cpu":
-                        rm_x = rm.tensor(np_x, requires_grad=True)
+                        adnn_x = adnn.tensor(np_x, requires_grad=True)
                     else:  # cuda
-                        rm_x = rm.tensor(np_x, requires_grad=True, device=device)
+                        adnn_x = adnn.tensor(np_x, requires_grad=True, device=device)
                     
                     # 创建目标张量
                     np_target = np.random.randn(*case["target_shape"])
                     if device == "cpu":
-                        rm_target = rm.tensor(np_target)
+                        adnn_target = adnn.tensor(np_target)
                     else:  # cuda
-                        rm_target = rm.tensor(np_target, device=device)
+                        adnn_target = adnn.tensor(np_target, device=device)
                     
                     # 根据设备创建PyTorch张量
                     if TORCH_AVAILABLE:
@@ -1194,32 +1194,32 @@ class TestShapeOperations(unittest.TestCase):
                         torch_target = None
                     
                     # 前向传播测试
-                    rm_result = rm_x.expand_as(rm_target)
+                    adnn_result = adnn_x.expand_as(adnn_target)
                     torch_result = None
                     if TORCH_AVAILABLE:
                         try:
                             torch_result = torch_x.expand_as(torch_target)
                         except RuntimeError:
-                            # 如果PyTorch报错，我们也期望Riemann报错
-                            self.fail(f"PyTorch expand_as失败但Riemann成功: {case_name}")
+                            # 如果PyTorch报错，我们也期望adnn报错
+                            self.fail(f"PyTorch expand_as失败但adnn成功: {case_name}")
                     
                     # 比较前向传播结果
-                    forward_passed = compare_values(rm_result, torch_result if TORCH_AVAILABLE else None)
+                    forward_passed = compare_values(adnn_result, torch_result if TORCH_AVAILABLE else None)
                     
                     # 检查设备一致性
-                    device_passed = rm_result.device == rm_x.device
+                    device_passed = adnn_result.device == adnn_x.device
                     
                     # 反向传播测试
                     backward_passed = True
                     if TORCH_AVAILABLE:
                         # 计算损失
-                        rm_loss = rm_result.sum()
+                        adnn_loss = adnn_result.sum()
                         torch_loss = torch_result.sum()
                         # 反向传播
-                        rm_loss.backward()
+                        adnn_loss.backward()
                         torch_loss.backward()
                         # 比较梯度
-                        backward_passed = compare_values(rm_x.grad, torch_x.grad)
+                        backward_passed = compare_values(adnn_x.grad, torch_x.grad)
                     
                     passed = forward_passed and backward_passed and device_passed
                     
@@ -1267,44 +1267,44 @@ class TestShapeOperations(unittest.TestCase):
                     
                     # 根据设备创建张量
                     if device == "cpu":
-                        rm_x = rm.tensor(np_x, requires_grad=True)
+                        adnn_x = adnn.tensor(np_x, requires_grad=True)
                         if TORCH_AVAILABLE:
                             torch_x = torch.tensor(np_x, requires_grad=True)
                         else:
                             torch_x = None
                     else:  # cuda
-                        rm_x = rm.tensor(np_x, requires_grad=True, device=device)
+                        adnn_x = adnn.tensor(np_x, requires_grad=True, device=device)
                         if TORCH_AVAILABLE:
                             torch_x = torch.tensor(np_x, requires_grad=True, device=device)
                         else:
                             torch_x = None
                     
                     # 前向传播测试
-                    rm_result = rm_x.permute(case["dims"])
+                    adnn_result = adnn_x.permute(case["dims"])
                     torch_result = None
                     if TORCH_AVAILABLE:
                         # 移除异常处理，直接调用
                         torch_result = torch_x.permute(case["dims"])
                     
                     # 比较前向传播结果
-                    forward_passed = compare_values(rm_result, torch_result if TORCH_AVAILABLE else None)
+                    forward_passed = compare_values(adnn_result, torch_result if TORCH_AVAILABLE else None)
                     
                     # 检查设备一致性
-                    device_passed = rm_result.device == rm_x.device
+                    device_passed = adnn_result.device == adnn_x.device
                     
                     # 反向传播测试
                     backward_passed = True
                     if TORCH_AVAILABLE:
                         # 计算损失
-                        rm_loss = rm_result.sum()
+                        adnn_loss = adnn_result.sum()
                         torch_loss = torch_result.sum()
                         
                         # 反向传播
-                        rm_loss.backward()
+                        adnn_loss.backward()
                         torch_loss.backward()
                         
                         # 比较梯度
-                        backward_passed = compare_values(rm_x.grad, torch_x.grad)
+                        backward_passed = compare_values(adnn_x.grad, torch_x.grad)
                     
                     passed = forward_passed and backward_passed and device_passed
                     
@@ -1351,45 +1351,45 @@ class TestShapeOperations(unittest.TestCase):
                     
                     # 根据设备创建张量
                     if device == "cpu":
-                        rm_x = rm.tensor(np_x, requires_grad=True)
+                        adnn_x = adnn.tensor(np_x, requires_grad=True)
                         if TORCH_AVAILABLE:
                             torch_x = torch.tensor(np_x, requires_grad=True)
                         else:
                             torch_x = None
                     else:  # cuda
-                        rm_x = rm.tensor(np_x, requires_grad=True, device=device)
+                        adnn_x = adnn.tensor(np_x, requires_grad=True, device=device)
                         if TORCH_AVAILABLE:
                             torch_x = torch.tensor(np_x, requires_grad=True, device=device)
                         else:
                             torch_x = None
                     
                     # 前向传播测试
-                    rm_result = rm_x.transpose(case["dim0"], case["dim1"])
+                    adnn_result = adnn_x.transpose(case["dim0"], case["dim1"])
                     torch_result = None
                     if TORCH_AVAILABLE:
                         try:
                             torch_result = torch_x.transpose(case["dim0"], case["dim1"])
                         except RuntimeError:
-                            # 如果PyTorch报错，我们也期望Riemann报错
-                            self.fail(f"PyTorch transpose失败但Riemann成功: {case_name}")
+                            # 如果PyTorch报错，我们也期望adnn报错
+                            self.fail(f"PyTorch transpose失败但adnn成功: {case_name}")
                     
                     # 比较前向传播结果
-                    forward_passed = compare_values(rm_result, torch_result if TORCH_AVAILABLE else None)
+                    forward_passed = compare_values(adnn_result, torch_result if TORCH_AVAILABLE else None)
                     
                     # 检查设备一致性
-                    device_passed = rm_result.device == rm_x.device
+                    device_passed = adnn_result.device == adnn_x.device
                     
                     # 反向传播测试
                     backward_passed = True
                     if TORCH_AVAILABLE:
                         # 计算损失
-                        rm_loss = rm_result.sum()
+                        adnn_loss = adnn_result.sum()
                         torch_loss = torch_result.sum()
                         # 反向传播
-                        rm_loss.backward()
+                        adnn_loss.backward()
                         torch_loss.backward()
                         # 比较梯度
-                        backward_passed = compare_values(rm_x.grad, torch_x.grad)
+                        backward_passed = compare_values(adnn_x.grad, torch_x.grad)
                     
                     passed = forward_passed and backward_passed and device_passed
                     
@@ -1414,7 +1414,7 @@ class TestShapeOperations(unittest.TestCase):
                     raise
 
     def test_transpose_property_T(self):
-        """测试.Riemann的.T转置属性（只测试Riemann实现，不使用PyTorch）"""
+        """测试.adnn的.T转置属性（只测试adnn实现，不使用PyTorch）"""
         test_cases = [
             {"name": "一维张量T", "shape": (5,)},
             {"name": "二维张量T", "shape": (3, 4)},
@@ -1437,18 +1437,18 @@ class TestShapeOperations(unittest.TestCase):
                     
                     # 根据设备创建张量
                     if device == "cpu":
-                        rm_x = rm.tensor(np_x, requires_grad=True)
+                        adnn_x = adnn.tensor(np_x, requires_grad=True)
                     else:  # cuda
-                        rm_x = rm.tensor(np_x, requires_grad=True, device=device)
+                        adnn_x = adnn.tensor(np_x, requires_grad=True, device=device)
                     
-                    # 前向传播测试 - 仅测试Riemann部分
-                    rm_result = rm_x.T
-                    forward_passed = rm_result is not None
+                    # 前向传播测试 - 仅测试adnn部分
+                    adnn_result = adnn_x.T
+                    forward_passed = adnn_result is not None
                     
                     # 反向传播测试
-                    rm_loss = rm_result.sum()
-                    rm_loss.backward()
-                    backward_passed = rm_x.grad is not None
+                    adnn_loss = adnn_result.sum()
+                    adnn_loss.backward()
+                    backward_passed = adnn_x.grad is not None
                     
                     passed = forward_passed and backward_passed
                     
@@ -1461,7 +1461,7 @@ class TestShapeOperations(unittest.TestCase):
                         if not passed:
                             print(f"  前向传播测试: {'通过' if forward_passed else '失败'}")
                             print(f"  反向传播测试: {'通过' if backward_passed else '失败'}")
-                            print(f"  Riemann形状: {rm_result.shape}")
+                            print(f"  adnn形状: {adnn_result.shape}")
                     
                     # 断言确保测试通过
                     self.assertTrue(passed, f"T属性测试失败: {case_name}")
@@ -1496,41 +1496,41 @@ class TestShapeOperations(unittest.TestCase):
                     
                     # 根据设备创建张量
                     if device == "cpu":
-                        rm_x = rm.tensor(np_x, requires_grad=True)
+                        adnn_x = adnn.tensor(np_x, requires_grad=True)
                         if TORCH_AVAILABLE:
                             torch_x = torch.tensor(np_x, requires_grad=True)
                         else:
                             torch_x = None
                     else:  # cuda
-                        rm_x = rm.tensor(np_x, requires_grad=True, device=device)
+                        adnn_x = adnn.tensor(np_x, requires_grad=True, device=device)
                         if TORCH_AVAILABLE:
                             torch_x = torch.tensor(np_x, requires_grad=True, device=device)
                         else:
                             torch_x = None
                     
                     # 前向传播测试
-                    rm_result = rm_x.mT
+                    adnn_result = adnn_x.mT
                     torch_result = None
                     if TORCH_AVAILABLE:
                         torch_result = torch_x.mT
                     
                     # 比较前向传播结果
-                    forward_passed = compare_values(rm_result, torch_result if TORCH_AVAILABLE else None)
+                    forward_passed = compare_values(adnn_result, torch_result if TORCH_AVAILABLE else None)
                     
                     # 检查设备一致性
-                    device_passed = rm_result.device == rm_x.device
+                    device_passed = adnn_result.device == adnn_x.device
                     
                     # 反向传播测试
                     backward_passed = True
                     if TORCH_AVAILABLE:
                         # 计算损失
-                        rm_loss = rm_result.sum()
+                        adnn_loss = adnn_result.sum()
                         torch_loss = torch_result.sum()
                         # 反向传播
-                        rm_loss.backward()
+                        adnn_loss.backward()
                         torch_loss.backward()
                         # 比较梯度
-                        backward_passed = compare_values(rm_x.grad, torch_x.grad)
+                        backward_passed = compare_values(adnn_x.grad, torch_x.grad)
                     
                     passed = forward_passed and backward_passed and device_passed
                     
@@ -1543,7 +1543,7 @@ class TestShapeOperations(unittest.TestCase):
                         if not passed and TORCH_AVAILABLE:
                             print(f"  前向传播比较: {'通过' if forward_passed else '失败'}")
                             print(f"  反向传播比较: {'通过' if backward_passed else '失败'}")
-                            print(f"  Riemann形状: {rm_result.shape}, PyTorch形状: {torch_result.shape if torch_result is not None else 'N/A'}")
+                            print(f"  adnn形状: {adnn_result.shape}, PyTorch形状: {torch_result.shape if torch_result is not None else 'N/A'}")
                     
                     # 断言确保测试通过
                     self.assertTrue(passed, f"mT属性测试失败: {case_name}")
@@ -1583,42 +1583,42 @@ class TestShapeOperations(unittest.TestCase):
                     
                     # 根据设备创建张量
                     if device == "cpu":
-                        rm_x = rm.tensor(np_x, requires_grad=True)
+                        adnn_x = adnn.tensor(np_x, requires_grad=True)
                         if TORCH_AVAILABLE:
                             torch_x = torch.tensor(np_x, requires_grad=True)
                         else:
                             torch_x = None
                     else:  # cuda
-                        rm_x = rm.tensor(np_x, requires_grad=True, device=device)
+                        adnn_x = adnn.tensor(np_x, requires_grad=True, device=device)
                         if TORCH_AVAILABLE:
                             torch_x = torch.tensor(np_x, requires_grad=True, device=device)
                         else:
                             torch_x = None
                     
                     # 前向传播测试
-                    rm_result = rm_x.flip(dims=case["dims"])
+                    adnn_result = adnn_x.flip(dims=case["dims"])
                     torch_result = None
                     if TORCH_AVAILABLE:
                         # PyTorch的flip接受dims参数
                         torch_result = torch_x.flip(dims=case["dims"])
                     
                     # 比较前向传播结果
-                    forward_passed = compare_values(rm_result, torch_result)
+                    forward_passed = compare_values(adnn_result, torch_result)
                     
                     # 检查设备一致性
-                    device_passed = rm_result.device == rm_x.device
+                    device_passed = adnn_result.device == adnn_x.device
                     
                     # 反向传播测试
                     backward_passed = True
                     if TORCH_AVAILABLE:
                         # 计算损失
-                        rm_loss = rm_result.sum()
+                        adnn_loss = adnn_result.sum()
                         torch_loss = torch_result.sum()
                         # 反向传播
-                        rm_loss.backward()
+                        adnn_loss.backward()
                         torch_loss.backward()
                         # 比较梯度
-                        backward_passed = compare_values(rm_x.grad, torch_x.grad)
+                        backward_passed = compare_values(adnn_x.grad, torch_x.grad)
                     
                     passed = forward_passed and backward_passed and device_passed
                     
@@ -1632,7 +1632,7 @@ class TestShapeOperations(unittest.TestCase):
                             print(f"  前向传播比较: {'通过' if forward_passed else '失败'}")
                             print(f"  反向传播比较: {'通过' if backward_passed else '失败'}")
                             print(f"  测试维度: {case['dims']}")
-                            print(f"  Riemann形状: {rm_result.shape}, PyTorch形状: {torch_result.shape if torch_result is not None else 'N/A'}")
+                            print(f"  adnn形状: {adnn_result.shape}, PyTorch形状: {torch_result.shape if torch_result is not None else 'N/A'}")
                     
                     # 断言确保测试通过
                     self.assertTrue(passed, f"flip测试失败: {case_name}")

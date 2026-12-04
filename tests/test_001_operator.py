@@ -8,18 +8,18 @@ import time
 # 添加src目录到Python路径
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..', 'src')))
 
-# 导入riemann模块
+# 导入adnn模块
 try:
-    import riemann as rm
-    from riemann import tensor, set_grad_enabled
-    from riemann.core import float32, float64, int32, int64, bool_ as riemann_bool, complex64, complex128
+    import adnn
+    from adnn import tensor, set_grad_enabled
+    from adnn.core import float32, float64, int32, int64, bool_ as adnn_bool, complex64, complex128
 except ImportError as e:
-    print(f"无法导入riemann模块: {e}")
+    print(f"无法导入adnn模块: {e}")
     print("请确保项目路径设置正确")
     sys.exit(1)
 
 # 检查CUDA是否可用
-CUDA_AVAILABLE = rm.cuda.is_available()
+CUDA_AVAILABLE = adnn.cuda.is_available()
 
 # 检查PyTorch是否可用
 try:
@@ -182,28 +182,28 @@ statistics = StatisticsCollector()
 # 检测是否作为脚本直接运行（仅控制脚本模式下的过程打印，统计在两种模式下均完整工作）
 IS_RUNNING_AS_SCRIPT = __name__ == '__main__'
 
-def compare_values(riemann_result, torch_result, test_name, rtol=1e-05, atol=1e-08):
-    """比较riemann和torch的结果是否一致"""
+def compare_values(adnn_result, torch_result, test_name, rtol=1e-05, atol=1e-08):
+    """比较adnn和torch的结果是否一致"""
     try:
         # 检查结果是否为None
-        if riemann_result is None and torch_result is None:
+        if adnn_result is None and torch_result is None:
             return True, None
-        elif riemann_result is None or torch_result is None:
+        elif adnn_result is None or torch_result is None:
             return False, "One result is None while the other is not"
         
         # 比较数据类型
-        riemann_dtype = riemann_result.dtype
+        adnn_dtype = adnn_result.dtype
         torch_dtype = torch_result.dtype
         
         # 特殊处理布尔类型
-        if np.issubdtype(riemann_dtype, np.bool_) and torch_dtype == torch.bool:
+        if np.issubdtype(adnn_dtype, np.bool_) and torch_dtype == torch.bool:
             dtype_match = True
         else:
-            dtype_match = str(riemann_dtype).lower() == str(torch_dtype).lower().replace('torch.', '')
+            dtype_match = str(adnn_dtype).lower() == str(torch_dtype).lower().replace('torch.', '')
         
         # 比较值
         np.testing.assert_allclose(
-            riemann_result.detach().cpu().numpy(),
+            adnn_result.detach().cpu().numpy(),
             torch_result.detach().cpu().numpy(),
             rtol=rtol,
             atol=atol,
@@ -260,13 +260,13 @@ class TestOperatorFunctions(unittest.TestCase):
             (int64, torch.int64)
         ]
         
-        for riemann_dtype, torch_dtype in dtypes:
+        for adnn_dtype, torch_dtype in dtypes:
             # 跳过不支持梯度的类型
-            requires_grad = np.issubdtype(riemann_dtype, np.floating)
+            requires_grad = np.issubdtype(adnn_dtype, np.floating)
             
             # 创建测试数据
-            data1 = np.array([[1.0, 2.0], [3.0, 4.0]], dtype=riemann_dtype)
-            data2 = np.array([[5.0, 6.0], [7.0, 8.0]], dtype=riemann_dtype)
+            data1 = np.array([[1.0, 2.0], [3.0, 4.0]], dtype=adnn_dtype)
+            data2 = np.array([[5.0, 6.0], [7.0, 8.0]], dtype=adnn_dtype)
             
             # 在所有设备上测试
             for device in device_list:
@@ -285,44 +285,44 @@ class TestOperatorFunctions(unittest.TestCase):
                 # 测试加法
                 add_result = x + y
                 tadd_result = tx + ty
-                success, error = compare_values(add_result, tadd_result, f"Addition {riemann_dtype} (device: {device_name})")
-                print_test_result(f"Addition {riemann_dtype} (device: {device_name})", success, error)
+                success, error = compare_values(add_result, tadd_result, f"Addition {adnn_dtype} (device: {device_name})")
+                print_test_result(f"Addition {adnn_dtype} (device: {device_name})", success, error)
                 
                 # 测试减法
                 sub_result = x - y
                 tsub_result = tx - ty
-                success, error = compare_values(sub_result, tsub_result, f"Subtraction {riemann_dtype} (device: {device_name})")
-                print_test_result(f"Subtraction {riemann_dtype} (device: {device_name})", success, error)
+                success, error = compare_values(sub_result, tsub_result, f"Subtraction {adnn_dtype} (device: {device_name})")
+                print_test_result(f"Subtraction {adnn_dtype} (device: {device_name})", success, error)
                 
                 # 测试乘法
                 mul_result = x * y
                 tmul_result = tx * ty
-                success, error = compare_values(mul_result, tmul_result, f"Multiplication {riemann_dtype} (device: {device_name})")
-                print_test_result(f"Multiplication {riemann_dtype} (device: {device_name})", success, error)
+                success, error = compare_values(mul_result, tmul_result, f"Multiplication {adnn_dtype} (device: {device_name})")
+                print_test_result(f"Multiplication {adnn_dtype} (device: {device_name})", success, error)
                 
                 # 测试除法
                 div_result = x / y
                 tdiv_result = tx / ty
-                success, error = compare_values(div_result, tdiv_result, f"Division {riemann_dtype} (device: {device_name})")
-                print_test_result(f"Division {riemann_dtype} (device: {device_name})", success, error)
+                success, error = compare_values(div_result, tdiv_result, f"Division {adnn_dtype} (device: {device_name})")
+                print_test_result(f"Division {adnn_dtype} (device: {device_name})", success, error)
                 
                 # 测试取负号
                 neg_result = -x
                 tneg_result = -tx
-                success, error = compare_values(neg_result, tneg_result, f"Negation {riemann_dtype} (device: {device_name})")
-                print_test_result(f"Negation {riemann_dtype} (device: {device_name})", success, error)
+                success, error = compare_values(neg_result, tneg_result, f"Negation {adnn_dtype} (device: {device_name})")
+                print_test_result(f"Negation {adnn_dtype} (device: {device_name})", success, error)
                 
                 # 测试取正号
                 pos_result = +x
                 tpos_result = +tx
-                success, error = compare_values(pos_result, tpos_result, f"Positive {riemann_dtype} (device: {device_name})")
-                print_test_result(f"Positive {riemann_dtype} (device: {device_name})", success, error)
+                success, error = compare_values(pos_result, tpos_result, f"Positive {adnn_dtype} (device: {device_name})")
+                print_test_result(f"Positive {adnn_dtype} (device: {device_name})", success, error)
                 
                 # 测试幂运算
                 pow_result = x ** y
                 tpow_result = tx ** ty
-                success, error = compare_values(pow_result, tpow_result, f"Power {riemann_dtype} (device: {device_name})")
-                print_test_result(f"Power {riemann_dtype} (device: {device_name})", success, error)
+                success, error = compare_values(pow_result, tpow_result, f"Power {adnn_dtype} (device: {device_name})")
+                print_test_result(f"Power {adnn_dtype} (device: {device_name})", success, error)
                 
                 # 测试梯度（仅对浮点类型）
                 if requires_grad:
@@ -337,35 +337,35 @@ class TestOperatorFunctions(unittest.TestCase):
                     tadd_result = tx + ty
                     tadd_result.sum().backward()
                     
-                    success_x_grad, error_x_grad = compare_values(x.grad, tx.grad, f"Addition gradient x {riemann_dtype} (device: {device_name})")
-                    success_y_grad, error_y_grad = compare_values(y.grad, ty.grad, f"Addition gradient y {riemann_dtype} (device: {device_name})")
+                    success_x_grad, error_x_grad = compare_values(x.grad, tx.grad, f"Addition gradient x {adnn_dtype} (device: {device_name})")
+                    success_y_grad, error_y_grad = compare_values(y.grad, ty.grad, f"Addition gradient y {adnn_dtype} (device: {device_name})")
                     
-                    print_test_result(f"Addition gradient x {riemann_dtype} (device: {device_name})", success_x_grad, error_x_grad)
-                    print_test_result(f"Addition gradient y {riemann_dtype} (device: {device_name})", success_y_grad, error_y_grad)
+                    print_test_result(f"Addition gradient x {adnn_dtype} (device: {device_name})", success_x_grad, error_x_grad)
+                    print_test_result(f"Addition gradient y {adnn_dtype} (device: {device_name})", success_y_grad, error_y_grad)
     
     def test_pow_non_tensor_base(self):
         """测试幂运算底数为非张量的场景：python标量、numpy标量、numpy数组、list（前向值与指数梯度）"""
-        for riemann_dtype, torch_dtype in [(float32, torch.float32), (float64, torch.float64)]:
-            exp_data = np.array([[1.5, 2.0], [2.5, 3.0]], dtype=riemann_dtype)
-            arr_data = np.array([[2.0, 3.0], [4.0, 5.0]], dtype=riemann_dtype)
+        for adnn_dtype, torch_dtype in [(float32, torch.float32), (float64, torch.float64)]:
+            exp_data = np.array([[1.5, 2.0], [2.5, 3.0]], dtype=adnn_dtype)
+            arr_data = np.array([[2.0, 3.0], [4.0, 5.0]], dtype=adnn_dtype)
             
             for device in device_list:
                 pytorch_device = torch.device(device)
                 device_name = device
                 
-                # (riemann底数, torch底数)
+                # (adnn底数, torch底数)
                 bases = [
                     (2, 2),                 # python int
                     (2.5, 2.5),             # python float
                     (np.float32(2.0), 2.0), # numpy标量
                 ]
-                if riemann_dtype == np.float64:
+                if adnn_dtype == np.float64:
                     # np.float64标量在numpy中按float64提升，放进float64轮次避免梯度dtype警告
                     bases.append((np.float64(2.0), 2.0))
                 if device_name == 'cpu':
                     # cupy不接受numpy数组作为操作数，数组/list底数只在CPU上覆盖
                     bases.append((arr_data, arr_data))
-                    if riemann_dtype == np.float64:
+                    if adnn_dtype == np.float64:
                         bases.append((arr_data.tolist(), arr_data))
                 
                 for base, torch_base in bases:
@@ -379,14 +379,14 @@ class TestOperatorFunctions(unittest.TestCase):
                     else:
                         tbase = torch_base
                     tresult = tbase ** texp
-                    test_name = f"Power non-tensor base [{type(base).__name__}] {riemann_dtype} (device: {device_name})"
+                    test_name = f"Power non-tensor base [{type(base).__name__}] {adnn_dtype} (device: {device_name})"
                     success, error = compare_values(result, tresult, test_name)
                     print_test_result(test_name, success, error)
                     
                     # 反向：验证指数张量的梯度
                     result.sum().backward()
                     tresult.sum().backward()
-                    test_name = f"Power non-tensor base gradient [{type(base).__name__}] {riemann_dtype} (device: {device_name})"
+                    test_name = f"Power non-tensor base gradient [{type(base).__name__}] {adnn_dtype} (device: {device_name})"
                     success, error = compare_values(exp.grad, texp.grad, test_name)
                     print_test_result(test_name, success, error)
 
@@ -397,10 +397,10 @@ class TestOperatorFunctions(unittest.TestCase):
             np.complex64(2.0 + 1.0j), np.complex128(2.0 + 1.0j),
         ]
         if CUDA_AVAILABLE:
-            scalar_values.extend([rm.cuda.cp.float32(2.5), rm.cuda.cp.complex64(2.0 + 1.0j)])
+            scalar_values.extend([adnn.cuda.cp.float32(2.5), adnn.cuda.cp.complex64(2.0 + 1.0j)])
 
         for value in scalar_values:
-            result = rm.conj(value)
+            result = adnn.conj(value)
             self.assertIs(type(result), type(value))
             self.assertEqual(result, value.conjugate())
 
@@ -411,7 +411,7 @@ class TestOperatorFunctions(unittest.TestCase):
                 right = np.complex64(2.0 + 1.0j)
                 y = x / right if use_div else x * right
                 output_grad = tensor(1.0 + 0.0j, dtype=complex64, device=device)
-                grad = rm.autograd.grad(y.sum(), x, grad_outputs=output_grad)[0]
+                grad = adnn.autograd.grad(y.sum(), x, grad_outputs=output_grad)[0]
                 expected = 1.0 / np.conj(right) if use_div else np.conj(right)
                 np.testing.assert_allclose(
                     grad.detach().cpu().numpy(),
@@ -422,22 +422,22 @@ class TestOperatorFunctions(unittest.TestCase):
 
     def test_pow_non_tensor_base_second_order(self):
         """测试非TN底数时指数的一阶、二阶梯度及设备一致性"""
-        for riemann_dtype, torch_dtype in [(float32, torch.float32), (float64, torch.float64)]:
+        for adnn_dtype, torch_dtype in [(float32, torch.float32), (float64, torch.float64)]:
             for device in device_list:
                 bases = [2, 2.5, np.float32(2.5)]
-                if riemann_dtype == float64:
+                if adnn_dtype == float64:
                     bases.append(np.float64(2.5))
                 if device == 'cpu':
-                    bases.append(np.array([2.0, 3.0], dtype=riemann_dtype))
-                    if riemann_dtype == float64:
+                    bases.append(np.array([2.0, 3.0], dtype=adnn_dtype))
+                    if adnn_dtype == float64:
                         bases.append([2.0, 3.0])
 
                 for base in bases:
-                    x = tensor([1.0, 2.0], dtype=riemann_dtype,
+                    x = tensor([1.0, 2.0], dtype=adnn_dtype,
                                device=device, requires_grad=True)
                     y = base ** x
-                    grad1 = rm.autograd.grad(y.sum(), x, create_graph=True)[0]
-                    grad2 = rm.autograd.grad(grad1.sum(), x)[0]
+                    grad1 = adnn.autograd.grad(y.sum(), x, create_graph=True)[0]
+                    grad2 = adnn.autograd.grad(grad1.sum(), x)[0]
                     self.assertEqual(grad1.device, x.device)
 
                     tx = torch.tensor([1.0, 2.0], dtype=torch_dtype,
@@ -447,7 +447,7 @@ class TestOperatorFunctions(unittest.TestCase):
                     tgrad1 = torch.autograd.grad(ty.sum(), tx, create_graph=True)[0]
                     tgrad2 = torch.autograd.grad(tgrad1.sum(), tx)[0]
 
-                    test_name = f"Power non-tensor base second-order [{type(base).__name__}] {riemann_dtype} ({device})"
+                    test_name = f"Power non-tensor base second-order [{type(base).__name__}] {adnn_dtype} ({device})"
                     success, error = compare_values(grad1, tgrad1, test_name)
                     self.assertTrue(success, error)
                     success, error = compare_values(grad2, tgrad2, test_name)
@@ -459,7 +459,7 @@ class TestOperatorFunctions(unittest.TestCase):
         for exponent in exponents:
             x = tensor([1.5, 2.0, 2.5], dtype=float64, requires_grad=True)
             y = x ** exponent
-            grad = rm.autograd.grad(y.sum(), x)[0]
+            grad = adnn.autograd.grad(y.sum(), x)[0]
 
             tx = torch.tensor([1.5, 2.0, 2.5], dtype=torch.float64, requires_grad=True)
             texponent = torch.tensor(list(exponent), dtype=torch.float64)
@@ -472,7 +472,7 @@ class TestOperatorFunctions(unittest.TestCase):
 
     def test_binary_graph_keeps_original_operands(self):
         """二元算子始终按原始左右顺序保存两个操作数及对应梯度函数"""
-        binary_ops = [rm.add, rm.sub, rm.mul, rm.div, rm.pow, rm.floor_divide, rm.remainder]
+        binary_ops = [adnn.add, adnn.sub, adnn.mul, adnn.div, adnn.pow, adnn.floor_divide, adnn.remainder]
         for device in device_list:
             for op in binary_ops:
                 x = tensor([1.0, 2.0], dtype=float32, device=device, requires_grad=True)
@@ -490,7 +490,7 @@ class TestOperatorFunctions(unittest.TestCase):
                         self.assertIsNotNone(result._grad_rule)
                         self.assertEqual(result.parms, ())
                         for actual, expected in zip(result.fromvars, expected_sources):
-                            if isinstance(expected, rm.TN):
+                            if isinstance(expected, adnn.TN):
                                 self.assertIs(actual, expected)
                             else:
                                 self.assertEqual(actual, expected)
@@ -499,20 +499,20 @@ class TestOperatorFunctions(unittest.TestCase):
     def test_binary_non_tensor_container_broadcast_grad(self):
         """非TN容器位于左右两侧时，广播反向均与torch一致"""
         op_cases = [
-            (rm.add, torch.add),
-            (rm.sub, torch.sub),
-            (rm.mul, torch.mul),
-            (rm.div, torch.div),
-            (rm.pow, torch.pow),
-            (rm.remainder, torch.remainder),
+            (adnn.add, torch.add),
+            (adnn.sub, torch.sub),
+            (adnn.mul, torch.mul),
+            (adnn.div, torch.div),
+            (adnn.pow, torch.pow),
+            (adnn.remainder, torch.remainder),
         ]
         x_data = np.array([[2.0], [3.0]], dtype=np.float64)
         constant_values = [5.0, 7.0]
         for device in device_list:
             # 保持前向不转换非TN：CPU使用list，CUDA使用CuPy原生数组
-            constant_data = constant_values if device == 'cpu' else rm.cuda.cp.asarray(
-                constant_values, dtype=rm.cuda.cp.float64)
-            for rm_op, torch_op in op_cases:
+            constant_data = constant_values if device == 'cpu' else adnn.cuda.cp.asarray(
+                constant_values, dtype=adnn.cuda.cp.float64)
+            for adnn_op, torch_op in op_cases:
                 for constant_on_left in (False, True):
                     x = tensor(x_data, dtype=float64, device=device, requires_grad=True)
                     tx = torch.tensor(x_data, dtype=torch.float64,
@@ -520,24 +520,24 @@ class TestOperatorFunctions(unittest.TestCase):
                     tconstant = torch.tensor(constant_values, dtype=torch.float64,
                                              device=torch.device(device))
                     if constant_on_left:
-                        result = rm_op(constant_data, x)
+                        result = adnn_op(constant_data, x)
                         tresult = torch_op(tconstant, tx)
                     else:
-                        result = rm_op(x, constant_data)
+                        result = adnn_op(x, constant_data)
                         tresult = torch_op(tx, tconstant)
                     result.sum().backward()
                     tresult.sum().backward()
 
                     side = "left" if constant_on_left else "right"
-                    test_name = f"Binary container gradient {rm_op.__name__} {side} ({device})"
+                    test_name = f"Binary container gradient {adnn_op.__name__} {side} ({device})"
                     success, error = compare_values(x.grad, tx.grad, test_name)
                     print_test_result(test_name, success, error)
 
     def test_binary_fused_backward_hook(self):
         """加减乘除和pow的标准backward实际调用融合钩子，且梯度结果保持正确"""
-        op_cases = [(rm.add, torch.add), (rm.sub, torch.sub),
-                    (rm.mul, torch.mul), (rm.div, torch.div),
-                    (rm.pow, torch.pow)]
+        op_cases = [(adnn.add, torch.add), (adnn.sub, torch.sub),
+                    (adnn.mul, torch.mul), (adnn.div, torch.div),
+                    (adnn.pow, torch.pow)]
         x_data = np.array([2.0, 3.0], dtype=np.float64)
         y_data = np.array([5.0, 7.0], dtype=np.float64)
         for device in device_list:
@@ -571,8 +571,8 @@ class TestOperatorFunctions(unittest.TestCase):
         x = tensor(2.0, requires_grad=True)
         y = tensor(3.0, requires_grad=True)
         z = tensor(0.0, requires_grad=True)
-        mul_result = rm.mul(x, y)
-        result = rm.attach_zero_grad_sources(mul_result, [z])
+        mul_result = adnn.mul(x, y)
+        result = adnn.attach_zero_grad_sources(mul_result, [z])
         result.backward()
         self.assertEqual(z.grad.item(), 0.0)
         self.assertEqual(x.grad.item(), 3.0)
@@ -582,22 +582,22 @@ class TestOperatorFunctions(unittest.TestCase):
 
     def test_infer_dtype_in_binoper_torch_rules(self):
         """测试二元运算的弱标量规则及NumPy/CuPy数组dtype保留规则"""
-        from riemann.core.dtype import infer_dtype_in_binoper
+        from adnn.core.dtype import infer_dtype_in_binoper
 
         cases = [
             (2, float32, float32),
             (2.0, complex64, complex64),
             (2, int32, int32),
-            (2.0, int64, rm.get_default_dtype()),
+            (2.0, int64, adnn.get_default_dtype()),
             (np.int64(2), float32, float32),
             (np.float32(2), np.dtype('float16'), np.dtype('float16')),
-            (np.float64(2), int64, rm.get_default_dtype()),
-            (np.complex128(2.0j), float32, rm.get_default_complex()),
+            (np.float64(2), int64, adnn.get_default_dtype()),
+            (np.complex128(2.0j), float32, adnn.get_default_complex()),
             (np.float64(2), complex64, complex64),
             (np.asarray(2.0, dtype=np.float64), float32, float64),
             (np.asarray(2.0, dtype=np.float64), complex64, float64),
             (np.asarray(2.0j, dtype=np.complex128), complex64, complex128),
-            ([2.0], complex64, rm.get_default_dtype()),
+            ([2.0], complex64, adnn.get_default_dtype()),
         ]
         for value, tensor_dtype, expected in cases:
             actual = infer_dtype_in_binoper(value, tensor_dtype)
@@ -613,14 +613,14 @@ class TestOperatorFunctions(unittest.TestCase):
             (float64, torch.float64),
             (int32, torch.int32),
             (int64, torch.int64),
-            (riemann_bool, torch.bool)
+            (adnn_bool, torch.bool)
         ]
         
-        for riemann_dtype, torch_dtype in dtypes:
+        for adnn_dtype, torch_dtype in dtypes:
             # 创建测试数据
-            data1 = np.array([[1.0, 2.0], [3.0, 4.0]], dtype=riemann_dtype)
-            data2 = np.array([[2.0, 2.0], [2.0, 4.0]], dtype=riemann_dtype)
-            data3 = np.array([[1.0, 2.0], [3.0, 5.0]], dtype=riemann_dtype)  # 与data1部分不同
+            data1 = np.array([[1.0, 2.0], [3.0, 4.0]], dtype=adnn_dtype)
+            data2 = np.array([[2.0, 2.0], [2.0, 4.0]], dtype=adnn_dtype)
+            data3 = np.array([[1.0, 2.0], [3.0, 5.0]], dtype=adnn_dtype)  # 与data1部分不同
             
             # 创建张量
             x = tensor(data1)
@@ -635,63 +635,63 @@ class TestOperatorFunctions(unittest.TestCase):
             # 测试大于
             gt_result = x > y
             tgt_result = tx > ty
-            success, error = compare_values(gt_result, tgt_result, f"Greater than {riemann_dtype}")
-            print_test_result(f"Greater than {riemann_dtype}", success, error)
+            success, error = compare_values(gt_result, tgt_result, f"Greater than {adnn_dtype}")
+            print_test_result(f"Greater than {adnn_dtype}", success, error)
             
             # 测试大于等于
             ge_result = x >= y
             tge_result = tx >= ty
-            success, error = compare_values(ge_result, tge_result, f"Greater or equal {riemann_dtype}")
-            print_test_result(f"Greater or equal {riemann_dtype}", success, error)
+            success, error = compare_values(ge_result, tge_result, f"Greater or equal {adnn_dtype}")
+            print_test_result(f"Greater or equal {adnn_dtype}", success, error)
             
             # 测试小于
             lt_result = x < y
             tlt_result = tx < ty
-            success, error = compare_values(lt_result, tlt_result, f"Less than {riemann_dtype}")
-            print_test_result(f"Less than {riemann_dtype}", success, error)
+            success, error = compare_values(lt_result, tlt_result, f"Less than {adnn_dtype}")
+            print_test_result(f"Less than {adnn_dtype}", success, error)
             
             # 测试小于等于
             le_result = x <= y
             tle_result = tx <= ty
-            success, error = compare_values(le_result, tle_result, f"Less or equal {riemann_dtype}")
-            print_test_result(f"Less or equal {riemann_dtype}", success, error)
+            success, error = compare_values(le_result, tle_result, f"Less or equal {adnn_dtype}")
+            print_test_result(f"Less or equal {adnn_dtype}", success, error)
             
             # 测试等于操作符（基本场景）
             eq_result = x == y
             teq_result = tx == ty
-            success, error = compare_values(eq_result, teq_result, f"Equal {riemann_dtype}")
-            print_test_result(f"Equal {riemann_dtype}", success, error)
+            success, error = compare_values(eq_result, teq_result, f"Equal {adnn_dtype}")
+            print_test_result(f"Equal {adnn_dtype}", success, error)
             
             # 测试等于操作符（相等张量场景）
             try:
                 eq_result = (x == x)  # 自己与自己比较
                 teq_result = (tx == tx)
-                success_eq, error_eq = compare_values(eq_result, teq_result, f"Equal operator (equal tensors) {riemann_dtype}")
-                print_test_result(f"Equal operator (equal tensors) {riemann_dtype}", success_eq, error_eq)
+                success_eq, error_eq = compare_values(eq_result, teq_result, f"Equal operator (equal tensors) {adnn_dtype}")
+                print_test_result(f"Equal operator (equal tensors) {adnn_dtype}", success_eq, error_eq)
                 
                 # 测试等于操作符（不相等张量场景）
                 eq_result = (x == z)
                 teq_result = (tx == tz)
-                success_eq, error_eq = compare_values(eq_result, teq_result, f"Equal operator (unequal tensors) {riemann_dtype}")
-                print_test_result(f"Equal operator (unequal tensors) {riemann_dtype}", success_eq, error_eq)
+                success_eq, error_eq = compare_values(eq_result, teq_result, f"Equal operator (unequal tensors) {adnn_dtype}")
+                print_test_result(f"Equal operator (unequal tensors) {adnn_dtype}", success_eq, error_eq)
                 
             except Exception as e:
-                print_test_result(f"Equal operator exception {riemann_dtype}", False, str(e))
+                print_test_result(f"Equal operator exception {adnn_dtype}", False, str(e))
             
             # 测试不等于操作符（基本场景）
             ne_result = x != y
             tne_result = tx != ty
-            success, error = compare_values(ne_result, tne_result, f"Not equal {riemann_dtype}")
-            print_test_result(f"Not equal {riemann_dtype}", success, error)
+            success, error = compare_values(ne_result, tne_result, f"Not equal {adnn_dtype}")
+            print_test_result(f"Not equal {adnn_dtype}", success, error)
             
             # 测试不等于操作符（更多场景）
             try:
                 ne_result = (x != z)
                 tne_result = (tx != tz)
-                success, error = compare_values(ne_result, tne_result, f"Not equal operator {riemann_dtype}")
-                print_test_result(f"Not equal operator {riemann_dtype}", success, error)
+                success, error = compare_values(ne_result, tne_result, f"Not equal operator {adnn_dtype}")
+                print_test_result(f"Not equal operator {adnn_dtype}", success, error)
             except Exception as e:
-                print_test_result(f"Not equal operator exception {riemann_dtype}", False, str(e))
+                print_test_result(f"Not equal operator exception {adnn_dtype}", False, str(e))
         # 输出分隔空行
         print()
 
@@ -703,12 +703,12 @@ class TestOperatorFunctions(unittest.TestCase):
             (complex128, torch.complex128)
         ]
         
-        for riemann_dtype, torch_dtype in dtypes:
+        for adnn_dtype, torch_dtype in dtypes:
             requires_grad = True
             
             # 创建测试数据（复数数据）
-            data1 = np.array([[1.0+2.0j, 3.0+4.0j], [5.0+6.0j, 7.0+8.0j]], dtype=riemann_dtype)
-            data2 = np.array([[2.0+1.0j, 4.0+3.0j], [6.0+5.0j, 8.0+7.0j]], dtype=riemann_dtype)
+            data1 = np.array([[1.0+2.0j, 3.0+4.0j], [5.0+6.0j, 7.0+8.0j]], dtype=adnn_dtype)
+            data2 = np.array([[2.0+1.0j, 4.0+3.0j], [6.0+5.0j, 8.0+7.0j]], dtype=adnn_dtype)
             
             # 遍历所有设备（CPU和CUDA）
             for device in device_list:
@@ -726,32 +726,32 @@ class TestOperatorFunctions(unittest.TestCase):
                 # 测试加法
                 add_result = x + y
                 tadd_result = tx + ty
-                success, error = compare_values(add_result, tadd_result, f"Complex Addition {riemann_dtype} (device: {device_name})")
-                print_test_result(f"Complex Addition {riemann_dtype} (device: {device_name})", success, error)
+                success, error = compare_values(add_result, tadd_result, f"Complex Addition {adnn_dtype} (device: {device_name})")
+                print_test_result(f"Complex Addition {adnn_dtype} (device: {device_name})", success, error)
                 
                 # 测试减法
                 sub_result = x - y
                 tsub_result = tx - ty
-                success, error = compare_values(sub_result, tsub_result, f"Complex Subtraction {riemann_dtype} (device: {device_name})")
-                print_test_result(f"Complex Subtraction {riemann_dtype} (device: {device_name})", success, error)
+                success, error = compare_values(sub_result, tsub_result, f"Complex Subtraction {adnn_dtype} (device: {device_name})")
+                print_test_result(f"Complex Subtraction {adnn_dtype} (device: {device_name})", success, error)
                 
                 # 测试乘法
                 mul_result = x * y
                 tmul_result = tx * ty
-                success, error = compare_values(mul_result, tmul_result, f"Complex Multiplication {riemann_dtype} (device: {device_name})")
-                print_test_result(f"Complex Multiplication {riemann_dtype} (device: {device_name})", success, error)
+                success, error = compare_values(mul_result, tmul_result, f"Complex Multiplication {adnn_dtype} (device: {device_name})")
+                print_test_result(f"Complex Multiplication {adnn_dtype} (device: {device_name})", success, error)
                 
                 # 测试除法
                 div_result = x / y
                 tdiv_result = tx / ty
-                success, error = compare_values(div_result, tdiv_result, f"Complex Division {riemann_dtype} (device: {device_name})")
-                print_test_result(f"Complex Division {riemann_dtype} (device: {device_name})", success, error)
+                success, error = compare_values(div_result, tdiv_result, f"Complex Division {adnn_dtype} (device: {device_name})")
+                print_test_result(f"Complex Division {adnn_dtype} (device: {device_name})", success, error)
                 
                 # 测试幂运算
                 power_result = x ** 2.0  # 复数的平方
                 tpower_result = tx ** 2.0
-                success, error = compare_values(power_result, tpower_result, f"Complex Power {riemann_dtype} (device: {device_name})")
-                print_test_result(f"Complex Power {riemann_dtype} (device: {device_name})", success, error)
+                success, error = compare_values(power_result, tpower_result, f"Complex Power {adnn_dtype} (device: {device_name})")
+                print_test_result(f"Complex Power {adnn_dtype} (device: {device_name})", success, error)
                 
                 # 测试梯度 - 使用实部进行反向传播
                 if requires_grad:
@@ -768,11 +768,11 @@ class TestOperatorFunctions(unittest.TestCase):
                     tadd_result.real.sum().backward()
                     
                     # 比较梯度
-                    success_x_grad, error_x_grad = compare_values(x.grad, tx.grad, f"Complex Addition gradient x {riemann_dtype} (device: {device_name})")
-                    success_y_grad, error_y_grad = compare_values(y.grad, ty.grad, f"Complex Addition gradient y {riemann_dtype} (device: {device_name})")
+                    success_x_grad, error_x_grad = compare_values(x.grad, tx.grad, f"Complex Addition gradient x {adnn_dtype} (device: {device_name})")
+                    success_y_grad, error_y_grad = compare_values(y.grad, ty.grad, f"Complex Addition gradient y {adnn_dtype} (device: {device_name})")
                     
-                    print_test_result(f"Complex Addition gradient x {riemann_dtype} (device: {device_name})", success_x_grad, error_x_grad)
-                    print_test_result(f"Complex Addition gradient y {riemann_dtype} (device: {device_name})", success_y_grad, error_y_grad)
+                    print_test_result(f"Complex Addition gradient x {adnn_dtype} (device: {device_name})", success_x_grad, error_x_grad)
+                    print_test_result(f"Complex Addition gradient y {adnn_dtype} (device: {device_name})", success_y_grad, error_y_grad)
                     
                     # 减法梯度测试
                     x.grad = None
@@ -787,11 +787,11 @@ class TestOperatorFunctions(unittest.TestCase):
                     tsub_result.real.sum().backward()
                     
                     # 比较梯度
-                    success_x_grad, error_x_grad = compare_values(x.grad, tx.grad, f"Complex Subtraction gradient x {riemann_dtype} (device: {device_name})")
-                    success_y_grad, error_y_grad = compare_values(y.grad, ty.grad, f"Complex Subtraction gradient y {riemann_dtype} (device: {device_name})")
+                    success_x_grad, error_x_grad = compare_values(x.grad, tx.grad, f"Complex Subtraction gradient x {adnn_dtype} (device: {device_name})")
+                    success_y_grad, error_y_grad = compare_values(y.grad, ty.grad, f"Complex Subtraction gradient y {adnn_dtype} (device: {device_name})")
                     
-                    print_test_result(f"Complex Subtraction gradient x {riemann_dtype} (device: {device_name})", success_x_grad, error_x_grad)
-                    print_test_result(f"Complex Subtraction gradient y {riemann_dtype} (device: {device_name})", success_y_grad, error_y_grad)
+                    print_test_result(f"Complex Subtraction gradient x {adnn_dtype} (device: {device_name})", success_x_grad, error_x_grad)
+                    print_test_result(f"Complex Subtraction gradient y {adnn_dtype} (device: {device_name})", success_y_grad, error_y_grad)
                     
                     # 乘法梯度测试
                     x.grad = None
@@ -806,11 +806,11 @@ class TestOperatorFunctions(unittest.TestCase):
                     tmul_result.real.sum().backward()
                     
                     # 比较梯度
-                    success_x_grad, error_x_grad = compare_values(x.grad, tx.grad, f"Complex Multiplication gradient x {riemann_dtype} (device: {device_name})")
-                    success_y_grad, error_y_grad = compare_values(y.grad, ty.grad, f"Complex Multiplication gradient y {riemann_dtype} (device: {device_name})")
+                    success_x_grad, error_x_grad = compare_values(x.grad, tx.grad, f"Complex Multiplication gradient x {adnn_dtype} (device: {device_name})")
+                    success_y_grad, error_y_grad = compare_values(y.grad, ty.grad, f"Complex Multiplication gradient y {adnn_dtype} (device: {device_name})")
                     
-                    print_test_result(f"Complex Multiplication gradient x {riemann_dtype} (device: {device_name})", success_x_grad, error_x_grad)
-                    print_test_result(f"Complex Multiplication gradient y {riemann_dtype} (device: {device_name})", success_y_grad, error_y_grad)
+                    print_test_result(f"Complex Multiplication gradient x {adnn_dtype} (device: {device_name})", success_x_grad, error_x_grad)
+                    print_test_result(f"Complex Multiplication gradient y {adnn_dtype} (device: {device_name})", success_y_grad, error_y_grad)
                     
                     # 除法梯度测试
                     x.grad = None
@@ -825,11 +825,11 @@ class TestOperatorFunctions(unittest.TestCase):
                     tdiv_result.real.sum().backward()
                     
                     # 比较梯度
-                    success_x_grad, error_x_grad = compare_values(x.grad, tx.grad, f"Complex Division gradient x {riemann_dtype} (device: {device_name})")
-                    success_y_grad, error_y_grad = compare_values(y.grad, ty.grad, f"Complex Division gradient y {riemann_dtype} (device: {device_name})")
+                    success_x_grad, error_x_grad = compare_values(x.grad, tx.grad, f"Complex Division gradient x {adnn_dtype} (device: {device_name})")
+                    success_y_grad, error_y_grad = compare_values(y.grad, ty.grad, f"Complex Division gradient y {adnn_dtype} (device: {device_name})")
                     
-                    print_test_result(f"Complex Division gradient x {riemann_dtype} (device: {device_name})", success_x_grad, error_x_grad)
-                    print_test_result(f"Complex Division gradient y {riemann_dtype} (device: {device_name})", success_y_grad, error_y_grad)
+                    print_test_result(f"Complex Division gradient x {adnn_dtype} (device: {device_name})", success_x_grad, error_x_grad)
+                    print_test_result(f"Complex Division gradient y {adnn_dtype} (device: {device_name})", success_y_grad, error_y_grad)
                     
                     # 幂运算梯度测试 - 对x的梯度
                     x.grad = None
@@ -844,17 +844,17 @@ class TestOperatorFunctions(unittest.TestCase):
                     tpower_result.real.sum().backward()
                     
                     # 比较梯度
-                    success_x_grad, error_x_grad = compare_values(x.grad, tx.grad, f"Complex Power gradient x {riemann_dtype} (device: {device_name})")
-                    print_test_result(f"Complex Power gradient x {riemann_dtype} (device: {device_name})", success_x_grad, error_x_grad)
+                    success_x_grad, error_x_grad = compare_values(x.grad, tx.grad, f"Complex Power gradient x {adnn_dtype} (device: {device_name})")
+                    print_test_result(f"Complex Power gradient x {adnn_dtype} (device: {device_name})", success_x_grad, error_x_grad)
                     
                     # 幂运算梯度测试 - 对y的梯度
                     # 使用不同的测试数据来更清晰地测试对y的梯度
-                    x2 = tensor(np.array([[1.0+1.0j, 2.0+2.0j]], dtype=riemann_dtype), requires_grad=True, device=device)
-                    y2 = tensor(np.array([[2.0, 3.0]], dtype=riemann_dtype), requires_grad=True, device=device)
+                    x2 = tensor(np.array([[1.0+1.0j, 2.0+2.0j]], dtype=adnn_dtype), requires_grad=True, device=device)
+                    y2 = tensor(np.array([[2.0, 3.0]], dtype=adnn_dtype), requires_grad=True, device=device)
                     
-                    tx2 = torch.tensor(np.array([[1.0+1.0j, 2.0+2.0j]], dtype=riemann_dtype), 
+                    tx2 = torch.tensor(np.array([[1.0+1.0j, 2.0+2.0j]], dtype=adnn_dtype), 
                                       dtype=torch_dtype, requires_grad=True, device=pytorch_device)
-                    ty2 = torch.tensor(np.array([[2.0, 3.0]], dtype=riemann_dtype), 
+                    ty2 = torch.tensor(np.array([[2.0, 3.0]], dtype=adnn_dtype), 
                                       dtype=torch_dtype, requires_grad=True, device=pytorch_device)
                     
                     # 重置梯度
@@ -871,8 +871,8 @@ class TestOperatorFunctions(unittest.TestCase):
                     tpower_result2.real.sum().backward()
                     
                     # 比较对y的梯度
-                    success_y_grad, error_y_grad = compare_values(y2.grad, ty2.grad, f"Complex Power gradient y {riemann_dtype} (device: {device_name})")
-                    print_test_result(f"Complex Power gradient y {riemann_dtype} (device: {device_name})", success_y_grad, error_y_grad)
+                    success_y_grad, error_y_grad = compare_values(y2.grad, ty2.grad, f"Complex Power gradient y {adnn_dtype} (device: {device_name})")
+                    print_test_result(f"Complex Power gradient y {adnn_dtype} (device: {device_name})", success_y_grad, error_y_grad)
         
         # 输出分隔空行
         print()        
@@ -884,10 +884,10 @@ class TestOperatorFunctions(unittest.TestCase):
             (int64, torch.int64)
         ]
         
-        for riemann_dtype, torch_dtype in dtypes:
+        for adnn_dtype, torch_dtype in dtypes:
             # 创建测试数据
-            data1 = np.array([[1, 2], [3, 4]], dtype=riemann_dtype)
-            data2 = np.array([[1, 3], [2, 4]], dtype=riemann_dtype)
+            data1 = np.array([[1, 2], [3, 4]], dtype=adnn_dtype)
+            data2 = np.array([[1, 3], [2, 4]], dtype=adnn_dtype)
             
             # 创建张量
             x = tensor(data1)
@@ -900,65 +900,65 @@ class TestOperatorFunctions(unittest.TestCase):
             # 测试按位与
             and_result = x & y
             tand_result = tx & ty
-            success, error = compare_values(and_result, tand_result, f"Bitwise AND {riemann_dtype}")
-            print_test_result(f"Bitwise AND {riemann_dtype}", success, error)
+            success, error = compare_values(and_result, tand_result, f"Bitwise AND {adnn_dtype}")
+            print_test_result(f"Bitwise AND {adnn_dtype}", success, error)
             
             # 测试按位或
             or_result = x | y
             tor_result = tx | ty
-            success, error = compare_values(or_result, tor_result, f"Bitwise OR {riemann_dtype}")
-            print_test_result(f"Bitwise OR {riemann_dtype}", success, error)
+            success, error = compare_values(or_result, tor_result, f"Bitwise OR {adnn_dtype}")
+            print_test_result(f"Bitwise OR {adnn_dtype}", success, error)
             
             # 测试按位异或
             xor_result = x ^ y
             txor_result = tx ^ ty
-            success, error = compare_values(xor_result, txor_result, f"Bitwise XOR {riemann_dtype}")
-            print_test_result(f"Bitwise XOR {riemann_dtype}", success, error)
+            success, error = compare_values(xor_result, txor_result, f"Bitwise XOR {adnn_dtype}")
+            print_test_result(f"Bitwise XOR {adnn_dtype}", success, error)
             
             # 测试按位取反
             not_result = ~x
             tnot_result = ~tx
-            success, error = compare_values(not_result, tnot_result, f"Bitwise NOT {riemann_dtype}")
-            print_test_result(f"Bitwise NOT {riemann_dtype}", success, error)
+            success, error = compare_values(not_result, tnot_result, f"Bitwise NOT {adnn_dtype}")
+            print_test_result(f"Bitwise NOT {adnn_dtype}", success, error)
             
             # 测试左移
             shift_amount = 1
             lshift_result = x << shift_amount
             tlshift_result = tx << shift_amount
-            success, error = compare_values(lshift_result, tlshift_result, f"Left shift {riemann_dtype}")
-            print_test_result(f"Left shift {riemann_dtype}", success, error)
+            success, error = compare_values(lshift_result, tlshift_result, f"Left shift {adnn_dtype}")
+            print_test_result(f"Left shift {adnn_dtype}", success, error)
             
             # 测试右移
             rshift_result = x >> shift_amount
             trshift_result = tx >> shift_amount
-            success, error = compare_values(rshift_result, trshift_result, f"Right shift {riemann_dtype}")
-            print_test_result(f"Right shift {riemann_dtype}", success, error)
+            success, error = compare_values(rshift_result, trshift_result, f"Right shift {adnn_dtype}")
+            print_test_result(f"Right shift {adnn_dtype}", success, error)
 
             # 测试反射运算符（标量在左）
             rand_result = 5 & x
             trand_result = 5 & tx
-            success, error = compare_values(rand_result, trand_result, f"Reflected AND {riemann_dtype}")
-            print_test_result(f"Reflected AND {riemann_dtype}", success, error)
+            success, error = compare_values(rand_result, trand_result, f"Reflected AND {adnn_dtype}")
+            print_test_result(f"Reflected AND {adnn_dtype}", success, error)
 
             ror_result = 5 | x
             tror_result = 5 | tx
-            success, error = compare_values(ror_result, tror_result, f"Reflected OR {riemann_dtype}")
-            print_test_result(f"Reflected OR {riemann_dtype}", success, error)
+            success, error = compare_values(ror_result, tror_result, f"Reflected OR {adnn_dtype}")
+            print_test_result(f"Reflected OR {adnn_dtype}", success, error)
 
             rxor_result = 7 ^ x
             trxor_result = 7 ^ tx
-            success, error = compare_values(rxor_result, trxor_result, f"Reflected XOR {riemann_dtype}")
-            print_test_result(f"Reflected XOR {riemann_dtype}", success, error)
+            success, error = compare_values(rxor_result, trxor_result, f"Reflected XOR {adnn_dtype}")
+            print_test_result(f"Reflected XOR {adnn_dtype}", success, error)
 
             rlshift_result = 2 << x
             trlshift_result = 2 << tx
-            success, error = compare_values(rlshift_result, trlshift_result, f"Reflected left shift {riemann_dtype}")
-            print_test_result(f"Reflected left shift {riemann_dtype}", success, error)
+            success, error = compare_values(rlshift_result, trlshift_result, f"Reflected left shift {adnn_dtype}")
+            print_test_result(f"Reflected left shift {adnn_dtype}", success, error)
 
             rrshift_result = 16 >> x
             trrshift_result = 16 >> tx
-            success, error = compare_values(rrshift_result, trrshift_result, f"Reflected right shift {riemann_dtype}")
-            print_test_result(f"Reflected right shift {riemann_dtype}", success, error)
+            success, error = compare_values(rrshift_result, trrshift_result, f"Reflected right shift {adnn_dtype}")
+            print_test_result(f"Reflected right shift {adnn_dtype}", success, error)
 
         # 输出分隔空行
         print()
@@ -971,22 +971,22 @@ class TestOperatorFunctions(unittest.TestCase):
         tx = torch.tensor([1, 0, 3, 0])
         ty = torch.tensor([2, 0, 0, 4])
 
-        and_result = rm.logical_and(x, y)
+        and_result = adnn.logical_and(x, y)
         tand_result = torch.logical_and(tx, ty)
         success, error = compare_values(and_result, tand_result, "logical_and int")
         print_test_result("logical_and int", success, error)
 
-        or_result = rm.logical_or(x, y)
+        or_result = adnn.logical_or(x, y)
         tor_result = torch.logical_or(tx, ty)
         success, error = compare_values(or_result, tor_result, "logical_or int")
         print_test_result("logical_or int", success, error)
 
-        xor_result = rm.logical_xor(x, y)
+        xor_result = adnn.logical_xor(x, y)
         txor_result = torch.logical_xor(tx, ty)
         success, error = compare_values(xor_result, txor_result, "logical_xor int")
         print_test_result("logical_xor int", success, error)
 
-        not_result = rm.logical_not(x)
+        not_result = adnn.logical_not(x)
         tnot_result = torch.logical_not(tx)
         success, error = compare_values(not_result, tnot_result, "logical_not int")
         print_test_result("logical_not int", success, error)
@@ -994,7 +994,7 @@ class TestOperatorFunctions(unittest.TestCase):
         # 布尔张量
         bx = tensor(np.array([True, False, True]))
         tby = torch.tensor([True, False, True])
-        band_result = rm.logical_and(bx, rm.logical_not(bx))
+        band_result = adnn.logical_and(bx, adnn.logical_not(bx))
         tband_result = torch.logical_and(tby, torch.logical_not(tby))
         success, error = compare_values(band_result, tband_result, "logical_and bool")
         print_test_result("logical_and bool", success, error)
@@ -1002,7 +1002,7 @@ class TestOperatorFunctions(unittest.TestCase):
         # 浮点张量（非零视为 True）
         fx = tensor(np.array([0.0, 1.5, -2.0]))
         tfx = torch.tensor([0.0, 1.5, -2.0])
-        fnot_result = rm.logical_not(fx)
+        fnot_result = adnn.logical_not(fx)
         tfnot_result = torch.logical_not(tfx)
         success, error = compare_values(fnot_result, tfnot_result, "logical_not float")
         print_test_result("logical_not float", success, error)
@@ -1010,13 +1010,13 @@ class TestOperatorFunctions(unittest.TestCase):
         # 广播场景
         b2 = tensor(np.array([[2, 0, 0, 4]]))
         tb2 = torch.tensor([[2, 0, 0, 4]])
-        bc_result = rm.logical_and(x, b2)
+        bc_result = adnn.logical_and(x, b2)
         tbc_result = torch.logical_and(tx, tb2)
         success, error = compare_values(bc_result, tbc_result, "logical_and broadcast")
         print_test_result("logical_and broadcast", success, error)
 
-        # 标量参数（riemann 扩展，torch 不支持标量，与 numpy 结果对比）
-        scalar_result = rm.logical_and(x, 2)
+        # 标量参数（adnn 扩展，torch 不支持标量，与 numpy 结果对比）
+        scalar_result = adnn.logical_and(x, 2)
         expected = np.logical_and(np.array([1, 0, 3, 0]), 2)
         success = np.array_equal(scalar_result.array(), expected) and scalar_result.dtype == np.bool_
         print_test_result("logical_and scalar", success)

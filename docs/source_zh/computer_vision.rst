@@ -1,7 +1,7 @@
 计算机视觉
 ==========
 
-Riemann 通过 ``riemann.vision`` 模块为计算机视觉任务提供全面的支持，包括常用数据集、图像变换和数据加载工具。
+adnn 通过 ``adnn.vision`` 模块为计算机视觉任务提供全面的支持，包括常用数据集、图像变换和数据加载工具。
 
 .. contents:: 目录
    :local:
@@ -10,7 +10,7 @@ Riemann 通过 ``riemann.vision`` 模块为计算机视觉任务提供全面的�
 概述
 ----
 
-``riemann.vision`` 模块包含以下主要组件：
+``adnn.vision`` 模块包含以下主要组件：
 
 - **数据集 (datasets)**: MNIST、CIFAR-10、Flowers102、OxfordIIITPet、LFWPeople、SVHN、ImageFolder 等常用数据集
 - **图像变换 (transforms)**: 图像预处理和数据增强的变换操作
@@ -21,9 +21,9 @@ Riemann 通过 ``riemann.vision`` 模块为计算机视觉任务提供全面的�
 
 .. code-block:: python
 
-    import riemann as rm
-    from riemann.vision import datasets, transforms
-    from riemann.utils.data import DataLoader
+    import adnn
+    from adnn.vision import datasets, transforms
+    from adnn.utils.data import DataLoader
 
     # 定义数据变换
     transform = transforms.Compose([
@@ -44,7 +44,7 @@ Riemann 通过 ``riemann.vision`` 模块为计算机视觉任务提供全面的�
 数据集 (Datasets)
 -----------------
 
-Riemann 提供了多种常用的计算机视觉数据集，所有数据集都继承自 ``Dataset`` 类，可与 ``DataLoader`` 配合使用。
+adnn 提供了多种常用的计算机视觉数据集，所有数据集都继承自 ``Dataset`` 类，可与 ``DataLoader`` 配合使用。
 
 数据集概览
 ~~~~~~~~~~
@@ -115,8 +115,8 @@ MNIST 数据集
 
 .. code-block:: python
 
-    from riemann.vision.datasets import MNIST
-    from riemann.utils.data import DataLoader
+    from adnn.vision.datasets import MNIST
+    from adnn.utils.data import DataLoader
 
     # 加载训练集和测试集
     train_dataset = MNIST(root='./data', train=True, download=True, transform=transforms.ToTensor())
@@ -142,7 +142,7 @@ EasyMNIST 是 MNIST 的预处理版本，在初始化时应用归一化、标准
 
 .. code-block:: python
 
-    from riemann.vision.datasets import EasyMNIST
+    from adnn.vision.datasets import EasyMNIST
 
     # 加载 EasyMNIST，使用 one-hot 标签（默认）
     train_dataset = EasyMNIST(root='./data', train=True, onehot_label=True, download=True)
@@ -174,7 +174,7 @@ Fashion-MNIST 是 Zalando 文章图像的数据集，包含 60,000 个训练示�
 
 .. code-block:: python
 
-    from riemann.vision.datasets import FashionMNIST
+    from adnn.vision.datasets import FashionMNIST
 
     # 加载 FashionMNIST 数据集
     train_dataset = FashionMNIST(root='./data', train=True, download=True, transform=transforms.ToTensor())
@@ -199,7 +199,7 @@ CIFAR-10 数据集
 
 .. code-block:: python
 
-    from riemann.vision.datasets import CIFAR10
+    from adnn.vision.datasets import CIFAR10
 
     # 加载 CIFAR-10 数据集
     train_dataset = CIFAR10(root='./data', train=True, download=True, transform=transforms.ToTensor())
@@ -223,7 +223,7 @@ CIFAR-100 数据集
 
 .. code-block:: python
 
-    from riemann.vision.datasets import CIFAR100
+    from adnn.vision.datasets import CIFAR100
 
     # 加载 CIFAR-100 使用细分类别标签（100 类）
     train_dataset = CIFAR100(root='./data', train=True, download=True, coarse=False)
@@ -258,7 +258,7 @@ Oxford 102 Flower 是一个图像分类数据集，包含 102 个花卉类别。
 
 .. code-block:: python
 
-    from riemann.vision.datasets import Flowers102
+    from adnn.vision.datasets import Flowers102
 
     # 加载 Flowers102 数据集
     train_dataset = Flowers102(root='./data', split='train', download=True, transform=transforms.ToTensor())
@@ -293,7 +293,7 @@ Oxford-IIIT Pet 数据集是一个包含 37 个类别的宠物数据集，每个
 
 .. code-block:: python
 
-    from riemann.vision.datasets import OxfordIIITPet
+    from adnn.vision.datasets import OxfordIIITPet
 
     # 加载类别标签
     dataset = OxfordIIITPet(root='./data', split='trainval', target_types='category', download=True)
@@ -332,7 +332,7 @@ LFW（Labeled Faces in the Wild）People 数据集包含从网络上收集的 13
 
 .. code-block:: python
 
-    from riemann.vision.datasets import LFWPeople
+    from adnn.vision.datasets import LFWPeople
 
     # 加载 LFWPeople 数据集，使用 funneled 图像
     train_dataset = LFWPeople(root='./data', split='train', image_set='funneled', download=True)
@@ -366,7 +366,7 @@ SVHN（Street View House Numbers）数据集包含从 Google 街景收集的门�
 
 .. code-block:: python
 
-    from riemann.vision.datasets import SVHN
+    from adnn.vision.datasets import SVHN
 
     # 加载 SVHN 数据集
     train_dataset = SVHN(root='./data', split='train', download=True, transform=transforms.ToTensor())
@@ -404,7 +404,7 @@ ImageFolder 数据集
 
 .. code-block:: python
 
-    from riemann.vision.datasets import ImageFolder
+    from adnn.vision.datasets import ImageFolder
 
     # 从文件夹加载自定义数据集
     dataset = ImageFolder(
@@ -437,7 +437,7 @@ DatasetFolder 数据集
 
 .. code-block:: python
 
-    from riemann.vision.datasets import DatasetFolder, default_loader
+    from adnn.vision.datasets import DatasetFolder, default_loader
 
     # 使用自定义加载器
     dataset = DatasetFolder(
@@ -463,7 +463,7 @@ default_loader
 
 .. code-block:: python
 
-    from riemann.vision.datasets import DatasetFolder, default_loader
+    from adnn.vision.datasets import DatasetFolder, default_loader
 
     # 使用 default_loader 加载图像
     image = default_loader('path/to/image.jpg')
@@ -478,7 +478,7 @@ default_loader
 图像变换 (Transforms)
 ---------------------
 
-``riemann.vision.transforms`` 提供了丰富的图像变换操作，用于数据预处理和数据增强。
+``adnn.vision.transforms`` 提供了丰富的图像变换操作，用于数据预处理和数据增强。
 
 变换概览
 ~~~~~~~~
@@ -618,7 +618,7 @@ Compose
 
 .. code-block:: python
 
-    from riemann.vision import transforms
+    from adnn.vision import transforms
 
     # 定义变换流程
     transform = transforms.Compose([
@@ -638,7 +638,7 @@ PILToTensor
 
 .. code-block:: python
 
-    from riemann.vision import transforms
+    from adnn.vision import transforms
 
     # 将 PIL Image 转换为张量（值范围 [0, 255]）
     pil_to_tensor = transforms.PILToTensor()
@@ -653,7 +653,7 @@ ToTensor
 
 .. code-block:: python
 
-    from riemann.vision import transforms
+    from adnn.vision import transforms
 
     # 将 PIL Image 转换为张量（值范围 [0, 1]）
     to_tensor = transforms.ToTensor()
@@ -672,7 +672,7 @@ ToPILImage
 
 .. code-block:: python
 
-    from riemann.vision import transforms
+    from adnn.vision import transforms
 
     # 将张量转换为 PIL Image
     to_pil = transforms.ToPILImage()
@@ -691,7 +691,7 @@ ConvertImageDtype
 
 .. code-block:: python
 
-    from riemann.vision import transforms
+    from adnn.vision import transforms
 
     # 转换为 float32
     convert_dtype = transforms.ConvertImageDtype(dtype='float32')
@@ -711,7 +711,7 @@ Normalize
 
 .. code-block:: python
 
-    from riemann.vision import transforms
+    from adnn.vision import transforms
 
     # 使用 ImageNet 统计数据进行标准化
     normalize = transforms.Normalize(
@@ -733,7 +733,7 @@ Resize
 
 .. code-block:: python
 
-    from riemann.vision import transforms
+    from adnn.vision import transforms
 
     # 调整到特定尺寸
     resize = transforms.Resize((224, 224))
@@ -756,7 +756,7 @@ CenterCrop
 
 .. code-block:: python
 
-    from riemann.vision import transforms
+    from adnn.vision import transforms
 
     # 中心裁剪为 224x224
     center_crop = transforms.CenterCrop(224)
@@ -775,7 +775,7 @@ RandomHorizontalFlip
 
 .. code-block:: python
 
-    from riemann.vision import transforms
+    from adnn.vision import transforms
 
     # 以 50% 概率翻转
     hflip = transforms.RandomHorizontalFlip(p=0.5)
@@ -794,7 +794,7 @@ RandomVerticalFlip
 
 .. code-block:: python
 
-    from riemann.vision import transforms
+    from adnn.vision import transforms
 
     # 以 50% 概率翻转
     vflip = transforms.RandomVerticalFlip(p=0.5)
@@ -813,7 +813,7 @@ RandomRotation
 
 .. code-block:: python
 
-    from riemann.vision import transforms
+    from adnn.vision import transforms
 
     # 在 -15 到 15 度之间随机旋转
     rotation = transforms.RandomRotation(degrees=15)
@@ -835,7 +835,7 @@ ColorJitter
 
 .. code-block:: python
 
-    from riemann.vision import transforms
+    from adnn.vision import transforms
 
     # 随机调整颜色
     jitter = transforms.ColorJitter(
@@ -859,7 +859,7 @@ Grayscale
 
 .. code-block:: python
 
-    from riemann.vision import transforms
+    from adnn.vision import transforms
 
     # 转换为灰度图像（1 通道）
     gray = transforms.Grayscale(num_output_channels=1)
@@ -878,7 +878,7 @@ RandomGrayscale
 
 .. code-block:: python
 
-    from riemann.vision import transforms
+    from adnn.vision import transforms
 
     # 以 10% 概率转换为灰度图像
     gray = transforms.RandomGrayscale(p=0.1)
@@ -898,7 +898,7 @@ RandomCrop
 
 .. code-block:: python
 
-    from riemann.vision import transforms
+    from adnn.vision import transforms
 
     # 带填充的随机裁剪
     crop = transforms.RandomCrop(224, padding=4)
@@ -919,7 +919,7 @@ RandomResizedCrop
 
 .. code-block:: python
 
-    from riemann.vision import transforms
+    from adnn.vision import transforms
 
     # 随机裁剪并调整大小
     crop = transforms.RandomResizedCrop(224, scale=(0.08, 1.0))
@@ -938,15 +938,15 @@ FiveCrop
 
 .. code-block:: python
 
-    import riemann as rm
-    from riemann.vision import transforms
+    import adnn
+    from adnn.vision import transforms
 
     # 五裁剪
     five_crop = transforms.FiveCrop(224)
     crops = five_crop(pil_image)  # 返回 5 个图像的元组
     
     # 堆叠成批次
-    tensor_crops = rm.stack([transforms.ToTensor()(crop) for crop in crops])
+    tensor_crops = adnn.stack([transforms.ToTensor()(crop) for crop in crops])
 
 TenCrop
 ~~~~~~~
@@ -962,8 +962,8 @@ TenCrop
 
 .. code-block:: python
 
-    import riemann as rm
-    from riemann.vision import transforms
+    import adnn
+    from adnn.vision import transforms
 
     # 十裁剪
     ten_crop = transforms.TenCrop(224)
@@ -983,7 +983,7 @@ Pad
 
 .. code-block:: python
 
-    from riemann.vision import transforms
+    from adnn.vision import transforms
 
     # 填充图像
     pad = transforms.Pad(padding=4, fill=0)
@@ -1002,7 +1002,7 @@ Lambda
 
 .. code-block:: python
 
-    from riemann.vision import transforms
+    from adnn.vision import transforms
 
     # 自定义 lambda 变换
     lambd = transforms.Lambda(lambda x: x.rotate(45))
@@ -1022,7 +1022,7 @@ GaussianBlur
 
 .. code-block:: python
 
-    from riemann.vision import transforms
+    from adnn.vision import transforms
 
     # 应用高斯模糊
     blur = transforms.GaussianBlur(kernel_size=5, sigma=(0.1, 2.0))
@@ -1044,7 +1044,7 @@ RandomAffine
 
 .. code-block:: python
 
-    from riemann.vision import transforms
+    from adnn.vision import transforms
 
     # 随机仿射变换
     affine = transforms.RandomAffine(
@@ -1068,7 +1068,7 @@ RandomPerspective
 
 .. code-block:: python
 
-    from riemann.vision import transforms
+    from adnn.vision import transforms
 
     # 随机透视
     perspective = transforms.RandomPerspective(distortion_scale=0.5, p=0.5)
@@ -1090,7 +1090,7 @@ RandomErasing
 
 .. code-block:: python
 
-    from riemann.vision import transforms
+    from adnn.vision import transforms
 
     # 随机擦除（通常用于张量）
     erasing = transforms.RandomErasing(p=0.5, scale=(0.02, 0.33))
@@ -1109,7 +1109,7 @@ AutoAugment 数据增强策略。
 
 .. code-block:: python
 
-    from riemann.vision import transforms
+    from adnn.vision import transforms
 
     # 使用 ImageNet 策略的 AutoAugment
     auto_augment = transforms.AutoAugment(policy='imagenet')
@@ -1129,7 +1129,7 @@ RandAugment 数据增强策略。
 
 .. code-block:: python
 
-    from riemann.vision import transforms
+    from adnn.vision import transforms
 
     # RandAugment
     rand_augment = transforms.RandAugment(num_ops=2, magnitude=9)
@@ -1144,7 +1144,7 @@ TrivialAugmentWide 数据增强策略。
 
 .. code-block:: python
 
-    from riemann.vision import transforms
+    from adnn.vision import transforms
 
     # TrivialAugmentWide
     trivial_augment = transforms.TrivialAugmentWide()
@@ -1159,7 +1159,7 @@ SanitizeBoundingBox
 
 .. code-block:: python
 
-    from riemann.vision import transforms
+    from adnn.vision import transforms
 
     # 清理边界框
     sanitize = transforms.SanitizeBoundingBox()
@@ -1174,7 +1174,7 @@ Invert
 
 .. code-block:: python
 
-    from riemann.vision import transforms
+    from adnn.vision import transforms
 
     # 反转图像
     invert = transforms.Invert()
@@ -1193,7 +1193,7 @@ Posterize
 
 .. code-block:: python
 
-    from riemann.vision import transforms
+    from adnn.vision import transforms
 
     # 色调分离
     posterize = transforms.Posterize(bits=4)
@@ -1212,7 +1212,7 @@ Solarize
 
 .. code-block:: python
 
-    from riemann.vision import transforms
+    from adnn.vision import transforms
 
     # 曝光
     solarize = transforms.Solarize(threshold=128)
@@ -1227,7 +1227,7 @@ Equalize
 
 .. code-block:: python
 
-    from riemann.vision import transforms
+    from adnn.vision import transforms
 
     # 均衡化图像
     equalize = transforms.Equalize()
@@ -1242,7 +1242,7 @@ AutoContrast
 
 .. code-block:: python
 
-    from riemann.vision import transforms
+    from adnn.vision import transforms
 
     # 自动对比度
     auto_contrast = transforms.AutoContrast()
@@ -1261,7 +1261,7 @@ Sharpness
 
 .. code-block:: python
 
-    from riemann.vision import transforms
+    from adnn.vision import transforms
 
     # 调整锐度
     sharpness = transforms.Sharpness(sharpness_factor=2.0)
@@ -1280,7 +1280,7 @@ Brightness
 
 .. code-block:: python
 
-    from riemann.vision import transforms
+    from adnn.vision import transforms
 
     # 调整亮度
     brightness = transforms.Brightness(brightness_factor=1.5)
@@ -1299,7 +1299,7 @@ Contrast
 
 .. code-block:: python
 
-    from riemann.vision import transforms
+    from adnn.vision import transforms
 
     # 调整对比度
     contrast = transforms.Contrast(contrast_factor=1.5)
@@ -1318,7 +1318,7 @@ Saturation
 
 .. code-block:: python
 
-    from riemann.vision import transforms
+    from adnn.vision import transforms
 
     # 调整饱和度
     saturation = transforms.Saturation(saturation_factor=1.5)
@@ -1337,7 +1337,7 @@ Hue
 
 .. code-block:: python
 
-    from riemann.vision import transforms
+    from adnn.vision import transforms
 
     # 调整色调
     hue = transforms.Hue(hue_factor=0.1)
@@ -1346,7 +1346,7 @@ Hue
 完整示例
 --------
 
-以下示例展示了如何使用 Riemann 的计算机视觉模块进行常见的深度学习任务。
+以下示例展示了如何使用 adnn 的计算机视觉模块进行常见的深度学习任务。
 
 图像分类完整训练流程
 ~~~~~~~~~~~~~~~~~~~~
@@ -1362,11 +1362,11 @@ Hue
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.nn as nn
-    import riemann.optim as optim
-    from riemann.vision import datasets, transforms
-    from riemann.utils.data import DataLoader
+    import adnn
+    import adnn.nn as nn
+    import adnn.optim as optim
+    from adnn.vision import datasets, transforms
+    from adnn.utils.data import DataLoader
 
     # 定义训练数据变换（包含数据增强）
     train_transform = transforms.Compose([
@@ -1496,8 +1496,8 @@ Hue
 
 .. code-block:: python
 
-    from riemann.vision import datasets, transforms
-    from riemann.utils.data import DataLoader
+    from adnn.vision import datasets, transforms
+    from adnn.utils.data import DataLoader
 
     # 定义数据变换
     transform = transforms.Compose([
@@ -1543,7 +1543,7 @@ Hue
 
 .. code-block:: python
 
-    from riemann.utils.data import Dataset
+    from adnn.utils.data import Dataset
     from PIL import Image
     import os
 

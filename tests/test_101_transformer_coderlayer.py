@@ -6,12 +6,12 @@ import sys, os
 # 添加项目根目录到sys.path
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..', 'src')))
 
-# 导入riemann模块
+# 导入adnn模块
 try:
-    import riemann as rm
-    import riemann.nn as rm_nn
+    import adnn
+    import adnn.nn as adnn_nn
 except ImportError:
-    print("无法导入riemann模块，请确保项目路径设置正确")
+    print("无法导入adnn模块，请确保项目路径设置正确")
     sys.exit(1)
 
 # 尝试导入PyTorch进行比较
@@ -20,7 +20,7 @@ try:
     import torch.nn as torch_nn
     TORCH_AVAILABLE = True
 except ImportError:
-    print("警告: 无法导入PyTorch，将只测试riemann的Transformer层")
+    print("警告: 无法导入PyTorch，将只测试adnn的Transformer层")
     TORCH_AVAILABLE = False
 
 # 定义颜色类用于美化输出
@@ -163,97 +163,97 @@ stats = StatisticsCollector()
 IS_RUNNING_AS_SCRIPT = False
 
 # 比较值的函数
-def compare_values(rm_result, torch_result, atol=5e-4, rtol=2e-3):
-    """比较Riemann和PyTorch的值是否接近，同时检查形状是否一致"""
+def compare_values(adnn_result, torch_result, atol=5e-4, rtol=2e-3):
+    """比较adnn和PyTorch的值是否接近，同时检查形状是否一致"""
     if not TORCH_AVAILABLE:
-        return rm_result is not None
+        return adnn_result is not None
     
-    if rm_result is None and torch_result is None:
+    if adnn_result is None and torch_result is None:
         return True
-    if rm_result is None or torch_result is None:
+    if adnn_result is None or torch_result is None:
         return False
     
-    if isinstance(rm_result, (list, tuple)) and isinstance(torch_result, (list, tuple)):
-        if len(rm_result) != len(torch_result):
+    if isinstance(adnn_result, (list, tuple)) and isinstance(torch_result, (list, tuple)):
+        if len(adnn_result) != len(torch_result):
             return False
         
         all_passed = True
-        for r, t in zip(rm_result, torch_result):
+        for r, t in zip(adnn_result, torch_result):
             if not compare_values(r, t, atol, rtol):
                 all_passed = False
                 break
         
         return all_passed
     
-    if rm_result.shape != torch_result.shape:
+    if adnn_result.shape != torch_result.shape:
         return False
     
-    rm_data = rm_result.detach().cpu().numpy()    
+    adnn_data = adnn_result.detach().cpu().numpy()    
     torch_data = torch_result.detach().cpu().numpy()
     
     try:
-        np.testing.assert_allclose(rm_data, torch_data, rtol=rtol, atol=atol)
+        np.testing.assert_allclose(adnn_data, torch_data, rtol=rtol, atol=atol)
         return True
     except AssertionError:
         return False
 
-def sync_encoder_params(rm_layer, torch_layer):
+def sync_encoder_params(adnn_layer, torch_layer):
     """同步Encoder Layer的参数"""
     # 自注意力
-    rm_layer.self_attn.in_proj_weight.detach().copy_(torch_layer.self_attn.in_proj_weight.detach().numpy())
+    adnn_layer.self_attn.in_proj_weight.detach().copy_(torch_layer.self_attn.in_proj_weight.detach().numpy())
     if torch_layer.self_attn.in_proj_bias is not None:
-        rm_layer.self_attn.in_proj_bias.detach().copy_(torch_layer.self_attn.in_proj_bias.detach().numpy())
-    rm_layer.self_attn.out_proj.weight.detach().copy_(torch_layer.self_attn.out_proj.weight.detach().numpy())
+        adnn_layer.self_attn.in_proj_bias.detach().copy_(torch_layer.self_attn.in_proj_bias.detach().numpy())
+    adnn_layer.self_attn.out_proj.weight.detach().copy_(torch_layer.self_attn.out_proj.weight.detach().numpy())
     if torch_layer.self_attn.out_proj.bias is not None:
-        rm_layer.self_attn.out_proj.bias.detach().copy_(torch_layer.self_attn.out_proj.bias.detach().numpy())
+        adnn_layer.self_attn.out_proj.bias.detach().copy_(torch_layer.self_attn.out_proj.bias.detach().numpy())
     
     # FFN
-    rm_layer.linear1.weight.detach().copy_(torch_layer.linear1.weight.detach().numpy())
+    adnn_layer.linear1.weight.detach().copy_(torch_layer.linear1.weight.detach().numpy())
     if torch_layer.linear1.bias is not None:
-        rm_layer.linear1.bias.detach().copy_(torch_layer.linear1.bias.detach().numpy())
-    rm_layer.linear2.weight.detach().copy_(torch_layer.linear2.weight.detach().numpy())
+        adnn_layer.linear1.bias.detach().copy_(torch_layer.linear1.bias.detach().numpy())
+    adnn_layer.linear2.weight.detach().copy_(torch_layer.linear2.weight.detach().numpy())
     if torch_layer.linear2.bias is not None:
-        rm_layer.linear2.bias.detach().copy_(torch_layer.linear2.bias.detach().numpy())
+        adnn_layer.linear2.bias.detach().copy_(torch_layer.linear2.bias.detach().numpy())
     
     # LayerNorm
-    rm_layer.norm1.weight.detach().copy_(torch_layer.norm1.weight.detach().numpy())
-    rm_layer.norm1.bias.detach().copy_(torch_layer.norm1.bias.detach().numpy())
-    rm_layer.norm2.weight.detach().copy_(torch_layer.norm2.weight.detach().numpy())
-    rm_layer.norm2.bias.detach().copy_(torch_layer.norm2.bias.detach().numpy())
+    adnn_layer.norm1.weight.detach().copy_(torch_layer.norm1.weight.detach().numpy())
+    adnn_layer.norm1.bias.detach().copy_(torch_layer.norm1.bias.detach().numpy())
+    adnn_layer.norm2.weight.detach().copy_(torch_layer.norm2.weight.detach().numpy())
+    adnn_layer.norm2.bias.detach().copy_(torch_layer.norm2.bias.detach().numpy())
 
-def sync_decoder_params(rm_layer, torch_layer):
+def sync_decoder_params(adnn_layer, torch_layer):
     """同步Decoder Layer的参数"""
     # 自注意力
-    rm_layer.self_attn.in_proj_weight.detach().copy_(torch_layer.self_attn.in_proj_weight.detach().numpy())
+    adnn_layer.self_attn.in_proj_weight.detach().copy_(torch_layer.self_attn.in_proj_weight.detach().numpy())
     if torch_layer.self_attn.in_proj_bias is not None:
-        rm_layer.self_attn.in_proj_bias.detach().copy_(torch_layer.self_attn.in_proj_bias.detach().numpy())
-    rm_layer.self_attn.out_proj.weight.detach().copy_(torch_layer.self_attn.out_proj.weight.detach().numpy())
+        adnn_layer.self_attn.in_proj_bias.detach().copy_(torch_layer.self_attn.in_proj_bias.detach().numpy())
+    adnn_layer.self_attn.out_proj.weight.detach().copy_(torch_layer.self_attn.out_proj.weight.detach().numpy())
     if torch_layer.self_attn.out_proj.bias is not None:
-        rm_layer.self_attn.out_proj.bias.detach().copy_(torch_layer.self_attn.out_proj.bias.detach().numpy())
+        adnn_layer.self_attn.out_proj.bias.detach().copy_(torch_layer.self_attn.out_proj.bias.detach().numpy())
     
     # 交叉注意力
-    rm_layer.multihead_attn.in_proj_weight.detach().copy_(torch_layer.multihead_attn.in_proj_weight.detach().numpy())
+    adnn_layer.multihead_attn.in_proj_weight.detach().copy_(torch_layer.multihead_attn.in_proj_weight.detach().numpy())
     if torch_layer.multihead_attn.in_proj_bias is not None:
-        rm_layer.multihead_attn.in_proj_bias.detach().copy_(torch_layer.multihead_attn.in_proj_bias.detach().numpy())
-    rm_layer.multihead_attn.out_proj.weight.detach().copy_(torch_layer.multihead_attn.out_proj.weight.detach().numpy())
+        adnn_layer.multihead_attn.in_proj_bias.detach().copy_(torch_layer.multihead_attn.in_proj_bias.detach().numpy())
+    adnn_layer.multihead_attn.out_proj.weight.detach().copy_(torch_layer.multihead_attn.out_proj.weight.detach().numpy())
     if torch_layer.multihead_attn.out_proj.bias is not None:
-        rm_layer.multihead_attn.out_proj.bias.detach().copy_(torch_layer.multihead_attn.out_proj.bias.detach().numpy())
+        adnn_layer.multihead_attn.out_proj.bias.detach().copy_(torch_layer.multihead_attn.out_proj.bias.detach().numpy())
     
     # FFN
-    rm_layer.linear1.weight.detach().copy_(torch_layer.linear1.weight.detach().numpy())
+    adnn_layer.linear1.weight.detach().copy_(torch_layer.linear1.weight.detach().numpy())
     if torch_layer.linear1.bias is not None:
-        rm_layer.linear1.bias.detach().copy_(torch_layer.linear1.bias.detach().numpy())
-    rm_layer.linear2.weight.detach().copy_(torch_layer.linear2.weight.detach().numpy())
+        adnn_layer.linear1.bias.detach().copy_(torch_layer.linear1.bias.detach().numpy())
+    adnn_layer.linear2.weight.detach().copy_(torch_layer.linear2.weight.detach().numpy())
     if torch_layer.linear2.bias is not None:
-        rm_layer.linear2.bias.detach().copy_(torch_layer.linear2.bias.detach().numpy())
+        adnn_layer.linear2.bias.detach().copy_(torch_layer.linear2.bias.detach().numpy())
     
     # LayerNorm
-    rm_layer.norm1.weight.detach().copy_(torch_layer.norm1.weight.detach().numpy())
-    rm_layer.norm1.bias.detach().copy_(torch_layer.norm1.bias.detach().numpy())
-    rm_layer.norm2.weight.detach().copy_(torch_layer.norm2.weight.detach().numpy())
-    rm_layer.norm2.bias.detach().copy_(torch_layer.norm2.bias.detach().numpy())
-    rm_layer.norm3.weight.detach().copy_(torch_layer.norm3.weight.detach().numpy())
-    rm_layer.norm3.bias.detach().copy_(torch_layer.norm3.bias.detach().numpy())
+    adnn_layer.norm1.weight.detach().copy_(torch_layer.norm1.weight.detach().numpy())
+    adnn_layer.norm1.bias.detach().copy_(torch_layer.norm1.bias.detach().numpy())
+    adnn_layer.norm2.weight.detach().copy_(torch_layer.norm2.weight.detach().numpy())
+    adnn_layer.norm2.bias.detach().copy_(torch_layer.norm2.bias.detach().numpy())
+    adnn_layer.norm3.weight.detach().copy_(torch_layer.norm3.weight.detach().numpy())
+    adnn_layer.norm3.bias.detach().copy_(torch_layer.norm3.bias.detach().numpy())
 
 class TestTransformerCoderLayer(unittest.TestCase):
     def setUp(self):
@@ -298,31 +298,31 @@ class TestTransformerCoderLayer(unittest.TestCase):
             # 创建输入数据
             numpy_src = np.random.randn(*src_shape).astype(np.float32)
             
-            # Riemann 张量
-            rm_src = rm.tensor(numpy_src, requires_grad=True)
+            # adnn 张量
+            adnn_src = adnn.tensor(numpy_src, requires_grad=True)
             
             # PyTorch 张量
             torch_src = torch.tensor(numpy_src, requires_grad=True)
             
             # 创建掩码
-            rm_src_mask = None
+            adnn_src_mask = None
             torch_src_mask = None
             if use_src_mask:
                 mask_shape = (seq_len, seq_len)
                 mask_data = np.random.choice([0.0, -1e4], size=mask_shape, p=[0.8, 0.2]).astype(np.float32)
-                rm_src_mask = rm.tensor(mask_data)
+                adnn_src_mask = adnn.tensor(mask_data)
                 torch_src_mask = torch.tensor(mask_data)
             
-            rm_src_key_padding_mask = None
+            adnn_src_key_padding_mask = None
             torch_src_key_padding_mask = None
             if use_src_key_padding_mask:
                 mask_shape = (batch_size, seq_len)
                 mask_data = np.random.choice([False, True], size=mask_shape, p=[0.8, 0.2])
-                rm_src_key_padding_mask = rm.tensor(mask_data)
+                adnn_src_key_padding_mask = adnn.tensor(mask_data)
                 torch_src_key_padding_mask = torch.tensor(mask_data)
             
             # 创建模块（注意dropout设置为0.0，避免随机性）
-            rm_encoder = rm_nn.TransformerEncoderLayer(
+            adnn_encoder = adnn_nn.TransformerEncoderLayer(
                 d_model=d_model, nhead=nhead, dim_feedforward=dim_feedforward,
                 dropout=0.0, activation=activation,
                 norm_first=norm_first, batch_first=batch_first
@@ -335,12 +335,12 @@ class TestTransformerCoderLayer(unittest.TestCase):
             )
             
             # 同步参数
-            sync_encoder_params(rm_encoder, torch_encoder)
+            sync_encoder_params(adnn_encoder, torch_encoder)
             
             # 前向传播
-            rm_output = rm_encoder(
-                rm_src, src_mask=rm_src_mask,
-                src_key_padding_mask=rm_src_key_padding_mask,
+            adnn_output = adnn_encoder(
+                adnn_src, src_mask=adnn_src_mask,
+                src_key_padding_mask=adnn_src_key_padding_mask,
                 is_causal=is_causal
             )
             
@@ -348,10 +348,10 @@ class TestTransformerCoderLayer(unittest.TestCase):
             if is_causal and torch_src_mask is None:
                 np_causal_mask = np.triu(np.ones((seq_len, seq_len), dtype=np.float32), k=1) * -1e4
                 torch_src_mask = torch.tensor(np_causal_mask)
-                rm_src_mask_actual = rm.tensor(np_causal_mask)
-                rm_output = rm_encoder(
-                    rm_src, src_mask=rm_src_mask_actual,
-                    src_key_padding_mask=rm_src_key_padding_mask,
+                adnn_src_mask_actual = adnn.tensor(np_causal_mask)
+                adnn_output = adnn_encoder(
+                    adnn_src, src_mask=adnn_src_mask_actual,
+                    src_key_padding_mask=adnn_src_key_padding_mask,
                     is_causal=False
                 )
             
@@ -362,24 +362,24 @@ class TestTransformerCoderLayer(unittest.TestCase):
             )
             
             # 比较前向输出
-            passed_output = compare_values(rm_output, torch_output)
+            passed_output = compare_values(adnn_output, torch_output)
             
             # 反向传播
-            rm_loss = rm_output.sum()
-            rm_loss.backward()
+            adnn_loss = adnn_output.sum()
+            adnn_loss.backward()
             
             torch_loss = torch_output.sum()
             torch_loss.backward()
             
             # 比较输入梯度
-            passed_input_grad = compare_values(rm_src.grad, torch_src.grad)
+            passed_input_grad = compare_values(adnn_src.grad, torch_src.grad)
             
             # 比较参数梯度
             passed_param_grad = True
-            passed_param_grad = passed_param_grad and compare_values(rm_encoder.self_attn.in_proj_weight.grad, torch_encoder.self_attn.in_proj_weight.grad)
-            passed_param_grad = passed_param_grad and compare_values(rm_encoder.self_attn.out_proj.weight.grad, torch_encoder.self_attn.out_proj.weight.grad)
-            passed_param_grad = passed_param_grad and compare_values(rm_encoder.linear1.weight.grad, torch_encoder.linear1.weight.grad)
-            passed_param_grad = passed_param_grad and compare_values(rm_encoder.linear2.weight.grad, torch_encoder.linear2.weight.grad)
+            passed_param_grad = passed_param_grad and compare_values(adnn_encoder.self_attn.in_proj_weight.grad, torch_encoder.self_attn.in_proj_weight.grad)
+            passed_param_grad = passed_param_grad and compare_values(adnn_encoder.self_attn.out_proj.weight.grad, torch_encoder.self_attn.out_proj.weight.grad)
+            passed_param_grad = passed_param_grad and compare_values(adnn_encoder.linear1.weight.grad, torch_encoder.linear1.weight.grad)
+            passed_param_grad = passed_param_grad and compare_values(adnn_encoder.linear2.weight.grad, torch_encoder.linear2.weight.grad)
             
             passed = passed_output and passed_input_grad and passed_param_grad
             
@@ -394,9 +394,9 @@ class TestTransformerCoderLayer(unittest.TestCase):
                 status_color = Colors.OKGREEN if passed else Colors.FAIL
                 print(f"测试用例: {case_name} - {status_color}{status}{Colors.ENDC} ({time_taken:.4f}秒)")
                 if passed_output:
-                    rm_out_np = rm_output.detach().cpu().numpy() if rm_output.requires_grad else rm_output.numpy()
+                    adnn_out_np = adnn_output.detach().cpu().numpy() if adnn_output.requires_grad else adnn_output.numpy()
                     torch_out_np = torch_output.detach().numpy() if torch_output.requires_grad else torch_output.numpy()
-                    print(f"  输出最大差异: {np.max(np.abs(rm_out_np - torch_out_np)):.2e}")
+                    print(f"  输出最大差异: {np.max(np.abs(adnn_out_np - torch_out_np)):.2e}")
             
             self.assertTrue(passed_output, f"输出不一致: {case_name}")
             self.assertTrue(passed_input_grad, f"输入梯度不一致: {case_name}")
@@ -441,41 +441,41 @@ class TestTransformerCoderLayer(unittest.TestCase):
             numpy_tgt = np.random.randn(*tgt_shape).astype(np.float32)
             numpy_memory = np.random.randn(*memory_shape).astype(np.float32)
             
-            # Riemann 张量
-            rm_tgt = rm.tensor(numpy_tgt, requires_grad=True)
-            rm_memory = rm.tensor(numpy_memory, requires_grad=True)
+            # adnn 张量
+            adnn_tgt = adnn.tensor(numpy_tgt, requires_grad=True)
+            adnn_memory = adnn.tensor(numpy_memory, requires_grad=True)
             
             # PyTorch 张量
             torch_tgt = torch.tensor(numpy_tgt, requires_grad=True)
             torch_memory = torch.tensor(numpy_memory, requires_grad=True)
             
             # 创建掩码
-            rm_tgt_mask = None
+            adnn_tgt_mask = None
             torch_tgt_mask = None
             if use_tgt_mask:
                 mask_shape = (tgt_len, tgt_len)
                 mask_data = np.random.choice([0.0, -1e4], size=mask_shape, p=[0.8, 0.2]).astype(np.float32)
-                rm_tgt_mask = rm.tensor(mask_data)
+                adnn_tgt_mask = adnn.tensor(mask_data)
                 torch_tgt_mask = torch.tensor(mask_data)
             
-            rm_tgt_key_padding_mask = None
+            adnn_tgt_key_padding_mask = None
             torch_tgt_key_padding_mask = None
             if use_tgt_key_padding_mask:
                 mask_shape = (batch_size, tgt_len)
                 mask_data = np.random.choice([False, True], size=mask_shape, p=[0.8, 0.2])
-                rm_tgt_key_padding_mask = rm.tensor(mask_data)
+                adnn_tgt_key_padding_mask = adnn.tensor(mask_data)
                 torch_tgt_key_padding_mask = torch.tensor(mask_data)
             
-            rm_memory_key_padding_mask = None
+            adnn_memory_key_padding_mask = None
             torch_memory_key_padding_mask = None
             if use_memory_key_padding_mask:
                 mask_shape = (batch_size, src_len)
                 mask_data = np.random.choice([False, True], size=mask_shape, p=[0.8, 0.2])
-                rm_memory_key_padding_mask = rm.tensor(mask_data)
+                adnn_memory_key_padding_mask = adnn.tensor(mask_data)
                 torch_memory_key_padding_mask = torch.tensor(mask_data)
             
             # 创建模块（注意dropout设置为0.0，避免随机性）
-            rm_decoder = rm_nn.TransformerDecoderLayer(
+            adnn_decoder = adnn_nn.TransformerDecoderLayer(
                 d_model=d_model, nhead=nhead, dim_feedforward=dim_feedforward,
                 dropout=0.0, activation=activation,
                 norm_first=norm_first, batch_first=batch_first
@@ -488,14 +488,14 @@ class TestTransformerCoderLayer(unittest.TestCase):
             )
             
             # 同步参数
-            sync_decoder_params(rm_decoder, torch_decoder)
+            sync_decoder_params(adnn_decoder, torch_decoder)
             
             # 前向传播
-            rm_output = rm_decoder(
-                rm_tgt, rm_memory,
-                tgt_mask=rm_tgt_mask,
-                tgt_key_padding_mask=rm_tgt_key_padding_mask,
-                memory_key_padding_mask=rm_memory_key_padding_mask,
+            adnn_output = adnn_decoder(
+                adnn_tgt, adnn_memory,
+                tgt_mask=adnn_tgt_mask,
+                tgt_key_padding_mask=adnn_tgt_key_padding_mask,
+                memory_key_padding_mask=adnn_memory_key_padding_mask,
                 tgt_is_causal=tgt_is_causal,
                 memory_is_causal=memory_is_causal
             )
@@ -504,12 +504,12 @@ class TestTransformerCoderLayer(unittest.TestCase):
             if tgt_is_causal and torch_tgt_mask is None:
                 np_causal_mask = np.triu(np.ones((tgt_len, tgt_len), dtype=np.float32), k=1) * -1e4
                 torch_tgt_mask = torch.tensor(np_causal_mask)
-                rm_tgt_mask_actual = rm.tensor(np_causal_mask)
-                rm_output = rm_decoder(
-                    rm_tgt, rm_memory,
-                    tgt_mask=rm_tgt_mask_actual,
-                    tgt_key_padding_mask=rm_tgt_key_padding_mask,
-                    memory_key_padding_mask=rm_memory_key_padding_mask,
+                adnn_tgt_mask_actual = adnn.tensor(np_causal_mask)
+                adnn_output = adnn_decoder(
+                    adnn_tgt, adnn_memory,
+                    tgt_mask=adnn_tgt_mask_actual,
+                    tgt_key_padding_mask=adnn_tgt_key_padding_mask,
+                    memory_key_padding_mask=adnn_memory_key_padding_mask,
                     tgt_is_causal=False,
                     memory_is_causal=False
                 )
@@ -524,25 +524,25 @@ class TestTransformerCoderLayer(unittest.TestCase):
             )
             
             # 比较前向输出
-            passed_output = compare_values(rm_output, torch_output)
+            passed_output = compare_values(adnn_output, torch_output)
             
             # 反向传播
-            rm_loss = rm_output.sum()
-            rm_loss.backward()
+            adnn_loss = adnn_output.sum()
+            adnn_loss.backward()
             
             torch_loss = torch_output.sum()
             torch_loss.backward()
             
             # 比较输入梯度
-            passed_tgt_grad = compare_values(rm_tgt.grad, torch_tgt.grad)
-            passed_memory_grad = compare_values(rm_memory.grad, torch_memory.grad)
+            passed_tgt_grad = compare_values(adnn_tgt.grad, torch_tgt.grad)
+            passed_memory_grad = compare_values(adnn_memory.grad, torch_memory.grad)
             
             # 比较参数梯度
             passed_param_grad = True
-            passed_param_grad = passed_param_grad and compare_values(rm_decoder.self_attn.in_proj_weight.grad, torch_decoder.self_attn.in_proj_weight.grad)
-            passed_param_grad = passed_param_grad and compare_values(rm_decoder.multihead_attn.in_proj_weight.grad, torch_decoder.multihead_attn.in_proj_weight.grad)
-            passed_param_grad = passed_param_grad and compare_values(rm_decoder.linear1.weight.grad, torch_decoder.linear1.weight.grad)
-            passed_param_grad = passed_param_grad and compare_values(rm_decoder.linear2.weight.grad, torch_decoder.linear2.weight.grad)
+            passed_param_grad = passed_param_grad and compare_values(adnn_decoder.self_attn.in_proj_weight.grad, torch_decoder.self_attn.in_proj_weight.grad)
+            passed_param_grad = passed_param_grad and compare_values(adnn_decoder.multihead_attn.in_proj_weight.grad, torch_decoder.multihead_attn.in_proj_weight.grad)
+            passed_param_grad = passed_param_grad and compare_values(adnn_decoder.linear1.weight.grad, torch_decoder.linear1.weight.grad)
+            passed_param_grad = passed_param_grad and compare_values(adnn_decoder.linear2.weight.grad, torch_decoder.linear2.weight.grad)
             
             passed = passed_output and passed_tgt_grad and passed_memory_grad and passed_param_grad
             
@@ -558,9 +558,9 @@ class TestTransformerCoderLayer(unittest.TestCase):
                 status_color = Colors.OKGREEN if passed else Colors.FAIL
                 print(f"测试用例: {case_name} - {status_color}{status}{Colors.ENDC} ({time_taken:.4f}秒)")
                 if passed_output:
-                    rm_out_np = rm_output.detach().cpu().numpy() if rm_output.requires_grad else rm_output.numpy()
+                    adnn_out_np = adnn_output.detach().cpu().numpy() if adnn_output.requires_grad else adnn_output.numpy()
                     torch_out_np = torch_output.detach().numpy() if torch_output.requires_grad else torch_output.numpy()
-                    print(f"  输出最大差异: {np.max(np.abs(rm_out_np - torch_out_np)):.2e}")
+                    print(f"  输出最大差异: {np.max(np.abs(adnn_out_np - torch_out_np)):.2e}")
             
             self.assertTrue(passed_output, f"输出不一致: {case_name}")
             self.assertTrue(passed_tgt_grad, f"tgt梯度不一致: {case_name}")
@@ -652,7 +652,7 @@ if __name__ == '__main__':
     IS_RUNNING_AS_SCRIPT = True
     clear_screen()
     print("=" * 70)
-    print("Riemann 与 PyTorch Transformer层一致性测试")
+    print("adnn 与 PyTorch Transformer层一致性测试")
     print("=" * 70)
     
     unittest.main(exit=False, verbosity=0)

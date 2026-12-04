@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """
-Riemann 自动微分自定义梯度示例
+adnn 自动微分自定义梯度示例
 使用 Function 类自定义 Sigmoid 函数的梯度
 
-该示例演示了如何使用 Riemann 库的 Function 基类来创建自定义的
-可微函数。Function 类是 Riemann 自定义梯度的核心接口，要求实现 forward
+该示例演示了如何使用 adnn 库的 Function 基类来创建自定义的
+可微函数。Function 类是 adnn 自定义梯度的核心接口，要求实现 forward
 和 backward 两个静态方法。
 
 我们以 Sigmoid 函数为例，展示了如何完整地实现前向计算和反向梯度
@@ -14,19 +14,19 @@ Riemann 自动微分自定义梯度示例
 日期: 2025
 """
 
-import riemann as rm
+import adnn
 import numpy as np
 
-class CustomSigmoid(rm.autograd.Function):
+class CustomSigmoid(adnn.autograd.Function):
     """
     使用 Function 类自定义的 Sigmoid 函数类，支持自动微分
     
-    Riemann 的 Function 类是自定义梯度的基类，参考了 PyTorch 的 torch.autograd.Function 接口设计
+    adnn 的 Function 类是自定义梯度的基类，参考了 PyTorch 的 torch.autograd.Function 接口设计
     必须实现 forward 和 backward 两个静态方法
     """
     
     @staticmethod
-    def forward(ctx, x: rm.TN) -> rm.TN:
+    def forward(ctx, x: adnn.TN) -> adnn.TN:
         """
         前向计算函数
         
@@ -42,13 +42,13 @@ class CustomSigmoid(rm.autograd.Function):
         sig = 1.0 / (1.0 + exp_val)  # 计算 sigmoid
         
         # 将 sigmoid 结果保存到上下文中，以便在 backward 中使用
-        ctx.save_for_backward(rm.tensor(sig, dtype=x.dtype))
+        ctx.save_for_backward(adnn.tensor(sig, dtype=x.dtype))
         
         # 返回与输入具有相同数据类型的张量
-        return rm.tensor(sig, dtype=x.dtype)
+        return adnn.tensor(sig, dtype=x.dtype)
     
     @staticmethod
-    def backward(ctx, grad_output: rm.TN) -> rm.TN:
+    def backward(ctx, grad_output: adnn.TN) -> adnn.TN:
         """
         反向传播函数
         
@@ -73,7 +73,7 @@ if __name__ == "__main__":
     print("=" * 60)
     
     # 创建输入张量
-    x = rm.tensor(2.0, requires_grad=True, dtype='float64')
+    x = adnn.tensor(2.0, requires_grad=True, dtype='float64')
     print(f"输入 x = {x}")
     print(f"x 的数据类型: {x.dtype}")
     
@@ -86,15 +86,15 @@ if __name__ == "__main__":
     y.backward()
     print(f"\n反向传播后 x.grad = {x.grad}")
     
-    # 使用 Riemann 内置函数验证梯度计算
+    # 使用 adnn 内置函数验证梯度计算
     print(f"\n{'-' * 50}")
     print("使用内置函数验证梯度计算")
     print('-' * 50)
     
-    x2 = rm.tensor(2.0, requires_grad=True, dtype='float64')
+    x2 = adnn.tensor(2.0, requires_grad=True, dtype='float64')
     
     # 使用内置函数计算 sigmoid
-    exp_val = rm.exp(-x2)
+    exp_val = adnn.exp(-x2)
     y2 = 1.0 / (1.0 + exp_val)
     
     y2.backward()
@@ -106,6 +106,6 @@ if __name__ == "__main__":
     print('-' * 50)
     print(f"自定义梯度: {x.grad}")
     print(f"内置梯度: {x2.grad}")
-    print(f"差值: {rm.abs(x.grad - x2.grad)}")
-    print(f"验证通过: {'✓' if rm.abs(x.grad - x2.grad) < 1e-12 else '✗'}")
-    print(f"梯度比较: {'一致' if rm.abs(x.grad - x2.grad) < 1e-12 else '不一致'}")
+    print(f"差值: {adnn.abs(x.grad - x2.grad)}")
+    print(f"验证通过: {'✓' if adnn.abs(x.grad - x2.grad) < 1e-12 else '✗'}")
+    print(f"梯度比较: {'一致' if adnn.abs(x.grad - x2.grad) < 1e-12 else '不一致'}")

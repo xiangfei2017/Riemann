@@ -1,7 +1,7 @@
 Computer Vision
 ===============
 
-Riemann provides comprehensive support for computer vision tasks through the ``riemann.vision`` module, including popular datasets, image transformations, and data loading utilities.
+adnn provides comprehensive support for computer vision tasks through the ``adnn.vision`` module, including popular datasets, image transformations, and data loading utilities.
 
 .. contents:: Table of Contents
    :local:
@@ -10,7 +10,7 @@ Riemann provides comprehensive support for computer vision tasks through the ``r
 Overview
 --------
 
-The ``riemann.vision`` module includes the following main components:
+The ``adnn.vision`` module includes the following main components:
 
 - **Datasets**: Popular datasets like MNIST, CIFAR-10, Flowers102, OxfordIIITPet, LFWPeople, SVHN, ImageFolder, etc.
 - **Transforms**: Image preprocessing and data augmentation operations
@@ -21,9 +21,9 @@ Quick Start
 
 .. code-block:: python
 
-    import riemann as rm
-    from riemann.vision import datasets, transforms
-    from riemann.utils.data import DataLoader
+    import adnn
+    from adnn.vision import datasets, transforms
+    from adnn.utils.data import DataLoader
 
     # Define data transformations
     transform = transforms.Compose([
@@ -44,7 +44,7 @@ Quick Start
 Datasets
 --------
 
-Riemann provides various popular computer vision datasets. All datasets inherit from the ``Dataset`` class and can be used with ``DataLoader``.
+adnn provides various popular computer vision datasets. All datasets inherit from the ``Dataset`` class and can be used with ``DataLoader``.
 
 Dataset Overview
 ~~~~~~~~~~~~~~~~
@@ -115,8 +115,8 @@ Handwritten digit recognition dataset containing 60,000 training images and 10,0
 
 .. code-block:: python
 
-    from riemann.vision.datasets import MNIST
-    from riemann.utils.data import DataLoader
+    from adnn.vision.datasets import MNIST
+    from adnn.utils.data import DataLoader
 
     # Load training and test sets
     train_dataset = MNIST(root='./data', train=True, download=True, transform=transforms.ToTensor())
@@ -142,7 +142,7 @@ EasyMNIST is a preprocessed version of MNIST that applies normalization, standar
 
 .. code-block:: python
 
-    from riemann.vision.datasets import EasyMNIST
+    from adnn.vision.datasets import EasyMNIST
 
     # Load EasyMNIST with one-hot labels (default)
     train_dataset = EasyMNIST(root='./data', train=True, onehot_label=True, download=True)
@@ -174,7 +174,7 @@ Fashion-MNIST is a dataset of Zalando's article images consisting of 60,000 trai
 
 .. code-block:: python
 
-    from riemann.vision.datasets import FashionMNIST
+    from adnn.vision.datasets import FashionMNIST
 
     # Load FashionMNIST dataset
     train_dataset = FashionMNIST(root='./data', train=True, download=True, transform=transforms.ToTensor())
@@ -199,7 +199,7 @@ Contains 60,000 32×32 color images in 10 classes (airplane, automobile, bird, c
 
 .. code-block:: python
 
-    from riemann.vision.datasets import CIFAR10
+    from adnn.vision.datasets import CIFAR10
 
     # Load CIFAR-10 dataset
     train_dataset = CIFAR10(root='./data', train=True, download=True, transform=transforms.ToTensor())
@@ -223,7 +223,7 @@ Contains 60,000 32×32 color images in 100 classes. Each class has 600 images (5
 
 .. code-block:: python
 
-    from riemann.vision.datasets import CIFAR100
+    from adnn.vision.datasets import CIFAR100
 
     # Load CIFAR-100 with fine-grained labels (100 classes)
     train_dataset = CIFAR100(root='./data', train=True, download=True, coarse=False)
@@ -258,7 +258,7 @@ Oxford 102 Flower is an image classification dataset consisting of 102 flower ca
 
 .. code-block:: python
 
-    from riemann.vision.datasets import Flowers102
+    from adnn.vision.datasets import Flowers102
 
     # Load Flowers102 dataset
     train_dataset = Flowers102(root='./data', split='train', download=True, transform=transforms.ToTensor())
@@ -293,7 +293,7 @@ The Oxford-IIIT Pet Dataset is a 37 category pet dataset with roughly 200 images
 
 .. code-block:: python
 
-    from riemann.vision.datasets import OxfordIIITPet
+    from adnn.vision.datasets import OxfordIIITPet
 
     # Load with category labels
     dataset = OxfordIIITPet(root='./data', split='trainval', target_types='category', download=True)
@@ -332,7 +332,7 @@ LFW (Labeled Faces in the Wild) People dataset contains 13,233 face images colle
 
 .. code-block:: python
 
-    from riemann.vision.datasets import LFWPeople
+    from adnn.vision.datasets import LFWPeople
 
     # Load LFWPeople dataset with funneled images
     train_dataset = LFWPeople(root='./data', split='train', image_set='funneled', download=True)
@@ -366,7 +366,7 @@ SVHN (Street View House Numbers) dataset contains 32×32 color images of house n
 
 .. code-block:: python
 
-    from riemann.vision.datasets import SVHN
+    from adnn.vision.datasets import SVHN
 
     # Load SVHN dataset
     train_dataset = SVHN(root='./data', split='train', download=True, transform=transforms.ToTensor())
@@ -404,7 +404,7 @@ Load image datasets from local folders, suitable for custom datasets. Folder str
 
 .. code-block:: python
 
-    from riemann.vision.datasets import ImageFolder
+    from adnn.vision.datasets import ImageFolder
 
     # Load custom dataset from folder
     dataset = ImageFolder(
@@ -437,7 +437,7 @@ Generic folder dataset class, similar to ``ImageFolder`` but allows custom image
 
 .. code-block:: python
 
-    from riemann.vision.datasets import DatasetFolder, default_loader
+    from adnn.vision.datasets import DatasetFolder, default_loader
 
     # Use custom loader
     dataset = DatasetFolder(
@@ -463,7 +463,7 @@ default_loader
 
 .. code-block:: python
 
-    from riemann.vision.datasets import DatasetFolder, default_loader
+    from adnn.vision.datasets import DatasetFolder, default_loader
 
     # Load image using default_loader
     image = default_loader('path/to/image.jpg')
@@ -478,7 +478,7 @@ default_loader
 Transforms
 ----------
 
-``riemann.vision.transforms`` provides rich image transformation operations for data preprocessing and data augmentation.
+``adnn.vision.transforms`` provides rich image transformation operations for data preprocessing and data augmentation.
 
 Transform Overview
 ~~~~~~~~~~~~~~~~~~
@@ -618,7 +618,7 @@ Combine multiple transformations and apply them in sequence.
 
 .. code-block:: python
 
-    from riemann.vision import transforms
+    from adnn.vision import transforms
 
     # Define transformation pipeline
     transform = transforms.Compose([
@@ -638,7 +638,7 @@ Convert PIL Image to tensor without scaling. Unlike ToTensor, PILToTensor does n
 
 .. code-block:: python
 
-    from riemann.vision import transforms
+    from adnn.vision import transforms
 
     # Convert PIL Image to tensor (values in [0, 255])
     pil_to_tensor = transforms.PILToTensor()
@@ -653,7 +653,7 @@ Convert PIL Image or numpy.ndarray to tensor. Scales values from [0, 255] to [0.
 
 .. code-block:: python
 
-    from riemann.vision import transforms
+    from adnn.vision import transforms
 
     # Convert PIL Image to tensor (values in [0, 1])
     to_tensor = transforms.ToTensor()
@@ -672,7 +672,7 @@ Convert tensor to PIL Image.
 
 .. code-block:: python
 
-    from riemann.vision import transforms
+    from adnn.vision import transforms
 
     # Convert tensor to PIL Image
     to_pil = transforms.ToPILImage()
@@ -691,7 +691,7 @@ Convert image to specified data type.
 
 .. code-block:: python
 
-    from riemann.vision import transforms
+    from adnn.vision import transforms
 
     # Convert to float32
     convert_dtype = transforms.ConvertImageDtype(dtype='float32')
@@ -711,7 +711,7 @@ Normalize tensor with mean and standard deviation.
 
 .. code-block:: python
 
-    from riemann.vision import transforms
+    from adnn.vision import transforms
 
     # Normalize using ImageNet statistics
     normalize = transforms.Normalize(
@@ -733,7 +733,7 @@ Resize image to specified size.
 
 .. code-block:: python
 
-    from riemann.vision import transforms
+    from adnn.vision import transforms
 
     # Resize to specific size
     resize = transforms.Resize((224, 224))
@@ -756,7 +756,7 @@ Crop image from center.
 
 .. code-block:: python
 
-    from riemann.vision import transforms
+    from adnn.vision import transforms
 
     # Center crop to 224x224
     center_crop = transforms.CenterCrop(224)
@@ -775,7 +775,7 @@ Randomly flip image horizontally.
 
 .. code-block:: python
 
-    from riemann.vision import transforms
+    from adnn.vision import transforms
 
     # Flip with 50% probability
     hflip = transforms.RandomHorizontalFlip(p=0.5)
@@ -794,7 +794,7 @@ Randomly flip image vertically.
 
 .. code-block:: python
 
-    from riemann.vision import transforms
+    from adnn.vision import transforms
 
     # Flip with 50% probability
     vflip = transforms.RandomVerticalFlip(p=0.5)
@@ -813,7 +813,7 @@ Randomly rotate image by angle.
 
 .. code-block:: python
 
-    from riemann.vision import transforms
+    from adnn.vision import transforms
 
     # Rotate between -15 and 15 degrees
     rotation = transforms.RandomRotation(degrees=15)
@@ -835,7 +835,7 @@ Randomly change brightness, contrast, saturation, and hue.
 
 .. code-block:: python
 
-    from riemann.vision import transforms
+    from adnn.vision import transforms
 
     # Randomly adjust color
     jitter = transforms.ColorJitter(
@@ -859,7 +859,7 @@ Convert image to grayscale.
 
 .. code-block:: python
 
-    from riemann.vision import transforms
+    from adnn.vision import transforms
 
     # Convert to grayscale (1 channel)
     gray = transforms.Grayscale(num_output_channels=1)
@@ -878,7 +878,7 @@ Randomly convert image to grayscale.
 
 .. code-block:: python
 
-    from riemann.vision import transforms
+    from adnn.vision import transforms
 
     # Convert to grayscale with 10% probability
     gray = transforms.RandomGrayscale(p=0.1)
@@ -898,7 +898,7 @@ Randomly crop image to specified size.
 
 .. code-block:: python
 
-    from riemann.vision import transforms
+    from adnn.vision import transforms
 
     # Random crop with padding
     crop = transforms.RandomCrop(224, padding=4)
@@ -919,7 +919,7 @@ Random crop and resize image.
 
 .. code-block:: python
 
-    from riemann.vision import transforms
+    from adnn.vision import transforms
 
     # Random resized crop
     crop = transforms.RandomResizedCrop(224, scale=(0.08, 1.0))
@@ -938,15 +938,15 @@ Crop image into 5 regions (4 corners + center).
 
 .. code-block:: python
 
-    import riemann as rm
-    from riemann.vision import transforms
+    import adnn
+    from adnn.vision import transforms
 
     # Five crop
     five_crop = transforms.FiveCrop(224)
     crops = five_crop(pil_image)  # Returns tuple of 5 images
     
     # Stack into batch
-    tensor_crops = rm.stack([transforms.ToTensor()(crop) for crop in crops])
+    tensor_crops = adnn.stack([transforms.ToTensor()(crop) for crop in crops])
 
 TenCrop
 ~~~~~~~
@@ -962,8 +962,8 @@ Crop image into 10 regions (FiveCrop + horizontal flips).
 
 .. code-block:: python
 
-    import riemann as rm
-    from riemann.vision import transforms
+    import adnn
+    from adnn.vision import transforms
 
     # Ten crop
     ten_crop = transforms.TenCrop(224)
@@ -983,7 +983,7 @@ Pad image with specified value.
 
 .. code-block:: python
 
-    from riemann.vision import transforms
+    from adnn.vision import transforms
 
     # Pad image
     pad = transforms.Pad(padding=4, fill=0)
@@ -1002,7 +1002,7 @@ Apply custom lambda function.
 
 .. code-block:: python
 
-    from riemann.vision import transforms
+    from adnn.vision import transforms
 
     # Custom lambda transform
     lambd = transforms.Lambda(lambda x: x.rotate(45))
@@ -1022,7 +1022,7 @@ Apply Gaussian blur to image.
 
 .. code-block:: python
 
-    from riemann.vision import transforms
+    from adnn.vision import transforms
 
     # Apply Gaussian blur
     blur = transforms.GaussianBlur(kernel_size=5, sigma=(0.1, 2.0))
@@ -1044,7 +1044,7 @@ Random affine transformation.
 
 .. code-block:: python
 
-    from riemann.vision import transforms
+    from adnn.vision import transforms
 
     # Random affine transformation
     affine = transforms.RandomAffine(
@@ -1068,7 +1068,7 @@ Random perspective transformation.
 
 .. code-block:: python
 
-    from riemann.vision import transforms
+    from adnn.vision import transforms
 
     # Random perspective
     perspective = transforms.RandomPerspective(distortion_scale=0.5, p=0.5)
@@ -1090,7 +1090,7 @@ Randomly erase rectangular regions.
 
 .. code-block:: python
 
-    from riemann.vision import transforms
+    from adnn.vision import transforms
 
     # Random erasing (typically used on tensors)
     erasing = transforms.RandomErasing(p=0.5, scale=(0.02, 0.33))
@@ -1109,7 +1109,7 @@ AutoAugment data augmentation policy.
 
 .. code-block:: python
 
-    from riemann.vision import transforms
+    from adnn.vision import transforms
 
     # AutoAugment with ImageNet policy
     auto_augment = transforms.AutoAugment(policy='imagenet')
@@ -1129,7 +1129,7 @@ RandAugment data augmentation policy.
 
 .. code-block:: python
 
-    from riemann.vision import transforms
+    from adnn.vision import transforms
 
     # RandAugment
     rand_augment = transforms.RandAugment(num_ops=2, magnitude=9)
@@ -1144,7 +1144,7 @@ TrivialAugmentWide data augmentation policy.
 
 .. code-block:: python
 
-    from riemann.vision import transforms
+    from adnn.vision import transforms
 
     # TrivialAugmentWide
     trivial_augment = transforms.TrivialAugmentWide()
@@ -1159,7 +1159,7 @@ Sanitize and validate bounding boxes.
 
 .. code-block:: python
 
-    from riemann.vision import transforms
+    from adnn.vision import transforms
 
     # Sanitize bounding boxes
     sanitize = transforms.SanitizeBoundingBox()
@@ -1174,7 +1174,7 @@ Invert image colors.
 
 .. code-block:: python
 
-    from riemann.vision import transforms
+    from adnn.vision import transforms
 
     # Invert image
     invert = transforms.Invert()
@@ -1193,7 +1193,7 @@ Reduce number of bits for each color channel.
 
 .. code-block:: python
 
-    from riemann.vision import transforms
+    from adnn.vision import transforms
 
     # Posterize image
     posterize = transforms.Posterize(bits=4)
@@ -1212,7 +1212,7 @@ Invert pixels above threshold.
 
 .. code-block:: python
 
-    from riemann.vision import transforms
+    from adnn.vision import transforms
 
     # Solarize image
     solarize = transforms.Solarize(threshold=128)
@@ -1227,7 +1227,7 @@ Equalize image histogram.
 
 .. code-block:: python
 
-    from riemann.vision import transforms
+    from adnn.vision import transforms
 
     # Equalize image
     equalize = transforms.Equalize()
@@ -1242,7 +1242,7 @@ Maximize image contrast.
 
 .. code-block:: python
 
-    from riemann.vision import transforms
+    from adnn.vision import transforms
 
     # Auto contrast
     auto_contrast = transforms.AutoContrast()
@@ -1261,7 +1261,7 @@ Adjust image sharpness.
 
 .. code-block:: python
 
-    from riemann.vision import transforms
+    from adnn.vision import transforms
 
     # Adjust sharpness
     sharpness = transforms.Sharpness(sharpness_factor=2.0)
@@ -1280,7 +1280,7 @@ Adjust image brightness.
 
 .. code-block:: python
 
-    from riemann.vision import transforms
+    from adnn.vision import transforms
 
     # Adjust brightness
     brightness = transforms.Brightness(brightness_factor=1.5)
@@ -1299,7 +1299,7 @@ Adjust image contrast.
 
 .. code-block:: python
 
-    from riemann.vision import transforms
+    from adnn.vision import transforms
 
     # Adjust contrast
     contrast = transforms.Contrast(contrast_factor=1.5)
@@ -1318,7 +1318,7 @@ Adjust image saturation.
 
 .. code-block:: python
 
-    from riemann.vision import transforms
+    from adnn.vision import transforms
 
     # Adjust saturation
     saturation = transforms.Saturation(saturation_factor=1.5)
@@ -1337,7 +1337,7 @@ Adjust image hue.
 
 .. code-block:: python
 
-    from riemann.vision import transforms
+    from adnn.vision import transforms
 
     # Adjust hue
     hue = transforms.Hue(hue_factor=0.1)
@@ -1346,7 +1346,7 @@ Adjust image hue.
 Complete Examples
 -----------------
 
-The following examples demonstrate how to use Riemann's computer vision module for common deep learning tasks.
+The following examples demonstrate how to use adnn's computer vision module for common deep learning tasks.
 
 Image Classification Training Pipeline
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -1362,11 +1362,11 @@ This example demonstrates the complete workflow of image classification using th
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.nn as nn
-    import riemann.optim as optim
-    from riemann.vision import datasets, transforms
-    from riemann.utils.data import DataLoader
+    import adnn
+    import adnn.nn as nn
+    import adnn.optim as optim
+    from adnn.vision import datasets, transforms
+    from adnn.utils.data import DataLoader
 
     # Define training data transforms (with data augmentation)
     train_transform = transforms.Compose([
@@ -1496,8 +1496,8 @@ When you have your own image dataset, you can use ``ImageFolder`` for convenient
 
 .. code-block:: python
 
-    from riemann.vision import datasets, transforms
-    from riemann.utils.data import DataLoader
+    from adnn.vision import datasets, transforms
+    from adnn.utils.data import DataLoader
 
     # Define data transforms
     transform = transforms.Compose([
@@ -1543,7 +1543,7 @@ When ``ImageFolder`` cannot meet your needs, you can inherit from the ``Dataset`
 
 .. code-block:: python
 
-    from riemann.utils.data import Dataset
+    from adnn.utils.data import Dataset
     from PIL import Image
     import os
 

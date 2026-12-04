@@ -7,10 +7,10 @@ import sys, os
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..', 'src')))
 
 try:
-    import riemann as rm
-    from riemann.linalg import lu as rm_lu
+    import adnn
+    from adnn.linalg import lu as adnn_lu
 except ImportError:
-    print("无法导入riemann模块，请确保项目路径设置正确")
+    print("无法导入adnn模块，请确保项目路径设置正确")
     sys.exit(1)
 
 try:
@@ -18,7 +18,7 @@ try:
     from torch.linalg import lu as torch_lu
     TORCH_AVAILABLE = True
 except ImportError:
-    print("警告: 无法导入PyTorch，将只测试riemann的lu函数")
+    print("警告: 无法导入PyTorch，将只测试adnn的lu函数")
     TORCH_AVAILABLE = False
 
 # 用于终端彩色输出
@@ -172,29 +172,29 @@ stats = StatisticsCollector()
 # 是否作为独立脚本运行
 IS_RUNNING_AS_SCRIPT = False
 
-# 比较riemann和torch的结果
-def compare_values(rm_result, torch_result, atol=1e-6, rtol=1e-6):
-    """比较riemann张量和torch张量的值"""
-    if isinstance(rm_result, tuple) and isinstance(torch_result, tuple):
-        if len(rm_result) != len(torch_result):
+# 比较adnn和torch的结果
+def compare_values(adnn_result, torch_result, atol=1e-6, rtol=1e-6):
+    """比较adnn张量和torch张量的值"""
+    if isinstance(adnn_result, tuple) and isinstance(torch_result, tuple):
+        if len(adnn_result) != len(torch_result):
             return False
-        return all(compare_values(r, t, atol, rtol) for r, t in zip(rm_result, torch_result))
+        return all(compare_values(r, t, atol, rtol) for r, t in zip(adnn_result, torch_result))
     
     # 获取numpy数组
-    rm_array = rm_result.detach().cpu().numpy()
+    adnn_array = adnn_result.detach().cpu().numpy()
     torch_array = torch_result.detach().numpy()
         
     # 处理复数情况
-    if np.iscomplexobj(rm_array) or np.iscomplexobj(torch_array):
-        rm_real = np.real(rm_array)
-        rm_imag = np.imag(rm_array)
+    if np.iscomplexobj(adnn_array) or np.iscomplexobj(torch_array):
+        adnn_real = np.real(adnn_array)
+        adnn_imag = np.imag(adnn_array)
         torch_real = np.real(torch_array)
         torch_imag = np.imag(torch_array)
-        return (np.allclose(rm_real, torch_real, atol=atol, rtol=rtol) and 
-                np.allclose(rm_imag, torch_imag, atol=atol, rtol=rtol))
+        return (np.allclose(adnn_real, torch_real, atol=atol, rtol=rtol) and 
+                np.allclose(adnn_imag, torch_imag, atol=atol, rtol=rtol))
     
     # 实数情况
-    return np.allclose(rm_array, torch_array, atol=atol, rtol=rtol)
+    return np.allclose(adnn_array, torch_array, atol=atol, rtol=rtol)
 
 # 检查LU分解的重构
 def check_lu_reconstruction(A, P, L, U, atol=1e-6):
@@ -289,19 +289,19 @@ def gradient_for_decomp(A, decomp_func_name, case_name, pivot=True):
         
         # 函数名称到实际函数的映射
         func_map = {
-            'lu': (rm_lu, torch_lu)
+            'lu': (adnn_lu, torch_lu)
         }
         
         if decomp_func_name not in func_map:
             raise ValueError(f"不支持的分解函数: {decomp_func_name}")
         
-        rm_func, torch_func = func_map[decomp_func_name]
+        adnn_func, torch_func = func_map[decomp_func_name]
         
         # 检查重构结果
         def check_reconstruction():
             """检查重构结果是否相等"""
             # 转换为张量
-            rm_A = rm.tensor(A.copy())
+            adnn_A = adnn.tensor(A.copy())
             torch_A = torch.tensor(A.copy())
             
             # 如果pivot=False且CUDA可用，将torch张量移动到CUDA设备上
@@ -309,34 +309,34 @@ def gradient_for_decomp(A, decomp_func_name, case_name, pivot=True):
                 torch_A = torch_A.cuda()
             
             # 执行分解
-            rm_P, rm_L, rm_U = rm_func(rm_A, pivot=pivot)
+            adnn_P, adnn_L, adnn_U = adnn_func(adnn_A, pivot=pivot)
             torch_P, torch_L, torch_U = torch_func(torch_A, pivot=pivot)
             
             # 计算重构结果
             if pivot:
-                rm_reconstructed = rm_P @ rm_L @ rm_U
+                adnn_reconstructed = adnn_P @ adnn_L @ adnn_U
                 torch_reconstructed = torch_P @ torch_L @ torch_U
             else:
-                rm_reconstructed = rm_L @ rm_U
+                adnn_reconstructed = adnn_L @ adnn_U
                 torch_reconstructed = torch_L @ torch_U
             
-            # 检查riemann重构结果是否和torch的重构结果相等
-            rm_recon_np = rm_reconstructed.numpy()
+            # 检查adnn重构结果是否和torch的重构结果相等
+            adnn_recon_np = adnn_reconstructed.numpy()
             # 如果torch重构结果在CUDA上，将其移动回CPU
             if torch.cuda.is_available() and torch.cuda.device_count() > 0 and torch_reconstructed.is_cuda:
                 torch_recon_np = torch_reconstructed.cpu().numpy()
             else:
                 torch_recon_np = torch_reconstructed.numpy()
-            recon_equal = np.allclose(rm_recon_np, torch_recon_np, rtol=1e-3, atol=1e-3)
+            recon_equal = np.allclose(adnn_recon_np, torch_recon_np, rtol=1e-3, atol=1e-3)
             
-            # 检查riemann重构结果是否等于输入矩阵
-            recon_equals_input = np.allclose(rm_recon_np, A, rtol=1e-3, atol=1e-3)
+            # 检查adnn重构结果是否等于输入矩阵
+            recon_equals_input = np.allclose(adnn_recon_np, A, rtol=1e-3, atol=1e-3)
             
-            return recon_equal, recon_equals_input, rm_recon_np, torch_recon_np
+            return recon_equal, recon_equals_input, adnn_recon_np, torch_recon_np
         
         # 检查重构结果
         if TORCH_AVAILABLE:
-            recon_equal, recon_equals_input, rm_recon_np, torch_recon_np = check_reconstruction()
+            recon_equal, recon_equals_input, adnn_recon_np, torch_recon_np = check_reconstruction()
             
             if not recon_equal:
                 error_msg = f"{decomp_func_name} {case_name}重构结果与PyTorch不一致"
@@ -376,7 +376,7 @@ def gradient_for_decomp(A, decomp_func_name, case_name, pivot=True):
                         input_tensor = torch.tensor(tensor.detach().numpy(), requires_grad=True)
                     else:
                         # 对于rm张量，我们需要先获取其numpy值
-                        input_tensor = rm.tensor(tensor.detach().numpy(), requires_grad=True)
+                        input_tensor = adnn.tensor(tensor.detach().numpy(), requires_grad=True)
                                         
                 # 进行LU分解
                 results = func(input_tensor, pivot=pivot)
@@ -403,10 +403,10 @@ def gradient_for_decomp(A, decomp_func_name, case_name, pivot=True):
             
             return gradients
         
-        # Riemann梯度计算
-        rm_A = rm.tensor(A.copy(), requires_grad=True)
-        rm_gradients = compute_gradients(rm_A, rm_func)
-        rm_grad_l, rm_grad_u = rm_gradients
+        # adnn梯度计算
+        adnn_A = adnn.tensor(A.copy(), requires_grad=True)
+        adnn_gradients = compute_gradients(adnn_A, adnn_func)
+        adnn_grad_l, adnn_grad_u = adnn_gradients
         
         if not TORCH_AVAILABLE:
             # 如果PyTorch不可用，默认测试通过
@@ -435,11 +435,11 @@ def gradient_for_decomp(A, decomp_func_name, case_name, pivot=True):
             torch_grad_u = torch_grad_u.cpu()
         
         # 确保rm_grad_l和rm_grad_u是numpy数组
-        rm_grad_l_np = rm_grad_l.numpy()
-        rm_grad_u_np = rm_grad_u.numpy()
+        adnn_grad_l_np = adnn_grad_l.numpy()
+        adnn_grad_u_np = adnn_grad_u.numpy()
                 
-        l_grad_close = np.allclose(rm_grad_l_np, torch_grad_l.numpy(), rtol=1e-3, atol=1e-3)
-        u_grad_close = np.allclose(rm_grad_u_np, torch_grad_u.numpy(), rtol=1e-3, atol=1e-3)
+        l_grad_close = np.allclose(adnn_grad_l_np, torch_grad_l.numpy(), rtol=1e-3, atol=1e-3)
+        u_grad_close = np.allclose(adnn_grad_u_np, torch_grad_u.numpy(), rtol=1e-3, atol=1e-3)
         
         # 汇总结果
         all_ok = l_grad_close and u_grad_close
@@ -498,8 +498,8 @@ class TestLinalgLUBasic(unittest.TestCase):
         """统一的lu测试用例处理函数"""
         start_time = time.time()
         try:
-            # 转换为riemann张量
-            riemann_tensor = rm.tensor(np_data, requires_grad=True)
+            # 转换为adnn张量
+            adnn_tensor = adnn.tensor(np_data, requires_grad=True)
             
             # 转换为torch张量
             if TORCH_AVAILABLE:
@@ -508,14 +508,14 @@ class TestLinalgLUBasic(unittest.TestCase):
                 torch_tensor = None
             
             # 执行lu分解
-            rm_P, rm_L, rm_U = rm_lu(riemann_tensor, pivot=pivot)
+            adnn_P, adnn_L, adnn_U = adnn_lu(adnn_tensor, pivot=pivot)
             
             # 检查重构
-            reconstruction_ok = check_lu_reconstruction(riemann_tensor, rm_P, rm_L, rm_U)
+            reconstruction_ok = check_lu_reconstruction(adnn_tensor, adnn_P, adnn_L, adnn_U)
             
             # 检查数据类型 - 对于复数，P可能是实数类型，这是正常的
-            dtype_ok = (rm_L.dtype == riemann_tensor.dtype and 
-                       rm_U.dtype == riemann_tensor.dtype)
+            dtype_ok = (adnn_L.dtype == adnn_tensor.dtype and 
+                       adnn_U.dtype == adnn_tensor.dtype)
             # P矩阵是置换矩阵，可以是实数类型，与输入类型无关
             
             # 与torch结果比较
@@ -526,9 +526,9 @@ class TestLinalgLUBasic(unittest.TestCase):
                     try:
                         torch_P, torch_L, torch_U = torch_lu(torch_tensor, pivot=pivot)
                         # 比较P、L、U的值
-                        torch_comparison_ok = (compare_values(rm_P, torch_P) and 
-                                             compare_values(rm_L, torch_L) and 
-                                             compare_values(rm_U, torch_U))
+                        torch_comparison_ok = (compare_values(adnn_P, torch_P) and 
+                                             compare_values(adnn_L, torch_L) and 
+                                             compare_values(adnn_U, torch_U))
                         
                         # 如果torch_comparison_ok为True，即使reconstruction_ok为False，也认为重构检查通过
                         # 这是因为当主元为0时，torch的LU分解结果也可能与输入矩阵不匹配
@@ -632,11 +632,11 @@ class TestLinalgLUBasic(unittest.TestCase):
             case_name = f"批量复矩阵 {batch_shape}"
             self.assertTrue(self._test_lu_single_case(np_data, case_name, is_batch=True))
     
-    @unittest.skipIf(not rm.cuda.is_available(), "CUDA不可用，跳过pivot=False的测试用例")
+    @unittest.skipIf(not adnn.cuda.is_available(), "CUDA不可用，跳过pivot=False的测试用例")
     def test_lu_pivot_false(self):
         """测试pivot=False的LU分解"""
         # 首先检查CUDA可用性
-        cuda_available = rm.cuda.is_available()
+        cuda_available = adnn.cuda.is_available()
         print(f"CUDA可用性: {cuda_available}")
         
         # 测试正常情况
@@ -817,11 +817,11 @@ class TestLinalgLUGradients(unittest.TestCase):
                     self.assertTrue(l_grad_ok)
                     self.assertTrue(u_grad_ok)
     
-    @unittest.skipIf(not rm.cuda.is_available(), "CUDA不可用，跳过pivot=False的梯度测试用例")
+    @unittest.skipIf(not adnn.cuda.is_available(), "CUDA不可用，跳过pivot=False的梯度测试用例")
     def test_lu_gradients_pivot_false(self):
         """测试pivot=False的LU分解梯度，包括主元为0的边缘情况"""
         # 首先检查CUDA可用性
-        cuda_available = rm.cuda.is_available()
+        cuda_available = adnn.cuda.is_available()
         print(f"CUDA可用性: {cuda_available}")
         
         # 测试正常情况的实方阵

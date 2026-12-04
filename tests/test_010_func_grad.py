@@ -1,7 +1,7 @@
 """
 tests/test_010_func_grad.py
 ============================
-riemann.func 模块 —— torch.func 风格函数式自动微分接口测试。
+adnn.func 模块 —— torch.func 风格函数式自动微分接口测试。
 
 被测函数:
     grad, grad_and_value, jvp, vjp,
@@ -25,10 +25,10 @@ import os
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..', 'src')))
 
 try:
-    import riemann as rm
-    from riemann import func, tensor
+    import adnn
+    from adnn import func, tensor
 except ImportError as e:
-    print(f"无法导入 riemann 模块: {e}")
+    print(f"无法导入 adnn 模块: {e}")
     sys.exit(1)
 
 
@@ -162,7 +162,7 @@ IS_RUNNING_AS_SCRIPT = False
 # 当前用例使用的设备：由测试类在 setUp 中设置，None 表示 CPU
 _CURRENT_DEVICE = None
 
-_CUDA_AVAILABLE = rm.cuda.is_available()
+_CUDA_AVAILABLE = adnn.cuda.is_available()
 
 
 def _to_np(v):
@@ -221,7 +221,7 @@ def _run_case(case_name, fn):
 # ---------------------------------------------------------------------------
 
 class _TestFuncsCases:
-    """riemann.func 模块测试 —— 每个被测函数对应一个 test_xxx 方法"""
+    """adnn.func 模块测试 —— 每个被测函数对应一个 test_xxx 方法"""
 
     device = None  # None 表示 CPU，子类可设置为 'cuda'
 
@@ -1023,7 +1023,7 @@ class _TestFuncsCases:
 
     def _check_vmap_no_grad(self):
         x = _rm_tensor(np.array([[1.0, 2.0], [3.0, 4.0]]))
-        with rm.no_grad():
+        with adnn.no_grad():
             out = func.vmap(lambda row: (row ** 2).sum())(x)
         return _close(out, np.array([5.0, 25.0]))
 
@@ -1095,12 +1095,12 @@ class _TestFuncsCases:
         _run_case("functional_call - _named_parameters fallback",
                   lambda: self._check_fc_named_parameters_fallback())
 
-        # ---- rm.nn.Module 真实 Module 场景（今天修复的 _parameters 分支） ----
-        _run_case("functional_call - rm.nn.Linear default",
+        # ---- adnn.nn.Module 真实 Module 场景（今天修复的 _parameters 分支） ----
+        _run_case("functional_call - adnn.nn.Linear default",
                   lambda: self._check_fc_rmnn_default())
-        _run_case("functional_call - rm.nn.Linear custom_and_restore",
+        _run_case("functional_call - adnn.nn.Linear custom_and_restore",
                   lambda: self._check_fc_rmnn_custom())
-        _run_case("functional_call - rm.nn.Linear single TN args (not tuple)",
+        _run_case("functional_call - adnn.nn.Linear single TN args (not tuple)",
                   lambda: self._check_fc_rmnn_single_args())
 
         # ---- 与 func.grad 组合：对替代参数求梯度 ----
@@ -1227,10 +1227,10 @@ class _TestFuncsCases:
         y = func.functional_call(model, [w_new], (x,))
         return _close(y, np.array([3.0, 4.0])) and _close(model.w, w0)
 
-    # ---- rm.nn.Module 真实 Module 场景 ----
+    # ---- adnn.nn.Module 真实 Module 场景 ----
     def _check_fc_rmnn_default(self):
-        """rm.nn.Linear 使用自身参数调用（parameter_values=None）"""
-        layer = rm.nn.Linear(4, 5, device=_CURRENT_DEVICE)
+        """adnn.nn.Linear 使用自身参数调用（parameter_values=None）"""
+        layer = adnn.nn.Linear(4, 5, device=_CURRENT_DEVICE)
         x = _rm_tensor(np.random.randn(2, 4), requires_grad=False)
         # functional_call 不替换参数
         y_fc = func.functional_call(layer, None, (x,))
@@ -1238,8 +1238,8 @@ class _TestFuncsCases:
         return _close(y_fc, y_direct)
 
     def _check_fc_rmnn_custom(self):
-        """rm.nn.Linear 用替代参数调用，验证 _parameters 分支替换 + 恢复"""
-        layer = rm.nn.Linear(4, 5, device=_CURRENT_DEVICE)
+        """adnn.nn.Linear 用替代参数调用，验证 _parameters 分支替换 + 恢复"""
+        layer = adnn.nn.Linear(4, 5, device=_CURRENT_DEVICE)
         orig_weight = layer.weight.clone()
         orig_bias = layer.bias.clone()
 
@@ -1257,7 +1257,7 @@ class _TestFuncsCases:
 
     def _check_fc_rmnn_single_args(self):
         """args 直接传单个 TN（非 tuple），验证不会被错误解包"""
-        layer = rm.nn.Linear(4, 5, device=_CURRENT_DEVICE)
+        layer = adnn.nn.Linear(4, 5, device=_CURRENT_DEVICE)
         x = _rm_tensor(np.random.randn(2, 4), requires_grad=False)
         # 单 TN 作为 args（不是 (x,)）
         y_fc = func.functional_call(layer, None, x)
@@ -1267,7 +1267,7 @@ class _TestFuncsCases:
     # ---- functional_call + func.grad 组合 ----
     def _check_fc_grad_combo(self):
         """functional_call 与 func.grad_and_value 组合，对替代参数求梯度"""
-        layer = rm.nn.Linear(4, 5, device=_CURRENT_DEVICE)
+        layer = adnn.nn.Linear(4, 5, device=_CURRENT_DEVICE)
         x = _rm_tensor(np.random.randn(2, 4), requires_grad=False)
 
         alt_w = _rm_tensor(np.random.randn(5, 4), requires_grad=True)
@@ -1441,10 +1441,10 @@ class _TestFuncsCases:
                   lambda: self._check_fc_list_args())
 
     def _make_nested_module(self):
-        class Net(rm.nn.Module):
+        class Net(adnn.nn.Module):
             def __init__(self, device=None):
                 super().__init__()
-                self.l1 = rm.nn.Linear(2, 3, device=device)
+                self.l1 = adnn.nn.Linear(2, 3, device=device)
                 self.register_buffer("scale", _rm_tensor([2.0, 2.0, 2.0]))
 
             def forward(self, x):
@@ -1480,10 +1480,10 @@ class _TestFuncsCases:
             return True
 
     def _check_fc_tied(self):
-        class Tied(rm.nn.Module):
+        class Tied(adnn.nn.Module):
             def __init__(self, device=None):
                 super().__init__()
-                self.a = rm.nn.Linear(2, 2, bias=False, device=device)
+                self.a = adnn.nn.Linear(2, 2, bias=False, device=device)
                 self.b = self.a
 
             def forward(self, x):
@@ -1497,11 +1497,11 @@ class _TestFuncsCases:
         return _close(y, np.zeros((3, 2)))
 
     def _check_fc_tied_strict(self):
-        class Tied(rm.nn.Module):
+        class Tied(adnn.nn.Module):
             def __init__(self, device=None):
                 super().__init__()
-                self.a = rm.nn.Linear(2, 2, bias=False, device=device)
-                self.b = rm.nn.Linear(2, 2, bias=False, device=device)
+                self.a = adnn.nn.Linear(2, 2, bias=False, device=device)
+                self.b = adnn.nn.Linear(2, 2, bias=False, device=device)
                 self.b.weight = self.a.weight
 
             def forward(self, x):
@@ -1518,7 +1518,7 @@ class _TestFuncsCases:
                 and _close(net.a.weight, orig))
 
     def _check_fc_tied_buffer_strict(self):
-        class TiedBuf(rm.nn.Module):
+        class TiedBuf(adnn.nn.Module):
             def __init__(self, device=None):
                 super().__init__()
                 buf = _rm_tensor(np.array([1.0, 2.0]))
@@ -1582,10 +1582,10 @@ class _TestFuncsCases:
 
     def _make_scalar_models(self, values):
         """同一类构造的一组标量模型（stack_module_state 要求同类）。"""
-        class M(rm.nn.Module):
+        class M(adnn.nn.Module):
             def __init__(self, v):
                 super().__init__()
-                self.w = rm.nn.Parameter(_rm_tensor([float(v)]))
+                self.w = adnn.nn.Parameter(_rm_tensor([float(v)]))
 
             def forward(self, x):
                 return x * self.w
@@ -1598,10 +1598,10 @@ class _TestFuncsCases:
                 and _close(params["w"], np.array([[1.0], [2.0], [3.0]])))
 
     def _check_stack_buffers(self):
-        class WithBuf(rm.nn.Module):
+        class WithBuf(adnn.nn.Module):
             def __init__(self, v):
                 super().__init__()
-                self.w = rm.nn.Parameter(_rm_tensor([1.0]))
+                self.w = adnn.nn.Parameter(_rm_tensor([1.0]))
                 self.register_buffer("b", _rm_tensor([float(v)]))
 
             def forward(self, x):
@@ -1627,13 +1627,13 @@ class _TestFuncsCases:
         return _close(out.reshape(-1), np.array([2.0, 4.0, 6.0]))
 
     def _check_stack_tied_dedup(self):
-        class Tied(rm.nn.Module):
+        class Tied(adnn.nn.Module):
             def __init__(self, v):
                 super().__init__()
-                self.a = rm.nn.Linear(2, 2, bias=False, device=_CURRENT_DEVICE)
-                self.b = rm.nn.Linear(2, 2, bias=False, device=_CURRENT_DEVICE)
+                self.a = adnn.nn.Linear(2, 2, bias=False, device=_CURRENT_DEVICE)
+                self.b = adnn.nn.Linear(2, 2, bias=False, device=_CURRENT_DEVICE)
                 self.b.weight = self.a.weight
-                with rm.no_grad():
+                with adnn.no_grad():
                     self.a.weight[...] = _rm_tensor(np.full((2, 2), float(v)))
 
             def forward(self, x):
@@ -1650,7 +1650,7 @@ class _TestFuncsCases:
         y = func.functional_call(models[0], {k: v[0] for k, v in params.items()}, (x,))
         call_ok = _close(y, np.array([[4.0, 4.0]]))
 
-        class TiedBuf(rm.nn.Module):
+        class TiedBuf(adnn.nn.Module):
             def __init__(self, v):
                 super().__init__()
                 buf = _rm_tensor(np.array([float(v)]))
@@ -1953,12 +1953,12 @@ class _TestFuncsCases:
 
 
 class TestFuncsCPU(_TestFuncsCases, unittest.TestCase):
-    """CPU 设备下的 riemann.func 测试"""
+    """CPU 设备下的 adnn.func 测试"""
 
 
 @unittest.skipUnless(_CUDA_AVAILABLE, "CUDA 不可用，跳过 CUDA 场景")
 class TestFuncsCUDA(_TestFuncsCases, unittest.TestCase):
-    """CUDA 设备下的 riemann.func 测试"""
+    """CUDA 设备下的 adnn.func 测试"""
 
     device = 'cuda'
 
@@ -1975,9 +1975,9 @@ if __name__ == "__main__":
     else:
         os.system("clear")
 
-    print(f"{Colors.HEADER}{Colors.BOLD}===== 开始运行 riemann.func 模块测试 ====={Colors.ENDC}")
+    print(f"{Colors.HEADER}{Colors.BOLD}===== 开始运行 adnn.func 模块测试 ====={Colors.ENDC}")
     print(f"{Colors.OKBLUE}测试时间: {time.strftime('%Y-%m-%d %H:%M:%S')}{Colors.ENDC}")
-    print(f"{Colors.OKBLUE}Riemann CUDA 可用: {_CUDA_AVAILABLE}{Colors.ENDC}")
+    print(f"{Colors.OKBLUE}adnn CUDA 可用: {_CUDA_AVAILABLE}{Colors.ENDC}")
     print()
 
     loader = unittest.TestLoader()

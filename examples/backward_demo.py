@@ -1,7 +1,7 @@
 """
-演示Riemann的自动微分和反向传播功能
+演示adnn的自动微分和反向传播功能
 
-本示例展示了如何使用Riemann的backward()函数进行自动微分和反向传播。
+本示例展示了如何使用adnn的backward()函数进行自动微分和反向传播。
 包括标量输出和向量输出的梯度计算、复杂计算图、高阶导数、中间节点梯度保存、
 梯度累积与清零，以及矩阵和张量运算的反向传播。
 
@@ -16,7 +16,6 @@
 """
 
 import sys, os
-import numpy as np
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..','src')))  # 添加父目录到路径
 
 # 清屏函数
@@ -25,12 +24,12 @@ def clear_screen():
 
 clear_screen()
 
-# 导入riemann模块
-import riemann as rm
-from riemann.autograd import grad
+# 导入adnn模块
+import adnn
+from adnn.autograd import grad
 
 # 打印标题
-print('===== Riemann 自动微分库 - backward函数使用演示 =====\n')
+print('===== adnn 自动微分库 - backward函数使用演示 =====\n')
 
 # 示例1: 基本的backward使用 - 标量输出
 print('1、基本的backward使用 - 标量输出')
@@ -41,7 +40,7 @@ def simple_func(x):
     return x ** 2.
 
 # 创建输入张量并设置requires_grad=True
-x = rm.tensor(3.0, requires_grad=True)
+x = adnn.tensor(3.0, requires_grad=True)
 print(f'输入x: {x}, requires_grad: {x.requires_grad}')
 
 # 前向传播
@@ -61,7 +60,7 @@ print('f(x) = x^2')
 print('x = [1.0, 2.0, 3.0]')
 
 # 创建向量输入
-ex_x = rm.tensor([1.0, 2.0, 3.0], requires_grad=True)
+ex_x = adnn.tensor([1.0, 2.0, 3.0], requires_grad=True)
 print(f'输入ex_x: {ex_x}')
 
 # 前向传播
@@ -69,7 +68,7 @@ ex_y = ex_x ** 2.
 print(f'输出ex_y: {ex_y}')
 
 # 向量输出需要提供gradient参数（与输出形状相同的张量）
-grad_output = rm.tensor([1.0, 1.0, 1.0])
+grad_output = adnn.tensor([1.0, 1.0, 1.0])
 ex_y.backward(gradient=grad_output)
 
 # 查看梯度结果
@@ -82,9 +81,9 @@ print('f(a, b, c) = a*b + b*c + c*a')
 print('a = 1.0, b = 2.0, c = 3.0')
 
 # 创建多个输入
-a = rm.tensor(1.0, requires_grad=True)
-b = rm.tensor(2.0, requires_grad=True)
-c = rm.tensor(3.0, requires_grad=True)
+a = adnn.tensor(1.0, requires_grad=True)
+b = adnn.tensor(2.0, requires_grad=True)
+c = adnn.tensor(3.0, requires_grad=True)
 print(f'输入a: {a}, b: {b}, c: {c}')
 
 # 构建复杂计算图
@@ -109,7 +108,7 @@ print('f(x) = x^3')
 print('x = 2.0')
 
 # 创建输入
-h_x = rm.tensor(2.0, requires_grad=True)
+h_x = adnn.tensor(2.0, requires_grad=True)
 print(f'输入h_x: {h_x}')
 
 # 一阶导数
@@ -122,7 +121,7 @@ print(f'一阶导数 df/dx = {h_x.grad}')  # 应为 3x² = 12
 h_x.grad = None  # 清除一阶导数
 # 重新计算一阶导数，但这次保存计算图
 h_y = h_x ** 3.
-grad_output = rm.tensor(1.0)
+grad_output = adnn.tensor(1.0)
 dy_dx = grad(h_y, h_x, grad_outputs=grad_output, create_graph=True)[0]
 print(f'dy_dx = {dy_dx}')
 
@@ -137,7 +136,7 @@ print('f(x) = sin(x^2)')
 print('x = 1.0')
 
 # 创建输入
-mid_x = rm.tensor(1.0, requires_grad=True)
+mid_x = adnn.tensor(1.0, requires_grad=True)
 print(f'输入mid_x: {mid_x}')
 
 # 创建中间变量并设置retains_grad=True
@@ -146,7 +145,7 @@ mid_y.retains_grad = True  # 保存中间变量的梯度
 print(f'中间变量mid_y = x²: {mid_y}, retains_grad: {mid_y.retains_grad}')
 
 # 最终输出
-mid_z = rm.sin(mid_y)
+mid_z = adnn.sin(mid_y)
 print(f'最终输出mid_z = sin(y): {mid_z}')
 
 # 反向传播
@@ -162,7 +161,7 @@ print('6、梯度的累积与清零')
 print('多次前向传播和反向传播')
 
 # 创建输入
-grad_x = rm.tensor(2.0, requires_grad=True)
+grad_x = adnn.tensor(2.0, requires_grad=True)
 print(f'初始输入grad_x: {grad_x}')
 
 # 第一次前向传播和反向传播
@@ -190,8 +189,8 @@ print('7、矩阵和张量运算的反向传播')
 print('矩阵乘法示例')
 
 # 创建矩阵输入
-mat_a = rm.tensor([[1.0, 2.0], [3.0, 4.0]], requires_grad=True)
-mat_b = rm.tensor([[5.0, 6.0], [7.0, 8.0]], requires_grad=True)
+mat_a = adnn.tensor([[1.0, 2.0], [3.0, 4.0]], requires_grad=True)
+mat_b = adnn.tensor([[5.0, 6.0], [7.0, 8.0]], requires_grad=True)
 print(f'矩阵A:\n{mat_a}')
 print(f'矩阵B:\n{mat_b}')
 
@@ -200,7 +199,7 @@ mat_c = mat_a @ mat_b
 print(f'矩阵乘积C = A@B:\n{mat_c}')
 
 # 创建与输出形状相同的梯度
-grad_c = rm.tensor([[1.0, 0.0], [0.0, 1.0]])
+grad_c = adnn.tensor([[1.0, 0.0], [0.0, 1.0]])
 mat_c.backward(gradient=grad_c)
 
 # 查看梯度

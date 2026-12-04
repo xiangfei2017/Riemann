@@ -6,14 +6,14 @@ import sys, os
 # 添加项目根目录到sys.path
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 
-# 导入riemann模块
+# 导入adnn模块
 try:
-    import riemann as rm
+    import adnn
     # 从rm.cuda获取cupy引用和CUDA可用性
-    CUDA_AVAILABLE = rm.cuda.CUPY_AVAILABLE
-    cp = rm.cuda.cp
+    CUDA_AVAILABLE = adnn.cuda.CUPY_AVAILABLE
+    cp = adnn.cuda.cp
 except ImportError as e:
-    print(f"无法导入riemann模块: {e}")
+    print(f"无法导入adnn模块: {e}")
     print("请确保项目路径设置正确")
     sys.exit(1)
 
@@ -37,7 +37,7 @@ try:
     print(f"PyTorch预热完成，耗时: {time.time() - warmup_start:.4f}秒")
     
 except ImportError:
-    print("警告: 无法导入PyTorch，将只测试riemann的embedding函数")
+    print("警告: 无法导入PyTorch，将只测试adnn的embedding函数")
     TORCH_AVAILABLE = False
 
 # 定义颜色类用于美化输出
@@ -191,25 +191,25 @@ stats = StatisticsCollector()
 IS_RUNNING_AS_SCRIPT = False
 
 # 比较值的函数
-def compare_values(rm_result, torch_result, atol=1e-6, rtol=1e-6):
-    """比较Riemann和PyTorch的值是否接近"""
+def compare_values(adnn_result, torch_result, atol=1e-6, rtol=1e-6):
+    """比较adnn和PyTorch的值是否接近"""
     # 处理None值的情况
     if not TORCH_AVAILABLE:
-        # 如果没有PyTorch，只检查riemann结果是否存在
-        return rm_result is not None
+        # 如果没有PyTorch，只检查adnn结果是否存在
+        return adnn_result is not None
     
-    if rm_result is None and torch_result is None:
+    if adnn_result is None and torch_result is None:
         return True
-    if rm_result is None or torch_result is None:
+    if adnn_result is None or torch_result is None:
         return False
     
     # 处理嵌套元组/列表的情况
-    if isinstance(rm_result, (list, tuple)) and isinstance(torch_result, (list, tuple)):
-        if len(rm_result) != len(torch_result):
+    if isinstance(adnn_result, (list, tuple)) and isinstance(torch_result, (list, tuple)):
+        if len(adnn_result) != len(torch_result):
             return False
         
         all_passed = True
-        for i, (r, t) in enumerate(zip(rm_result, torch_result)):
+        for i, (r, t) in enumerate(zip(adnn_result, torch_result)):
             if not compare_values(r, t, atol, rtol):
                 all_passed = False
                 break
@@ -218,8 +218,8 @@ def compare_values(rm_result, torch_result, atol=1e-6, rtol=1e-6):
     
     # 转换为numpy数组
     try:
-        # 处理Riemann结果
-        rm_data = rm_result.detach().cpu().numpy()
+        # 处理adnn结果
+        adnn_data = adnn_result.detach().cpu().numpy()
         
         # 处理PyTorch结果
         torch_data = torch_result.detach().cpu().numpy()
@@ -230,7 +230,7 @@ def compare_values(rm_result, torch_result, atol=1e-6, rtol=1e-6):
     # 处理形状不匹配的情况
     try:
         # 增加容差参数
-        np.testing.assert_allclose(rm_data, torch_data, rtol=rtol, atol=atol)
+        np.testing.assert_allclose(adnn_data, torch_data, rtol=rtol, atol=atol)
         return True
     except AssertionError:
         return False
@@ -279,8 +279,8 @@ class TestEmbedding(unittest.TestCase):
                     
                     # 根据设备创建张量
                     if device == "cpu":
-                        rm_weight = rm.tensor(weight_data, requires_grad=True)
-                        rm_input = rm.tensor(input_data, dtype='int32')
+                        adnn_weight = adnn.tensor(weight_data, requires_grad=True)
+                        adnn_input = adnn.tensor(input_data, dtype='int32')
                         if TORCH_AVAILABLE:
                             torch_weight = torch.tensor(weight_data, requires_grad=True)
                             torch_input = torch.tensor(input_data, dtype=torch.long)
@@ -288,8 +288,8 @@ class TestEmbedding(unittest.TestCase):
                             torch_weight = None
                             torch_input = None
                     else:  # cuda
-                        rm_weight = rm.tensor(weight_data, requires_grad=True, device=device)
-                        rm_input = rm.tensor(input_data, dtype='int32', device=device)
+                        adnn_weight = adnn.tensor(weight_data, requires_grad=True, device=device)
+                        adnn_input = adnn.tensor(input_data, dtype='int32', device=device)
                         if TORCH_AVAILABLE:
                             torch_weight = torch.tensor(weight_data, requires_grad=True, device=device)
                             torch_input = torch.tensor(input_data, dtype=torch.long, device=device)
@@ -298,27 +298,27 @@ class TestEmbedding(unittest.TestCase):
                             torch_input = None
                     
                     # 前向传播测试
-                    rm_output = rm.nn.functional.embedding(rm_input, rm_weight)
+                    adnn_output = adnn.nn.functional.embedding(adnn_input, adnn_weight)
                     torch_output = None
                     if TORCH_AVAILABLE:
                         torch_output = torch.nn.functional.embedding(torch_input, torch_weight)
                     
                     # 比较前向传播结果
-                    forward_passed = compare_values(rm_output, torch_output)
+                    forward_passed = compare_values(adnn_output, torch_output)
                     
                     # 反向传播测试
                     backward_passed = True
                     if TORCH_AVAILABLE:
                         # 计算损失
-                        rm_loss = rm_output.sum()
+                        adnn_loss = adnn_output.sum()
                         torch_loss = torch_output.sum()
                         
                         # 反向传播
-                        rm_loss.backward()
+                        adnn_loss.backward()
                         torch_loss.backward()
                         
                         # 比较梯度
-                        backward_passed = compare_values(rm_weight.grad, torch_weight.grad)
+                        backward_passed = compare_values(adnn_weight.grad, torch_weight.grad)
                     
                     passed = forward_passed and backward_passed
                     
@@ -367,8 +367,8 @@ class TestEmbedding(unittest.TestCase):
                     
                     # 根据设备创建张量
                     if device == "cpu":
-                        rm_weight = rm.tensor(weight_data, requires_grad=True)
-                        rm_input = rm.tensor(input_data, dtype='int32')
+                        adnn_weight = adnn.tensor(weight_data, requires_grad=True)
+                        adnn_input = adnn.tensor(input_data, dtype='int32')
                         if TORCH_AVAILABLE:
                             torch_weight = torch.tensor(weight_data, requires_grad=True)
                             torch_input = torch.tensor(input_data, dtype=torch.long)
@@ -376,8 +376,8 @@ class TestEmbedding(unittest.TestCase):
                             torch_weight = None
                             torch_input = None
                     else:  # cuda
-                        rm_weight = rm.tensor(weight_data, requires_grad=True, device=device)
-                        rm_input = rm.tensor(input_data, dtype='int32', device=device)
+                        adnn_weight = adnn.tensor(weight_data, requires_grad=True, device=device)
+                        adnn_input = adnn.tensor(input_data, dtype='int32', device=device)
                         if TORCH_AVAILABLE:
                             torch_weight = torch.tensor(weight_data, requires_grad=True, device=device)
                             torch_input = torch.tensor(input_data, dtype=torch.long, device=device)
@@ -387,34 +387,34 @@ class TestEmbedding(unittest.TestCase):
                     
                     # 前向传播测试
                     scale_grad_by_freq = case.get("scale_grad_by_freq", False)
-                    rm_output = rm.nn.functional.embedding(rm_input, rm_weight, padding_idx=case["padding_idx"], scale_grad_by_freq=scale_grad_by_freq)
+                    adnn_output = adnn.nn.functional.embedding(adnn_input, adnn_weight, padding_idx=case["padding_idx"], scale_grad_by_freq=scale_grad_by_freq)
                     torch_output = None
                     if TORCH_AVAILABLE:
                         torch_output = torch.nn.functional.embedding(torch_input, torch_weight, padding_idx=case["padding_idx"], scale_grad_by_freq=scale_grad_by_freq)
                     
                     # 比较前向传播结果
-                    forward_passed = compare_values(rm_output, torch_output)
+                    forward_passed = compare_values(adnn_output, torch_output)
                     
                     # 反向传播测试
                     backward_passed = True
                     if TORCH_AVAILABLE:
                         # 计算损失
-                        rm_loss = rm_output.sum()
+                        adnn_loss = adnn_output.sum()
                         torch_loss = torch_output.sum()
                         
                         # 反向传播
-                        rm_loss.backward()
+                        adnn_loss.backward()
                         torch_loss.backward()
                         
                         # 比较梯度
-                        backward_passed = compare_values(rm_weight.grad, torch_weight.grad)
+                        backward_passed = compare_values(adnn_weight.grad, torch_weight.grad)
                     
                     # 检查padding_idx的梯度是否为0
                     padding_idx_grad_passed = True
                     actual_padding_idx = case["padding_idx"]
                     if actual_padding_idx < 0:
                         actual_padding_idx = weight_shape[0] + actual_padding_idx
-                    if not all(rm_weight.grad[actual_padding_idx] == 0):
+                    if not all(adnn_weight.grad[actual_padding_idx] == 0):
                         padding_idx_grad_passed = False
                         print(f"  padding_idx={case['padding_idx']}的梯度不为0")
                     
@@ -486,8 +486,8 @@ class TestEmbedding(unittest.TestCase):
                     
                     # 根据设备创建张量
                     if device == "cpu":
-                        rm_weight = rm.tensor(weight_data, requires_grad=True)
-                        rm_input = rm.tensor(input_data, dtype='int32')
+                        adnn_weight = adnn.tensor(weight_data, requires_grad=True)
+                        adnn_input = adnn.tensor(input_data, dtype='int32')
                         if TORCH_AVAILABLE:
                             torch_weight = torch.tensor(weight_data, requires_grad=True)
                             torch_input = torch.tensor(input_data, dtype=torch.long)
@@ -495,8 +495,8 @@ class TestEmbedding(unittest.TestCase):
                             torch_weight = None
                             torch_input = None
                     else:  # cuda
-                        rm_weight = rm.tensor(weight_data, requires_grad=True, device=device)
-                        rm_input = rm.tensor(input_data, dtype='int32', device=device)
+                        adnn_weight = adnn.tensor(weight_data, requires_grad=True, device=device)
+                        adnn_input = adnn.tensor(input_data, dtype='int32', device=device)
                         if TORCH_AVAILABLE:
                             torch_weight = torch.tensor(weight_data, requires_grad=True, device=device)
                             torch_input = torch.tensor(input_data, dtype=torch.long, device=device)
@@ -507,27 +507,27 @@ class TestEmbedding(unittest.TestCase):
                     # 前向传播测试
                     scale_grad_by_freq = case.get("scale_grad_by_freq", False)
                     norm_type = case.get("norm_type", 2.0)
-                    rm_output = rm.nn.functional.embedding(rm_input, rm_weight, max_norm=case["max_norm"], padding_idx=case["padding_idx"], scale_grad_by_freq=scale_grad_by_freq, norm_type=norm_type)
+                    adnn_output = adnn.nn.functional.embedding(adnn_input, adnn_weight, max_norm=case["max_norm"], padding_idx=case["padding_idx"], scale_grad_by_freq=scale_grad_by_freq, norm_type=norm_type)
                     torch_output = None
                     if TORCH_AVAILABLE:
                         torch_output = torch.nn.functional.embedding(torch_input, torch_weight, max_norm=case["max_norm"], padding_idx=case["padding_idx"], scale_grad_by_freq=scale_grad_by_freq, norm_type=norm_type)
                     
                     # 比较前向传播结果
-                    forward_passed = compare_values(rm_output, torch_output)
+                    forward_passed = compare_values(adnn_output, torch_output)
                     
                     # 反向传播测试
                     backward_passed = True
                     if TORCH_AVAILABLE:
                         # 计算损失
-                        rm_loss = rm_output.sum()
+                        adnn_loss = adnn_output.sum()
                         torch_loss = torch_output.sum()
                         
                         # 反向传播
-                        rm_loss.backward()
+                        adnn_loss.backward()
                         torch_loss.backward()
                         
                         # 比较梯度
-                        backward_passed = compare_values(rm_weight.grad, torch_weight.grad)
+                        backward_passed = compare_values(adnn_weight.grad, torch_weight.grad)
                     
                     passed = forward_passed and backward_passed
                     
@@ -583,8 +583,8 @@ class TestEmbedding(unittest.TestCase):
                     
                     # 根据设备创建张量
                     if device == "cpu":
-                        rm_weight = rm.tensor(weight_data, requires_grad=True)
-                        rm_input = rm.tensor(input_data, dtype='int32')
+                        adnn_weight = adnn.tensor(weight_data, requires_grad=True)
+                        adnn_input = adnn.tensor(input_data, dtype='int32')
                         if TORCH_AVAILABLE:
                             torch_weight = torch.tensor(weight_data, requires_grad=True)
                             torch_input = torch.tensor(input_data, dtype=torch.long)
@@ -592,8 +592,8 @@ class TestEmbedding(unittest.TestCase):
                             torch_weight = None
                             torch_input = None
                     else:  # cuda
-                        rm_weight = rm.tensor(weight_data, requires_grad=True, device=device)
-                        rm_input = rm.tensor(input_data, dtype='int32', device=device)
+                        adnn_weight = adnn.tensor(weight_data, requires_grad=True, device=device)
+                        adnn_input = adnn.tensor(input_data, dtype='int32', device=device)
                         if TORCH_AVAILABLE:
                             torch_weight = torch.tensor(weight_data, requires_grad=True, device=device)
                             torch_input = torch.tensor(input_data, dtype=torch.long, device=device)
@@ -602,27 +602,27 @@ class TestEmbedding(unittest.TestCase):
                             torch_input = None
                     
                     # 前向传播测试
-                    rm_output = rm.nn.functional.embedding(rm_input, rm_weight, padding_idx=case["padding_idx"], scale_grad_by_freq=case["scale_grad_by_freq"])
+                    adnn_output = adnn.nn.functional.embedding(adnn_input, adnn_weight, padding_idx=case["padding_idx"], scale_grad_by_freq=case["scale_grad_by_freq"])
                     torch_output = None
                     if TORCH_AVAILABLE:
                         torch_output = torch.nn.functional.embedding(torch_input, torch_weight, padding_idx=case["padding_idx"], scale_grad_by_freq=case["scale_grad_by_freq"])
                     
                     # 比较前向传播结果
-                    forward_passed = compare_values(rm_output, torch_output)
+                    forward_passed = compare_values(adnn_output, torch_output)
                     
                     # 反向传播测试
                     backward_passed = True
                     if TORCH_AVAILABLE:
                         # 计算损失
-                        rm_loss = rm_output.sum()
+                        adnn_loss = adnn_output.sum()
                         torch_loss = torch_output.sum()
                         
                         # 反向传播
-                        rm_loss.backward()
+                        adnn_loss.backward()
                         torch_loss.backward()
                         
                         # 比较梯度
-                        backward_passed = compare_values(rm_weight.grad, torch_weight.grad)
+                        backward_passed = compare_values(adnn_weight.grad, torch_weight.grad)
                     
                     passed = forward_passed and backward_passed
                     
@@ -678,20 +678,20 @@ class TestEmbedding(unittest.TestCase):
                     
                     # 根据设备创建张量
                     if device == "cpu":
-                        rm_weight = rm.tensor(weight_data, requires_grad=True)
-                        rm_input = rm.tensor(input_data, dtype='int32')
+                        adnn_weight = adnn.tensor(weight_data, requires_grad=True)
+                        adnn_input = adnn.tensor(input_data, dtype='int32')
                         torch_weight = torch.tensor(weight_data, requires_grad=True)
                         torch_input = torch.tensor(input_data, dtype=torch.long)
                     else:  # cuda
-                        rm_weight = rm.tensor(weight_data, requires_grad=True, device=device)
-                        rm_input = rm.tensor(input_data, dtype='int32', device=device)
+                        adnn_weight = adnn.tensor(weight_data, requires_grad=True, device=device)
+                        adnn_input = adnn.tensor(input_data, dtype='int32', device=device)
                         torch_weight = torch.tensor(weight_data, requires_grad=True, device=device)
                         torch_input = torch.tensor(input_data, dtype=torch.long, device=device)
                     
                     # 前向传播测试
                     norm_type = case.get("norm_type", 2.0)
-                    rm_output = rm.nn.functional.embedding(
-                        rm_input, rm_weight, 
+                    adnn_output = adnn.nn.functional.embedding(
+                        adnn_input, adnn_weight, 
                         padding_idx=case["padding_idx"], 
                         max_norm=case["max_norm"], 
                         norm_type=norm_type,
@@ -706,19 +706,19 @@ class TestEmbedding(unittest.TestCase):
                     )
                     
                     # 比较前向传播结果
-                    forward_passed = compare_values(rm_output, torch_output)
+                    forward_passed = compare_values(adnn_output, torch_output)
                     
                     # 反向传播测试
                     # 计算损失
-                    rm_loss = rm_output.sum()
+                    adnn_loss = adnn_output.sum()
                     torch_loss = torch_output.sum()
                     
                     # 反向传播
-                    rm_loss.backward()
+                    adnn_loss.backward()
                     torch_loss.backward()
                     
                     # 比较梯度
-                    backward_passed = compare_values(rm_weight.grad, torch_weight.grad)
+                    backward_passed = compare_values(adnn_weight.grad, torch_weight.grad)
                     
                     passed = forward_passed and backward_passed
                     
@@ -760,52 +760,52 @@ class TestEmbedding(unittest.TestCase):
                 case_name = f"Embedding类测试 - {device}"
                 
                 # 测试1: 类的基本使用
-                rm_embedding = rm.nn.Embedding(num_embeddings, embedding_dim, padding_idx=padding_idx, device=device)
-                self.assertIsInstance(rm_embedding, rm.nn.Module)
-                self.assertEqual(rm_embedding.num_embeddings, num_embeddings)
-                self.assertEqual(rm_embedding.embedding_dim, embedding_dim)
-                self.assertEqual(rm_embedding.padding_idx, padding_idx)
+                adnn_embedding = adnn.nn.Embedding(num_embeddings, embedding_dim, padding_idx=padding_idx, device=device)
+                self.assertIsInstance(adnn_embedding, adnn.nn.Module)
+                self.assertEqual(adnn_embedding.num_embeddings, num_embeddings)
+                self.assertEqual(adnn_embedding.embedding_dim, embedding_dim)
+                self.assertEqual(adnn_embedding.padding_idx, padding_idx)
                 
                 # 测试2: 参数管理（权重注册）
-                self.assertIn('weight', rm_embedding._parameters)
-                self.assertIsInstance(rm_embedding.weight, rm.nn.Parameter)
-                self.assertEqual(rm_embedding.weight.shape, (num_embeddings, embedding_dim))
+                self.assertIn('weight', adnn_embedding._parameters)
+                self.assertIsInstance(adnn_embedding.weight, adnn.nn.Parameter)
+                self.assertEqual(adnn_embedding.weight.shape, (num_embeddings, embedding_dim))
                 # 只比较设备类型，不比较设备索引
-                self.assertTrue(device in str(rm_embedding.weight.device))
+                self.assertTrue(device in str(adnn_embedding.weight.device))
                 
                 # 测试3: padding_idx的权重初始化
-                self.assertTrue(np.allclose(rm_embedding.weight.detach().cpu().numpy()[padding_idx], 0.0))
+                self.assertTrue(np.allclose(adnn_embedding.weight.detach().cpu().numpy()[padding_idx], 0.0))
                 
                 # 测试4: 前向传播
                 input_data = np.array([0, 1, 2, 0, 3])
-                rm_input = rm.tensor(input_data, dtype='int32', device=device)
-                rm_output = rm_embedding(rm_input)
-                self.assertEqual(rm_output.shape, (len(input_data), embedding_dim))
+                adnn_input = adnn.tensor(input_data, dtype='int32', device=device)
+                adnn_output = adnn_embedding(adnn_input)
+                self.assertEqual(adnn_output.shape, (len(input_data), embedding_dim))
                 # 只比较设备类型，不比较设备索引
-                self.assertTrue(device in str(rm_output.device))
+                self.assertTrue(device in str(adnn_output.device))
                 
                 # 测试5: 与PyTorch的兼容性
                 if TORCH_AVAILABLE:
                     torch_embedding = torch.nn.Embedding(num_embeddings, embedding_dim, padding_idx=padding_idx, device=device)
                     with torch.no_grad():
-                        torch_embedding.weight.copy_(torch.from_dlpack(rm_embedding.weight.detach()))
+                        torch_embedding.weight.copy_(torch.from_dlpack(adnn_embedding.weight.detach()))
                     
                     torch_input = torch.tensor(input_data, dtype=torch.long, device=device)
                     torch_output = torch_embedding(torch_input)
                     
-                    self.assertTrue(compare_values(rm_output, torch_output))
+                    self.assertTrue(compare_values(adnn_output, torch_output))
                     
                     # 反向传播测试
-                    rm_loss = rm_output.sum()
+                    adnn_loss = adnn_output.sum()
                     torch_loss = torch_output.sum()
                     
-                    rm_loss.backward()
+                    adnn_loss.backward()
                     torch_loss.backward()
                     
-                    self.assertTrue(compare_values(rm_embedding.weight.grad, torch_embedding.weight.grad))
+                    self.assertTrue(compare_values(adnn_embedding.weight.grad, torch_embedding.weight.grad))
                 
                 # 测试6: 类的额外表示信息
-                repr_str = rm_embedding.extra_repr()
+                repr_str = adnn_embedding.extra_repr()
                 self.assertIn(f"{num_embeddings}, {embedding_dim}", repr_str)
                 self.assertIn(f"padding_idx={padding_idx}", repr_str)
                 

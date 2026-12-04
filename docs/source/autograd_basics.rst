@@ -1,11 +1,11 @@
 Automatic Differentiation Basics
 ================================
 
-Riemann's automatic differentiation engine automatically records tensor computations, building a computation graph, and efficiently computes derivatives either by backpropagation (reverse mode) or by forward propagation of directional derivatives (forward mode). Reverse mode — the mechanism used by the neural network framework for training — is covered in detail below; forward mode is exposed as Jacobian-vector products through ``func.jvp`` and ``autograd.functional.jvp``. Both modes support higher-order differentiation. This is essential for training neural networks and other optimization tasks.
+adnn's automatic differentiation engine automatically records tensor computations, building a computation graph, and efficiently computes derivatives either by backpropagation (reverse mode) or by forward propagation of directional derivatives (forward mode). Reverse mode — the mechanism used by the neural network framework for training — is covered in detail below; forward mode is exposed as Jacobian-vector products through ``func.jvp`` and ``autograd.functional.jvp``. Both modes support higher-order differentiation. This is essential for training neural networks and other optimization tasks.
 
 **Core Concepts**
 
-- **Computation Graph**: A directed graph automatically constructed by Riemann in the background that records the relationships between tensor operations. Each node represents a tensor, and edges represent operations.
+- **Computation Graph**: A directed graph automatically constructed by adnn in the background that records the relationships between tensor operations. Each node represents a tensor, and edges represent operations.
 
 - **Forward Pass**: The process of executing operations starting from input tensors along the computation graph to obtain the final output.
 
@@ -13,13 +13,13 @@ Riemann's automatic differentiation engine automatically records tensor computat
 
 - **Gradient**: The partial derivative of a scalar output tensor with respect to other tensors, representing the rate of change of the output relative to the input.
 
-- **Leaf Node Tensor**: A tensor created directly by the user (e.g., through ``rm.tensor()``) with ``requires_grad=True``. These are typically model parameters.
+- **Leaf Node Tensor**: A tensor created directly by the user (e.g., through ``adnn.tensor()``) with ``requires_grad=True``. These are typically model parameters.
 
 - **Intermediate Node Tensor**: A tensor created as a result of operations on other tensors. By default, gradients for intermediate nodes are not retained.
 
 **Gradient Computation Methods**
 
-For reverse mode, Riemann provides two methods for computing gradients:
+For reverse mode, adnn provides two methods for computing gradients:
 
 1. **backward() method**: Suitable for computing gradients of multiple tensors at once. After calling, gradients for all participating leaf node tensors are computed and stored in their respective ``grad`` attributes.
 
@@ -32,21 +32,21 @@ By default, tensors don't track their gradients. To enable gradient tracking, se
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
     
     # Tensor without gradient tracking
-    x = rm.tensor([1., 2., 3.])
+    x = adnn.tensor([1., 2., 3.])
     print(x.requires_grad)  # False
     
     # Tensor with gradient tracking
-    x = rm.tensor([1., 2., 3.], requires_grad=True)
+    x = adnn.tensor([1., 2., 3.], requires_grad=True)
     print(x.requires_grad)  # True
 
 You can also enable or disable gradient tracking on existing tensors:
 
 .. code-block:: python
 
-    x = rm.tensor([1., 2., 3.])
+    x = adnn.tensor([1., 2., 3.])
     print(x.requires_grad)  # False
     
     # Enable gradient tracking
@@ -56,7 +56,7 @@ You can also enable or disable gradient tracking on existing tensors:
 Computing Gradients
 -------------------
 
-Riemann provides two methods for computing gradients: the ``backward()`` method and the ``grad()`` function.
+adnn provides two methods for computing gradients: the ``backward()`` method and the ``grad()`` function.
 
 Using the backward() Method
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -72,13 +72,13 @@ The ``backward()`` method is suitable for computing gradients of multiple tensor
 **Parameters**:
 
 - **gradient** (optional): When the output tensor is not a scalar, a gradient tensor with the same shape as the output is required. For scalar outputs, this parameter can be omitted, defaulting to ``None`` (equivalent to passing scalar 1).
-- **retain_graph** (optional): Kept only for PyTorch compatibility. Riemann backpropagation does not rely on this argument; ``backward()`` can be called repeatedly with the default value, without setting it to ``True``.
+- **retain_graph** (optional): Kept only for PyTorch compatibility. adnn backpropagation does not rely on this argument; ``backward()`` can be called repeatedly with the default value, without setting it to ``True``.
 - **create_graph** (optional): Whether to record the computation graph of gradients for subsequent computation of higher-order derivatives, defaults to ``False``.
 
 **Differences from torch.Tensor.backward**:
 
 - ``retain_graph`` is kept only for compatibility and does not affect repeated backward passes.
-- ``TN.backward`` does not accept an ``inputs`` argument; use ``riemann.autograd.backward(..., inputs=...)`` when gradients should accumulate only into specific tensors.
+- ``TN.backward`` does not accept an ``inputs`` argument; use ``adnn.autograd.backward(..., inputs=...)`` when gradients should accumulate only into specific tensors.
 - The semantics of ``gradient`` match torch.
 
 **Use Cases**:
@@ -97,11 +97,11 @@ The ``backward()`` method is suitable for computing gradients of multiple tensor
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
     
     # Create tensors with gradient tracking (leaf nodes)
-    x = rm.tensor(2.0, requires_grad=True)
-    y = rm.tensor(3.0, requires_grad=True)
+    x = adnn.tensor(2.0, requires_grad=True)
+    y = adnn.tensor(3.0, requires_grad=True)
     
     # Define computation (intermediate node)
     z = x * y + x ** 2.
@@ -117,16 +117,16 @@ The ``backward()`` method is suitable for computing gradients of multiple tensor
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
     
     # Create tensors with gradient tracking
-    x = rm.tensor([1., 2., 3.], requires_grad=True)
+    x = adnn.tensor([1., 2., 3.], requires_grad=True)
     
     # Define computation that produces a non-scalar output
     y = x * 2.
     
     # Compute gradients with respect to a vector, gradient argument required
-    gradient = rm.tensor([1., 1., 1.])  # Vector for Jacobian-vector product
+    gradient = adnn.tensor([1., 1., 1.])  # Vector for Jacobian-vector product
     y.backward(gradient)
     
     # Access gradients
@@ -136,9 +136,9 @@ The ``backward()`` method is suitable for computing gradients of multiple tensor
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
     
-    x = rm.tensor(2.0, requires_grad=True)
+    x = adnn.tensor(2.0, requires_grad=True)
     y = x * 3  # Intermediate node
     z = y ** 2  # Output
     
@@ -159,7 +159,7 @@ The ``grad()`` function is suitable for computing gradients of specific tensors,
 
 .. code-block:: python
 
-    riemann.autograd.grad(outputs, inputs, grad_outputs=None, retain_graph=False, create_graph=False, allow_unused=False)
+    adnn.autograd.grad(outputs, inputs, grad_outputs=None, retain_graph=False, create_graph=False, allow_unused=False)
 
 **Parameters**:
 
@@ -194,17 +194,17 @@ The ``grad()`` function is suitable for computing gradients of specific tensors,
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
     
-    x = rm.tensor(2.0, requires_grad=True)
-    y = rm.tensor(3.0, requires_grad=True)
-    z = rm.tensor(4.0, requires_grad=True)
+    x = adnn.tensor(2.0, requires_grad=True)
+    y = adnn.tensor(3.0, requires_grad=True)
+    z = adnn.tensor(4.0, requires_grad=True)
     
     # Define computation
     w = x * y + z
     
     # Only compute gradients for x and y, not z
-    grads = rm.autograd.grad(w, (x, y))
+    grads = adnn.autograd.grad(w, (x, y))
     
     print(grads)  # (tensor(3.), tensor(2.))
     print(x.grad)  # None (grad() does not modify grad attributes)
@@ -213,14 +213,14 @@ The ``grad()`` function is suitable for computing gradients of specific tensors,
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
     
-    x = rm.tensor([1., 2., 3.], requires_grad=True)
+    x = adnn.tensor([1., 2., 3.], requires_grad=True)
     y = x * 2
     
     # For non-scalar outputs, grad_outputs must be provided
-    grad_outputs = rm.tensor([1., 1., 1.])
-    grads = rm.autograd.grad(y, x, grad_outputs=grad_outputs)
+    grad_outputs = adnn.tensor([1., 1., 1.])
+    grads = adnn.autograd.grad(y, x, grad_outputs=grad_outputs)
     
     print(grads)  # (tensor([2., 2., 2.]),)
 
@@ -231,10 +231,10 @@ Gradients are accumulated by default. This means that if you call ``backward()``
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
     
     # Create tensor with gradient tracking
-    x = rm.tensor(1.0, requires_grad=True)
+    x = adnn.tensor(1.0, requires_grad=True)
     
     # First computation
     y = x * 2.
@@ -254,7 +254,7 @@ Gradients are accumulated by default. This means that if you call ``backward()``
 Gradient Computation Context Control
 ------------------------------------
 
-Riemann provides a flexible gradient computation context control mechanism through functions and context managers, allowing convenient enabling or disabling of gradient tracking. This is useful in model inference (where gradients should be disabled to save memory) and training (where gradients are needed) scenarios.
+adnn provides a flexible gradient computation context control mechanism through functions and context managers, allowing convenient enabling or disabling of gradient tracking. This is useful in model inference (where gradients should be disabled to save memory) and training (where gradients are needed) scenarios.
 
 is_grad_enabled() Function
 ~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -263,13 +263,13 @@ The ``is_grad_enabled()`` function checks whether gradient computation is curren
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
     
     # Check current gradient status
-    print(rm.is_grad_enabled())  # True (enabled by default)
+    print(adnn.is_grad_enabled())  # True (enabled by default)
     
-    with rm.no_grad():
-        print(rm.is_grad_enabled())  # False
+    with adnn.no_grad():
+        print(adnn.is_grad_enabled())  # False
 
 no_grad() Context Manager/Decorator
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -280,11 +280,11 @@ no_grad() Context Manager/Decorator
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
     
-    x = rm.tensor([1., 2., 3.], requires_grad=True)
+    x = adnn.tensor([1., 2., 3.], requires_grad=True)
     
-    with rm.no_grad():
+    with adnn.no_grad():
         y = x * 2.
         print(y.requires_grad)  # False
 
@@ -292,9 +292,9 @@ no_grad() Context Manager/Decorator
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
     
-    @rm.no_grad
+    @adnn.no_grad
     def inference(model, x):
         # Computations within the function will not track gradients
         return model(x)
@@ -308,29 +308,29 @@ enable_grad() Context Manager/Decorator
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
     
-    x = rm.tensor([1., 2., 3.], requires_grad=True)
+    x = adnn.tensor([1., 2., 3.], requires_grad=True)
     
-    with rm.no_grad():
+    with adnn.no_grad():
         # Gradients are disabled here
-        print(rm.is_grad_enabled())  # False
+        print(adnn.is_grad_enabled())  # False
         
-        with rm.enable_grad():
+        with adnn.enable_grad():
             # Gradients are temporarily enabled here
             y = x * 2.
             print(y.requires_grad)  # True
         
         # Back to disabled state
-        print(rm.is_grad_enabled())  # False
+        print(adnn.is_grad_enabled())  # False
 
 **As a function decorator:**
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
     
-    @rm.enable_grad
+    @adnn.enable_grad
     def train_step(model, x, target, loss_fn):
         # Computations within the function will track gradients
         pred = model(x)
@@ -351,17 +351,17 @@ set_grad_enabled() Context Manager/Decorator
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
     
-    x = rm.tensor([1., 2., 3.], requires_grad=True)
+    x = adnn.tensor([1., 2., 3.], requires_grad=True)
     
     # Disable gradients
-    with rm.set_grad_enabled(False):
+    with adnn.set_grad_enabled(False):
         y = x * 2.
         print(y.requires_grad)  # False
     
     # Enable gradients
-    with rm.set_grad_enabled(True):
+    with adnn.set_grad_enabled(True):
         y = x * 2.
         print(y.requires_grad)  # True
 
@@ -369,13 +369,13 @@ set_grad_enabled() Context Manager/Decorator
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
     
-    @rm.set_grad_enabled(False)
+    @adnn.set_grad_enabled(False)
     def inference(model, x):
         return model(x)
     
-    @rm.set_grad_enabled(True)
+    @adnn.set_grad_enabled(True)
     def train(model, x, target, loss_fn):
         pred = model(x)
         loss = loss_fn(pred, target)
@@ -389,15 +389,15 @@ Gradient control context managers support nested usage, where inner contexts tem
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
     
-    x = rm.tensor([1., 2., 3.], requires_grad=True)
+    x = adnn.tensor([1., 2., 3.], requires_grad=True)
     
-    with rm.no_grad():  # Outer: disable gradients
+    with adnn.no_grad():  # Outer: disable gradients
         y1 = x * 2.
         print(f"Outer no_grad: y1.requires_grad = {y1.requires_grad}")  # False
         
-        with rm.enable_grad():  # Inner: enable gradients
+        with adnn.enable_grad():  # Inner: enable gradients
             y2 = x * 3.
             print(f"Inner enable_grad: y2.requires_grad = {y2.requires_grad}")  # True
         
@@ -408,7 +408,7 @@ Gradient control context managers support nested usage, where inner contexts tem
 Tensor Methods for Graph Detaching and Data Copying
 ---------------------------------------------------
 
-Riemann provides several tensor methods for managing computation graph dependencies, and copying tensor data. Each method has distinct characteristics related to:
+adnn provides several tensor methods for managing computation graph dependencies, and copying tensor data. Each method has distinct characteristics related to:
 
 - Whether it creates a new tensor object or modifies in-place
 - Whether it shares data with the original tensor
@@ -425,9 +425,9 @@ The detach() method returns a new tensor object that shares the same data memory
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
     
-    x = rm.tensor([1., 2., 3.], requires_grad=True)
+    x = adnn.tensor([1., 2., 3.], requires_grad=True)
     y = x * 2.
     
     # Detach y from the computation graph
@@ -445,9 +445,9 @@ The detach_() method is an in-place version of detach(). Instead of creating a n
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
     
-    x = rm.tensor([1., 2., 3.], requires_grad=True)
+    x = adnn.tensor([1., 2., 3.], requires_grad=True)
     y = x * 2.
     
     print(f"Before detach_(): y.requires_grad = {y.requires_grad}")
@@ -462,9 +462,9 @@ The clone() method creates a completely new tensor object with its own data memo
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
     
-    x = rm.tensor([1., 2., 3.], requires_grad=True)
+    x = adnn.tensor([1., 2., 3.], requires_grad=True)
     y = x * 2.
     
     cloned_y = y.clone()
@@ -486,9 +486,9 @@ The copy() method creates a new tensor object with its own data memory and is co
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
     
-    x = rm.tensor([1., 2., 3.], requires_grad=True)
+    x = adnn.tensor([1., 2., 3.], requires_grad=True)
     y = x * 2.
     
     copied_y = y.copy()
@@ -530,16 +530,16 @@ The following table summarizes the key differences between these four methods:
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
     
-    x = rm.tensor([1., 2., 3.], requires_grad=True)
+    x = adnn.tensor([1., 2., 3.], requires_grad=True)
     
     # Using detach() - creates new tensor, shares data, detached from graph
     y1 = x.detach()
     print(f"detach() result: y1 = {y1}, requires_grad={y1.requires_grad}")
     
     # Using detach_() - in-place operation, modifies current tensor
-    x2 = rm.tensor([1., 2., 3.], requires_grad=True)
+    x2 = adnn.tensor([1., 2., 3.], requires_grad=True)
     print(f"Before detach_(): x2.requires_grad={x2.requires_grad}")
     x2.detach_()
     print(f"After detach_(): x2.requires_grad={x2.requires_grad}")
@@ -577,10 +577,10 @@ Examples:
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
     
     # 1. Example: In-place operations on leaf tensors are NOT allowed
-    x = rm.tensor([1., 2., 3.], requires_grad=True)  # Leaf tensor
+    x = adnn.tensor([1., 2., 3.], requires_grad=True)  # Leaf tensor
     
     try:
         x.add_(1.)  # This will raise an error
@@ -616,8 +616,8 @@ Examples:
     x.grad.zero_()
     
     # 4. Example: Gradient tracking with in-place operations
-    x = rm.tensor(2.0, requires_grad=True)  # Leaf tensor
-    y = rm.tensor(3.0, requires_grad=True)  # Leaf tensor
+    x = adnn.tensor(2.0, requires_grad=True)  # Leaf tensor
+    y = adnn.tensor(3.0, requires_grad=True)  # Leaf tensor
     
     a = x * y  # Intermediate tensor
     a.mul_(2.)  # In-place multiply
@@ -631,33 +631,33 @@ Examples:
 Higher-Order Gradients
 ----------------------
 
-Riemann supports computing higher-order derivatives by setting ``create_graph=True``:
+adnn supports computing higher-order derivatives by setting ``create_graph=True``:
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
 
     # Create tensor with gradient tracking
-    x = rm.tensor(2.0, requires_grad=True)
+    x = adnn.tensor(2.0, requires_grad=True)
 
     # First-order computation
     y = x ** 3.
 
     # Compute first-order gradients with graph creation
-    dy_dx = rm.autograd.grad(y, x, create_graph=True)[0]
+    dy_dx = adnn.autograd.grad(y, x, create_graph=True)[0]
     print(dy_dx)  # 12
 
     # Compute second-order gradients
-    d2y_dx2 = rm.autograd.grad(dy_dx, x)[0]
+    d2y_dx2 = adnn.autograd.grad(dy_dx, x)[0]
     print(d2y_dx2)  # 12
 
-Additionally, Riemann provides two more convenient ways to compute higher-order derivatives: the ``TN.d()`` method and chained ``func.grad`` calls.
+Additionally, adnn provides two more convenient ways to compute higher-order derivatives: the ``TN.d()`` method and chained ``func.grad`` calls.
 
 ``TN.d()`` Method
 ~~~~~~~~~~~~~~~~~
 
-``TN.d()`` is a **Riemann-specific** tensor method with no PyTorch equivalent;
-it is equivalent to ``riemann.autograd.diff(self, ...)``. It is the most
+``TN.d()`` is a **adnn-specific** tensor method with no PyTorch equivalent;
+it is equivalent to ``adnn.autograd.diff(self, ...)``. It is the most
 convenient interface for computing higher-order mixed partial derivatives and
 naturally chains multi-order derivatives with respect to multiple variables.
 
@@ -686,13 +686,13 @@ Returns:
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
     import numpy as np
 
     # === Scalar variables (backward compatible) ===
-    x = rm.tensor(2.0, requires_grad=True)
+    x = adnn.tensor(2.0, requires_grad=True)
     print(x)
-    y = rm.tensor(3.0, requires_grad=True)
+    y = adnn.tensor(3.0, requires_grad=True)
     print(y)
     f = x ** 3 * y ** 2
 
@@ -703,7 +703,7 @@ Returns:
     print(f.d((x, 2), y))         # explicit mixed d³f/∂x²∂y = 12xy = 72
 
     # === Vector variables (core capability) ===
-    x = rm.tensor([1., 2., 3.], requires_grad=True)
+    x = adnn.tensor([1., 2., 3.], requires_grad=True)
     f = (x ** 3).sum()
 
     print(f.d(x))                 # gradient vector [3, 12, 27]
@@ -711,15 +711,15 @@ Returns:
     print(f.d((x, 3)))            # third-order tensor shape=(3,3,3), diagonal [6, 6, 6]
 
     # === Multi-vector mixed partial ===
-    x = rm.tensor([1., 2.], requires_grad=True)
-    y = rm.tensor([3., 4.], requires_grad=True)
+    x = adnn.tensor([1., 2.], requires_grad=True)
+    y = adnn.tensor([3., 4.], requires_grad=True)
     f = (x * y).sum() ** 2
 
     print(f.d(x, y))              # (2, 2) cross partial matrix [[28, 12], [8, 38]]
 
     # === Scalar + Vector ===
-    x = rm.tensor(2.0, requires_grad=True)
-    y = rm.tensor([1., 2., 3.], requires_grad=True)
+    x = adnn.tensor(2.0, requires_grad=True)
+    y = adnn.tensor([1., 2., 3.], requires_grad=True)
     f = x * (y ** 2).sum()
 
     print(f.d(x, y))              # d²f/∂x∂y = [2, 4, 6], shape=(3,)
@@ -750,11 +750,11 @@ Nesting ``jacrev`` inside itself yields the Jacobian-of-Jacobian — a third-ord
 
 .. code-block:: python
 
-    import riemann as rm
-    from riemann import func
+    import adnn
+    from adnn import func
 
     # f(x) = [x₀³, x₁³, x₂³], elementwise cubic, vector in → vector out
-    x = rm.tensor([1., 2., 3.], requires_grad=True)
+    x = adnn.tensor([1., 2., 3.], requires_grad=True)
     print(x)
     f = lambda xv: xv ** 3   # shape: (3,) → (3,)
 
@@ -788,13 +788,13 @@ or ``func.hessian`` to obtain the Hessian matrix directly.
 
 .. code-block:: python
 
-    import riemann as rm
-    from riemann import func
+    import adnn
+    from adnn import func
 
     # Least squares  f(x) = ||A·x - b||²,  x ∈ R²,  A ∈ R^{3×2},  b ∈ R³
-    A = rm.tensor([[1., 2.], [3., 4.], [5., 6.]], requires_grad=False)
-    b = rm.tensor([1., 2., 3.], requires_grad=False)
-    x = rm.tensor([1., 2.], requires_grad=True)
+    A = adnn.tensor([[1., 2.], [3., 4.], [5., 6.]], requires_grad=False)
+    b = adnn.tensor([1., 2., 3.], requires_grad=False)
+    x = adnn.tensor([1., 2.], requires_grad=True)
 
     def f_least_squares(xv):
         residual = A @ xv - b        # shape (3,)
@@ -812,12 +812,12 @@ Use ``argnums`` to specify which input position to differentiate, then nest ``fu
 
 .. code-block:: python
 
-    import riemann as rm
-    from riemann import func
+    import adnn
+    from adnn import func
 
-    x = rm.tensor(2.0, requires_grad=True)
+    x = adnn.tensor(2.0, requires_grad=True)
     print(x)
-    y = rm.tensor(3.0, requires_grad=True)
+    y = adnn.tensor(3.0, requires_grad=True)
     print(y)
 
     f = lambda xv, yv: xv ** 3 * yv ** 4
@@ -848,16 +848,16 @@ compute gradients only from ``value`` while passing ``aux`` through unchanged:
 
 .. code-block:: python
 
-    import riemann as rm
-    from riemann import func
-    from riemann.autograd import grad
+    import adnn
+    from adnn import func
+    from adnn.autograd import grad
 
-    x = rm.tensor(2.0, requires_grad=True)
+    x = adnn.tensor(2.0, requires_grad=True)
     print(x)
 
     # f(x) = log(x),  auxiliary value is 1.0
     def f_with_aux(xv):
-        return rm.log(xv), rm.tensor(1.0)   # (value, aux)
+        return adnn.log(xv), adnn.tensor(1.0)   # (value, aux)
 
     # Build a high-order grad function with has_aux
     grad_fn = func.grad(f_with_aux, has_aux=True)
@@ -878,11 +878,11 @@ yields the complete Hessian matrix directly — more efficient than two manual
 
 .. code-block:: python
 
-    import riemann as rm
-    from riemann import func
+    import adnn
+    from adnn import func
 
     # f(x) = ||x||⁴ = Σ x_i⁴,  x ∈ R³
-    x = rm.tensor([1., 2., 3.], requires_grad=True)
+    x = adnn.tensor([1., 2., 3.], requires_grad=True)
     f = lambda xv: (xv ** 4).sum()
 
     # Gradient function g = ∇f
@@ -899,10 +899,10 @@ The forward-mode variant (``jacfwd``) produces the same result:
 
 .. code-block:: python
 
-    import riemann as rm
-    from riemann import func
+    import adnn
+    from adnn import func
 
-    x = rm.tensor([1., 2., 3.], requires_grad=True)
+    x = adnn.tensor([1., 2., 3.], requires_grad=True)
     f = lambda xv: (xv ** 4).sum()
     H_fwd = func.jacfwd(func.grad(f))(x)
     print(H_fwd)
@@ -915,11 +915,11 @@ higher-order function with ``func.vmap``:
 
 .. code-block:: python
 
-    import riemann as rm
-    from riemann import func
-    from riemann.autograd import grad
+    import adnn
+    from adnn import func
+    from adnn.autograd import grad
 
-    xs = rm.tensor([1., 2., 3., 4.], requires_grad=True)
+    xs = adnn.tensor([1., 2., 3., 4.], requires_grad=True)
     print(xs)
 
     # Scalar 2nd-order function:  x → f''(x) = 12x²
@@ -942,7 +942,7 @@ intermediate result is a vector:
     f_sum = (xs ** 4).sum()
     g1 = grad(f_sum, xs, create_graph=True, allow_unused=True)[0]
     g2 = grad(g1, xs, allow_unused=True,
-              grad_outputs=rm.ones_like(g1))[0]   # grad_outputs required here!
+              grad_outputs=adnn.ones_like(g1))[0]   # grad_outputs required here!
     print(g2)
     # → also [12, 48, 108, 192]
 
@@ -952,11 +952,11 @@ Both approaches produce identical results for the same computation:
 
 .. code-block:: python
 
-    import riemann as rm
-    from riemann import func
+    import adnn
+    from adnn import func
 
-    x = rm.tensor(2.0, requires_grad=True)
-    y = rm.tensor(3.0, requires_grad=True)
+    x = adnn.tensor(2.0, requires_grad=True)
+    y = adnn.tensor(3.0, requires_grad=True)
     f = x ** 3 * y ** 2
 
     # Approach A: TN.d() — most concise
@@ -1012,9 +1012,9 @@ Both approaches produce identical results for the same computation:
 autograd Module Derivative Functions
 ------------------------------------
 
-The ``riemann.autograd`` module provides low-level reverse-mode autodiff and
+The ``adnn.autograd`` module provides low-level reverse-mode autodiff and
 gradient functions, and exposes higher-level derivative structures through the
-``riemann.autograd.functional`` submodule. This chapter is organized as follows:
+``adnn.autograd.functional`` submodule. This chapter is organized as follows:
 
 - Backpropagation and gradients: ``backward()``, ``grad()``, ``diff()``
 - Gradient checking: ``gradcheck()``
@@ -1051,7 +1051,7 @@ gradients into the ``.grad`` attribute of the relevant leaf tensors.
 
 - The interface matches torch, except that the deprecated ``grad_variables``
   argument is removed.
-- ``retain_graph`` is kept only for compatibility; Riemann does not rely on it
+- ``retain_graph`` is kept only for compatibility; adnn does not rely on it
   and supports repeated backward passes without it.
 - Gradient accumulation into ``.grad`` follows the same semantics as torch.
 
@@ -1059,7 +1059,7 @@ gradients into the ``.grad`` attribute of the relevant leaf tensors.
 
 .. code-block:: python
 
-    riemann.autograd.backward(tensors, grad_tensors=None, retain_graph=None,
+    adnn.autograd.backward(tensors, grad_tensors=None, retain_graph=None,
                               create_graph=False, inputs=None)
 
 **Parameters**
@@ -1073,7 +1073,7 @@ gradients into the ``.grad`` attribute of the relevant leaf tensors.
   uses an implicit 1.0, which is allowed only if the corresponding root is a real
   scalar; non-scalar roots must provide an explicit cotangent. Duplicate roots
   sum their cotangents.
-- ``retain_graph``: Kept only for PyTorch compatibility; Riemann does not rely
+- ``retain_graph``: Kept only for PyTorch compatibility; adnn does not rely
   on this flag.
 - ``create_graph``: Whether to build a graph for the gradient computation, used
   for higher-order derivatives.
@@ -1090,19 +1090,19 @@ across repeated calls.
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
 
     # Single root
-    x = rm.tensor([1.0, 2.0], requires_grad=True)
+    x = adnn.tensor([1.0, 2.0], requires_grad=True)
     y = (x * x).sum()
-    rm.autograd.backward(y)
+    adnn.autograd.backward(y)
     print(x.grad)              # tensor([2., 4.])
 
     # Multiple roots: contributions from all roots are accumulated
-    x2 = rm.tensor([1.0, 2.0], requires_grad=True)
+    x2 = adnn.tensor([1.0, 2.0], requires_grad=True)
     y2 = (x2 * x2).sum()
     z2 = (x2 * 3.0).sum()
-    rm.autograd.backward([y2, z2])
+    adnn.autograd.backward([y2, z2])
     print(x2.grad)             # tensor([5., 7.])
 
 ``grad()`` Function
@@ -1130,7 +1130,7 @@ duplicate roots, and roots that depend on each other are supported.
 
 .. code-block:: python
 
-    riemann.autograd.grad(outputs, inputs, retain_graph=False, grad_outputs=None,
+    adnn.autograd.grad(outputs, inputs, retain_graph=False, grad_outputs=None,
                           create_graph=False, allow_unused=False)
 
 **Parameters**
@@ -1163,18 +1163,18 @@ repeatedly with equal values; unrelated inputs are ``None`` when
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
 
-    x = rm.tensor([1.0, 2.0], requires_grad=True)
+    x = adnn.tensor([1.0, 2.0], requires_grad=True)
     y1 = x.sum()
     y2 = (x * x).sum()
 
     # Multiple roots: d(y1)/dx + d(y2)/dx
-    gx, = rm.autograd.grad([y1, y2], x)
+    gx, = adnn.autograd.grad([y1, y2], x)
     print(gx)                  # tensor([3., 5.]): 1 + 2x
 
     # Duplicate inputs: two identical gradients
-    g1, g2 = rm.autograd.grad(y1, [x, x])
+    g1, g2 = adnn.autograd.grad(y1, [x, x])
     print(g1, g2)              # tensor([1., 1.]) tensor([1., 1.])
 
 ``diff()`` Function (underlying implementation of ``TN.d``)
@@ -1184,9 +1184,9 @@ repeatedly with equal values; unrelated inputs are ``None`` when
 
 Computes high-order or mixed partial derivatives of a scalar tensor with respect
 to the specified variables. ``TN.d(...)`` is equivalent to
-``riemann.autograd.diff(tensor, ...)``.
+``adnn.autograd.diff(tensor, ...)``.
 
-``diff()`` is **Riemann-specific**: PyTorch has no function with this name;
+``diff()`` is **adnn-specific**: PyTorch has no function with this name;
 higher-order derivatives are typically assembled from ``torch.autograd.grad``
 or ``torch.func`` transforms.
 
@@ -1194,7 +1194,7 @@ or ``torch.func`` transforms.
 
 .. code-block:: python
 
-    riemann.autograd.diff(tensor, *args, create_graph=False)
+    adnn.autograd.diff(tensor, *args, create_graph=False)
 
 **Parameters**
 
@@ -1215,19 +1215,19 @@ corresponding order. For example, in ``f.d(x, y)`` with ``x.shape=(2,)`` and
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
 
     # Scalar high-order derivative
-    x = rm.tensor(3.0, requires_grad=True)
+    x = adnn.tensor(3.0, requires_grad=True)
     f = x ** 3
-    print(rm.autograd.diff(f, x))          # 27.0  (3x^2)
-    print(rm.autograd.diff(f, (x, 2)))     # 18.0  (6x)
+    print(adnn.autograd.diff(f, x))          # 27.0  (3x^2)
+    print(adnn.autograd.diff(f, (x, 2)))     # 18.0  (6x)
 
     # Mixed partials for multiple vectors
-    xv = rm.tensor([1.0, 2.0], requires_grad=True)
-    yv = rm.tensor([3.0, 4.0], requires_grad=True)
+    xv = adnn.tensor([1.0, 2.0], requires_grad=True)
+    yv = adnn.tensor([3.0, 4.0], requires_grad=True)
     fv = (xv * yv).sum() ** 2
-    print(rm.autograd.diff(fv, xv, yv).shape)   # (2, 2)
+    print(adnn.autograd.diff(fv, xv, yv).shape)   # (2, 2)
 
 ``gradcheck()`` Function
 ~~~~~~~~~~~~~~~~~~~~~~~~
@@ -1242,7 +1242,7 @@ of summing multiple outputs into a weaker check.
 
 .. code-block:: python
 
-    riemann.autograd.gradcheck(func, inputs, *, eps=1e-6, atol=1e-5, rtol=1e-3,
+    adnn.autograd.gradcheck(func, inputs, *, eps=1e-6, atol=1e-5, rtol=1e-3,
                                raise_exception=True, nondet_tol=0.0,
                                check_undefined_grad=True, check_grad_dtypes=False,
                                check_batched_grad=False,
@@ -1281,14 +1281,14 @@ of summing multiple outputs into a weaker check.
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
 
     def f(x, y):
         return x * y
 
-    x = rm.tensor(2.0, requires_grad=True, dtype=rm.float64)
-    y = rm.tensor(3.0, requires_grad=True, dtype=rm.float64)
-    print(rm.autograd.gradcheck(f, (x, y)))   # True
+    x = adnn.tensor(2.0, requires_grad=True, dtype=adnn.float64)
+    y = adnn.tensor(3.0, requires_grad=True, dtype=adnn.float64)
+    print(adnn.autograd.gradcheck(f, (x, y)))   # True
 
 ``autograd.functional.jacobian()`` Function
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -1303,7 +1303,7 @@ Single/multiple inputs and single/multiple outputs are supported.
 
 .. code-block:: python
 
-    riemann.autograd.functional.jacobian(func, inputs, create_graph=False, strict=True)
+    adnn.autograd.functional.jacobian(func, inputs, create_graph=False, strict=True)
 
 **Parameters**
 
@@ -1328,17 +1328,17 @@ The structure follows the input/output structure:
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
     
     # Define function f = x^2
     def f(x):
         return x ** 2
     
     # Create input tensor
-    x = rm.tensor([1.0, 2.0, 3.0], requires_grad=True)
+    x = adnn.tensor([1.0, 2.0, 3.0], requires_grad=True)
     
     # Compute Jacobian matrix
-    jac = rm.autograd.functional.jacobian(f, x)
+    jac = adnn.autograd.functional.jacobian(f, x)
     print(jac)
     print(jac.shape)  # (3, 3)  # For vector input/vector output, shape is (n_outputs, n_inputs)
 
@@ -1355,7 +1355,7 @@ inputs. Single/multiple inputs are supported.
 
 .. code-block:: python
 
-    riemann.autograd.functional.hessian(func, inputs, create_graph=False, strict=True)
+    adnn.autograd.functional.hessian(func, inputs, create_graph=False, strict=True)
 
 **Parameters**
 
@@ -1375,17 +1375,17 @@ inputs. Single/multiple inputs are supported.
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
     
     # Define function f = x^3
     def f(x):
         return x ** 3
     
     # Create input tensor
-    x = rm.tensor(2.0, requires_grad=True)
+    x = adnn.tensor(2.0, requires_grad=True)
     
     # Compute Hessian matrix
-    hess = rm.autograd.functional.hessian(f, x)
+    hess = adnn.autograd.functional.hessian(f, x)
     print(hess)
     print(hess.shape)  # ()  # Scalar input returns a scalar second derivative
 
@@ -1403,7 +1403,7 @@ original function at the given inputs. It is implemented on top of
 
 .. code-block:: python
 
-    riemann.autograd.functional.derivative(func, create_graph=False)
+    adnn.autograd.functional.derivative(func, create_graph=False)
 
 **Parameters**
 
@@ -1421,30 +1421,30 @@ multi-output return structure of ``jacobian()``.
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
     
     # Define function f = x^2
     def f(x):
         return x ** 2.
     
     # Create derivative function
-    df = rm.autograd.functional.derivative(f)
+    df = adnn.autograd.functional.derivative(f)
     
     # Test the derivative function
-    x = rm.tensor(2.0, requires_grad=True)
+    x = adnn.tensor(2.0, requires_grad=True)
     print(df(x))  # (tensor(4.),) — always a tuple; scalar input yields a 0-D derivative
     
     # Multi-input example
     def g(x, y):
         return x * y + x ** 2.
     
-    x = rm.tensor(2.0, requires_grad=True)
-    y = rm.tensor(3.0, requires_grad=True)
-    dg = rm.autograd.functional.derivative(g)
+    x = adnn.tensor(2.0, requires_grad=True)
+    y = adnn.tensor(3.0, requires_grad=True)
+    dg = adnn.autograd.functional.derivative(g)
     print(dg(x, y))  # (tensor(7.), tensor(2.)) — ∂g/∂x = y + 2x, ∂g/∂y = x
     
     # create_graph=True enables higher-order derivatives
-    d2f = rm.autograd.functional.derivative(lambda t: t ** 3., create_graph=True)
+    d2f = adnn.autograd.functional.derivative(lambda t: t ** 3., create_graph=True)
     print(d2f(x))  # (tensor(12.),) — 3x^2; requires_grad=True so it can be differentiated again
 
 ``autograd.functional.jvp()`` Function (Jacobian-Vector Product)
@@ -1458,7 +1458,7 @@ Computes the Jacobian-vector product J·v at the given point.
 
 .. code-block:: python
 
-    riemann.autograd.functional.jvp(func, inputs, v=None, create_graph=False, strict=False)
+    adnn.autograd.functional.jvp(func, inputs, v=None, create_graph=False, strict=False)
 
 **Parameters**
 
@@ -1481,20 +1481,20 @@ in output order for multiple outputs.
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
     
     # Define function f = x^2
     def f(x):
         return x ** 2
     
     # Create input tensor
-    x = rm.tensor([1.0, 2.0, 3.0], requires_grad=True)
+    x = adnn.tensor([1.0, 2.0, 3.0], requires_grad=True)
     
     # Define v vector
-    v = rm.tensor([1.0, 1.0, 1.0])
+    v = adnn.tensor([1.0, 1.0, 1.0])
     
     # Compute jvp
-    f_x, jvp_val = rm.autograd.functional.jvp(f, x, v)
+    f_x, jvp_val = adnn.autograd.functional.jvp(f, x, v)
     print(jvp_val)
 
 ``autograd.functional.vjp()`` Function (Vector-Jacobian Product)
@@ -1508,7 +1508,7 @@ Computes the vector-Jacobian product vᵀJ for a given vector.
 
 .. code-block:: python
 
-    riemann.autograd.functional.vjp(func, inputs, v=None, create_graph=False, strict=False)
+    adnn.autograd.functional.vjp(func, inputs, v=None, create_graph=False, strict=False)
 
 **Parameters**
 
@@ -1532,20 +1532,20 @@ in input order for multiple inputs.
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
     
     # Define function f = x^2
     def f(x):
         return x ** 2
     
     # Create input tensor
-    x = rm.tensor([1.0, 2.0, 3.0], requires_grad=True)
+    x = adnn.tensor([1.0, 2.0, 3.0], requires_grad=True)
     
     # Define v vector
-    v = rm.tensor([1.0, 1.0, 1.0])
+    v = adnn.tensor([1.0, 1.0, 1.0])
     
     # Compute vjp
-    f_x, vjp_val = rm.autograd.functional.vjp(f, x, v)
+    f_x, vjp_val = adnn.autograd.functional.vjp(f, x, v)
     print(vjp_val)
 
 ``autograd.functional.hvp()`` Function (Hessian-Vector Product)
@@ -1560,7 +1560,7 @@ explicitly constructing the full Hessian.
 
 .. code-block:: python
 
-    riemann.autograd.functional.hvp(func, inputs, v, create_graph=False, strict=False)
+    adnn.autograd.functional.hvp(func, inputs, v, create_graph=False, strict=False)
 
 **Parameters**
 
@@ -1583,24 +1583,24 @@ order for multiple inputs.
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
     
     # Define scalar-valued function
     def f(x):
         return (x ** 3).sum()
     
     # Create input tensor
-    x = rm.tensor([1.0, 2.0, 3.0], requires_grad=True)
+    x = adnn.tensor([1.0, 2.0, 3.0], requires_grad=True)
     
     # Define v vector
-    v = rm.tensor([1.0, 1.0, 1.0])
+    v = adnn.tensor([1.0, 1.0, 1.0])
     
     # Compute hvp
-    f_x, hvp_val = rm.autograd.functional.hvp(f, x, v)
+    f_x, hvp_val = adnn.autograd.functional.hvp(f, x, v)
     print(hvp_val)
 
     # vhp computes the same result as hvp
-    f_x, vhp_val = rm.autograd.functional.vhp(f, x, v)
+    f_x, vhp_val = adnn.autograd.functional.vhp(f, x, v)
     print(vhp_val)
 
 ``autograd.functional.vhp()`` Function (Vector-Hessian Product)
@@ -1615,7 +1615,7 @@ Hessian is symmetric, the numerical result is the same as ``hvp()``.
 
 .. code-block:: python
 
-    riemann.autograd.functional.vhp(func, inputs, v, create_graph=False, strict=False)
+    adnn.autograd.functional.vhp(func, inputs, v, create_graph=False, strict=False)
 
 **Parameters**
 
@@ -1638,15 +1638,15 @@ order for multiple inputs.
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
 
     def f(x):
         return (x ** 3).sum()
 
-    x = rm.tensor([1.0, 2.0, 3.0], requires_grad=True)
-    v = rm.tensor([1.0, 1.0, 1.0])
+    x = adnn.tensor([1.0, 2.0, 3.0], requires_grad=True)
+    v = adnn.tensor([1.0, 1.0, 1.0])
 
-    f_x, vhp_val = rm.autograd.functional.vhp(f, x, v)
+    f_x, vhp_val = adnn.autograd.functional.vhp(f, x, v)
     print(vhp_val)             # tensor([6., 12., 18.]): H = diag(6x)
 
 End-to-End Example: From Function Definition to Higher-Order Derivatives
@@ -1659,37 +1659,37 @@ Use ``f(w, x) = (w·x)^2`` so the results can be verified by hand.
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
 
     # 1. Define the forward function
     def loss_fn(w, x):
         return (w * x).sum() ** 2
 
     # 2. Create leaf tensors; float64 is used for gradcheck
-    w = rm.tensor([1.0, 2.0], requires_grad=True, dtype=rm.float64)
-    x = rm.tensor([3.0, 4.0], requires_grad=True, dtype=rm.float64)
+    w = adnn.tensor([1.0, 2.0], requires_grad=True, dtype=adnn.float64)
+    x = adnn.tensor([3.0, 4.0], requires_grad=True, dtype=adnn.float64)
 
     # 3. Forward computation: w·x = 11, loss = 121
     loss = loss_fn(w, x)
     print(loss)                    # tensor(121., dtype=float64, ...)
 
     # 4. First-order gradients (returned as a tuple, .grad untouched)
-    gw, gx = rm.autograd.grad(loss, [w, x])
+    gw, gx = adnn.autograd.grad(loss, [w, x])
     print(gw)                      # tensor([66., 88.], dtype=float64)
     print(gx)                      # tensor([22., 44.], dtype=float64)
 
     # 5. Higher-order derivative: Hessian with respect to w
-    hess_w = rm.autograd.functional.hessian(lambda wv: loss_fn(wv, x), w)
+    hess_w = adnn.autograd.functional.hessian(lambda wv: loss_fn(wv, x), w)
     print(hess_w)
     # tensor([[18., 24.],
     #         [24., 32.]], dtype=float64)
 
     # 6. Obtain the same second-order result with diff
-    d2 = rm.autograd.diff(loss, (w, 2))
+    d2 = adnn.autograd.diff(loss, (w, 2))
     print(d2)                      # same as the Hessian above
 
     # 7. Numerically validate the analytical gradients
-    print(rm.autograd.gradcheck(lambda wv: loss_fn(wv, x), w))   # True
+    print(adnn.autograd.gradcheck(lambda wv: loss_fn(wv, x), w))   # True
 
     # 8. Training-style usage: backpropagate and accumulate into .grad
     loss = loss_fn(w, x)
@@ -1706,7 +1706,7 @@ Use ``f(w, x) = (w·x)^2`` so the results can be verified by hand.
 func Module Derivative Functions
 --------------------------------
 
-The ``riemann.func`` module provides a set of **functional autodiff primitives**,
+The ``adnn.func`` module provides a set of **functional autodiff primitives**,
 designed after PyTorch's ``torch.func``. Compared to the low-level
 ``autograd.functional`` module, ``func`` adopts a modern **currying style**:
 you first pass in the function and configuration, which returns a **wrapped
@@ -1751,10 +1751,10 @@ and other primitives to build compound transformations like
 
 .. code-block:: python
 
-    import riemann as rm
-    from riemann import func
+    import adnn
+    from adnn import func
     # or import specific functions
-    from riemann.func import grad, jvp, vjp, jacrev, jacfwd, vmap, functional_call
+    from adnn.func import grad, jvp, vjp, jacrev, jacfwd, vmap, functional_call
 
 ``grad()`` — Gradient of a Scalar-Valued Function
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -1766,7 +1766,7 @@ scalar-valued function with respect to the specified argument positions.
 
 .. code-block:: python
 
-    riemann.func.grad(func, argnums=0, has_aux=False) -> Callable
+    adnn.func.grad(func, argnums=0, has_aux=False) -> Callable
 
 **Parameters**:
 
@@ -1795,15 +1795,15 @@ As in ``torch.func.grad``, the selected arguments do not need to carry ``require
 
 .. code-block:: python
 
-    import riemann as rm
-    from riemann import func
+    import adnn
+    from adnn import func
 
     # Basic usage
     def f(x, y):
         return (x ** 2).sum() + x @ y   # scalar output
 
-    x = rm.tensor([1., 2.], requires_grad=True)
-    y = rm.tensor([3., 4.], requires_grad=True)
+    x = adnn.tensor([1., 2.], requires_grad=True)
+    y = adnn.tensor([3., 4.], requires_grad=True)
 
     g = func.grad(f, argnums=0)      # differentiate with respect to x only
     grad_x = g(x, y)
@@ -1820,7 +1820,7 @@ As in ``torch.func.grad``, the selected arguments do not need to carry ``require
         return (x ** 3).sum(), float((x ** 2).sum() ** 0.5)
 
     g_aux = func.grad(f_with_aux, has_aux=True)
-    grad, aux = g_aux(rm.tensor([1., 2., 3.], requires_grad=True))
+    grad, aux = g_aux(adnn.tensor([1., 2., 3.], requires_grad=True))
     print(grad)  # [3., 12., 27.]
     print(aux)   # sqrt(1+4+9) ≈ 3.7417
 
@@ -1829,7 +1829,7 @@ As in ``torch.func.grad``, the selected arguments do not need to carry ``require
     # grad needs a scalar output, so we .sum() the gradient to scalarize
     grad_fn = func.grad(lambda x: (x ** 4).sum())
     g_higher = func.grad(lambda x: grad_fn(x).sum())
-    h = g_higher(rm.tensor([1., 2., 3.], requires_grad=True))
+    h = g_higher(adnn.tensor([1., 2., 3.], requires_grad=True))
     print(h)  # Second derivative: 12*x² = [12., 48., 108.]
 
 **Notes**:
@@ -1847,7 +1847,7 @@ forward + one backward pass instead of two.
 
 .. code-block:: python
 
-    riemann.func.grad_and_value(func, argnums=0, has_aux=False) -> Callable
+    adnn.func.grad_and_value(func, argnums=0, has_aux=False) -> Callable
 
 **Parameters**: Same as ``func.grad`` (invalid ``argnums`` values raise ``RuntimeError`` when the derivative function is called)
 
@@ -1863,14 +1863,14 @@ non-differentiable positions return **zero tensors** instead of raising an error
 
 .. code-block:: python
 
-    import riemann as rm
-    from riemann import func
+    import adnn
+    from adnn import func
 
     def loss(params):
         return (params ** 2).sum()
 
     gav = func.grad_and_value(loss)
-    grad, val = gav(rm.tensor([1., 2., 3.], requires_grad=True))
+    grad, val = gav(adnn.tensor([1., 2., 3.], requires_grad=True))
     # grad = [2., 4., 6.], val = 14.0
 
 ``jvp()`` — Jacobian-Vector Product
@@ -1896,7 +1896,7 @@ no derivative, consistent with the forward rules.
 
 .. code-block:: python
 
-    riemann.func.jvp(func, primals, tangents, *, strict=False, has_aux=False) -> (output, jvp_result[, aux])
+    adnn.func.jvp(func, primals, tangents, *, strict=False, has_aux=False) -> (output, jvp_result[, aux])
 
 **Parameters**:
 
@@ -1915,14 +1915,14 @@ tuple for multiple inputs)
 
 .. code-block:: python
 
-    import riemann as rm
-    from riemann import func
+    import adnn
+    from adnn import func
 
     def f(x):
         return x ** 3  # f: R^n -> R^n, vector output
 
-    x = rm.tensor([1., 2., 3.], requires_grad=True)
-    v = rm.tensor([0.5, 1., 0.5], requires_grad=False)
+    x = adnn.tensor([1., 2., 3.], requires_grad=True)
+    v = adnn.tensor([0.5, 1., 0.5], requires_grad=False)
 
     out, jvp_val = func.jvp(f, (x,), (v,))
     print(out)      # [1., 8., 27.]
@@ -1933,10 +1933,10 @@ tuple for multiple inputs)
         return (x * y).sum()
 
     out2, jvp_result = func.jvp(g,
-                          (rm.tensor([1., 2.], requires_grad=True),
-                           rm.tensor([3., 4.], requires_grad=True)),
-                          (rm.tensor([1., 0.], requires_grad=False),
-                           rm.tensor([0., 1.], requires_grad=False)))
+                          (adnn.tensor([1., 2.], requires_grad=True),
+                           adnn.tensor([3., 4.], requires_grad=True)),
+                          (adnn.tensor([1., 0.], requires_grad=False),
+                           adnn.tensor([0., 1.], requires_grad=False)))
     print(jvp_result)  # 1*3 + 2*1 = 5.0
 
 ``vjp()`` — Vector-Jacobian Product
@@ -1950,7 +1950,7 @@ to ``grad(f)(x)``.
 
 .. code-block:: python
 
-    riemann.func.vjp(func, *primals, has_aux=False) -> (output, vjp_fn[, aux])
+    adnn.func.vjp(func, *primals, has_aux=False) -> (output, vjp_fn[, aux])
 
 **Parameters**:
 
@@ -1968,28 +1968,28 @@ uses the current grad mode; ``retain_graph`` is accepted for interface parity on
 
 .. code-block:: python
 
-    import riemann as rm
-    from riemann import func
+    import adnn
+    from adnn import func
 
     def f(x):
         return (x ** 2).sum() + x.sum()   # scalar output
 
-    x = rm.tensor([1., 2., 3.], requires_grad=True)
+    x = adnn.tensor([1., 2., 3.], requires_grad=True)
 
     # The forward pass runs once; vjp_fn can be called repeatedly
     out, vjp_fn = func.vjp(f, x)
     print(out)                         # 20.0 — forward output f(x)
-    print(vjp_fn(rm.tensor(1.0))[0])   # 2x + 1 = [3., 5., 7.]
+    print(vjp_fn(adnn.tensor(1.0))[0])   # 2x + 1 = [3., 5., 7.]
 
     # Custom cotangent (equivalent to a weighted sum of the outputs)
-    print(vjp_fn(rm.tensor(2.0))[0])   # 2 * (2x + 1) = [6., 10., 14.]
+    print(vjp_fn(adnn.tensor(2.0))[0])   # 2 * (2x + 1) = [6., 10., 14.]
 
     # Vector output
     def g(x):
         return x ** 2   # R^3 -> R^3, vector output
 
     out3, vjp_fn_g = func.vjp(g, x)
-    print(vjp_fn_g(rm.ones_like(x, requires_grad=False))[0])  # J^T @ ones = [2., 4., 6.]
+    print(vjp_fn_g(adnn.ones_like(x, requires_grad=False))[0])  # J^T @ ones = [2., 4., 6.]
 
 ``linearize()`` — Linearization from a Single Forward Pass
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -2005,7 +2005,7 @@ used internally by ``jacfwd``: a constant term plus a linear term, i.e.
 
 .. code-block:: python
 
-    riemann.func.linearize(func, *primals) -> tuple[output, Callable]
+    adnn.func.linearize(func, *primals) -> tuple[output, Callable]
 
 **Parameters**:
 
@@ -2014,12 +2014,12 @@ used internally by ``jacfwd``: a constant term plus a linear term, i.e.
   effects/random draws are not repeated by later ``linear_fn`` calls
 - **primals**: Evaluation-point inputs, in the same positional order as ``func``; all must
   be tensors, and at least one is required (``torch.func.linearize`` allows zero inputs;
-  Riemann does not)
+  adnn does not)
 
 **Returns**: ``(primal_out, linear_fn)``. ``primal_out`` has the same structure as
 ``func``'s output; ``linear_fn(*tangents)`` returns ``J(x)·v``, and the number and
 shapes of the tangents must match ``primals``. A tangent element may be ``None``
-(zero direction; its whole subtree is skipped). ``None`` tangents are a Riemann
+(zero direction; its whole subtree is skipped). ``None`` tangents are a adnn
 extension that ``torch.func`` does not support.
 
 ``linear_fn`` is linear in the tangents: when a tangent or the primals are themselves
@@ -2027,7 +2027,7 @@ differentiable, the result can be differentiated further, while a second derivat
 with respect to the tangents is always a **zero tensor** (consistent with
 ``torch.func``). Note:
 
-- When ``primals`` themselves have ``requires_grad=True``, Riemann's ``linear_fn``
+- When ``primals`` themselves have ``requires_grad=True``, adnn's ``linear_fn``
   output stays connected to the primals, so differentiating with respect to the
   primals yields ``H(x)·v``; ``torch.func.linearize`` severs this dependence (it reports
   "unused" when differentiating with respect to the primals). This is a behavioral
@@ -2040,14 +2040,14 @@ with respect to the tangents is always a **zero tensor** (consistent with
 
 .. code-block:: python
 
-    import riemann as rm
-    from riemann import func
+    import adnn
+    from adnn import func
 
-    x = rm.tensor([1., 2., 3.], requires_grad=True)
+    x = adnn.tensor([1., 2., 3.], requires_grad=True)
     out, lin = func.linearize(lambda t: t * t, x)
     print(out)                            # [1., 4., 9.]
-    print(lin(rm.tensor([1., 0., 1.])))   # [2., 0., 6.] — J(x)·v = 2x⊙v
-    print(lin(rm.tensor([1., 1., 1.])))   # [2., 4., 6.] — same graph reused
+    print(lin(adnn.tensor([1., 0., 1.])))   # [2., 0., 6.] — J(x)·v = 2x⊙v
+    print(lin(adnn.tensor([1., 1., 1.])))   # [2., 4., 6.] — same graph reused
 
 ``jacrev()`` / ``jacfwd()`` — Jacobian Matrix
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -2068,8 +2068,8 @@ Two ways to compute the Jacobian matrix:
 
 .. code-block:: python
 
-    riemann.func.jacrev(func, argnums=0, *, has_aux=False, chunk_size=None) -> Callable
-    riemann.func.jacfwd(func, argnums=0, has_aux=False, *, randomness='error') -> Callable
+    adnn.func.jacrev(func, argnums=0, *, has_aux=False, chunk_size=None) -> Callable
+    adnn.func.jacfwd(func, argnums=0, has_aux=False, *, randomness='error') -> Callable
 
 **Parameters**:
 
@@ -2086,23 +2086,23 @@ Two ways to compute the Jacobian matrix:
 
 .. code-block:: python
 
-    import riemann as rm
-    from riemann import func
+    import adnn
+    from adnn import func
 
     # Scalar output f: R^3 -> R, Jacobian shape (1, 3) — equivalent to gradient
     f = lambda x: (x ** 3).sum()
-    jac = func.jacrev(f)(rm.tensor([1., 2., 3.], requires_grad=True))
+    jac = func.jacrev(f)(adnn.tensor([1., 2., 3.], requires_grad=True))
     print(jac.shape)  # (3,) — scalar output is unwrapped
     print(jac)        # [3., 12., 27.]
 
     # Vector output f: R^3 -> R^2, Jacobian shape (2, 3)
-    g = lambda x: rm.stack([x.sum(), (x ** 2).sum()])
-    jac_g = func.jacrev(g)(rm.tensor([1., 2., 3.], requires_grad=True))
+    g = lambda x: adnn.stack([x.sum(), (x ** 2).sum()])
+    jac_g = func.jacrev(g)(adnn.tensor([1., 2., 3.], requires_grad=True))
     print(jac_g.shape)  # (2, 3)
 
 **Notes**:
 
-- ``jacfwd`` in Riemann records the primal graph once and reuses it for every
+- ``jacfwd`` in adnn records the primal graph once and reuses it for every
   basis vector (linearize + per-column tangent propagation, equivalent to
   ``vmap(jvp)``); time complexity is proportional to input dimension. Use
   ``jacrev`` when output dimension is much larger than input dimension
@@ -2122,7 +2122,7 @@ O(n²); reverse-over-reverse avoids that.)
 
 .. code-block:: python
 
-    riemann.func.hessian(func, argnums=0) -> Callable
+    adnn.func.hessian(func, argnums=0) -> Callable
 
 **Parameters**:
 
@@ -2136,11 +2136,11 @@ O(n²); reverse-over-reverse avoids that.)
 
 .. code-block:: python
 
-    import riemann as rm
-    from riemann import func
+    import adnn
+    from adnn import func
 
     f = lambda x: (x ** 4).sum()
-    h = func.hessian(f)(rm.tensor([1., 2., 3.], requires_grad=True))
+    h = func.hessian(f)(adnn.tensor([1., 2., 3.], requires_grad=True))
     print(h.shape)  # (3, 3)
     # f''(x) = diag(12 * x^2) = diag([12, 48, 108])
 
@@ -2161,7 +2161,7 @@ primitives like ``jacrev``.
 
 .. code-block:: python
 
-    riemann.func.vmap(func, in_dims=0, out_dims=0, randomness='error', *, chunk_size=None) -> Callable
+    adnn.func.vmap(func, in_dims=0, out_dims=0, randomness='error', *, chunk_size=None) -> Callable
 
 **Parameters**:
 
@@ -2186,12 +2186,12 @@ primitives like ``jacrev``.
 
 .. code-block:: python
 
-    import riemann as rm
-    from riemann import func
+    import adnn
+    from adnn import func
 
     # Basic usage: scalar output batching
     f = lambda x: (x ** 2).sum()
-    x_batch = rm.tensor([[1., 2., 3.], [4., 5., 6.]], requires_grad=True)
+    x_batch = adnn.tensor([[1., 2., 3.], [4., 5., 6.]], requires_grad=True)
     batched_f = func.vmap(f)
     result = batched_f(x_batch)
     print(result)  # [14., 77.]
@@ -2200,13 +2200,13 @@ primitives like ``jacrev``.
     def g(x, y):
         return (x * y).sum()
 
-    x_batch = rm.tensor([[1., 2.], [3., 4.]], requires_grad=True)
-    y_batch = rm.tensor([[10., 20.], [30., 40.]], requires_grad=True)
+    x_batch = adnn.tensor([[1., 2.], [3., 4.]], requires_grad=True)
+    y_batch = adnn.tensor([[10., 20.], [30., 40.]], requires_grad=True)
     batched_g = func.vmap(g, in_dims=(0, 0))
     print(batched_g(x_batch, y_batch))  # [50., 250.]
 
     # Multi-input with in_dims=None for broadcast semantics
-    y_single = rm.tensor([10., 20.], requires_grad=True)
+    y_single = adnn.tensor([10., 20.], requires_grad=True)
     batched_g2 = func.vmap(g, in_dims=(0, None))
     print(batched_g2(x_batch, y_single))  # [50., 110.]
 
@@ -2251,14 +2251,14 @@ The API matches ``torch.func.functional_call``.
 
 .. code-block:: python
 
-    riemann.func.functional_call(module, parameter_and_buffer_dicts,
+    adnn.func.functional_call(module, parameter_and_buffer_dicts,
                                  args=None, kwargs=None,
                                  *, tie_weights=True, strict=False) -> Any
 
 **Parameters**:
 
 - **module**: Object with ``forward`` and ``named_parameters`` methods
-  (typically a ``riemann.nn.Module``)
+  (typically a ``adnn.nn.Module``)
 - **parameter_and_buffer_dicts**: ``{name: tensor}`` following state_dict naming
   (e.g. ``"weight"``, ``"l1.bias"``). Parameters and buffers may live in the same
   dict, or be split across multiple disjoint dicts. ``None`` falls back to the
@@ -2281,16 +2281,16 @@ The API matches ``torch.func.functional_call``.
 
 .. code-block:: python
 
-    import riemann as rm
-    from riemann import func
+    import adnn
+    from adnn import func
 
     # Use the built-in Linear layer; weight/bias are auto-registered to _parameters
-    layer = rm.nn.Linear(3, 2)
-    x = rm.tensor([[1., 2., 3.], [4., 5., 6.]], requires_grad=False)
+    layer = adnn.nn.Linear(3, 2)
+    x = adnn.tensor([[1., 2., 3.], [4., 5., 6.]], requires_grad=False)
 
     # Call with custom parameters (does not mutate layer.weight/bias)
-    alt_weight = rm.tensor([[1., 0., 0.], [0., 0., 1.]], requires_grad=True)
-    alt_bias = rm.tensor([0.5, -0.5], requires_grad=True)
+    alt_weight = adnn.tensor([[1., 0., 0.], [0., 0., 1.]], requires_grad=True)
+    alt_bias = adnn.tensor([0.5, -0.5], requires_grad=True)
 
     out = func.functional_call(layer, [alt_weight, alt_bias], x)
     print("out:", out)
@@ -2329,7 +2329,7 @@ dimension 0, returning ``(params, buffers)`` for use with
 
 .. code-block:: python
 
-    riemann.func.stack_module_state(models) -> tuple[dict, dict]
+    adnn.func.stack_module_state(models) -> tuple[dict, dict]
 
 **Parameters**:
 
@@ -2347,18 +2347,18 @@ keeping the first name; ``functional_call`` refills the remaining aliases throug
 
 .. code-block:: python
 
-    import riemann as rm
-    from riemann import func
+    import adnn
+    from adnn import func
 
     # Substitute parameters and buffers by name
-    layer = rm.nn.Linear(3, 2)
-    x = rm.tensor([[1., 2., 3.]])
+    layer = adnn.nn.Linear(3, 2)
+    x = adnn.tensor([[1., 2., 3.]])
     y = func.functional_call(
-        layer, {"weight": rm.zeros(2, 3), "bias": rm.zeros(2)}, (x,))
+        layer, {"weight": adnn.zeros(2, 3), "bias": adnn.zeros(2)}, (x,))
     print(y)  # all zeros
 
     # Ensemble: stack states, then batch the forward pass with vmap
-    models = [rm.nn.Linear(3, 2) for _ in range(4)]
+    models = [adnn.nn.Linear(3, 2) for _ in range(4)]
     params, buffers = func.stack_module_state(models)
     print(params["weight"].shape)  # (4, 2, 3)
 
@@ -2378,13 +2378,13 @@ making them freely composable. Here are common higher-order patterns:
 
 .. code-block:: python
 
-    import riemann as rm
-    from riemann import func
+    import adnn
+    from adnn import func
 
     def loss(x):
         return (x ** 2).sum()
 
-    x_batch = rm.tensor([[1., 2.], [3., 4.], [5., 6.]], requires_grad=True)
+    x_batch = adnn.tensor([[1., 2.], [3., 4.], [5., 6.]], requires_grad=True)
     grads = func.vmap(func.jacrev(loss))(x_batch)
     print(grads.shape)  # (3, 2)
 
@@ -2392,13 +2392,13 @@ making them freely composable. Here are common higher-order patterns:
 
 .. code-block:: python
 
-    import riemann as rm
-    from riemann import func
+    import adnn
+    from adnn import func
 
     def f(x):
         return (x ** 4).sum()
 
-    x = rm.tensor([1., 2., 3.], requires_grad=True)
+    x = adnn.tensor([1., 2., 3.], requires_grad=True)
     h_via_jac = func.jacrev(func.jacrev(f))(x)
     print(h_via_jac)
     # Diagonal matrix with entries [12·1², 12·2², 12·3²] = [12, 48, 108]
@@ -2407,13 +2407,13 @@ making them freely composable. Here are common higher-order patterns:
 
 .. code-block:: python
 
-    import riemann as rm
-    from riemann import func
+    import adnn
+    from adnn import func
 
-    layer = rm.nn.Linear(3, 2)
-    x = rm.tensor([1., 2., 3.])
-    alt_weight = rm.tensor([[0.1, 0.2, 0.3], [0.4, 0.5, 0.6]], requires_grad=True)
-    alt_bias = rm.tensor([0.01, 0.02], requires_grad=True)
+    layer = adnn.nn.Linear(3, 2)
+    x = adnn.tensor([1., 2., 3.])
+    alt_weight = adnn.tensor([[0.1, 0.2, 0.3], [0.4, 0.5, 0.6]], requires_grad=True)
+    alt_bias = adnn.tensor([0.01, 0.02], requires_grad=True)
 
     def param_loss(weight, bias):
         y = func.functional_call(layer, [weight, bias], x)
@@ -2426,11 +2426,11 @@ making them freely composable. Here are common higher-order patterns:
 
 .. code-block:: python
 
-    import riemann as rm
-    from riemann import func
+    import adnn
+    from adnn import func
 
     f = lambda x: (x ** 4).sum()
-    x = rm.tensor([1., 2., 3.], requires_grad=True)
+    x = adnn.tensor([1., 2., 3.], requires_grad=True)
 
     # First-order
     g = func.grad(f)
@@ -2471,27 +2471,27 @@ making them freely composable. Here are common higher-order patterns:
 Custom Gradient Functions
 -------------------------
 
-Riemann provides three ways to implement custom functions with gradient tracking support:
+adnn provides three ways to implement custom functions with gradient tracking support:
 
-1. **Using Riemann Tensor Functions (Automatic Gradients)**
-   If you implement your custom function using existing Riemann tensor functions, you get gradient tracking automatically without writing any gradient code:
+1. **Using adnn Tensor Functions (Automatic Gradients)**
+   If you implement your custom function using existing adnn tensor functions, you get gradient tracking automatically without writing any gradient code:
    
    .. code-block:: python
 
-       import riemann as rm
+       import adnn
        
        def my_custom_function(x):
            """A custom function that automatically gets gradient support"""
-           return rm.exp(rm.sin(x)) + x**2.
+           return adnn.exp(adnn.sin(x)) + x**2.
        
        # Test automatic gradient tracking
-       x = rm.tensor(1.0, requires_grad=True)
+       x = adnn.tensor(1.0, requires_grad=True)
        y = my_custom_function(x)
        y.backward()
        print(f"Gradient: {x.grad}")  # Will automatically compute correct gradient
 
 2. **Using register_grad_rule Decorator**
-   ``register_grad_rule`` is a **Riemann-specific** operator-gradient registration
+   ``register_grad_rule`` is a **adnn-specific** operator-gradient registration
    decorator with no PyTorch equivalent. Use it to wrap your function and
    provide explicit gradient computation.
 
@@ -2512,7 +2512,7 @@ Riemann provides three ways to implement custom functions with gradient tracking
 
    .. code-block:: python
 
-       import riemann as rm
+       import adnn
        import numpy as np
        
        def sigmoid_derivative(result, x):
@@ -2520,13 +2520,13 @@ Riemann provides three ways to implement custom functions with gradient tracking
            # result is the sigmoid output; reuse it to avoid recomputation
            return (result._grad_value * result * (1. - result),)
        
-       @rm.register_grad_rule(sigmoid_derivative)
+       @adnn.register_grad_rule(sigmoid_derivative)
        def custom_sigmoid(x):
            """Custom sigmoid function with gradient support"""
-           return rm.tensor(1. / (1. + np.exp(-x.array())))
+           return adnn.tensor(1. / (1. + np.exp(-x.array())))
        
        # Test custom sigmoid with gradient
-       x = rm.tensor(0.0, requires_grad=True)
+       x = adnn.tensor(0.0, requires_grad=True)
        y = custom_sigmoid(x)
        y.backward()
        print(f"Sigmoid output: {y}")  # Should be 0.5
@@ -2538,7 +2538,7 @@ Riemann provides three ways to implement custom functions with gradient tracking
 
    .. code-block:: python
 
-       import riemann as rm
+       import adnn
        
        def divide_derivative(result, x, y):
            """Division gradients: d(x/y)/dx = 1/y, d(x/y)/dy = -x/y²"""
@@ -2547,12 +2547,12 @@ Riemann provides three ways to implement custom functions with gradient tracking
                result._grad_value * (-x / y**2.),
            )
        
-       @rm.register_grad_rule(divide_derivative)
+       @adnn.register_grad_rule(divide_derivative)
        def custom_divide(x, y):
            return x / y
        
-       x = rm.tensor(5.0, requires_grad=True)
-       y = rm.tensor(2.0, requires_grad=True)
+       x = adnn.tensor(5.0, requires_grad=True)
+       y = adnn.tensor(2.0, requires_grad=True)
        # Keyword order is the reverse of the (x, y) signature; gradients still align
        z = custom_divide(y=y, x=x)
        z.backward()
@@ -2567,18 +2567,18 @@ Riemann provides three ways to implement custom functions with gradient tracking
 
    .. code-block:: python
 
-       import riemann as rm
+       import adnn
        
        def scaled_pow_derivative(result, x, scale=1.0, exponent=2.0):
            """d(scale * x^n)/dx = scale * n * x^(n-1)"""
            local = exponent * x ** (exponent - 1.)
            return (result._grad_value * scale * local,)
        
-       @rm.register_grad_rule(scaled_pow_derivative)
+       @adnn.register_grad_rule(scaled_pow_derivative)
        def scaled_pow(x, scale=1.0, exponent=2.0):
            return scale * x ** exponent
        
-       x = rm.tensor(2.0, requires_grad=True)
+       x = adnn.tensor(2.0, requires_grad=True)
        y = scaled_pow(x, exponent=3.0)   # scale uses default 1.0
        y.backward()
        print(f"y = {y}")           # 8.0
@@ -2591,18 +2591,18 @@ Riemann provides three ways to implement custom functions with gradient tracking
 
    .. code-block:: python
 
-       import riemann as rm
+       import adnn
        
        # *args: every input gets the upstream gradient
        def sum_derivative(result, *args):
            return tuple(result._grad_value for _ in args)
        
-       @rm.register_grad_rule(sum_derivative)
+       @adnn.register_grad_rule(sum_derivative)
        def custom_sum(*xs):
-           return rm.tensor(sum(x.array() for x in xs))
+           return adnn.tensor(sum(x.array() for x in xs))
        
-       a = rm.tensor(1.0, requires_grad=True)
-       b = rm.tensor(2.0, requires_grad=True)
+       a = adnn.tensor(1.0, requires_grad=True)
+       b = adnn.tensor(2.0, requires_grad=True)
        s = custom_sum(a, b)
        s.backward()
        print(f"da = {a.grad}, db = {b.grad}")  # 1.0, 1.0
@@ -2613,12 +2613,12 @@ Riemann provides three ways to implement custom functions with gradient tracking
        def weighted_sum_derivative(result, **kwargs):
            return tuple(result._grad_value * WEIGHTS[name] for name in kwargs)
        
-       @rm.register_grad_rule(weighted_sum_derivative)
+       @adnn.register_grad_rule(weighted_sum_derivative)
        def custom_weighted_sum(**kwargs):
-           return rm.tensor(sum(WEIGHTS[name] * v.array() for name, v in kwargs.items()))
+           return adnn.tensor(sum(WEIGHTS[name] * v.array() for name, v in kwargs.items()))
        
-       va = rm.tensor(1.0, requires_grad=True)
-       vb = rm.tensor(1.0, requires_grad=True)
+       va = adnn.tensor(1.0, requires_grad=True)
+       vb = adnn.tensor(1.0, requires_grad=True)
        w = custom_weighted_sum(a=va, b=vb)
        w.backward()
        print(f"dva = {va.grad}, dvb = {vb.grad}")  # 2.0, 3.0
@@ -2627,17 +2627,17 @@ Riemann provides three ways to implement custom functions with gradient tracking
 
    .. code-block:: python
 
-       import riemann as rm
+       import adnn
        
        def add_derivative(result, x, y):
            return (result._grad_value, result._grad_value)
        
-       @rm.register_grad_rule(add_derivative)
+       @adnn.register_grad_rule(add_derivative)
        def custom_add(x, y):
            return x + y
        
-       x = rm.tensor(2.0, requires_grad=True)
-       y = rm.tensor(3.0, requires_grad=False)  # no gradient needed
+       x = adnn.tensor(2.0, requires_grad=True)
+       y = adnn.tensor(3.0, requires_grad=False)  # no gradient needed
        z = custom_add(x, y)
        z.backward()
        print(f"dz/dx = {x.grad}")  # 1.0
@@ -2651,19 +2651,19 @@ Riemann provides three ways to implement custom functions with gradient tracking
 
    .. code-block:: python
 
-       import riemann as rm
+       import adnn
        
        def matmul_derivative(result, x, y):
            """Matrix multiplication backward: dL/dX = dL/dY @ Yᵀ, dL/dY = Xᵀ @ dL/dY"""
            g = result._grad_value
            return (g @ y.T, x.T @ g)
        
-       @rm.register_grad_rule(matmul_derivative)
+       @adnn.register_grad_rule(matmul_derivative)
        def custom_matmul(x, y):
-           return rm.matmul(x, y)
+           return adnn.matmul(x, y)
        
-       x = rm.tensor([[1., 2.], [3., 4.]], requires_grad=True)
-       y = rm.tensor([[5., 6.], [7., 8.]], requires_grad=True)
+       x = adnn.tensor([[1., 2.], [3., 4.]], requires_grad=True)
+       y = adnn.tensor([[5., 6.], [7., 8.]], requires_grad=True)
        z = custom_matmul(x, y)
        z.sum().backward()
        print(f"dx = {x.grad}")  # [[11., 15.], [11., 15.]]
@@ -2677,14 +2677,14 @@ Riemann provides three ways to implement custom functions with gradient tracking
      non-TN parameters do not occupy a position
    - Each ``backward`` call recomputes ``grad_func`` with the current upstream gradient,
      so repeated backward calls with ``retain_graph=True`` are supported
-   - If the forward function is composed entirely of Riemann tensor operators (already differentiable),
+   - If the forward function is composed entirely of adnn tensor operators (already differentiable),
      ``register_grad_rule`` is usually unnecessary; it is intended for wrapping external operators
      or manually defined forward/backward computations
 
 3. **Using register_jvp_rule Decorator (Forward Rules)**
    When an operator cannot be expressed with existing TN operations, or an external
    operator needs forward-mode support, register a direct forward rule with
-   ``@rm.register_jvp_rule(jvp_func)``. It is fully independent of
+   ``@adnn.register_jvp_rule(jvp_func)``. It is fully independent of
    ``register_grad_rule``: either decorator can be used alone, and both can decorate
    the same function in any order without overwriting each other.
 
@@ -2710,7 +2710,7 @@ Riemann provides three ways to implement custom functions with gradient tracking
 
    .. code-block:: python
 
-       import riemann as rm
+       import adnn
 
        def _my_tanh_jvp(result, x):
            x, x_t = x                   # TN argument = (primal, tangent)
@@ -2719,12 +2719,12 @@ Riemann provides three ways to implement custom functions with gradient tracking
            # d(tanh(x))/dx = 1 - tanh(x)^2, reusing the forward output
            return (1.0 - result * result) * x_t
 
-       @rm.register_jvp_rule(_my_tanh_jvp)
+       @adnn.register_jvp_rule(_my_tanh_jvp)
        def my_tanh(x):
-           return rm.tanh(x)
+           return adnn.tanh(x)
 
-       x = rm.tensor([1., 2.], requires_grad=True)
-       out, tan = rm.func.jvp(my_tanh, (x,), (rm.tensor([0.5, -0.5]),))
+       x = adnn.tensor([1., 2.], requires_grad=True)
+       out, tan = adnn.func.jvp(my_tanh, (x,), (adnn.tensor([0.5, -0.5]),))
        print(tan)  # (1 - tanh(x)^2) * v
 
    **Notes:**
@@ -2803,10 +2803,10 @@ Riemann provides three ways to implement custom functions with gradient tracking
 
    .. code-block:: python
 
-       import riemann as rm
+       import adnn
        import numpy as np
        
-       class CustomSigmoid(rm.autograd.Function):
+       class CustomSigmoid(adnn.autograd.Function):
            @staticmethod
            def forward(ctx, x):
                """Forward computation for sigmoid
@@ -2819,8 +2819,8 @@ Riemann provides three ways to implement custom functions with gradient tracking
                    Output tensor after applying sigmoid
                """
                sig = 1. / (1. + np.exp(-x.detach().array()))
-               ctx.save_for_backward(rm.tensor(sig))  # Save for backward
-               return rm.tensor(sig)
+               ctx.save_for_backward(adnn.tensor(sig))  # Save for backward
+               return adnn.tensor(sig)
            
            @staticmethod
            def backward(ctx, grad_output):
@@ -2839,7 +2839,7 @@ Riemann provides three ways to implement custom functions with gradient tracking
                return grad_output * sig * (1. - sig)
        
        # Test CustomSigmoid
-       x = rm.tensor(0.0, requires_grad=True)
+       x = adnn.tensor(0.0, requires_grad=True)
        y = CustomSigmoid.apply(x)  # Use apply() to call the function
        y.backward()
        print(f"Sigmoid output: {y}")  # Should be 0.5
@@ -2856,7 +2856,7 @@ Riemann provides three ways to implement custom functions with gradient tracking
 Manually Modifying the Computational Graph
 ------------------------------------------
 
-Riemann provides functions for manually manipulating the computational graph. These functions are designed for special use cases where you need to connect tensors to the computational graph without affecting forward computation values or backward gradient values. These are low-level tools typically used in framework internals (such as Riemann's hook handling mechanism) rather than common user scenarios.
+adnn provides functions for manually manipulating the computational graph. These functions are designed for special use cases where you need to connect tensors to the computational graph without affecting forward computation values or backward gradient values. These are low-level tools typically used in framework internals (such as adnn's hook handling mechanism) rather than common user scenarios.
 
 map_value_connect_grad Function
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -2889,11 +2889,11 @@ A tuple or list of tensors with the same values but connected to a shared comput
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
     
-    a = rm.tensor([1.0, 2.0], requires_grad=True)
-    b = rm.tensor([3.0, 4.0], requires_grad=True)
-    c = rm.tensor([5.0, 6.0], requires_grad=True)
+    a = adnn.tensor([1.0, 2.0], requires_grad=True)
+    b = adnn.tensor([3.0, 4.0], requires_grad=True)
+    c = adnn.tensor([5.0, 6.0], requires_grad=True)
     
     # Define a function that only uses a and b
     def func(a, b, c):
@@ -2905,12 +2905,12 @@ A tuple or list of tensors with the same values but connected to a shared comput
     print(f"c.grad = {c.grad}")  # Output: None
     
     # Reset tensors
-    a = rm.tensor([1.0, 2.0], requires_grad=True)
-    b = rm.tensor([3.0, 4.0], requires_grad=True)
-    c = rm.tensor([5.0, 6.0], requires_grad=True)
+    a = adnn.tensor([1.0, 2.0], requires_grad=True)
+    b = adnn.tensor([3.0, 4.0], requires_grad=True)
+    c = adnn.tensor([5.0, 6.0], requires_grad=True)
     
     # After map_value_connect_grad: all tensors connected, c receives zero gradient
-    a_new, b_new, c_new = rm.map_value_connect_grad((a, b, c))
+    a_new, b_new, c_new = adnn.map_value_connect_grad((a, b, c))
     y2 = func(a_new, b_new, c_new)
     y2.backward()
     # Note: gradients flow back to the ORIGINAL tensors a/b/c;
@@ -2919,13 +2919,13 @@ A tuple or list of tensors with the same values but connected to a shared comput
     
     # Verify: forward values are identical, a and b gradients unchanged
     assert y1.item() == y2.item()
-    assert (a.grad == rm.tensor([3., 4.])).all()
-    assert (b.grad == rm.tensor([1., 2.])).all()
-    assert (c.grad == rm.tensor([0., 0.])).all()
+    assert (a.grad == adnn.tensor([3., 4.])).all()
+    assert (b.grad == adnn.tensor([1., 2.])).all()
+    assert (c.grad == adnn.tensor([0., 0.])).all()
 
 **Typical Use Cases:**
 
-1. **Module Hook Handling**: In Riemann's module hook mechanism, ``map_value_connect_grad`` is used to create new module output tensors to replace the original output tensors. When only some tensors of a module participate in or contribute to the loss function computation, ``map_value_connect_grad`` produces a new module output without changing forward computation or backward gradient values. This ensures that output tensors that previously didn't participate in loss computation can now receive zero gradients, and input tensors depending on these outputs will also receive zero gradients.
+1. **Module Hook Handling**: In adnn's module hook mechanism, ``map_value_connect_grad`` is used to create new module output tensors to replace the original output tensors. When only some tensors of a module participate in or contribute to the loss function computation, ``map_value_connect_grad`` produces a new module output without changing forward computation or backward gradient values. This ensures that output tensors that previously didn't participate in loss computation can now receive zero gradients, and input tensors depending on these outputs will also receive zero gradients.
 
 2. **Multi-task Learning**: When some parameters don't participate in certain task's loss computation but you want them to receive zero gradients rather than None for gradient accumulation.
 
@@ -2933,7 +2933,7 @@ A tuple or list of tensors with the same values but connected to a shared comput
 
 4. **Gradient Monitoring**: When you want to monitor gradients of all parameters in a group, even those not directly involved in a specific computation.
 
-**Note:** This is a low-level function for manually building computational graphs. Most users should rely on Riemann's automatic graph construction rather than using this function directly.
+**Note:** This is a low-level function for manually building computational graphs. Most users should rely on adnn's automatic graph construction rather than using this function directly.
 
 Supporting Functions and Methods
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -2951,7 +2951,7 @@ You can manually verify custom gradient functions using the finite difference me
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
     import numpy as np
 
     # Manual numerical gradient check (same principle as PyTorch's gradcheck)
@@ -2963,19 +2963,19 @@ You can manually verify custom gradient functions using the finite difference me
             idx = it.multi_index
             old_val = x_flat[idx]
             x_flat[idx] = old_val + eps
-            f_plus = func(rm.tensor(x_flat)).item()
+            f_plus = func(adnn.tensor(x_flat)).item()
             x_flat[idx] = old_val - eps
-            f_minus = func(rm.tensor(x_flat)).item()
+            f_minus = func(adnn.tensor(x_flat)).item()
             x_flat[idx] = old_val
             grad_flat[idx] = (f_plus - f_minus) / (2 * eps)
             it.iternext()
-        return rm.tensor(grad_flat)
+        return adnn.tensor(grad_flat)
 
     # Test with a simple function
     def f(x):
         return (x ** 3).sum()
 
-    x = rm.tensor([1., 2., 3.], requires_grad=True, dtype=rm.float64)
+    x = adnn.tensor([1., 2., 3.], requires_grad=True, dtype=adnn.float64)
     y = f(x)
     y.backward()
 
@@ -2985,7 +2985,7 @@ You can manually verify custom gradient functions using the finite difference me
     print(f"Max error:        {(x.grad - num_grad).abs().max()}")
     # Max error should be < 1e-4
 
-Gradcheck verifies that your analytical gradient computation matches the numerical gradient computed using finite differences. Riemann provides a built-in ``rm.autograd.gradcheck()`` (see the ``gradcheck()`` Function section above) for this purpose; the manual check above only illustrates the underlying finite-difference principle.
+Gradcheck verifies that your analytical gradient computation matches the numerical gradient computed using finite differences. adnn provides a built-in ``adnn.autograd.gradcheck()`` (see the ``gradcheck()`` Function section above) for this purpose; the manual check above only illustrates the underlying finite-difference principle.
 
 Gradient Computation Tips
 -------------------------
@@ -3011,12 +3011,12 @@ Rosenbrock Function Optimization (Banana Function)
 
 Rosenbrock function (also known as banana function) is a classic non-convex optimization problem. The function has its minimum at (1, 1) with value 0.
 
-Here's an example of optimizing the Rosenbrock function using Riemann's automatic differentiation and Adam optimizer:
+Here's an example of optimizing the Rosenbrock function using adnn's automatic differentiation and Adam optimizer:
 
 .. code-block:: python
 
-    import riemann as rm
-    from riemann import optim
+    import adnn
+    from adnn import optim
 
     # Define the Rosenbrock function (banana function)
     def rosenbrock_2d(x, y):
@@ -3024,8 +3024,8 @@ Here's an example of optimizing the Rosenbrock function using Riemann's automati
         return 100. * (y - x**2.)**2. + (1. - x)**2.
 
     # Initialize parameters with gradient tracking
-    x = rm.tensor(-1.2, requires_grad=True)  # Start from point (-1.2, 1.0)
-    y = rm.tensor(1.0, requires_grad=True)
+    x = adnn.tensor(-1.2, requires_grad=True)  # Start from point (-1.2, 1.0)
+    y = adnn.tensor(1.0, requires_grad=True)
     params = [x, y]
 
     # Setup optimizer

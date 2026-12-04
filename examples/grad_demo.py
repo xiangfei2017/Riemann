@@ -1,7 +1,7 @@
 """
-演示Riemann的梯度计算功能
+演示adnn的梯度计算功能
 
-本示例展示了如何使用Riemann的grad()函数计算函数的梯度。
+本示例展示了如何使用adnn的grad()函数计算函数的梯度。
 包括单输入单输出、多输入（偏导数）、非标量输出等情况的梯度计算。
 
 主要功能：
@@ -23,12 +23,12 @@ def clear_screen():
 
 clear_screen()
 
-# 导入riemann模块
-import riemann as rm
-from riemann.autograd import grad
+# 导入adnn模块
+import adnn
+from adnn.autograd import grad
 
 # 打印标题
-print('===== Riemann 自动微分库 - grad函数使用演示 =====\n')
+print('===== adnn 自动微分库 - grad函数使用演示 =====\n')
 
 # 示例1: 基本的grad使用 - 单输入单输出
 print('1、基本的grad使用 - 单输入单输出')
@@ -39,7 +39,7 @@ def simple_func(x):
     return x ** 2.
 
 # 创建输入张量并设置requires_grad=True
-x = rm.tensor(3.0, requires_grad=True)
+x = adnn.tensor(3.0, requires_grad=True)
 print(f'输入x: {x}')
 
 # 计算函数值
@@ -60,8 +60,8 @@ def multi_input_func(x, y):
     return x * y + x ** 2.
 
 # 创建多个输入
-x_multi = rm.tensor(2.0, requires_grad=True)
-y_multi = rm.tensor(3.0, requires_grad=True)
+x_multi = adnn.tensor(2.0, requires_grad=True)
+y_multi = adnn.tensor(3.0, requires_grad=True)
 print(f'输入x: {x_multi}, y: {y_multi}')
 
 # 计算函数值
@@ -83,7 +83,7 @@ def vector_func(x):
     return (x ** 2.).sum()
 
 # 创建向量输入
-x_vec = rm.tensor([1.0, 2.0, 3.0], requires_grad=True)
+x_vec = adnn.tensor([1.0, 2.0, 3.0], requires_grad=True)
 print(f'输入x: {x_vec}')
 
 # 计算函数值
@@ -102,7 +102,7 @@ print('f(x) = x^2')
 print('x = [1.0, 2.0, 3.0]')
 
 # 创建输入
-x_grad_out = rm.tensor([1.0, 2.0, 3.0], requires_grad=True)
+x_grad_out = adnn.tensor([1.0, 2.0, 3.0], requires_grad=True)
 print(f'输入x: {x_grad_out}')
 
 # 非标量输出
@@ -110,7 +110,7 @@ y_grad_out = x_grad_out ** 2.
 print(f'非标量输出y: {y_grad_out}')
 
 # 提供grad_outputs参数
-grad_outputs = rm.tensor([1.0, 2.0, 3.0])
+grad_outputs = adnn.tensor([1.0, 2.0, 3.0])
 grad_result = grad(y_grad_out, x_grad_out, grad_outputs=grad_outputs)
 print(f'使用grad_outputs计算的梯度: {grad_result}')
 print('说明: grad_outputs相当于链式法则中的上游梯度\n')
@@ -121,7 +121,7 @@ print('f(x) = x^3')
 print('x = 2.0')
 
 # 创建输入
-h_x = rm.tensor(2.0, requires_grad=True)
+h_x = adnn.tensor(2.0, requires_grad=True)
 print(f'输入x: {h_x}')
 
 # 一阶导数
@@ -148,8 +148,8 @@ def independent_func(x, y):
     return x ** 2.
 
 # 创建输入
-x_indep = rm.tensor(2.0, requires_grad=True)
-y_indep = rm.tensor(3.0, requires_grad=True)
+x_indep = adnn.tensor(2.0, requires_grad=True)
+y_indep = adnn.tensor(3.0, requires_grad=True)
 print(f'输入x: {x_indep}, y: {y_indep}')
 
 # 计算函数值
@@ -175,13 +175,13 @@ print('a = 1.0, b = 2.0')
 
 def complex_func(a, b):
     prod = a * b
-    sin_term = rm.sin(prod)
-    cos_term = rm.cos(a)
+    sin_term = adnn.sin(prod)
+    cos_term = adnn.cos(a)
     return sin_term + cos_term
 
 # 创建输入
-a_complex = rm.tensor(1.0, requires_grad=True)
-b_complex = rm.tensor(2.0, requires_grad=True)
+a_complex = adnn.tensor(1.0, requires_grad=True)
+b_complex = adnn.tensor(2.0, requires_grad=True)
 print(f'输入a: {a_complex}, b: {b_complex}')
 
 # 计算函数值
@@ -199,8 +199,8 @@ print('8、矩阵运算的梯度计算')
 print('矩阵乘法和求和操作')
 
 # 创建矩阵输入
-mat_a = rm.tensor([[1.0, 2.0], [3.0, 4.0]], requires_grad=True)
-mat_b = rm.tensor([[5.0, 6.0], [7.0, 8.0]], requires_grad=True)
+mat_a = adnn.tensor([[1.0, 2.0], [3.0, 4.0]], requires_grad=True)
+mat_b = adnn.tensor([[5.0, 6.0], [7.0, 8.0]], requires_grad=True)
 print(f'矩阵A:\n{mat_a}')
 print(f'矩阵B:\n{mat_b}')
 

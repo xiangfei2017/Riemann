@@ -8,16 +8,16 @@ from torch import set_default_device
 # 添加项目根目录到sys.path
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..','src')))
 
-# 导入riemann模块
+# 导入adnn模块
 try:
-    import riemann as rm
-    from riemann.linalg import lstsq as rm_lstsq
+    import adnn
+    from adnn.linalg import lstsq as adnn_lstsq
     # 检查CUDA可用性
-    CUDA_AVAILABLE = rm.cuda.CUPY_AVAILABLE
+    CUDA_AVAILABLE = adnn.cuda.CUPY_AVAILABLE
     if CUDA_AVAILABLE:
-        cp = rm.cuda.cp
+        cp = adnn.cuda.cp
 except ImportError:
-    print("无法导入riemann模块，请确保项目路径设置正确")
+    print("无法导入adnn模块，请确保项目路径设置正确")
     sys.exit(1)
 
 # 尝试导入PyTorch进行比较
@@ -28,7 +28,7 @@ try:
     # 检查PyTorch CUDA可用性
     TORCH_CUDA_AVAILABLE = torch.cuda.is_available()
 except ImportError:
-    print("警告: 无法导入PyTorch，将只测试riemann的lstsq函数")
+    print("警告: 无法导入PyTorch，将只测试adnn的lstsq函数")
     TORCH_AVAILABLE = False
     TORCH_CUDA_AVAILABLE = False
 
@@ -188,16 +188,16 @@ stats = StatisticsCollector()
 IS_RUNNING_AS_SCRIPT = False
 
 # 比较值的函数
-def compare_values(rm_result, torch_result, atol=1e-4, rtol=1e-4):
-    """比较Riemann和PyTorch的lstsq结果是否接近"""
+def compare_values(adnn_result, torch_result, atol=1e-4, rtol=1e-4):
+    """比较adnn和PyTorch的lstsq结果是否接近"""
     # 处理None值的情况
     if not TORCH_AVAILABLE:
-        # 如果没有PyTorch，只检查riemann结果是否存在
-        return rm_result is not None
+        # 如果没有PyTorch，只检查adnn结果是否存在
+        return adnn_result is not None
     
-    if rm_result is None and torch_result is None:
+    if adnn_result is None and torch_result is None:
         return True
-    if rm_result is None or torch_result is None:
+    if adnn_result is None or torch_result is None:
         return False
     
     # 对于lstsq，我们不直接比较解值，因为不同实现可能有差异
@@ -277,9 +277,9 @@ class TestLinalgLstsq(unittest.TestCase):
                     np_A = np.random.randn(*A_shape).astype(np.float32)
                     np_B = np.random.randn(*B_shape).astype(np.float32)
                     
-                    # 转换为riemann张量
-                    riemann_A = rm.tensor(np_A, requires_grad=True, device=device)
-                    riemann_B = rm.tensor(np_B, requires_grad=True, device=device)
+                    # 转换为adnn张量
+                    adnn_A = adnn.tensor(np_A, requires_grad=True, device=device)
+                    adnn_B = adnn.tensor(np_B, requires_grad=True, device=device)
                     
                     # 转换为torch张量
                     if TORCH_AVAILABLE:
@@ -295,7 +295,7 @@ class TestLinalgLstsq(unittest.TestCase):
                         torch_A, torch_B = None, None
                     
                     # 执行最小二乘求解
-                    rm_result = rm_lstsq(riemann_A, riemann_B)
+                    adnn_result = adnn_lstsq(adnn_A, adnn_B)
                     
                     if TORCH_AVAILABLE:
                         torch_result = torch_lstsq(torch_B, torch_A)
@@ -303,10 +303,10 @@ class TestLinalgLstsq(unittest.TestCase):
                         torch_result = None
                     
                     # 比较结果
-                    passed = compare_values(rm_result, torch_result)
+                    passed = compare_values(adnn_result, torch_result)
                     
                     # 检查结果是否存在
-                    result_exists = rm_result is not None
+                    result_exists = adnn_result is not None
                     
                     time_taken = time.time() - start_time
                     
@@ -343,9 +343,9 @@ class TestLinalgLstsq(unittest.TestCase):
             for device in devices:
                 device_case_name = case_name + f" - {device}"
                 
-                # 转换为riemann张量
-                riemann_A = rm.tensor(np_A, requires_grad=True, device=device)
-                riemann_B = rm.tensor(np_B, requires_grad=True, device=device)
+                # 转换为adnn张量
+                adnn_A = adnn.tensor(np_A, requires_grad=True, device=device)
+                adnn_B = adnn.tensor(np_B, requires_grad=True, device=device)
                 
                 # 转换为torch张量
                 if TORCH_AVAILABLE:
@@ -357,7 +357,7 @@ class TestLinalgLstsq(unittest.TestCase):
                     torch_A, torch_B = None, None
                 
                 # 执行最小二乘求解
-                rm_result = rm_lstsq(riemann_A, riemann_B)
+                adnn_result = adnn_lstsq(adnn_A, adnn_B)
                 
                 if TORCH_AVAILABLE:
                     torch_result = torch_lstsq(torch_B, torch_A)
@@ -365,7 +365,7 @@ class TestLinalgLstsq(unittest.TestCase):
                     torch_result = None
                 
                 # 比较结果
-                passed = compare_values(rm_result, torch_result)
+                passed = compare_values(adnn_result, torch_result)
                 
                 # 暂时跳过残差误差检查，先确保测试框架运行
                 reconstruction_passed = True
@@ -420,15 +420,15 @@ class TestLinalgLstsq(unittest.TestCase):
                 # 测试解的梯度
                 subcase_name = "解梯度测试"
                 try:
-                    # Riemann计算
-                    riemann_A = rm.tensor(np_A.copy(), requires_grad=True, device=device)
-                    riemann_B = rm.tensor(np_B.copy(), requires_grad=True, device=device)
-                    rm_solution, _, _, _ = rm_lstsq(riemann_A, riemann_B)
-                    rm_solution_sum = rm_solution.sum()
-                    rm_solution_sum.backward()
+                    # adnn计算
+                    adnn_A = adnn.tensor(np_A.copy(), requires_grad=True, device=device)
+                    adnn_B = adnn.tensor(np_B.copy(), requires_grad=True, device=device)
+                    adnn_solution, _, _, _ = adnn_lstsq(adnn_A, adnn_B)
+                    adnn_solution_sum = adnn_solution.sum()
+                    adnn_solution_sum.backward()
                     
                     # 检查梯度是否存在
-                    grad_exists = riemann_A.grad is not None
+                    grad_exists = adnn_A.grad is not None
                     if grad_exists:
                         # 测试通过时输出状态信息
                         if IS_RUNNING_AS_SCRIPT:
@@ -485,9 +485,9 @@ class TestLinalgLstsq(unittest.TestCase):
                 if IS_RUNNING_AS_SCRIPT:
                     print(f"\n{Colors.BOLD}测试设备: {device}{Colors.ENDC}")
                 
-                # 转换为riemann张量
-                riemann_A = rm.tensor(np_A, requires_grad=True, device=device)
-                riemann_B = rm.tensor(np_B, requires_grad=True, device=device)
+                # 转换为adnn张量
+                adnn_A = adnn.tensor(np_A, requires_grad=True, device=device)
+                adnn_B = adnn.tensor(np_B, requires_grad=True, device=device)
                 
                 # 转换为torch张量
                 if TORCH_AVAILABLE:
@@ -499,7 +499,7 @@ class TestLinalgLstsq(unittest.TestCase):
                     torch_A, torch_B = None, None
                 
                 # 执行最小二乘求解
-                rm_result = rm_lstsq(riemann_A, riemann_B)
+                adnn_result = adnn_lstsq(adnn_A, adnn_B)
                 
                 if TORCH_AVAILABLE:
                     torch_result = torch_lstsq(torch_B, torch_A)
@@ -507,10 +507,10 @@ class TestLinalgLstsq(unittest.TestCase):
                     torch_result = None
                 
                 # 比较结果
-                passed = compare_values(rm_result, torch_result)
+                passed = compare_values(adnn_result, torch_result)
                 
                 # 检查结果是否存在
-                result_exists = rm_result is not None
+                result_exists = adnn_result is not None
                 
                 time_taken = time.time() - start_time
                 
@@ -554,21 +554,21 @@ class TestLinalgLstsq(unittest.TestCase):
                 for rcond in rcond_values:
                     subcase_name = f"rcond={rcond}"
                     
-                    # 转换为riemann张量
-                    riemann_A = rm.tensor(np_A, requires_grad=True, device=device)
-                    riemann_B = rm.tensor(np_B, requires_grad=True, device=device)
+                    # 转换为adnn张量
+                    adnn_A = adnn.tensor(np_A, requires_grad=True, device=device)
+                    adnn_B = adnn.tensor(np_B, requires_grad=True, device=device)
                     
                     # 执行最小二乘求解
-                    rm_result = rm_lstsq(riemann_A, riemann_B, rcond=rcond)
+                    adnn_result = adnn_lstsq(adnn_A, adnn_B, rcond=rcond)
                     
                     # 检查结果是否存在
-                    result_exists = rm_result is not None
+                    result_exists = adnn_result is not None
                     
                     # 检查返回值的结构
-                    structure_correct = isinstance(rm_result, tuple) and len(rm_result) == 4
+                    structure_correct = isinstance(adnn_result, tuple) and len(adnn_result) == 4
                     
                     # 检查解是否存在
-                    solution_exists = rm_result[0] is not None
+                    solution_exists = adnn_result[0] is not None
                     
                     time_taken = time.time() - start_time
                     
@@ -613,7 +613,7 @@ class TestLinalgLstsq(unittest.TestCase):
         for shapes, bshape, name in cases:
             A = rng.normal(size=shapes)
             B = rng.normal(size=bshape)
-            X, res, rank, S = rm_lstsq(rm.tensor(A), rm.tensor(B))
+            X, res, rank, S = adnn_lstsq(adnn.tensor(A), adnn.tensor(B))
             Xt, rest, rankt, St = torch_lstsq(
                 torch.tensor(A), torch.tensor(B), driver='gelsd')
             ok = (tuple(X.shape) == tuple(Xt.shape)
@@ -637,7 +637,7 @@ class TestLinalgLstsq(unittest.TestCase):
         # 秩亏：残差应为空张量 (0,)
         u = rng.normal(size=5); v = rng.normal(size=3)
         A = np.outer(u, v); B = rng.normal(size=(5, 2))
-        X, res, rank, S = rm_lstsq(rm.tensor(A), rm.tensor(B))
+        X, res, rank, S = adnn_lstsq(adnn.tensor(A), adnn.tensor(B))
         Xt, rest, rankt, St = torch_lstsq(
             torch.tensor(A), torch.tensor(B), driver='gelsd')
         ok = (tuple(res.shape) == (0,) and tuple(rest.shape) == (0,)
@@ -648,8 +648,8 @@ class TestLinalgLstsq(unittest.TestCase):
 
         # B(m,) 与批量 A：与 torch 一样报错
         try:
-            rm_lstsq(rm.tensor(rng.normal(size=(2, 5, 3))),
-                     rm.tensor(rng.normal(size=5)))
+            adnn_lstsq(adnn.tensor(rng.normal(size=(2, 5, 3))),
+                     adnn.tensor(rng.normal(size=5)))
             ok = False
         except RuntimeError:
             ok = True
@@ -666,11 +666,11 @@ class TestLinalgLstsq(unittest.TestCase):
         rng = np.random.default_rng(1)
         A = rng.normal(size=(2, 6, 3))
         B = rng.normal(size=(2, 6, 2))
-        A_rm = rm.tensor(A, requires_grad=True)
-        B_rm = rm.tensor(B, requires_grad=True)
-        X, _, _, _ = rm_lstsq(A_rm, B_rm)
+        A_rm = adnn.tensor(A, requires_grad=True)
+        B_rm = adnn.tensor(B, requires_grad=True)
+        X, _, _, _ = adnn_lstsq(A_rm, B_rm)
         G = rng.normal(size=X.shape)
-        (X * rm.tensor(G)).sum().backward()
+        (X * adnn.tensor(G)).sum().backward()
 
         A_t = torch.tensor(A, requires_grad=True)
         B_t = torch.tensor(B, requires_grad=True)

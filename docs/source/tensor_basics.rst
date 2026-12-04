@@ -4,9 +4,9 @@ Tensor Basics
 What is a Tensor
 ----------------
 
-Tensors are the core data structure in Riemann, essentially a 0-dimensional or multi-dimensional array used to quantify and describe objective things such as text, images, videos, audio, and more.
+Tensors are the core data structure in adnn, essentially a 0-dimensional or multi-dimensional array used to quantify and describe objective things such as text, images, videos, audio, and more.
 
-In Riemann, tensors have the following characteristics:
+In adnn, tensors have the following characteristics:
 
 - **Multi-dimensional array structure**: Supports 0-dimensional (scalar), 1-dimensional (vector), 2-dimensional (matrix), and higher-dimensional array representations
 - **Mathematical operation support**: Supports basic mathematical operations such as addition, subtraction, multiplication, division, inner product, and various common mathematical functions
@@ -16,7 +16,7 @@ In Riemann, tensors have the following characteristics:
 
 Tensors are the foundation for building neural networks and gradient descent algorithms. The 0-dimensional scalars, 1-dimensional vectors, and 2-dimensional matrices you are familiar with in mathematics are all special forms of tensors.
 
-It should be noted that tensors in Riemann are not exactly equivalent to tensors in tensor algebra or tensor analysis, mainly due to some differences in operation rules. The tensors mentioned here primarily serve neural network-related computations, and their essence is multi-dimensional arrays that support various operators and functions, as well as automatic gradient tracking.
+It should be noted that tensors in adnn are not exactly equivalent to tensors in tensor algebra or tensor analysis, mainly due to some differences in operation rules. The tensors mentioned here primarily serve neural network-related computations, and their essence is multi-dimensional arrays that support various operators and functions, as well as automatic gradient tracking.
 
 Creating Tensors
 ----------------
@@ -24,20 +24,20 @@ Creating Tensors
 From Data
 ~~~~~~~~~~
 
-Riemann provides three functions — ``tensor``, ``as_tensor``, and ``from_numpy`` — for creating tensors from Python array-like data (such as lists and tuples) or scalars, and from NumPy/CuPy arrays or scalars:
+adnn provides three functions — ``tensor``, ``as_tensor``, and ``from_numpy`` — for creating tensors from Python array-like data (such as lists and tuples) or scalars, and from NumPy/CuPy arrays or scalars:
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
     import numpy as np
     
     # From Python list
-    x = rm.tensor([1, 2, 3])
+    x = adnn.tensor([1, 2, 3])
     print(x)  # tensor([1, 2, 3])
     
     # From NumPy array
     np_array = np.array([1, 2, 3])
-    x = rm.tensor(np_array)
+    x = adnn.tensor(np_array)
     print(x)  # tensor([1, 2, 3])
 
 The key differences between the three functions lie in **memory sharing behavior** and **supported input types**:
@@ -78,7 +78,7 @@ Tensors created by ``tensor`` never share memory with the input data; modifying 
 .. code-block:: python
 
     arr = np.array([1.0, 2.0, 3.0])
-    x = rm.tensor(arr)
+    x = adnn.tensor(arr)
     x[0] = 0
     print(arr)  # [1. 2. 3.], the original array is unchanged
 
@@ -90,13 +90,13 @@ When the input data's dtype and device match the target, tensors created by ``as
 
     # Shares memory when dtype and device match
     arr = np.array([1.0, 2.0, 3.0])
-    x = rm.as_tensor(arr)
+    x = adnn.as_tensor(arr)
     x[0] = 0
     print(arr)  # [0. 2. 3.], the original array is modified
 
     # Create from an existing tensor (shares the underlying data)
-    t = rm.tensor([1.0, 2.0, 3.0])
-    y = rm.as_tensor(t)
+    t = adnn.tensor([1.0, 2.0, 3.0])
+    y = adnn.as_tensor(t)
 
 **from_numpy: always shares memory**
 
@@ -105,7 +105,7 @@ When the input data's dtype and device match the target, tensors created by ``as
 .. code-block:: python
 
     arr = np.array([1.0, 2.0, 3.0])
-    x = rm.from_numpy(arr)
+    x = adnn.from_numpy(arr)
     x[0] = 0
     print(arr)  # [0. 2. 3.], the original array is modified
 
@@ -121,13 +121,13 @@ You can specify the data type when creating tensors:
 .. code-block:: python
 
     # Float32 tensor (default)
-    x = rm.tensor([1, 2, 3], dtype=rm.float32)
+    x = adnn.tensor([1, 2, 3], dtype=adnn.float32)
     
     # Float64 tensor
-    x = rm.tensor([1, 2, 3], dtype=rm.float64)
+    x = adnn.tensor([1, 2, 3], dtype=adnn.float64)
     
     # Complex tensor
-    x = rm.tensor([1+2j, 3+4j], dtype=rm.complex64)
+    x = adnn.tensor([1+2j, 3+4j], dtype=adnn.complex64)
 
 With Specific Device
 ~~~~~~~~~~~~~~~~~~~~
@@ -137,13 +137,13 @@ You can specify the device when creating tensors:
 .. code-block:: python
 
     # CPU tensor (default)
-    x = rm.tensor([1, 2, 3], device='cpu')
+    x = adnn.tensor([1, 2, 3], device='cpu')
     
     # CUDA tensor
-    x = rm.tensor([1, 2, 3], device='cuda')
+    x = adnn.tensor([1, 2, 3], device='cuda')
     
     # Specify CUDA device index
-    x = rm.tensor([1, 2, 3], device='cuda:0')
+    x = adnn.tensor([1, 2, 3], device='cuda:0')
 
 With Gradient Tracking
 ~~~~~~~~~~~~~~~~~~~~~~
@@ -153,10 +153,10 @@ You can specify whether gradient tracking is needed when creating tensors:
 .. code-block:: python
 
     # No gradient tracking (default)
-    x = rm.tensor([1, 2, 3], requires_grad=False)
+    x = adnn.tensor([1, 2, 3], requires_grad=False)
     
     # With gradient tracking (only valid for float types)
-    x = rm.tensor([1.0, 2.0, 3.0], requires_grad=True)
+    x = adnn.tensor([1.0, 2.0, 3.0], requires_grad=True)
 
 Tensor Function Parameters
 ~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -198,12 +198,12 @@ Tensor Function Parameters
 .. code-block:: python
 
     # Basic usage
-    x = rm.tensor([1, 2, 3])
+    x = adnn.tensor([1, 2, 3])
     
     # Full parameter example
-    x = rm.tensor(
+    x = adnn.tensor(
         data=[1.0, 2.0, 3.0],
-        dtype=rm.float32,
+        dtype=adnn.float32,
         device='cuda',
         requires_grad=True
     )
@@ -215,42 +215,42 @@ Tensor Function Parameters
 .. code-block:: python
 
     # Get current default floating-point type
-    default_dtype = rm.get_default_dtype()
+    default_dtype = adnn.get_default_dtype()
     print(default_dtype)  # Default is float32
     
     # Set default floating-point type
-    rm.set_default_dtype(rm.float64)
-    print(rm.get_default_dtype())  # Now float64
+    adnn.set_default_dtype(adnn.float64)
+    print(adnn.get_default_dtype())  # Now float64
 
 **Default device**:
 
 .. code-block:: python
 
     # Get current default device
-    default_device = rm.get_default_device()
+    default_device = adnn.get_default_device()
     print(default_device)  # cpu
     
     # Set default device
-    rm.set_default_device('cuda')
-    print(rm.get_default_device())  # cuda:0
+    adnn.set_default_device('cuda')
+    print(adnn.get_default_device())  # cuda:0
     
     # Set a specific CUDA device as default (use 'cuda:1' with a second GPU)
-    rm.set_default_device('cuda:0')
-    print(rm.get_default_device())  # cuda:0
+    adnn.set_default_device('cuda:0')
+    print(adnn.get_default_device())  # cuda:0
 
 **Example: Creating tensors with default settings**:
 
 .. code-block:: python
 
     # Set default device to CUDA
-    rm.set_default_device('cuda')
+    adnn.set_default_device('cuda')
     
     # Set default data type to float64
-    rm.set_default_dtype(rm.float64)
+    adnn.set_default_dtype(adnn.float64)
     
     # Create tensor without specifying device and dtype
     # Will use default settings
-    x = rm.tensor([1.0, 2.0, 3.0])
+    x = adnn.tensor([1.0, 2.0, 3.0])
     print(x.device)  # cuda:0
     print(x.dtype)   # float64
 
@@ -259,17 +259,17 @@ Data Type and Device Initialization
 
 **dtype object initialization**:
 
-Riemann supports multiple ways to initialize data types:
+adnn supports multiple ways to initialize data types:
 
 .. code-block:: python
 
-    # Using Riemann built-in dtype
-    dtype = rm.float32
-    dtype = rm.float64
-    dtype = rm.int32
-    dtype = rm.int64
-    dtype = rm.complex64
-    dtype = rm.complex128
+    # Using adnn built-in dtype
+    dtype = adnn.float32
+    dtype = adnn.float64
+    dtype = adnn.int32
+    dtype = adnn.int64
+    dtype = adnn.complex64
+    dtype = adnn.complex128
     
     # Using NumPy dtype
     import numpy as np
@@ -282,20 +282,20 @@ Riemann supports multiple ways to initialize data types:
 
 **Device object initialization**:
 
-Riemann's Device object can be initialized in the following ways:
+adnn's Device object can be initialized in the following ways:
 
 .. code-block:: python
 
     # Using string
-    device = rm.device('cpu')
-    device = rm.device('cuda')
-    device = rm.device('cuda:0')
+    device = adnn.device('cpu')
+    device = adnn.device('cuda')
+    device = adnn.device('cuda:0')
     
     # Using integer index (CUDA only)
-    device = rm.Device('cuda', 0)  # Equivalent to 'cuda:0'
+    device = adnn.Device('cuda', 0)  # Equivalent to 'cuda:0'
     
     # Through Device constructor
-    from riemann import Device
+    from adnn import Device
     device = Device('cpu')
     device = Device('cuda:0')
 
@@ -303,39 +303,39 @@ Riemann's Device object can be initialized in the following ways:
 
 .. code-block:: python
 
-    device = rm.device('cuda:0')
+    device = adnn.device('cuda:0')
     print(device.type)  # 'cuda'
     print(device.index)  # 0
     
-    device = rm.device('cpu')
+    device = adnn.device('cpu')
     print(device.type)  # 'cpu'
     print(device.index)  # None
 
 Device Context Management
 ~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Riemann supports using context managers to temporarily switch the default device. Inside the with block, the context device becomes the return value of ``get_default_device()`` and takes precedence over the global default set by ``set_default_device()``. Tensors created in the block from device-less data (lists, scalars, numpy arrays) use the context device:
+adnn supports using context managers to temporarily switch the default device. Inside the with block, the context device becomes the return value of ``get_default_device()`` and takes precedence over the global default set by ``set_default_device()``. Tensors created in the block from device-less data (lists, scalars, numpy arrays) use the context device:
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
     
     # Create tensor on CPU
-    x = rm.tensor([1, 2, 3])
+    x = adnn.tensor([1, 2, 3])
     print(x.device)  # cpu
     
     # Temporarily switch to CUDA device
-    with rm.device('cuda'):
+    with adnn.device('cuda'):
         # Create tensor on CUDA
-        y = rm.tensor([4, 5, 6])
+        y = adnn.tensor([4, 5, 6])
         print(y.device)  # cuda:0
         
         # When device parameter is not specified, uses context device
-        z = rm.tensor([7, 8, 9])
+        z = adnn.tensor([7, 8, 9])
         print(z.device)  # cuda:0
     
     # After exiting context, default device is restored
-    w = rm.tensor([10, 11, 12])
+    w = adnn.tensor([10, 11, 12])
     print(w.device)  # cpu
 
 **Notes on context management**:
@@ -355,12 +355,12 @@ Riemann supports using context managers to temporarily switch the default device
 .. code-block:: python
 
     # Example: Execute compute-intensive operations on CUDA
-    with rm.device('cuda'):
+    with adnn.device('cuda'):
         # Create input tensor
-        input_data = rm.tensor([[1.0, 2.0], [3.0, 4.0]])
+        input_data = adnn.tensor([[1.0, 2.0], [3.0, 4.0]])
         
         # Perform computation
-        result = rm.matmul(input_data, input_data)
+        result = adnn.matmul(input_data, input_data)
         
         # Result is automatically on CUDA
         print(result.device)  # cuda:0
@@ -368,7 +368,7 @@ Riemann supports using context managers to temporarily switch the default device
 Special Tensors
 ~~~~~~~~~~~~~~~
 
-Riemann provides a rich set of special tensor creation functions. The table below lists all supported functions and their capabilities:
+adnn provides a rich set of special tensor creation functions. The table below lists all supported functions and their capabilities:
 
 .. list-table:: Special Tensor Creation Functions
     :widths: 20 60 20
@@ -434,29 +434,29 @@ Riemann provides a rich set of special tensor creation functions. The table belo
 .. code-block:: python
 
     # Zeros tensor
-    x = rm.zeros(3, 4)
+    x = adnn.zeros(3, 4)
     
     # Ones tensor
-    x = rm.ones(2, 3)
+    x = adnn.ones(2, 3)
     
     # Identity matrix
-    x = rm.eye(3)
+    x = adnn.eye(3)
     
     # Random tensor
-    x = rm.randn(2, 3)  # Normal distribution
-    x = rm.rand(2, 3)   # Uniform distribution [0, 1)
+    x = adnn.randn(2, 3)  # Normal distribution
+    x = adnn.rand(2, 3)   # Uniform distribution [0, 1)
     
     # Filled tensor
-    x = rm.full(2, 3, fill_value=5)  # Creates 2x3 tensor filled with 5
+    x = adnn.full(2, 3, fill_value=5)  # Creates 2x3 tensor filled with 5
     
     # Sequence tensors
-    x = rm.arange(0, 10, 2)  # 0, 2, 4, 6, 8
-    x = rm.linspace(0, 1, 5)  # 0, 0.25, 0.5, 0.75, 1.0
+    x = adnn.arange(0, 10, 2)  # 0, 2, 4, 6, 8
+    x = adnn.linspace(0, 1, 5)  # 0, 0.25, 0.5, 0.75, 1.0
 
     # From NumPy array
     import numpy as np
     np_array = np.array([1, 2, 3])
-    x = rm.from_numpy(np_array)
+    x = adnn.from_numpy(np_array)
 
 Default Parameter Behavior for Special Tensors
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -479,11 +479,11 @@ When creating special tensors, if you don't specify `dtype` and `device` paramet
 .. code-block:: python
 
     # Default creates float32 tensor
-    x = rm.zeros(3, 4)
+    x = adnn.zeros(3, 4)
     print(x.dtype)  # float32
     
     # Explicitly specify data type
-    x = rm.zeros(3, 4, dtype=rm.float64)
+    x = adnn.zeros(3, 4, dtype=adnn.float64)
     print(x.dtype)  # float64
 
 **Default Device (device)**:
@@ -494,16 +494,16 @@ When creating special tensors, if you don't specify `dtype` and `device` paramet
 .. code-block:: python
 
     # Default uses the default device (context override > global default)
-    x = rm.zeros(3, 4)
+    x = adnn.zeros(3, 4)
     print(x.device)  # Defaults to cpu
     
     # Create within CUDA context
-    with rm.device('cuda'):
-        x = rm.zeros(3, 4)
+    with adnn.device('cuda'):
+        x = adnn.zeros(3, 4)
         print(x.device)  # cuda:0
     
     # Explicitly specify device
-    x = rm.zeros(3, 4, device='cuda')
+    x = adnn.zeros(3, 4, device='cuda')
     print(x.device)  # cuda:0
 
 **Complete Parameter Example**:
@@ -511,17 +511,17 @@ When creating special tensors, if you don't specify `dtype` and `device` paramet
 .. code-block:: python
 
     # Specify all parameters
-    x = rm.zeros(
+    x = adnn.zeros(
         3, 4,            # Shape
-        dtype=rm.float32,  # Data type
+        dtype=adnn.float32,  # Data type
         device='cuda',    # Device
         requires_grad=True  # Gradient tracking
     )
     
     # Random tensor example
-    x = rm.randn(
+    x = adnn.randn(
         2, 3,            # Shape
-        dtype=rm.float64,  # Data type
+        dtype=adnn.float64,  # Data type
         device='cpu',     # Device
         requires_grad=False  # Gradient tracking
     )
@@ -603,7 +603,7 @@ Tensors have various attributes and state detection functions for obtaining basi
     - ``x.is_contiguous()`` → ``True``
   * - ``type``
     - Get or set tensor data type
-    - ``x.type()`` → ``float32`` or ``x.type(rm.float64)``
+    - ``x.type()`` → ``float32`` or ``x.type(adnn.float64)``
   * - ``size``
     - Size of the tensor, or of the specified dimension
     - ``x.size(0)`` → ``2``
@@ -615,10 +615,10 @@ Tensors have various attributes and state detection functions for obtaining basi
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
 
     # Create a tensor
-    x = rm.tensor([[1, 2, 3], [4, 5, 6]], dtype=rm.float32, requires_grad=True)
+    x = adnn.tensor([[1, 2, 3], [4, 5, 6]], dtype=adnn.float32, requires_grad=True)
     print("Original tensor:", x)
 
     # 1. Basic attributes
@@ -643,7 +643,7 @@ Tensors have various attributes and state detection functions for obtaining basi
 
     # 3. Special value detection
     print("\n3. Special value detection:")
-    y = rm.tensor([1.0, float('inf'), float('nan')])
+    y = adnn.tensor([1.0, float('inf'), float('nan')])
     print("Tensor:", y)
     print("Is infinite:", y.isinf())
     print("Is NaN:", y.isnan())
@@ -651,17 +651,17 @@ Tensors have various attributes and state detection functions for obtaining basi
     # 4. Type operations
     print("\n4. Type operations:")
     print("Current type:", x.type())
-    x_double = x.type(rm.float64)
+    x_double = x.type(adnn.float64)
     print("Type after conversion:", x_double.type())
 
 Interoperability with NumPy/CuPy/PyTorch Tensors
 ------------------------------------------------
 
-Riemann's cross-framework conversion is built entirely on the array-exchange protocols of the Python ecosystem, rather than on a separate converter for each framework. Understanding these protocols tells you exactly when memory is shared and when data is copied.
+adnn's cross-framework conversion is built entirely on the array-exchange protocols of the Python ecosystem, rather than on a separate converter for each framework. Understanding these protocols tells you exactly when memory is shared and when data is copied.
 
 **Protocols Behind the Conversion**
 
-.. list-table:: Array-exchange protocols implemented by Riemann tensors
+.. list-table:: Array-exchange protocols implemented by adnn tensors
   :widths: 26 26 48
   :header-rows: 1
 
@@ -673,7 +673,7 @@ Riemann's cross-framework conversion is built entirely on the array-exchange pro
     - NumPy array protocol, exposing the object as an ``ndarray``. For CPU tensors it returns the underlying array (zero copy); for CUDA tensors it fetches data back to host memory via ``cp.asnumpy``, so the result is always a copy.
   * - ``__cuda_array_interface__``
     - ``cp.asarray(x)``, ``cp.array(x)``, Numba and other GPU libraries
-    - CUDA Array Interface (CAI). A dict describing the device pointer, shape, strides and dtype, letting CuPy take over Riemann's device memory without copying. CPU tensors do not provide this attribute.
+    - CUDA Array Interface (CAI). A dict describing the device pointer, shape, strides and dtype, letting CuPy take over adnn's device memory without copying. CPU tensors do not provide this attribute.
   * - ``__dlpack__``
     - ``torch.from_dlpack(x)``, ``cp.from_dlpack(x)``, ``np.from_dlpack(x)``
     - DLPack cross-framework standard. A capsule carries "device + pointer + shape + strides + dtype" for both CPU and GPU, making it the universal zero-copy channel between torch, JAX, CuPy and NumPy.
@@ -685,129 +685,129 @@ Riemann's cross-framework conversion is built entirely on the array-exchange pro
     - Native Python buffer protocol (PEP 688), exposing element format, shape, strides and writability. Buffers can only point at host memory, so a CUDA tensor yields a CPU copy. This protocol can only be implemented in pure Python on Python 3.12+; on 3.11 and earlier ``memoryview``/``bytes``/``np.frombuffer`` do not work, so use ``.array()`` or ``np.asarray()`` instead.
 
 .. note::
-   Riemann uses only two storage backends: NumPy (CPU) and CuPy (GPU). ``__array__`` serves the CPU
+   adnn uses only two storage backends: NumPy (CPU) and CuPy (GPU). ``__array__`` serves the CPU
    direction, ``__cuda_array_interface__`` serves the GPU direction, and
    ``__dlpack__``/``__dlpack_device__``/``__buffer__`` provide the generic cross-framework channel.
    In addition, ``TN.array()`` returns the device-native array directly (``np.ndarray`` on CPU,
    ``cp.ndarray`` on CUDA, zero copy), while ``TN.numpy()`` follows PyTorch semantics: CPU tensors
    return the underlying array, CUDA tensors raise ``TypeError`` and require ``.cpu()`` first.
 
-**Case 1: NumPy array → Riemann tensor**
+**Case 1: NumPy array → adnn tensor**
 
 .. code-block:: python
 
     import numpy as np
-    import riemann as rm
+    import adnn
 
     arr = np.array([1.0, 2.0, 3.0], dtype=np.float32)
 
     # tensor: always copies
-    t1 = rm.tensor(arr, device='cpu')
+    t1 = adnn.tensor(arr, device='cpu')
     print(np.shares_memory(t1.array(), arr))          # False
 
     # as_tensor: shares memory when dtype and device match
-    t2 = rm.as_tensor(arr, device='cpu')
+    t2 = adnn.as_tensor(arr, device='cpu')
     print(np.shares_memory(t2.array(), arr))          # True
     t2.array()[0] = 42.0
     print(arr[0])                                     # 42.0, visible both ways
 
     # as_tensor: copies when dtype differs
-    t3 = rm.as_tensor(arr, dtype=rm.float64)
+    t3 = adnn.as_tensor(arr, dtype=adnn.float64)
     print(np.shares_memory(t3.array(), arr))          # False
 
     # from_dlpack: zero copy (NumPy 2.x implements DLPack too)
-    t4 = rm.from_dlpack(arr)
+    t4 = adnn.from_dlpack(arr)
     print(np.shares_memory(t4.array(), arr))          # True
 
-**Case 2: CuPy array → Riemann tensor**
+**Case 2: CuPy array → adnn tensor**
 
 .. code-block:: python
 
     import cupy as cp
-    import riemann as rm
+    import adnn
 
     garr = cp.array([1.0, 2.0, 3.0], dtype=cp.float32)
 
     # tensor: copies, keeping the source device and dtype
-    t = rm.tensor(garr)
+    t = adnn.tensor(garr)
     print(t.device, t.dtype)                          # cuda:0 float32
     print(t.array().data.ptr == garr.data.ptr)        # False
 
     # as_tensor: same device and dtype, shares device memory
-    s = rm.as_tensor(garr)
+    s = adnn.as_tensor(garr)
     print(s.array().data.ptr == garr.data.ptr)        # True
 
     # from_dlpack: zero copy
-    d = rm.from_dlpack(garr)
+    d = adnn.from_dlpack(garr)
     print(d.array().data.ptr == garr.data.ptr)        # True
 
     # as_tensor: dtype differs, copies
-    c = rm.as_tensor(garr, dtype=rm.float64)
+    c = adnn.as_tensor(garr, dtype=adnn.float64)
     print(c.array().data.ptr == garr.data.ptr)        # False
 
 .. note::
    Never use ``is`` to test device-memory sharing. Protocol round trips may return a new wrapper
    object, but the device memory is the same; compare ``data.ptr`` (CuPy) or ``data_ptr()`` (PyTorch).
 
-**Case 3: PyTorch CPU tensor → Riemann tensor**
+**Case 3: PyTorch CPU tensor → adnn tensor**
 
 .. code-block:: python
 
     import numpy as np
-    import riemann as rm
+    import adnn
     import torch
 
     src = torch.tensor([1.0, 2.0, 3.0], dtype=torch.float32)
 
     # tensor: copies
-    t = rm.tensor(src, device='cpu')
+    t = adnn.tensor(src, device='cpu')
     print(np.shares_memory(t.array(), src.numpy()))   # False
 
     # as_tensor: same dtype, shares memory
-    s = rm.as_tensor(src, device='cpu')
+    s = adnn.as_tensor(src, device='cpu')
     print(np.shares_memory(s.array(), src.numpy()))   # True
     s.array()[0] = 42.0
     print(float(src[0]))                              # 42.0
 
     # from_dlpack: zero copy, dtype taken from the source
-    d = rm.from_dlpack(src)
+    d = adnn.from_dlpack(src)
     print(d.dtype, np.shares_memory(d.array(), src.numpy()))   # float32 True
 
-**Case 4: PyTorch CUDA tensor → Riemann tensor**
+**Case 4: PyTorch CUDA tensor → adnn tensor**
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
     import torch
 
     src_gpu = torch.tensor([1.0, 2.0], dtype=torch.float32, device='cuda:0')
 
     # tensor: copies, but keeps the source device
-    t = rm.tensor(src_gpu)
+    t = adnn.tensor(src_gpu)
     print(t.device)                                   # cuda:0
     print(t.array().data.ptr == src_gpu.data_ptr())   # False
 
     # as_tensor: shares device memory
-    s = rm.as_tensor(src_gpu)
+    s = adnn.as_tensor(src_gpu)
     print(s.array().data.ptr == src_gpu.data_ptr())   # True
 
     # from_dlpack: zero copy
-    d = rm.from_dlpack(src_gpu)
+    d = adnn.from_dlpack(src_gpu)
     print(d.device, d.dtype)                          # cuda:0 float32
     print(d.array().data.ptr == src_gpu.data_ptr())   # True
 
 .. note::
-   When ``rm.from_dlpack`` receives CUDA data but CuPy is not installed or no CUDA device is
+   When ``adnn.from_dlpack`` receives CUDA data but CuPy is not installed or no CUDA device is
    visible, it raises ``RuntimeError`` naming the device the source data lives on.
 
-**Case 5: Riemann tensor → NumPy array**
+**Case 5: adnn tensor → NumPy array**
 
 .. code-block:: python
 
     import numpy as np
-    import riemann as rm
+    import adnn
 
-    t = rm.tensor([1.0, 2.0], dtype=rm.float32)       # CPU tensor
+    t = adnn.tensor([1.0, 2.0], dtype=adnn.float32)       # CPU tensor
 
     # np.array: copies
     a1 = np.array(t)
@@ -824,18 +824,18 @@ Riemann's cross-framework conversion is built entirely on the array-exchange pro
     print(np.shares_memory(a3, t.array()))            # False
 
     # CUDA tensor: __array__ brings data back to host, returning an independent copy
-    g = rm.tensor([1.0, 2.0], dtype=rm.float32, device='cuda')
+    g = adnn.tensor([1.0, 2.0], dtype=adnn.float32, device='cuda')
     a4 = np.asarray(g)
     print(a4.dtype, a4)                               # float32 [1. 2.]
 
-**Case 6: Riemann tensor → CuPy array**
+**Case 6: adnn tensor → CuPy array**
 
 .. code-block:: python
 
     import cupy as cp
-    import riemann as rm
+    import adnn
 
-    g = rm.tensor([1.0, 2.0], dtype=rm.float32, device='cuda')
+    g = adnn.tensor([1.0, 2.0], dtype=adnn.float32, device='cuda')
 
     # cp.array: copies
     c1 = cp.array(g)
@@ -855,16 +855,16 @@ Riemann's cross-framework conversion is built entirely on the array-exchange pro
     c4 = cp.from_dlpack(g)
     print(c4.data.ptr == g.array().data.ptr)          # True
 
-**Case 7: Riemann tensor → PyTorch tensor**
+**Case 7: adnn tensor → PyTorch tensor**
 
 .. code-block:: python
 
     import numpy as np
-    import riemann as rm
+    import adnn
     import torch
 
     # CPU tensor
-    t = rm.tensor([1.0, 2.0], dtype=rm.float32)
+    t = adnn.tensor([1.0, 2.0], dtype=adnn.float32)
 
     p1 = torch.tensor(t)                              # copies
     print(np.shares_memory(p1.numpy(), t.array()))    # False
@@ -876,7 +876,7 @@ Riemann's cross-framework conversion is built entirely on the array-exchange pro
     print(np.shares_memory(p3.numpy(), t.array()))    # True
 
     # CUDA tensor
-    g = rm.tensor([1.0, 2.0], dtype=rm.float32, device='cuda')
+    g = adnn.tensor([1.0, 2.0], dtype=adnn.float32, device='cuda')
 
     p4 = torch.as_tensor(g)                           # shares device memory
     print(p4.data_ptr() == g.array().data.ptr)        # True
@@ -885,8 +885,8 @@ Riemann's cross-framework conversion is built entirely on the array-exchange pro
     print(p5.device, p5.dtype)                        # cuda:0 torch.float32
 
 .. note::
-   ``torch.as_tensor`` and ``torch.from_dlpack`` return tensors that share memory with the Riemann
-   tensor, so an in-place assignment on the PyTorch side (e.g. ``p2[0] = 42``) changes the Riemann
+   ``torch.as_tensor`` and ``torch.from_dlpack`` return tensors that share memory with the adnn
+   tensor, so an in-place assignment on the PyTorch side (e.g. ``p2[0] = 42``) changes the adnn
    tensor's data directly.
 
 **Case 8: Buffer protocol (memoryview / bytes / np.frombuffer; Python 3.12+)**
@@ -898,9 +898,9 @@ Riemann's cross-framework conversion is built entirely on the array-exchange pro
 .. code-block:: python
 
     import numpy as np
-    import riemann as rm
+    import adnn
 
-    t = rm.tensor([[1.0, 2.0], [3.0, 4.0]], dtype=rm.float32)
+    t = adnn.tensor([[1.0, 2.0], [3.0, 4.0]], dtype=adnn.float32)
 
     mv = memoryview(t)
     print(mv.format, mv.itemsize, mv.ndim, mv.shape, mv.readonly)
@@ -920,11 +920,11 @@ Riemann's cross-framework conversion is built entirely on the array-exchange pro
     print(t.array()[0, 1])                            # 7.0
 
     # Scalar tensor: zero-dimensional buffer
-    s = rm.tensor(3.5)
+    s = adnn.tensor(3.5)
     print(memoryview(s).ndim, memoryview(s).shape)    # 0 ()
 
     # CUDA tensor: buffers can only live in host memory, so this is a CPU copy
-    g = rm.tensor([1.0, 2.0], dtype=rm.float32, device='cuda')
+    g = adnn.tensor([1.0, 2.0], dtype=adnn.float32, device='cuda')
     gmv = memoryview(g)
     print(gmv.shape)                                  # (2,)
     gmv[0] = 9.0
@@ -932,7 +932,7 @@ Riemann's cross-framework conversion is built entirely on the array-exchange pro
 
 **Zero-Copy Cheat Sheet**
 
-.. list-table:: External data → Riemann tensor
+.. list-table:: External data → adnn tensor
   :widths: 22 22 22 34
   :header-rows: 1
 
@@ -940,20 +940,20 @@ Riemann's cross-framework conversion is built entirely on the array-exchange pro
     - dtype/device match
     - dtype mismatch
     - Notes
-  * - ``rm.tensor``
+  * - ``adnn.tensor``
     - copy
     - copy (with dtype cast)
     - always copies; device and dtype follow the source
-  * - ``rm.as_tensor``
+  * - ``adnn.as_tensor``
     - shares memory
     - copy
     - sharing requires both dtype and device to match
-  * - ``rm.from_dlpack``
+  * - ``adnn.from_dlpack``
     - shares memory
     - dtype cannot be specified
     - zero copy; dtype and device come from the source
 
-.. list-table:: Riemann tensor → external data
+.. list-table:: adnn tensor → external data
   :widths: 20 26 26 28
   :header-rows: 1
 
@@ -1010,39 +1010,39 @@ Tensors support standard arithmetic operations, each with a corresponding functi
     - Function
     - Description
   * - ``x + y``
-    - ``rm.add(x, y)``
+    - ``adnn.add(x, y)``
     - Element-wise addition
   * - ``x - y``
-    - ``rm.sub(x, y)``
+    - ``adnn.sub(x, y)``
     - Element-wise subtraction
   * - ``x * y``
-    - ``rm.mul(x, y)``
+    - ``adnn.mul(x, y)``
     - Element-wise multiplication
   * - ``x / y``
-    - ``rm.div(x, y)``
+    - ``adnn.div(x, y)``
     - Element-wise true division
   * - ``x ** y``
-    - ``rm.pow(x, y)``
+    - ``adnn.pow(x, y)``
     - Element-wise power
   * - ``x // y``
-    - ``rm.floor_divide(x, y)``
+    - ``adnn.floor_divide(x, y)``
     - Element-wise floor division (no backward gradient, as in PyTorch)
   * - ``x % y``
-    - ``rm.remainder(x, y)``
+    - ``adnn.remainder(x, y)``
     - Element-wise remainder (the sign follows the divisor)
   * - ``x @ y``
-    - ``rm.matmul(x, y)``
+    - ``adnn.matmul(x, y)``
     - Matrix multiplication
 
-Operators are thin wrappers around these module-level functions; ``rm.add`` / ``rm.sub``
+Operators are thin wrappers around these module-level functions; ``adnn.add`` / ``adnn.sub``
 additionally accept the keyword-only ``alpha`` parameter and compute
 ``x + alpha * y`` / ``x - alpha * y`` (passing ``alpha`` positionally raises ``TypeError``,
 consistent with PyTorch).
 
 .. code-block:: python
 
-    x = rm.tensor([1, 2, 3])
-    y = rm.tensor([4, 5, 6])
+    x = adnn.tensor([1, 2, 3])
+    y = adnn.tensor([4, 5, 6])
     
     # Addition
     z = x + y
@@ -1061,17 +1061,17 @@ consistent with PyTorch).
     z = x % y
     
     # Addition with alpha, equivalent to x + 2 * y
-    z = rm.add(x, y, alpha=2)
+    z = adnn.add(x, y, alpha=2)
     
     # Matrix multiplication
-    a = rm.tensor([[1, 2], [3, 4]])
-    b = rm.tensor([[5, 6], [7, 8]])
+    a = adnn.tensor([[1, 2], [3, 4]])
+    b = adnn.tensor([[5, 6], [7, 8]])
     c = a @ b  # Matrix multiplication
 
 Tensor Product Operations
 ~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Riemann supports various tensor product operations, each with different mathematical meanings and application scenarios:
+adnn supports various tensor product operations, each with different mathematical meanings and application scenarios:
 
 **1. Dot Product (Inner Product)**
 
@@ -1083,16 +1083,16 @@ The dot product of two vectors is a scalar, calculated as:
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
     
-    a = rm.tensor([1, 2, 3])
-    b = rm.tensor([4, 5, 6])
+    a = adnn.tensor([1, 2, 3])
+    b = adnn.tensor([4, 5, 6])
     
     # Using dot function
-    result = rm.dot(a, b)  # tensor(32.)
+    result = adnn.dot(a, b)  # tensor(32.)
     
     # Or using einsum
-    result = rm.einsum('i,i->', a, b)  # tensor(32.)
+    result = adnn.einsum('i,i->', a, b)  # tensor(32.)
 
 **2. Outer Product**
 
@@ -1104,14 +1104,14 @@ The outer product of two vectors is a matrix:
 
 .. code-block:: python
 
-    a = rm.tensor([1, 2, 3])
-    b = rm.tensor([4, 5])
+    a = adnn.tensor([1, 2, 3])
+    b = adnn.tensor([4, 5])
     
     # Using outer function
-    result = rm.outer(a, b)  # shape: (3, 2)
+    result = adnn.outer(a, b)  # shape: (3, 2)
     
     # Or using einsum
-    result = rm.einsum('i,j->ij', a, b)  # shape: (3, 2)
+    result = adnn.einsum('i,j->ij', a, b)  # shape: (3, 2)
 
 **3. Hadamard Product (Element-wise Multiplication)**
 
@@ -1123,14 +1123,14 @@ Element-wise product of two tensors with the same shape:
 
 .. code-block:: python
 
-    A = rm.tensor([[1, 2], [3, 4]])
-    B = rm.tensor([[5, 6], [7, 8]])
+    A = adnn.tensor([[1, 2], [3, 4]])
+    B = adnn.tensor([[5, 6], [7, 8]])
     
     # Using * operator
     C = A * B  # tensor([[5, 12], [21, 32]])
     
     # Or using einsum
-    C = rm.einsum('ij,ij->ij', A, B)  # tensor([[5, 12], [21, 32]])
+    C = adnn.einsum('ij,ij->ij', A, B)  # tensor([[5, 12], [21, 32]])
 
 **4. Kronecker Product**
 
@@ -1142,11 +1142,11 @@ The Kronecker product of two tensors is a block matrix:
 
 .. code-block:: python
 
-    A = rm.tensor([[1, 2], [3, 4]])
-    B = rm.tensor([[0, 5], [6, 7]])
+    A = adnn.tensor([[1, 2], [3, 4]])
+    B = adnn.tensor([[0, 5], [6, 7]])
     
     # Using kron function
-    C = rm.kron(A, B)
+    C = adnn.kron(A, B)
     # tensor([[ 0,  5,  0, 10],
     #         [ 6,  7, 12, 14],
     #         [ 0, 15,  0, 20],
@@ -1162,17 +1162,17 @@ Standard matrix multiplication:
 
 .. code-block:: python
 
-    A = rm.tensor([[1, 2], [3, 4]])
-    B = rm.tensor([[5, 6], [7, 8]])
+    A = adnn.tensor([[1, 2], [3, 4]])
+    B = adnn.tensor([[5, 6], [7, 8]])
     
     # Using @ operator
     C = A @ B  # tensor([[19, 22], [43, 50]])
     
     # Or using matmul function
-    C = rm.matmul(A, B)
+    C = adnn.matmul(A, B)
     
     # Or using einsum
-    C = rm.einsum('ij,jk->ik', A, B)
+    C = adnn.einsum('ij,jk->ik', A, B)
 
 **6. Cross Product**
 
@@ -1184,16 +1184,16 @@ The cross product of two 3D vectors is a vector perpendicular to both input vect
 
 .. code-block:: python
 
-    a = rm.tensor([1., 2., 3.])
-    b = rm.tensor([4., 5., 6.])
+    a = adnn.tensor([1., 2., 3.])
+    b = adnn.tensor([4., 5., 6.])
     
     # Using cross function
-    result = rm.linalg.cross(a, b)  # tensor([-3., 6., -3.])
+    result = adnn.linalg.cross(a, b)  # tensor([-3., 6., -3.])
     
     # Batch cross product
-    a_batch = rm.tensor([[1., 2., 3.], [4., 5., 6.]])
-    b_batch = rm.tensor([[4., 5., 6.], [1., 2., 3.]])
-    result = rm.linalg.cross(a_batch, b_batch)  # shape: (2, 3)
+    a_batch = adnn.tensor([[1., 2., 3.], [4., 5., 6.]])
+    b_batch = adnn.tensor([[4., 5., 6.], [1., 2., 3.]])
+    result = adnn.linalg.cross(a_batch, b_batch)  # shape: (2, 3)
 
 **Product Operations Comparison Table**
 
@@ -1233,7 +1233,7 @@ The cross product of two 3D vectors is a vector perpendicular to both input vect
 Mathematical Functions
 ~~~~~~~~~~~~~~~~~~~~~~
 
-Riemann provides a wide range of mathematical functions. Here are the commonly used ones:
+adnn provides a wide range of mathematical functions. Here are the commonly used ones:
 
 **Basic Mathematical Functions**
 
@@ -1246,46 +1246,46 @@ Riemann provides a wide range of mathematical functions. Here are the commonly u
     - Example
   * - ``abs``
     - Compute absolute value
-    - ``rm.abs(x)``
+    - ``adnn.abs(x)``
   * - ``sqrt``
     - Compute square root
-    - ``rm.sqrt(x)``
+    - ``adnn.sqrt(x)``
   * - ``square``
     - Compute square
-    - ``rm.square(x)``
+    - ``adnn.square(x)``
   * - ``pow``
     - Compute power of each element
-    - ``rm.pow(x, y)``
+    - ``adnn.pow(x, y)``
   * - ``exp``
     - Compute exponential function
-    - ``rm.exp(x)``
+    - ``adnn.exp(x)``
   * - ``exp2``
     - Compute 2 to the power
-    - ``rm.exp2(x)``
+    - ``adnn.exp2(x)``
   * - ``log``
     - Compute natural logarithm
-    - ``rm.log(x)``
+    - ``adnn.log(x)``
   * - ``log10``
     - Compute base-10 logarithm
-    - ``rm.log10(x)``
+    - ``adnn.log10(x)``
   * - ``log2``
     - Compute base-2 logarithm
-    - ``rm.log2(x)``
+    - ``adnn.log2(x)``
   * - ``sign``
     - Compute sign function
-    - ``rm.sign(x)``
+    - ``adnn.sign(x)``
   * - ``ceil``
     - Round up
-    - ``rm.ceil(x)``
+    - ``adnn.ceil(x)``
   * - ``floor``
     - Round down
-    - ``rm.floor(x)``
+    - ``adnn.floor(x)``
   * - ``round``
     - Round to nearest integer
-    - ``rm.round(x)``
+    - ``adnn.round(x)``
   * - ``trunc``
     - Truncate decimal part
-    - ``rm.trunc(x)``
+    - ``adnn.trunc(x)``
 
 **Trigonometric Functions**
 
@@ -1298,25 +1298,25 @@ Riemann provides a wide range of mathematical functions. Here are the commonly u
     - Example
   * - ``sin``
     - Compute sine
-    - ``rm.sin(x)``
+    - ``adnn.sin(x)``
   * - ``cos``
     - Compute cosine
-    - ``rm.cos(x)``
+    - ``adnn.cos(x)``
   * - ``tan``
     - Compute tangent
-    - ``rm.tan(x)``
+    - ``adnn.tan(x)``
   * - ``arcsin``
     - Compute arcsine
-    - ``rm.arcsin(x)``
+    - ``adnn.arcsin(x)``
   * - ``arccos``
     - Compute arccosine
-    - ``rm.arccos(x)``
+    - ``adnn.arccos(x)``
   * - ``arctan``
     - Compute arctangent
-    - ``rm.arctan(x)``
+    - ``adnn.arctan(x)``
   * - ``arctan2``
     - Compute arctangent of two tensors
-    - ``rm.arctan2(y, x)``
+    - ``adnn.arctan2(y, x)``
 
 .. note::
 
@@ -1334,22 +1334,22 @@ Riemann provides a wide range of mathematical functions. Here are the commonly u
     - Example
   * - ``sinh``
     - Compute hyperbolic sine
-    - ``rm.sinh(x)``
+    - ``adnn.sinh(x)``
   * - ``cosh``
     - Compute hyperbolic cosine
-    - ``rm.cosh(x)``
+    - ``adnn.cosh(x)``
   * - ``tanh``
     - Compute hyperbolic tangent
-    - ``rm.tanh(x)``
+    - ``adnn.tanh(x)``
   * - ``arcsinh``
     - Compute inverse hyperbolic sine
-    - ``rm.arcsinh(x)``
+    - ``adnn.arcsinh(x)``
   * - ``arccosh``
     - Compute inverse hyperbolic cosine
-    - ``rm.arccosh(x)``
+    - ``adnn.arccosh(x)``
   * - ``arctanh``
     - Compute inverse hyperbolic tangent
-    - ``rm.arctanh(x)``
+    - ``adnn.arctanh(x)``
 
 .. note::
 
@@ -1360,45 +1360,45 @@ Riemann provides a wide range of mathematical functions. Here are the commonly u
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
 
     # Create example tensor
-    x = rm.tensor([-2.5, 0.0, 1.5, 3.0])
+    x = adnn.tensor([-2.5, 0.0, 1.5, 3.0])
     print("Original tensor:", x)
 
     # Basic mathematical functions
     print("\n1. Basic mathematical functions:")
-    print("Absolute value:", rm.abs(x))
-    print("Square root:", rm.sqrt(rm.abs(x)))
-    print("Square:", rm.square(x))
-    print("Exponential:", rm.exp(x))
-    print("Natural logarithm:", rm.log(rm.abs(x) + 1e-10))
+    print("Absolute value:", adnn.abs(x))
+    print("Square root:", adnn.sqrt(adnn.abs(x)))
+    print("Square:", adnn.square(x))
+    print("Exponential:", adnn.exp(x))
+    print("Natural logarithm:", adnn.log(adnn.abs(x) + 1e-10))
 
     # Rounding functions
     print("\n2. Rounding functions:")
-    print("Ceiling:", rm.ceil(x))
-    print("Floor:", rm.floor(x))
-    print("Round:", rm.round(x))
-    print("Truncate:", rm.trunc(x))
+    print("Ceiling:", adnn.ceil(x))
+    print("Floor:", adnn.floor(x))
+    print("Round:", adnn.round(x))
+    print("Truncate:", adnn.trunc(x))
 
     # Trigonometric functions
     print("\n3. Trigonometric functions:")
-    angles = rm.tensor([0, rm.pi/4, rm.pi/2, rm.pi])
+    angles = adnn.tensor([0, adnn.pi/4, adnn.pi/2, adnn.pi])
     print("Angles:", angles)
-    print("Sine:", rm.sin(angles))
-    print("Cosine:", rm.cos(angles))
-    print("Tangent:", rm.tan(angles))
+    print("Sine:", adnn.sin(angles))
+    print("Cosine:", adnn.cos(angles))
+    print("Tangent:", adnn.tan(angles))
 
     # Hyperbolic functions
     print("\n4. Hyperbolic functions:")
-    print("Hyperbolic sine:", rm.sinh(x))
-    print("Hyperbolic cosine:", rm.cosh(x))
-    print("Hyperbolic tangent:", rm.tanh(x))
+    print("Hyperbolic sine:", adnn.sinh(x))
+    print("Hyperbolic cosine:", adnn.cosh(x))
+    print("Hyperbolic tangent:", adnn.tanh(x))
 
 Statistical Functions
 ~~~~~~~~~~~~~~~~~~~~~
 
-Riemann provides various statistical functions for tensor analysis. Here are the commonly used ones:
+adnn provides various statistical functions for tensor analysis. Here are the commonly used ones:
 
 **Common Statistical Functions**
 
@@ -1411,52 +1411,52 @@ Riemann provides various statistical functions for tensor analysis. Here are the
     - Example
   * - ``sum``
     - Compute sum of tensor elements
-    - ``rm.sum(x)``
+    - ``adnn.sum(x)``
   * - ``logsumexp``
     - Compute log-sum-exp of tensor elements (numerically stable, supports complex)
-    - ``rm.logsumexp(x, dim=-1)``
+    - ``adnn.logsumexp(x, dim=-1)``
   * - ``sumall``
-    - Compute sum of multiple tensors (Riemann-specific)
-    - ``rm.sumall(x, y, z)``
+    - Compute sum of multiple tensors (adnn-specific)
+    - ``adnn.sumall(x, y, z)``
   * - ``isum``
-    - Intelligent sum that selects the appropriate summation method from its arguments (Riemann-specific)
-    - ``rm.isum(x, y, z)``
+    - Intelligent sum that selects the appropriate summation method from its arguments (adnn-specific)
+    - ``adnn.isum(x, y, z)``
   * - ``mean``
     - Compute mean of tensor elements
-    - ``rm.mean(x)``
+    - ``adnn.mean(x)``
   * - ``var``
     - Compute variance of tensor elements
-    - ``rm.var(x)``
+    - ``adnn.var(x)``
   * - ``std``
     - Compute standard deviation of tensor elements
-    - ``rm.std(x)``
+    - ``adnn.std(x)``
   * - ``norm``
     - Compute norm of tensor
-    - ``rm.norm(x)``
+    - ``adnn.norm(x)``
   * - ``max``
     - Compute maximum value of tensor elements
-    - ``rm.max(x)``
+    - ``adnn.max(x)``
   * - ``min``
     - Compute minimum value of tensor elements
-    - ``rm.min(x)``
+    - ``adnn.min(x)``
   * - ``maximum``
     - Compute element-wise maximum of two tensors
-    - ``rm.maximum(x, y)``
+    - ``adnn.maximum(x, y)``
   * - ``minimum``
     - Compute element-wise minimum of two tensors
-    - ``rm.minimum(x, y)``
+    - ``adnn.minimum(x, y)``
   * - ``where``
     - Select elements based on condition
-    - ``rm.where(condition, x, y)``
+    - ``adnn.where(condition, x, y)``
   * - ``clamp``
     - Clamp tensor values to a range
-    - ``rm.clamp(x, min, max)``
+    - ``adnn.clamp(x, min, max)``
   * - ``sort``
     - Sort tensor elements
-    - ``rm.sort(x)``
+    - ``adnn.sort(x)``
   * - ``argsort``
     - Return indices that sort tensor
-    - ``rm.argsort(x)``
+    - ``adnn.argsort(x)``
   * - ``argmax``
     - Return index of maximum value
     - ``x.argmax()``
@@ -1465,51 +1465,51 @@ Riemann provides various statistical functions for tensor analysis. Here are the
     - ``x.argmin()``
   * - ``prod``
     - Compute product of tensor elements
-    - ``rm.prod(x)``
+    - ``adnn.prod(x)``
   * - ``dot``
     - Compute dot product of two tensors
-    - ``rm.dot(x, y)``
+    - ``adnn.dot(x, y)``
 
 **Statistical Functions Example**
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
 
     # Create example tensor
-    x = rm.tensor([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0], [7.0, 8.0, 9.0]])
-    y = rm.tensor([[2.0, 1.0, 4.0], [3.0, 6.0, 5.0], [8.0, 7.0, 10.0]])
-    z = rm.tensor([[1.0, 3.0, 2.0], [4.0, 2.0, 1.0], [3.0, 4.0, 5.0]])
+    x = adnn.tensor([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0], [7.0, 8.0, 9.0]])
+    y = adnn.tensor([[2.0, 1.0, 4.0], [3.0, 6.0, 5.0], [8.0, 7.0, 10.0]])
+    z = adnn.tensor([[1.0, 3.0, 2.0], [4.0, 2.0, 1.0], [3.0, 4.0, 5.0]])
     print("Original tensor x:", x)
     print("Original tensor y:", y)
     print("Original tensor z:", z)
 
     # 1. sum function
     print("\n1. sum function:")
-    print("Sum of all elements:", rm.sum(x))
-    print("Sum along axis 0:", rm.sum(x, dim=0))
-    print("Sum along axis 1:", rm.sum(x, dim=1))
+    print("Sum of all elements:", adnn.sum(x))
+    print("Sum along axis 0:", adnn.sum(x, dim=0))
+    print("Sum along axis 1:", adnn.sum(x, dim=1))
 
     # 2. sumall function
     print("\n2. sumall function:")
-    print("Sum of multiple tensors:", rm.sumall(x, y, z))
+    print("Sum of multiple tensors:", adnn.sumall(x, y, z))
 
     # 3. mean function
     print("\n3. mean function:")
-    print("Mean of all elements:", rm.mean(x))
-    print("Mean along axis 0:", rm.mean(x, dim=0))
+    print("Mean of all elements:", adnn.mean(x))
+    print("Mean along axis 0:", adnn.mean(x, dim=0))
 
     # 4. max and min functions
     print("\n4. max and min functions:")
-    print("Maximum value:", rm.max(x))
-    print("Minimum value:", rm.min(x))
-    print("Maximum along axis 0:", rm.max(x, dim=0))
-    print("Minimum along axis 1:", rm.min(x, dim=1))
+    print("Maximum value:", adnn.max(x))
+    print("Minimum value:", adnn.min(x))
+    print("Maximum along axis 0:", adnn.max(x, dim=0))
+    print("Minimum along axis 1:", adnn.min(x, dim=1))
 
     # 5. where function
     print("\n5. where function:")
     condition = x > 5
-    result = rm.where(condition, x, y)
+    result = adnn.where(condition, x, y)
     print("Condition (x > 5):", condition)
     print("Where result:", result)
 
@@ -1542,16 +1542,16 @@ Riemann provides various statistical functions for tensor analysis. Here are the
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
 
-    x = rm.tensor([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]])
-    print("Sum of all elements:", rm.sum(x))
+    x = adnn.tensor([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]])
+    print("Sum of all elements:", adnn.sum(x))
     # tensor(21.)
 
-    print("Sum along axis 0:", rm.sum(x, dim=0))
+    print("Sum along axis 0:", adnn.sum(x, dim=0))
     # tensor([5., 7., 9.])
 
-    print("Sum along axis 1:", rm.sum(x, dim=1, keepdim=True))
+    print("Sum along axis 1:", adnn.sum(x, dim=1, keepdim=True))
     # tensor([[ 6.],
     #         [15.]])
 
@@ -1584,13 +1584,13 @@ Riemann provides various statistical functions for tensor analysis. Here are the
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
 
-    x = rm.tensor([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]])
-    print("Mean of all elements:", rm.mean(x))
+    x = adnn.tensor([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]])
+    print("Mean of all elements:", adnn.mean(x))
     # tensor(3.5)
 
-    print("Mean along axis 0:", rm.mean(x, dim=0))
+    print("Mean along axis 0:", adnn.mean(x, dim=0))
     # tensor([2.5, 3.5, 4.5])
 
 **var Function**
@@ -1625,13 +1625,13 @@ Riemann provides various statistical functions for tensor analysis. Here are the
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
 
-    x = rm.tensor([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]])
-    print("Variance of all elements:", rm.var(x))
+    x = adnn.tensor([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]])
+    print("Variance of all elements:", adnn.var(x))
     # tensor(3.5)
 
-    print("Variance along axis 0:", rm.var(x, dim=0))
+    print("Variance along axis 0:", adnn.var(x, dim=0))
     # tensor([4.5, 4.5, 4.5])
 
 **max/min Functions**
@@ -1663,22 +1663,22 @@ Riemann provides various statistical functions for tensor analysis. Here are the
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
 
-    x = rm.tensor([[1.0, 5.0, 3.0], [4.0, 2.0, 6.0]])
-    print("Maximum value:", rm.max(x))
+    x = adnn.tensor([[1.0, 5.0, 3.0], [4.0, 2.0, 6.0]])
+    print("Maximum value:", adnn.max(x))
     # tensor(6.)
 
-    print("Minimum value:", rm.min(x))
+    print("Minimum value:", adnn.min(x))
     # tensor(1.)
 
-    result = rm.max(x, dim=0)
+    result = adnn.max(x, dim=0)
     print("Max values along axis 0:", result.values)
     # tensor([4., 5., 6.])
     print("Max indices along axis 0:", result.indices)
     # tensor([1, 0, 1])
 
-    result = rm.min(x, dim=1)
+    result = adnn.min(x, dim=1)
     print("Min values along axis 1:", result.values)
     # tensor([1., 2.])
     print("Min indices along axis 1:", result.indices)
@@ -1710,9 +1710,9 @@ Riemann provides various statistical functions for tensor analysis. Here are the
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
 
-    x = rm.tensor([[1.0, 5.0, 3.0], [4.0, 2.0, 6.0]])
+    x = adnn.tensor([[1.0, 5.0, 3.0], [4.0, 2.0, 6.0]])
     print("Global max index:", x.argmax())
     # tensor(5)
 
@@ -1751,11 +1751,11 @@ Riemann provides various statistical functions for tensor analysis. Here are the
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
 
     # Create example tensors
-    x = rm.tensor([[1, 2, 3], [4, 5, 6], [7, 8, 9]])
-    y = rm.tensor([[10, 20, 30], [40, 50, 60], [70, 80, 90]])
+    x = adnn.tensor([[1, 2, 3], [4, 5, 6], [7, 8, 9]])
+    y = adnn.tensor([[10, 20, 30], [40, 50, 60], [70, 80, 90]])
     print("Original tensor x:")
     print(x)
     print("Original tensor y:")
@@ -1764,7 +1764,7 @@ Riemann provides various statistical functions for tensor analysis. Here are the
     # Use case 1: Only provide condition, return indices of elements that satisfy the condition
     print("\nUse case 1: Only provide condition")
     condition = x > 5
-    indices = rm.where(condition)
+    indices = adnn.where(condition)
     print("Condition (x > 5):")
     print(condition)
     print("Indices of elements that satisfy the condition:")
@@ -1776,40 +1776,40 @@ Riemann provides various statistical functions for tensor analysis. Here are the
     print("\nUse case 2: Provide condition, x, and y")
     
     # Basic usage
-    result1 = rm.where(condition, x, y)
+    result1 = adnn.where(condition, x, y)
     print("Basic usage result (take x where x > 5, otherwise take y):")
     print(result1)
     
     # Use scalar as x or y
-    result2 = rm.where(condition, 100, y)
+    result2 = adnn.where(condition, 100, y)
     print("\nResult with scalar as x (take 100 where x > 5, otherwise take y):")
     print(result2)
     
-    result3 = rm.where(condition, x, 0)
+    result3 = adnn.where(condition, x, 0)
     print("\nResult with scalar as y (take x where x > 5, otherwise take 0):")
     print(result3)
 
     # Use tensors of different shapes (broadcasting will be applied)
     print("\nUsing tensors of different shapes")
-    condition_1d = rm.tensor([True, False, True])  # 1D condition
-    x_1d = rm.tensor([100, 200, 300])  # 1D x
+    condition_1d = adnn.tensor([True, False, True])  # 1D condition
+    x_1d = adnn.tensor([100, 200, 300])  # 1D x
     
-    result4 = rm.where(condition_1d, x_1d, y)
+    result4 = adnn.where(condition_1d, x_1d, y)
     print("Result with 1D condition and 1D x vs 2D y:")
     print(result4)
 
     # where function with gradient tracking
     print("\nwhere function with gradient tracking")
-    x_grad = rm.tensor([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]], requires_grad=True)
-    y_grad = rm.tensor([[10.0, 20.0, 30.0], [40.0, 50.0, 60.0]], requires_grad=True)
+    x_grad = adnn.tensor([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]], requires_grad=True)
+    y_grad = adnn.tensor([[10.0, 20.0, 30.0], [40.0, 50.0, 60.0]], requires_grad=True)
     condition_grad = x_grad > 3.0
     
-    result_grad = rm.where(condition_grad, x_grad, y_grad)
+    result_grad = adnn.where(condition_grad, x_grad, y_grad)
     print("Result with gradient tracking:")
     print(result_grad)
     
     # Compute gradients
-    sum_result = rm.sum(result_grad)
+    sum_result = adnn.sum(result_grad)
     sum_result.backward()
     
     print("\nGradient computation result:")
@@ -1844,9 +1844,9 @@ Riemann provides various statistical functions for tensor analysis. Here are the
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
 
-    x = rm.tensor([1.0, 2.0, 3.0, 4.0, 5.0])
+    x = adnn.tensor([1.0, 2.0, 3.0, 4.0, 5.0])
     print("Original tensor:", x)
     # tensor([1., 2., 3., 4., 5.])
 
@@ -1883,14 +1883,14 @@ Riemann provides various statistical functions for tensor analysis. Here are the
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
 
-    x = rm.tensor([[1.0, 5.0, 3.0], [4.0, 2.0, 6.0]])
+    x = adnn.tensor([[1.0, 5.0, 3.0], [4.0, 2.0, 6.0]])
     print("Original tensor:", x)
     # tensor([[1., 5., 3.],
     #         [4., 2., 6.]])
 
-    result = rm.clamp(x, min=2.0, max=5.0)
+    result = adnn.clamp(x, min=2.0, max=5.0)
     print("Clamped result:", result)
     # tensor([[2., 5., 3.],
     #         [4., 2., 5.]])
@@ -1901,7 +1901,7 @@ Riemann provides various statistical functions for tensor analysis. Here are the
 
 **sumall Function Efficiency Advantage**
 
-``sumall`` is a **Riemann-specific** multi-tensor summation interface. It is more efficient than using tensor addition operations, especially in gradient tracking, because:
+``sumall`` is a **adnn-specific** multi-tensor summation interface. It is more efficient than using tensor addition operations, especially in gradient tracking, because:
 
 1. **Reduced Computation Graph**: When using `sumall`, the computation graph is reduced to a single layer, regardless of the number of tensors being summed.
 2. **Scalable Efficiency**: With tensor addition operators (`+`), the computation graph grows linearly with each additional tensor, leading to increased graph complexity.
@@ -1911,17 +1911,17 @@ Riemann provides various statistical functions for tensor analysis. Here are the
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
 
     # Create tensors with gradient tracking
-    x = rm.tensor([1.0, 2.0, 3.0], requires_grad=True)
-    y = rm.tensor([4.0, 5.0, 6.0], requires_grad=True)
-    z = rm.tensor([7.0, 8.0, 9.0], requires_grad=True)
-    w = rm.tensor([10.0, 11.0, 12.0], requires_grad=True)
+    x = adnn.tensor([1.0, 2.0, 3.0], requires_grad=True)
+    y = adnn.tensor([4.0, 5.0, 6.0], requires_grad=True)
+    z = adnn.tensor([7.0, 8.0, 9.0], requires_grad=True)
+    w = adnn.tensor([10.0, 11.0, 12.0], requires_grad=True)
 
     # Using sumall (more efficient)
     print("\nUsing sumall:")
-    result_sumall = rm.sumall(x, y, z, w).sum()
+    result_sumall = adnn.sumall(x, y, z, w).sum()
     result_sumall.backward()
     print("x.grad:", x.grad)
     print("y.grad:", y.grad)
@@ -1947,17 +1947,17 @@ Riemann provides various statistical functions for tensor analysis. Here are the
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
 
     # Create example tensor
-    x = rm.tensor([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0], [7.0, 8.0, 9.0]])
-    y = rm.tensor([[2.0, 1.0, 4.0], [3.0, 6.0, 5.0], [8.0, 7.0, 10.0]])
+    x = adnn.tensor([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0], [7.0, 8.0, 9.0]])
+    y = adnn.tensor([[2.0, 1.0, 4.0], [3.0, 6.0, 5.0], [8.0, 7.0, 10.0]])
     print("Original tensor x:", x)
     print("Original tensor y:", y)
 
     # 1. clamp function
     print("\n1. clamp function:")
-    clamped = rm.clamp(x, min=3.0, max=7.0)
+    clamped = adnn.clamp(x, min=3.0, max=7.0)
     print("Clamped between 3 and 7:", clamped)
 
     # 2. argmax function
@@ -1967,31 +1967,31 @@ Riemann provides various statistical functions for tensor analysis. Here are the
 
     # 3. maximum function
     print("\n3. maximum function:")
-    max_result = rm.maximum(x, y)
+    max_result = adnn.maximum(x, y)
     print("Element-wise maximum of x and y:", max_result)
 
     # 4. sort and argsort functions
     print("\n4. sort and argsort functions:")
-    sorted_x, indices = rm.sort(x, dim=1)
+    sorted_x, indices = adnn.sort(x, dim=1)
     print("Sorted along axis 1:", sorted_x)
     print("Sort indices:", indices)
     
-    argsorted = rm.argsort(x, dim=1)
+    argsorted = adnn.argsort(x, dim=1)
     print("Argsort along axis 1:", argsorted)
 
 **Statistical Functions with Gradient Tracking**
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
 
     # Create tensor with gradient tracking
-    x = rm.tensor([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]], requires_grad=True)
+    x = adnn.tensor([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]], requires_grad=True)
     print("Original tensor with grad:", x)
 
     # 1. sum with gradient tracking
     print("\n1. sum with gradient tracking:")
-    sum_result = rm.sum(x)
+    sum_result = adnn.sum(x)
     print("Sum result:", sum_result)
     sum_result.backward()
     print("Gradient of sum:", x.grad)
@@ -2001,7 +2001,7 @@ Riemann provides various statistical functions for tensor analysis. Here are the
 
     # 2. mean with gradient tracking
     print("\n2. mean with gradient tracking:")
-    mean_result = rm.mean(x)
+    mean_result = adnn.mean(x)
     print("Mean result:", mean_result)
     mean_result.backward()
     print("Gradient of mean:", x.grad)
@@ -2011,7 +2011,7 @@ Riemann provides various statistical functions for tensor analysis. Here are the
 
     # 3. max with gradient tracking
     print("\n3. max with gradient tracking:")
-    max_result = rm.max(x)
+    max_result = adnn.max(x)
     print("Max result:", max_result)
     max_result.backward()
     print("Gradient of max:", x.grad)
@@ -2019,7 +2019,7 @@ Riemann provides various statistical functions for tensor analysis. Here are the
 Tensor Comparison Operators
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Riemann supports various tensor comparison operators for comparing tensor elements.
+adnn supports various tensor comparison operators for comparing tensor elements.
 
 .. list-table:: Tensor Comparison Operators
   :widths: 15 35 25 25
@@ -2058,11 +2058,11 @@ Riemann supports various tensor comparison operators for comparing tensor elemen
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
 
     # Create example tensors
-    x = rm.tensor([1, 2, 3, 4])
-    y = rm.tensor([2, 2, 2, 2])
+    x = adnn.tensor([1, 2, 3, 4])
+    y = adnn.tensor([2, 2, 2, 2])
     print("x:", x)
     print("y:", y)
 
@@ -2078,7 +2078,7 @@ Riemann supports various tensor comparison operators for comparing tensor elemen
 Tensor Bitwise Operators
 ~~~~~~~~~~~~~~~~~~~~~~~~
 
-Riemann supports various tensor bitwise operators for bitwise operations on integer tensors.
+adnn supports various tensor bitwise operators for bitwise operations on integer tensors.
 On boolean tensors, bitwise operations act in the True/False domain and are equivalent to the corresponding logical operations.
 When the left operand is a scalar, the reflected operators (e.g. ``5 & x``, ``True | x``) also work, matching PyTorch behavior.
 
@@ -2119,11 +2119,11 @@ When the left operand is a scalar, the reflected operators (e.g. ``5 & x``, ``Tr
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
 
     # Create integer tensors
-    x = rm.tensor([1, 3, 5, 7], dtype=rm.int32)
-    y = rm.tensor([1, 2, 3, 4], dtype=rm.int32)
+    x = adnn.tensor([1, 3, 5, 7], dtype=adnn.int32)
+    y = adnn.tensor([1, 2, 3, 4], dtype=adnn.int32)
     print("x:", x)
     print("y:", y)
 
@@ -2152,40 +2152,40 @@ They differ from bitwise operators: ``&`` operates on integer bits, while ``logi
     - Example
   * - ``logical_and``
     - Logical AND
-    - ``rm.logical_and(x, y)``
+    - ``adnn.logical_and(x, y)``
   * - ``logical_or``
     - Logical OR
-    - ``rm.logical_or(x, y)``
+    - ``adnn.logical_or(x, y)``
   * - ``logical_xor``
     - Logical XOR
-    - ``rm.logical_xor(x, y)``
+    - ``adnn.logical_xor(x, y)``
   * - ``logical_not``
     - Logical NOT
-    - ``rm.logical_not(x)``
+    - ``adnn.logical_not(x)``
 
 **Logical Functions Example**
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
 
     # Integer tensors: non-zero treated as True
-    x = rm.tensor([1, 0, 3, 0])
-    y = rm.tensor([2, 0, 0, 4])
+    x = adnn.tensor([1, 0, 3, 0])
+    y = adnn.tensor([2, 0, 0, 4])
 
     # Logical operations return boolean tensors
-    print(rm.logical_and(x, y))     # tensor([ True, False, False, False])
-    print(rm.logical_or(x, y))      # tensor([ True, False,  True,  True])
-    print(rm.logical_xor(x, y))     # tensor([False, False,  True,  True])
-    print(rm.logical_not(x))        # tensor([False,  True, False,  True])
+    print(adnn.logical_and(x, y))     # tensor([ True, False, False, False])
+    print(adnn.logical_or(x, y))      # tensor([ True, False,  True,  True])
+    print(adnn.logical_xor(x, y))     # tensor([False, False,  True,  True])
+    print(adnn.logical_not(x))        # tensor([False,  True, False,  True])
 
     # ``other`` can be a scalar, broadcastable like a tensor
-    print(rm.logical_and(x, 2))     # tensor([ True, False,  True, False])
+    print(adnn.logical_and(x, 2))     # tensor([ True, False,  True, False])
 
 Tensor Check and Comparison Functions
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Riemann provides various tensor check and comparison functions for checking tensor properties or comparing multiple tensors.
+adnn provides various tensor check and comparison functions for checking tensor properties or comparing multiple tensors.
 
 .. list-table:: Tensor Check and Comparison Functions
   :widths: 15 45 40
@@ -2202,31 +2202,31 @@ Riemann provides various tensor check and comparison functions for checking tens
     - ``x.any()``
   * - ``allclose``
     - Check if two tensors are equal within tolerance
-    - ``rm.allclose(x, y, rtol=1e-05, atol=1e-08)``
+    - ``adnn.allclose(x, y, rtol=1e-05, atol=1e-08)``
   * - ``equal``
     - Check if two tensors are element-wise equal
-    - ``rm.equal(x, y)``
+    - ``adnn.equal(x, y)``
   * - ``not_equal``
     - Check if two tensors are element-wise not equal
-    - ``rm.not_equal(x, y)``
+    - ``adnn.not_equal(x, y)``
   * - ``nonzero``
     - Return indices of non-zero elements
-    - ``rm.nonzero(x)``
+    - ``adnn.nonzero(x)``
   * - ``unique``
     - Return unique elements in tensor
-    - ``rm.unique(x)``
+    - ``adnn.unique(x)``
 
 **Check and Comparison Functions Example**
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
 
     # Create example tensors
-    x = rm.tensor([True, True, True])
-    y = rm.tensor([True, False, True])
-    z = rm.tensor([1.0, 2.0, 3.0])
-    w = rm.tensor([1.0, 2.0000001, 3.0])
+    x = adnn.tensor([True, True, True])
+    y = adnn.tensor([True, False, True])
+    z = adnn.tensor([1.0, 2.0, 3.0])
+    w = adnn.tensor([1.0, 2.0000001, 3.0])
 
     print("x:", x)
     print("y:", y)
@@ -2240,15 +2240,15 @@ Riemann provides various tensor check and comparison functions for checking tens
 
     # Comparison functions
     print("\n2. Comparison functions:")
-    print("equal(z, w):", rm.equal(z, w))
-    print("not_equal(z, w):", rm.not_equal(z, w))
-    print("allclose(z, w):", rm.allclose(z, w))
-    print("allclose(z, w, rtol=1e-03):", rm.allclose(z, w, rtol=1e-03))
+    print("equal(z, w):", adnn.equal(z, w))
+    print("not_equal(z, w):", adnn.not_equal(z, w))
+    print("allclose(z, w):", adnn.allclose(z, w))
+    print("allclose(z, w, rtol=1e-03):", adnn.allclose(z, w, rtol=1e-03))
 
 Shape and Dimension Manipulation Functions
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-The following table lists all shape and dimension manipulation functions supported by Riemann:
+The following table lists all shape and dimension manipulation functions supported by adnn:
 
 .. list-table:: Shape and Dimension Manipulation Functions
   :widths: 15 55 30
@@ -2304,39 +2304,39 @@ The following table lists all shape and dimension manipulation functions support
     - ``x.mH``
   * - ``cat`` / ``concatenate``
     - Concatenates tensor sequence along specified dimension
-    - ``rm.cat([x, y], dim=0)``
+    - ``adnn.cat([x, y], dim=0)``
   * - ``stack``
     - Stacks tensor sequence along a new dimension
-    - ``rm.stack([x, y], dim=0)``
+    - ``adnn.stack([x, y], dim=0)``
   * - ``vstack``
     - Vertically stacks tensors, 1D tensors as rows, multi-dimensional along axis 0
-    - ``rm.vstack([x, y])``
+    - ``adnn.vstack([x, y])``
   * - ``hstack``
     - Horizontally stacks tensors, 1D tensors concatenated, multi-dimensional along axis 1
-    - ``rm.hstack([x, y])``
+    - ``adnn.hstack([x, y])``
   * - ``split``
     - Splits tensor into chunks along specified dimension (by chunk size)
-    - ``rm.split(x, 2, dim=0)`` or ``rm.split(x, [2, 3], dim=0)``
+    - ``adnn.split(x, 2, dim=0)`` or ``adnn.split(x, [2, 3], dim=0)``
   * - ``tensor_split``
     - Splits tensor into chunks along specified dimension (by number of sections or indices)
-    - ``rm.tensor_split(x, 3, dim=0)`` or ``rm.tensor_split(x, [2, 4], dim=0)``
+    - ``adnn.tensor_split(x, 3, dim=0)`` or ``adnn.tensor_split(x, [2, 4], dim=0)``
   * - ``vsplit``
     - Vertically splits tensor (along dimension 0), splits tensor into multiple subtensors
-    - ``rm.vsplit(x, 3)`` or ``rm.vsplit(x, [2, 4])``
+    - ``adnn.vsplit(x, 3)`` or ``adnn.vsplit(x, [2, 4])``
   * - ``hsplit``
     - Horizontally splits tensor (along dimension 1), splits tensor into multiple subtensors
-    - ``rm.hsplit(x, 2)`` or ``rm.hsplit(x, [1, 3])``
+    - ``adnn.hsplit(x, 2)`` or ``adnn.hsplit(x, [1, 3])``
   * - ``dsplit``
     - Depth splits tensor (along dimension 2), splits 3D+ tensor into multiple subtensors
-    - ``rm.dsplit(x, 3)`` or ``rm.dsplit(x, [2, 4])``
+    - ``adnn.dsplit(x, 3)`` or ``adnn.dsplit(x, [2, 4])``
   * - ``dstack``
     - Depth stacks tensors along dimension 2 (1D/2D tensors will be reshaped first)
-    - ``rm.dstack([x, y])``
+    - ``adnn.dstack([x, y])``
 
 Tensor Type Conversion
 ----------------------
 
-Riemann provides various functions for tensor type conversion, including data type conversion and device switching.
+adnn provides various functions for tensor type conversion, including data type conversion and device switching.
 
 **Data Type Conversion Functions**
 
@@ -2349,13 +2349,13 @@ Riemann provides various functions for tensor type conversion, including data ty
     - Example
   * - ``type``
     - Convert tensor to specified data type
-    - ``x.type(rm.float64)``
+    - ``x.type(adnn.float64)``
   * - ``type_as``
     - Convert tensor to the same data type as another tensor
     - ``x.type_as(y)``
   * - ``to``
     - General conversion function, can convert data type and device
-    - ``x.to(rm.float32)`` or ``x.to('cuda')``
+    - ``x.to(adnn.float32)`` or ``x.to('cuda')``
   * - ``bool``
     - Convert tensor to boolean type
     - ``x.bool()``
@@ -2415,7 +2415,7 @@ Riemann provides various functions for tensor type conversion, including data ty
     - None
   * - ``dtype``
     - dtype
-    - Target data type, can be Python type, NumPy dtype, string or Riemann dtype
+    - Target data type, can be Python type, NumPy dtype, string or adnn dtype
     - None
   * - ``non_blocking``
     - bool
@@ -2430,30 +2430,30 @@ Riemann provides various functions for tensor type conversion, including data ty
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
 
     # Convert data type
-    x = rm.tensor([1.0, 2.0, 3.0], dtype=rm.float32)
-    y = x.to(rm.float64)
+    x = adnn.tensor([1.0, 2.0, 3.0], dtype=adnn.float32)
+    y = x.to(adnn.float64)
     print(f"Converted dtype: {y.dtype}")
 
     # Convert device
-    x = rm.tensor([1.0, 2.0, 3.0], device='cpu')
+    x = adnn.tensor([1.0, 2.0, 3.0], device='cpu')
     y = x.to('cuda')
     print(f"Converted device: {y.device}")
 
     # Convert both dtype and device
-    x = rm.tensor([1.0, 2.0, 3.0], dtype=rm.float32, device='cpu')
-    y = x.to(rm.float64, device='cuda')
+    x = adnn.tensor([1.0, 2.0, 3.0], dtype=adnn.float32, device='cpu')
+    y = x.to(adnn.float64, device='cuda')
     print(f"Converted dtype: {y.dtype}, device: {y.device}")
 
     # Use keyword arguments
-    x = rm.tensor([1.0, 2.0, 3.0])
-    y = x.to(dtype=rm.float64, device='cuda')
+    x = adnn.tensor([1.0, 2.0, 3.0])
+    y = x.to(dtype=adnn.float64, device='cuda')
 
     # Copy dtype and device from another tensor
-    x = rm.tensor([1.0, 2.0, 3.0], dtype=rm.float64, device='cuda')
-    y = rm.tensor([4.0, 5.0, 6.0])
+    x = adnn.tensor([1.0, 2.0, 3.0], dtype=adnn.float64, device='cuda')
+    y = adnn.tensor([4.0, 5.0, 6.0])
     z = y.to(x)
     print(f"Copied from x: dtype={z.dtype}, device={z.device}")
 
@@ -2461,25 +2461,25 @@ Riemann provides various functions for tensor type conversion, including data ty
     y = x.to(copy=True)
 
     # Positional arguments: device and dtype may appear in either order
-    base = rm.tensor([1.0, 2.0, 3.0], dtype=rm.float32, device='cpu')
-    y1 = base.to('cuda:0', rm.float64)
-    y2 = base.to(rm.float64, 'cuda:0')
+    base = adnn.tensor([1.0, 2.0, 3.0], dtype=adnn.float32, device='cpu')
+    y1 = base.to('cuda:0', adnn.float64)
+    y2 = base.to(adnn.float64, 'cuda:0')
 
     # device may also be an integer index or a Device object
     y3 = base.to(0)
-    y4 = base.to(rm.cuda.Device('cuda:0'))
+    y4 = base.to(adnn.cuda.Device('cuda:0'))
 
     # If neither dtype nor device changes and copy=False, the tensor itself is returned
-    assert base.to('cpu', rm.float32) is base
+    assert base.to('cpu', adnn.float32) is base
 
 **non_blocking Parameter Usage Example**
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
 
     # Create tensor on CPU
-    x = rm.tensor([1.0, 2.0, 3.0], device='cpu')
+    x = adnn.tensor([1.0, 2.0, 3.0], device='cpu')
 
     # Asynchronous transfer to GPU: with non_blocking=True the copy is queued on
     # the CUDA stream and the call returns early
@@ -2494,7 +2494,7 @@ Riemann provides various functions for tensor type conversion, including data ty
     gpu_result = y * 2
 
     # Synchronize before host-side reads (numpy()/asnumpy) or cross-stream use
-    rm.cuda.synchronize()
+    adnn.cuda.synchronize()
 
     # non_blocking=False (default) returns only after the copy has completed
     z = x.to('cuda', non_blocking=False)
@@ -2504,10 +2504,10 @@ Riemann provides various functions for tensor type conversion, including data ty
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
 
     # Create an integer tensor
-    x = rm.tensor([1, 2, 3], dtype=rm.int32)
+    x = adnn.tensor([1, 2, 3], dtype=adnn.int32)
     print("Original tensor:", x)
     print("Original data type:", x.dtype)
     print("Original device:", x.device)
@@ -2528,12 +2528,12 @@ Riemann provides various functions for tensor type conversion, including data ty
 
     # 2. Using to function for conversion
     print("\n2. Using to function for conversion:")
-    x_to_float = x.to(rm.float32)
+    x_to_float = x.to(adnn.float32)
     print("Using to convert to float32:", x_to_float.dtype)
 
     # 3. Complex number related conversions
     print("\n3. Complex number related conversions:")
-    z = rm.tensor([1+2j, 3+4j], dtype=rm.complex64)
+    z = adnn.tensor([1+2j, 3+4j], dtype=adnn.complex64)
     print("Complex tensor:", z)
     print("Real part:", z.real)
     print("Imaginary part:", z.imag)
@@ -2541,7 +2541,7 @@ Riemann provides various functions for tensor type conversion, including data ty
 
     # 4. Device switching (if CUDA is available)
     print("\n4. Device switching:")
-    if rm.cuda.is_available():
+    if adnn.cuda.is_available():
         x_cuda = x.cuda()
         print("Move to CUDA device:", x_cuda.device)
         
@@ -2579,7 +2579,7 @@ To enable automatic differentiation, set ``requires_grad=True`` when creating a 
 
 .. code-block:: python
 
-    x = rm.tensor([1.0, 2.0, 3.0], requires_grad=True)
+    x = adnn.tensor([1.0, 2.0, 3.0], requires_grad=True)
     y = x * 2
     z = y.sum()
     
@@ -2594,10 +2594,10 @@ You can disable gradient tracking for performance when you don't need gradients:
 
 .. code-block:: python
 
-    x = rm.tensor([1.0, 2.0, 3.0], requires_grad=True)
+    x = adnn.tensor([1.0, 2.0, 3.0], requires_grad=True)
     
     # Method 1: Using no_grad context
-    with rm.no_grad():
+    with adnn.no_grad():
         y = x * 2  # No gradient tracking for this operation
     
     # Method 2: Using requires_grad_
@@ -2607,58 +2607,58 @@ You can disable gradient tracking for performance when you don't need gradients:
 Gradient Context Management
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Riemann provides various gradient context management tools to control gradient tracking behavior within specific code blocks. These tools can be used with `with` statements or decorators.
+adnn provides various gradient context management tools to control gradient tracking behavior within specific code blocks. These tools can be used with `with` statements or decorators.
 
 **Using with Statements for Gradient Context Control**
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
 
     # Create tensor with gradient tracking
-    x = rm.tensor([1.0, 2.0, 3.0], requires_grad=True)
+    x = adnn.tensor([1.0, 2.0, 3.0], requires_grad=True)
 
     # 1. Using no_grad() to disable gradient tracking
     print("\n1. Using no_grad() to disable gradient tracking:")
-    with rm.no_grad():
+    with adnn.no_grad():
         y = x * 2
         print("y.requires_grad:", y.requires_grad)  # False
 
     # 2. Using enable_grad() to enable gradient tracking
     print("\n2. Using enable_grad() to enable gradient tracking:")
-    with rm.no_grad():
+    with adnn.no_grad():
         # In this context, gradient tracking is disabled by default
         z = x + 1
         print("z.requires_grad:", z.requires_grad)  # False
         
         # But we can enable gradient tracking internally
-        with rm.enable_grad():
+        with adnn.enable_grad():
             w = x * 3
             print("w.requires_grad:", w.requires_grad)  # True
 
     # 3. Using set_grad_enabled() to manually set gradient tracking state
     print("\n3. Using set_grad_enabled() to manually set gradient tracking state:")
-    with rm.set_grad_enabled(True):
+    with adnn.set_grad_enabled(True):
         a = x * 4
         print("a.requires_grad:", a.requires_grad)  # True
     
-    with rm.set_grad_enabled(False):
+    with adnn.set_grad_enabled(False):
         b = x * 5
         print("b.requires_grad:", b.requires_grad)  # False
 
 **Using Decorators for Gradient Context Control**
 
-In addition to `with` statements, Riemann also provides gradient context management tools in the form of decorators, which control gradient tracking behavior for entire functions.
+In addition to `with` statements, adnn also provides gradient context management tools in the form of decorators, which control gradient tracking behavior for entire functions.
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
 
     # Create tensor with gradient tracking
-    x = rm.tensor([1.0, 2.0, 3.0], requires_grad=True)
+    x = adnn.tensor([1.0, 2.0, 3.0], requires_grad=True)
 
     # Using @no_grad decorator to disable gradient tracking in the function
-    @rm.no_grad
+    @adnn.no_grad
     def inference_fn(tensor):
         """Inference function, no gradient tracking needed"""
         result = tensor * 2 + 1
@@ -2666,7 +2666,7 @@ In addition to `with` statements, Riemann also provides gradient context managem
         return result
 
     # Using @enable_grad decorator to enable gradient tracking in the function
-    @rm.enable_grad
+    @adnn.enable_grad
     def training_fn(tensor):
         """Training function, gradient tracking needed"""
         result = tensor * 3 + 2
@@ -2705,9 +2705,9 @@ Integer indexing accesses the element at a specific position; for multi-dimensio
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
 
-    x = rm.tensor([[1, 2, 3], [4, 5, 6], [7, 8, 9]])
+    x = adnn.tensor([[1, 2, 3], [4, 5, 6], [7, 8, 9]])
 
     print(x[0, 0])    # tensor(1): a 0-d tensor
     print(x[1, 2])    # tensor(6)
@@ -2721,7 +2721,7 @@ Slices use the ``start:end:step`` form, where ``end`` is exclusive and ``step`` 
 
 .. code-block:: python
 
-    x = rm.tensor([[1, 2, 3], [4, 5, 6], [7, 8, 9]])
+    x = adnn.tensor([[1, 2, 3], [4, 5, 6], [7, 8, 9]])
 
     print(x[:, 0])      # tensor([1, 4, 7]): column 0 of every row
     print(x[1:, 1:])    # tensor([[5, 6], [8, 9]])
@@ -2734,11 +2734,11 @@ Integer arrays (``TN`` or integer-typed ``numpy.ndarray``) follow NumPy's fancy 
 
 .. code-block:: python
 
-    x = rm.tensor([[1, 2, 3], [4, 5, 6], [7, 8, 9]])
+    x = adnn.tensor([[1, 2, 3], [4, 5, 6], [7, 8, 9]])
 
-    idx = rm.tensor([0, 1, 2])
+    idx = adnn.tensor([0, 1, 2])
     print(x[idx, idx])            # tensor([1, 5, 9]): diagonal elements
-    print(x[rm.tensor([2, 0])])   # tensor([[7, 8, 9], [1, 2, 3]]): reorder rows
+    print(x[adnn.tensor([2, 0])])   # tensor([[7, 8, 9], [1, 2, 3]]): reorder rows
 
 **4. Boolean Indexing**
 
@@ -2746,7 +2746,7 @@ Boolean indexing uses a boolean tensor with the same shape as a mask and returns
 
 .. code-block:: python
 
-    x = rm.tensor([[1, 2, 3], [4, 5, 6], [7, 8, 9]])
+    x = adnn.tensor([[1, 2, 3], [4, 5, 6], [7, 8, 9]])
 
     mask = x > 5
     print(mask)
@@ -2758,7 +2758,7 @@ A single index expression may combine integers, slices, integer arrays, boolean 
 
 .. code-block:: python
 
-    y = rm.tensor([[[1, 2], [3, 4]], [[5, 6], [7, 8]]])
+    y = adnn.tensor([[[1, 2], [3, 4]], [[5, 6], [7, 8]]])
 
     print(y[0, 1:])      # tensor([[3, 4]]): second row of block 0
     print(y[..., 0])     # tensor([[1, 3], [5, 7]]): column 0 of every matrix
@@ -2797,7 +2797,7 @@ The difference between a view and a copy is whether the underlying data is share
 
 .. code-block:: python
 
-    x = rm.tensor([[1., 2., 3.], [4., 5., 6.], [7., 8., 9.]])
+    x = adnn.tensor([[1., 2., 3.], [4., 5., 6.], [7., 8., 9.]])
 
     y = x[0:2]     # slice: view
     z = x[[0, 2]]  # integer array: copy
@@ -2819,20 +2819,20 @@ Practical advice:
 
 ``gather`` is the function form of "reading by index" and matches the semantics of ``torch.gather``: along the given dimension ``dim``, elements are selected position by position with an ``index`` of the same shape as the output.
 
-Riemann provides two equivalent spellings:
+adnn provides two equivalent spellings:
 
 .. code-block:: python
 
-    riemann.gather(input, dim, index)   # module-level function
+    adnn.gather(input, dim, index)   # module-level function
     input.gather(dim, index)            # TN method
 
 **Parameters**
 
-- ``input``: source tensor (``riemann.TN``) to read from;
+- ``input``: source tensor (``adnn.TN``) to read from;
 - ``dim``: dimension to gather along, negative values are accepted (``-1`` means the last dimension);
-- ``index``: index tensor (``riemann.TN``) whose number of dimensions must equal that of ``input``; dtypes other than int64 are converted to int64 automatically; the result has exactly the shape of ``index``;
+- ``index``: index tensor (``adnn.TN``) whose number of dimensions must equal that of ``input``; dtypes other than int64 are converted to int64 automatically; the result has exactly the shape of ``index``;
 - ``sparse_grad``: whether to produce a sparse gradient; only ``False`` is supported in the current version, ``True`` raises ``NotImplementedError``;
-- ``out``: optional output tensor whose shape, dtype and device must match the result; only the module-level ``riemann.gather`` provides it, and automatic differentiation is not supported when ``out`` is used.
+- ``out``: optional output tensor whose shape, dtype and device must match the result; only the module-level ``adnn.gather`` provides it, and automatic differentiation is not supported when ``out`` is used.
 
 **Behavior**
 
@@ -2849,14 +2849,14 @@ where the ``dim``-th subscript is given by the value of ``index`` at that positi
 
 .. code-block:: python
 
-    input = rm.tensor([[1, 2, 3], [4, 5, 6], [7, 8, 9]])
-    index = rm.tensor([[0, 1], [1, 2]], dtype=rm.int64)
+    input = adnn.tensor([[1, 2, 3], [4, 5, 6], [7, 8, 9]])
+    index = adnn.tensor([[0, 1], [1, 2]], dtype=adnn.int64)
 
     print(input.gather(0, index))
     # tensor([[1, 5],
     #         [4, 8]])
 
-    print(rm.gather(input, 1, index))
+    print(adnn.gather(input, 1, index))
     # tensor([[1, 2],
     #         [5, 6]])
 
@@ -2872,10 +2872,10 @@ where the ``dim``-th subscript is given by the value of ``index`` at that positi
 
 .. code-block:: python
 
-    input = rm.tensor([[1., 2., 3.], [4., 5., 6.], [7., 8., 9.]], requires_grad=True)
-    index = rm.tensor([[0, 1], [1, 2]], dtype=rm.int64)
+    input = adnn.tensor([[1., 2., 3.], [4., 5., 6.], [7., 8., 9.]], requires_grad=True)
+    index = adnn.tensor([[0, 1], [1, 2]], dtype=adnn.int64)
 
-    out = rm.gather(input, 1, index)
+    out = adnn.gather(input, 1, index)
     out.sum().backward()
 
     print(input.grad)
@@ -2885,7 +2885,7 @@ where the ``dim``-th subscript is given by the value of ``index`` at that positi
 
 **More Selection Functions: index_select, masked_select and take**
 
-Besides ``gather``, Riemann provides three specialized read functions that mirror the corresponding PyTorch interfaces. They are all implemented on top of ``x[idx]`` and therefore share the same indexing rules and support automatic differentiation.
+Besides ``gather``, adnn provides three specialized read functions that mirror the corresponding PyTorch interfaces. They are all implemented on top of ``x[idx]`` and therefore share the same indexing rules and support automatic differentiation.
 
 .. list-table:: More Read Functions
   :widths: 18 42 40
@@ -2910,14 +2910,14 @@ Besides ``gather``, Riemann provides three specialized read functions that mirro
 
 .. code-block:: python
 
-    input = rm.tensor([[1, 2, 3], [4, 5, 6]])
-    index = rm.tensor([1, 0], dtype=rm.int64)
+    input = adnn.tensor([[1, 2, 3], [4, 5, 6]])
+    index = adnn.tensor([1, 0], dtype=adnn.int64)
 
-    print(rm.index_select(input, 0, index))
+    print(adnn.index_select(input, 0, index))
     # tensor([[4, 5, 6],
     #         [1, 2, 3]])
 
-    print(input.index_select(1, rm.tensor([2, 0], dtype=rm.int64)))
+    print(input.index_select(1, adnn.tensor([2, 0], dtype=adnn.int64)))
     # tensor([[3, 1],
     #         [6, 4]])
 
@@ -2929,10 +2929,10 @@ Gradients are scattered back to the selected positions, and a position selected 
 
 .. code-block:: python
 
-    input = rm.tensor([[1., -2., 3.], [-4., 5., -6.]])
+    input = adnn.tensor([[1., -2., 3.], [-4., 5., -6.]])
     mask = input > 0
 
-    print(rm.masked_select(input, mask))   # tensor([1., 3., 5.])
+    print(adnn.masked_select(input, mask))   # tensor([1., 3., 5.])
 
 Gradients flow only to the selected positions; unselected positions receive a zero gradient.
 
@@ -2942,13 +2942,13 @@ Gradients flow only to the selected positions; unselected positions receive a ze
 
 .. code-block:: python
 
-    input = rm.tensor([[1., 2.], [3., 4.]])
+    input = adnn.tensor([[1., 2.], [3., 4.]])
 
-    print(rm.take(input, rm.tensor([[3, 0], [1, 2]], dtype=rm.int64)))
+    print(adnn.take(input, adnn.tensor([[3, 0], [1, 2]], dtype=adnn.int64)))
     # tensor([[4., 1.],
     #         [2., 3.]])
 
-    print(rm.take(input, rm.tensor(2, dtype=rm.int64)))   # tensor(3.)
+    print(adnn.take(input, adnn.tensor(2, dtype=adnn.int64)))   # tensor(3.)
 
 Gradients are routed through flatten + integer-array indexing, so repeated indices accumulate gradients on the original positions.
 
@@ -2958,22 +2958,22 @@ The result of ``x[idx]`` can take part in automatic differentiation whether it i
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
 
     # Integer array indexing: copy
-    a = rm.tensor([1., 2., 3.], requires_grad=True)
+    a = adnn.tensor([1., 2., 3.], requires_grad=True)
     b = a[[0, 2]]
     (b * b).sum().backward()
     print(a.grad)   # tensor([2., 0., 6.]): only the selected positions have gradients
 
     # Repeated index: gradients accumulate
-    a = rm.tensor([1., 2., 3.], requires_grad=True)
+    a = adnn.tensor([1., 2., 3.], requires_grad=True)
     b = a[[1, 1]]
     (b * b).sum().backward()
     print(a.grad)   # tensor([0., 8., 0.])
 
     # Slice indexing: view
-    a = rm.tensor([[1., 2., 3.], [4., 5., 6.]], requires_grad=True)
+    a = adnn.tensor([[1., 2., 3.], [4., 5., 6.]], requires_grad=True)
     b = a[:, 1]
     (b * 2).sum().backward()
     print(a.grad)
@@ -2981,7 +2981,7 @@ The result of ``x[idx]`` can take part in automatic differentiation whether it i
     #         [0., 2., 0.]])
 
     # Boolean mask: copy
-    a = rm.tensor([[1., 2., 3.], [4., 5., 6.]], requires_grad=True)
+    a = adnn.tensor([[1., 2., 3.], [4., 5., 6.]], requires_grad=True)
     b = a[a > 3]
     (b * 10).sum().backward()
     print(a.grad)
@@ -3042,7 +3042,7 @@ Write operations are grouped by how the target positions are specified. Non-in-p
 **Parameters**
 
 - ``indices``: NumPy-style index expression supporting integers, slices, integer arrays, boolean masks and tuples thereof, with exactly the same rules as "Reading by Index";
-- ``val``: right-hand value, which may be a scalar, a ``riemann.TN`` or an object convertible to ``TN``; its shape must match the selected region (NumPy broadcasting applies when possible).
+- ``val``: right-hand value, which may be a scalar, a ``adnn.TN`` or an object convertible to ``TN``; its shape must match the selected region (NumPy broadcasting applies when possible).
 
 **Behavior**
 
@@ -3052,9 +3052,9 @@ Write operations are grouped by how the target positions are specified. Non-in-p
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
 
-    x = rm.tensor([[1., 2., 3.], [4., 5., 6.], [7., 8., 9.]])
+    x = adnn.tensor([[1., 2., 3.], [4., 5., 6.], [7., 8., 9.]])
 
     # Single position: setat returns a new tensor, x itself is unchanged
     print(x.setat((0, 1), 99.))
@@ -3063,15 +3063,15 @@ Write operations are grouped by how the target positions are specified. Non-in-p
     #         [ 7.,  8.,  9.]])
 
     # Slice region: set rows 0~1 and columns 1~2 to zero
-    print(x.setat((slice(0, 2), slice(1, 3)), rm.zeros((2, 2))))
+    print(x.setat((slice(0, 2), slice(1, 3)), adnn.zeros((2, 2))))
     # tensor([[1., 0., 0.],
     #         [4., 0., 0.],
     #         [7., 8., 9.]])
 
     # Duplicate indices: setat overwrites while addat accumulates
-    b = rm.tensor([1., 2., 3.])
-    print(b.setat([1, 1], rm.tensor([10., 20.])))  # tensor([ 1., 20.,  3.])
-    print(b.addat([1, 1], rm.tensor([10., 20.])))  # tensor([ 1., 32.,  3.])
+    b = adnn.tensor([1., 2., 3.])
+    print(b.setat([1, 1], adnn.tensor([10., 20.])))  # tensor([ 1., 20.,  3.])
+    print(b.addat([1, 1], adnn.tensor([10., 20.])))  # tensor([ 1., 32.,  3.])
 
 **Use cases**
 
@@ -3081,7 +3081,7 @@ Write operations are grouped by how the target positions are specified. Non-in-p
 
 **2. The scatter Family**
 
-The ``scatter`` family writes values from ``src`` into positions selected by ``index`` along ``dim``, making it useful for batched writes by class, group, or position. Its indexing semantics match PyTorch's ``scatter``/``scatter_add``/``scatter_reduce``. The examples below use ``TN`` methods; module-level functions such as ``rm.scatter(input, ...)`` have the same semantics:
+The ``scatter`` family writes values from ``src`` into positions selected by ``index`` along ``dim``, making it useful for batched writes by class, group, or position. Its indexing semantics match PyTorch's ``scatter``/``scatter_add``/``scatter_reduce``. The examples below use ``TN`` methods; module-level functions such as ``adnn.scatter(input, ...)`` have the same semantics:
 
 .. code-block:: python
 
@@ -3145,11 +3145,11 @@ The following example shows how the same ``index`` maps source values differentl
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
 
-    base = rm.zeros((3, 3))
-    index = rm.tensor([[2, 0], [1, 2]], dtype=rm.int64)
-    src = rm.tensor([[10., 20.], [30., 40.]])
+    base = adnn.zeros((3, 3))
+    index = adnn.tensor([[2, 0], [1, 2]], dtype=adnn.int64)
+    src = adnn.tensor([[10., 20.], [30., 40.]])
 
     result = base.scatter(1, index, src)
     # src[0, 0] -> result[0, 2], src[0, 1] -> result[0, 0]
@@ -3176,9 +3176,9 @@ Multiple source elements may map to the same target. In that case, ``scatter`` l
 
 .. code-block:: python
 
-    base = rm.zeros((2, 4))
-    index = rm.tensor([[1, 1, 3], [0, 2, 0]], dtype=rm.int64)
-    src = rm.tensor([[1., 2., 3.], [4., 5., 6.]])
+    base = adnn.zeros((2, 4))
+    index = adnn.tensor([[1, 1, 3], [0, 2, 0]], dtype=adnn.int64)
+    src = adnn.tensor([[1., 2., 3.], [4., 5., 6.]])
 
     # In row 0, both 1 and 2 target column 1, so the last value 2 wins;
     # in row 1, both 4 and 6 target column 0, so the last value 6 wins
@@ -3208,9 +3208,9 @@ In the following 1-D example, both ``src[0]`` and ``src[1]`` target position 1, 
 
 .. code-block:: python
 
-    base = rm.tensor([1., 1., 5., 7.])
-    index = rm.tensor([1, 1, 3], dtype=rm.int64)
-    src = rm.tensor([2., 6., 10.])
+    base = adnn.tensor([1., 1., 5., 7.])
+    index = adnn.tensor([1, 1, 3], dtype=adnn.int64)
+    src = adnn.tensor([2., 6., 10.])
 
     for reduce in ("sum", "prod", "mean", "amax", "amin"):
         result = base.scatter_reduce(0, index, src, reduce)
@@ -3288,7 +3288,7 @@ The following interfaces match their PyTorch non-in-place counterparts. They ret
 
 .. code-block:: python
 
-    x0 = rm.tensor([1., 2., 3.], requires_grad=True)
+    x0 = adnn.tensor([1., 2., 3.], requires_grad=True)
     x = x0.clone()      # non-leaf tensor, in-place writes are allowed
 
     x[1] = 10.          # equivalent to x.setat_(1, 10.)
@@ -3307,11 +3307,11 @@ Note the duplicate-index subtlety of ``setat``: the forward pass keeps only the 
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
 
     # setat: overwritten positions get zero gradient, the value gets one gradient per write
-    base = rm.tensor([[1., 2.], [3., 4.]], requires_grad=True)
-    val = rm.tensor([10., 20.], requires_grad=True)
+    base = adnn.tensor([[1., 2.], [3., 4.]], requires_grad=True)
+    val = adnn.tensor([10., 20.], requires_grad=True)
     out = base.setat(([0, 1], [0, 1]), val)   # writes (0,0) and (1,1)
     (out * 2).sum().backward()
     print(base.grad)
@@ -3322,9 +3322,9 @@ Note the duplicate-index subtlety of ``setat``: the forward pass keeps only the 
 .. code-block:: python
 
     # scatter: gradients of the value flow back element by element, overwritten positions of the base get zero
-    base = rm.zeros((2, 3), requires_grad=True)
-    index = rm.tensor([[0, 1], [1, 0]], dtype=rm.int64)
-    src = rm.tensor([[1., 2.], [3., 4.]], requires_grad=True)
+    base = adnn.zeros((2, 3), requires_grad=True)
+    index = adnn.tensor([[0, 1], [1, 0]], dtype=adnn.int64)
+    src = adnn.tensor([[1., 2.], [3., 4.]], requires_grad=True)
 
     out = base.scatter(1, index, src)
     out.sum().backward()
@@ -3338,9 +3338,9 @@ Note the duplicate-index subtlety of ``setat``: the forward pass keeps only the 
 .. code-block:: python
 
     # scatter_add: original values still take part in the computation, so every position keeps its gradient
-    base = rm.ones((2, 3), requires_grad=True)
-    index = rm.tensor([[0, 0], [0, 0]], dtype=rm.int64)   # duplicate indices
-    src = rm.tensor([[1., 2.], [3., 4.]], requires_grad=True)
+    base = adnn.ones((2, 3), requires_grad=True)
+    index = adnn.tensor([[0, 0], [0, 0]], dtype=adnn.int64)   # duplicate indices
+    src = adnn.tensor([[1., 2.], [3., 4.]], requires_grad=True)
 
     out = base.scatter_add(1, index, src)
     out.sum().backward()
@@ -3354,8 +3354,8 @@ Note the duplicate-index subtlety of ``setat``: the forward pass keeps only the 
 .. code-block:: python
 
     # Gradients also work with the in-place x[idx] = val syntax
-    x0 = rm.tensor([1., 2., 3.], requires_grad=True)
-    y = rm.tensor([5., 6.], requires_grad=True)
+    x0 = adnn.tensor([1., 2., 3.], requires_grad=True)
+    y = adnn.tensor([5., 6.], requires_grad=True)
 
     x = x0.clone()
     x[[0, 2]] = y
@@ -3367,7 +3367,7 @@ Note the duplicate-index subtlety of ``setat``: the forward pass keeps only the 
 Summary of Indexing Functions
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-The table below summarizes Riemann's indexing functions. The "In-place" column lists the corresponding in-place version and the "Gradients" column states whether the non-in-place version supports automatic differentiation.
+The table below summarizes adnn's indexing functions. The "In-place" column lists the corresponding in-place version and the "Gradients" column states whether the non-in-place version supports automatic differentiation.
 
 .. list-table:: Summary of Indexing Functions
   :widths: 16 34 14 36
@@ -3503,7 +3503,7 @@ In-place operations modify the tensor directly without creating a new tensor:
 
 .. code-block:: python
 
-    x = rm.tensor([1, 2, 3])
+    x = adnn.tensor([1, 2, 3])
     
     # In-place addition
     x += 1  # Same as x.add_(1)
@@ -3517,7 +3517,7 @@ In-place operations modify the tensor directly without creating a new tensor:
 In-place Operations Functions and Operators
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Riemann supports the following in-place operations functions and operators:
+adnn supports the following in-place operations functions and operators:
 
 .. list-table:: In-place Operations Functions and Operators
   :widths: 15 35 30 20
@@ -3637,17 +3637,17 @@ Riemann supports the following in-place operations functions and operators:
 
 .. code-block:: python
 
-    x = rm.tensor([[1., 2.], [3., 4.]])
-    rows = rm.tensor([0, 1], dtype=rm.int64)
-    cols = rm.tensor([1, 0], dtype=rm.int64)
+    x = adnn.tensor([[1., 2.], [3., 4.]])
+    rows = adnn.tensor([0, 1], dtype=adnn.int64)
+    cols = adnn.tensor([1, 0], dtype=adnn.int64)
 
     # Overwrite the selected positions
-    print(x.clone().index_put_((rows, cols), rm.tensor([10., 20.])))
+    print(x.clone().index_put_((rows, cols), adnn.tensor([10., 20.])))
     # tensor([[ 1., 10.],
     #         [20.,  4.]])
 
     # Accumulate a broadcast scalar onto the selected positions
-    print(x.clone().index_put_((rows, cols), rm.tensor(5.), accumulate=True))
+    print(x.clone().index_put_((rows, cols), adnn.tensor(5.), accumulate=True))
     # tensor([[1., 7.],
     #         [8., 4.]])
 
@@ -3695,11 +3695,11 @@ Here is an example of gradient tracking for in-place array assignment by index:
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
 
     # Create tensors with gradient tracking
-    x0 = rm.tensor([1.0, 2.0, 3.0], requires_grad=True)
-    y = rm.tensor([10.0, 20.0, 30.0], requires_grad=True)
+    x0 = adnn.tensor([1.0, 2.0, 3.0], requires_grad=True)
+    y = adnn.tensor([10.0, 20.0, 30.0], requires_grad=True)
 
     # Print original values
     print("Original values:")
@@ -3751,7 +3751,7 @@ Here is an example of gradient tracking for in-place array assignment by index:
 Diagonalization Operations
 --------------------------
 
-Riemann provides various diagonalization operation functions for handling tensor diagonal elements, triangular parts, etc. Here are the commonly used diagonalization operation functions:
+adnn provides various diagonalization operation functions for handling tensor diagonal elements, triangular parts, etc. Here are the commonly used diagonalization operation functions:
 
 **diagonal Function**
 
@@ -3759,24 +3759,24 @@ Extracts diagonal elements from the input tensor.
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
     
     # Create example tensor
-    x = rm.tensor([[1, 2, 3], [4, 5, 6], [7, 8, 9]])
+    x = adnn.tensor([[1, 2, 3], [4, 5, 6], [7, 8, 9]])
     print("Original tensor:")
     print(x)
     
     # Extract main diagonal
     print("\nMain diagonal:")
-    print(rm.diagonal(x))  # tensor([1, 5, 9])
+    print(adnn.diagonal(x))  # tensor([1, 5, 9])
     
     # Extract offset diagonal
     print("\nOffset diagonal (offset=1):")
-    print(rm.diagonal(x, offset=1))  # tensor([2, 6])
+    print(adnn.diagonal(x, offset=1))  # tensor([2, 6])
     
     # Extract negative offset diagonal
     print("\nNegative offset diagonal (offset=-1):")
-    print(rm.diagonal(x, offset=-1))  # tensor([4, 8])
+    print(adnn.diagonal(x, offset=-1))  # tensor([4, 8])
 
 **diag Function**
 
@@ -3784,21 +3784,21 @@ Extracts diagonal elements from a tensor or creates a diagonal matrix from a 1D 
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
     
     # Create diagonal matrix from 1D tensor
-    v = rm.tensor([1, 2, 3])
+    v = adnn.tensor([1, 2, 3])
     print("\nCreate diagonal matrix from 1D tensor:")
-    print(rm.diag(v))
+    print(adnn.diag(v))
     # Output:
     # tensor([[1, 0, 0],
     #         [0, 2, 0],
     #         [0, 0, 3]])
     
     # Extract diagonal elements from 2D tensor
-    x = rm.tensor([[1, 2, 3], [4, 5, 6], [7, 8, 9]])
+    x = adnn.tensor([[1, 2, 3], [4, 5, 6], [7, 8, 9]])
     print("\nExtract diagonal elements from 2D tensor:")
-    print(rm.diag(x))  # tensor([1, 5, 9])
+    print(adnn.diag(x))  # tensor([1, 5, 9])
 
 **batch_diag Function**
 
@@ -3806,16 +3806,16 @@ Generates batch diagonal matrices from batch 1D tensors.
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
     
     # Create batch 1D tensor
-    batch_v = rm.tensor([[1, 2], [3, 4]])
+    batch_v = adnn.tensor([[1, 2], [3, 4]])
     print("\nBatch 1D tensor:")
     print(batch_v)
     
     # Generate batch diagonal matrices
     print("\nBatch diagonal matrices:")
-    print(rm.batch_diag(batch_v))
+    print(adnn.batch_diag(batch_v))
     # Output:
     # tensor([[[1, 0],
     #          [0, 2]],
@@ -3829,16 +3829,16 @@ Fills the diagonal elements between specified dimensions with a given value, ret
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
     
     # Create example tensor
-    x = rm.tensor([[1, 2, 3], [4, 5, 6], [7, 8, 9]])
+    x = adnn.tensor([[1, 2, 3], [4, 5, 6], [7, 8, 9]])
     print("\nOriginal tensor:")
     print(x)
     
     # Fill main diagonal with 0
     print("\nFill main diagonal with 0:")
-    print(rm.fill_diagonal(x, 0))
+    print(adnn.fill_diagonal(x, 0))
     # Output:
     # tensor([[0, 2, 3],
     #         [4, 0, 6],
@@ -3846,7 +3846,7 @@ Fills the diagonal elements between specified dimensions with a given value, ret
     
     # Fill offset diagonal with 5
     print("\nFill offset diagonal with 5 (offset=1):")
-    print(rm.fill_diagonal(x, 5, offset=1))
+    print(adnn.fill_diagonal(x, 5, offset=1))
 
 **fill_diagonal_ Function**
 
@@ -3854,16 +3854,16 @@ In-place fills the diagonal elements between specified dimensions with a given v
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
     
     # Create example tensor
-    x = rm.tensor([[1, 2, 3], [4, 5, 6], [7, 8, 9]])
+    x = adnn.tensor([[1, 2, 3], [4, 5, 6], [7, 8, 9]])
     print("\nOriginal tensor:")
     print(x)
     
     # In-place fill main diagonal with 0
     print("\nIn-place fill main diagonal with 0:")
-    result = rm.fill_diagonal_(x, 0)
+    result = adnn.fill_diagonal_(x, 0)
     print(result)
     print("Is original tensor modified:")
     print(x)
@@ -3874,16 +3874,16 @@ Extracts the lower triangular part of the tensor (including the diagonal).
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
     
     # Create example tensor
-    x = rm.tensor([[1, 2, 3], [4, 5, 6], [7, 8, 9]])
+    x = adnn.tensor([[1, 2, 3], [4, 5, 6], [7, 8, 9]])
     print("\nOriginal tensor:")
     print(x)
     
     # Extract lower triangular part
     print("\nLower triangular part:")
-    print(rm.tril(x))
+    print(adnn.tril(x))
     # Output:
     # tensor([[1, 0, 0],
     #         [4, 5, 0],
@@ -3891,7 +3891,7 @@ Extracts the lower triangular part of the tensor (including the diagonal).
     
     # Extract offset lower triangular part
     print("\nOffset lower triangular part (diagonal=-1):")
-    print(rm.tril(x, diagonal=-1))
+    print(adnn.tril(x, diagonal=-1))
 
 **triu Function**
 
@@ -3899,16 +3899,16 @@ Extracts the upper triangular part of the tensor (including the diagonal).
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
     
     # Create example tensor
-    x = rm.tensor([[1, 2, 3], [4, 5, 6], [7, 8, 9]])
+    x = adnn.tensor([[1, 2, 3], [4, 5, 6], [7, 8, 9]])
     print("\nOriginal tensor:")
     print(x)
     
     # Extract upper triangular part
     print("\nUpper triangular part:")
-    print(rm.triu(x))
+    print(adnn.triu(x))
     # Output:
     # tensor([[1, 2, 3],
     #         [0, 5, 6],
@@ -3916,7 +3916,7 @@ Extracts the upper triangular part of the tensor (including the diagonal).
     
     # Extract offset upper triangular part
     print("\nOffset upper triangular part (diagonal=1):")
-    print(rm.triu(x, diagonal=1))
+    print(adnn.triu(x, diagonal=1))
 
 **Function Parameter Description**
 
@@ -3993,7 +3993,7 @@ Extracts the upper triangular part of the tensor (including the diagonal).
 Saving and Loading Tensors
 --------------------------
 
-Riemann provides PyTorch-compatible serialization functionality for saving and loading tensors, parameters, module states, and training checkpoints. These features use ZIP format for serialization, ensuring cross-platform compatibility and efficient storage.
+adnn provides PyTorch-compatible serialization functionality for saving and loading tensors, parameters, module states, and training checkpoints. These features use ZIP format for serialization, ensuring cross-platform compatibility and efficient storage.
 
 Basic Usage
 ~~~~~~~~~~~
@@ -4002,16 +4002,16 @@ Save and load a single tensor:
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
     
     # Create tensor
-    x = rm.tensor([1, 2, 3])
+    x = adnn.tensor([1, 2, 3])
     
     # Save to file
-    rm.save(x, 'tensor.pt')
+    adnn.save(x, 'tensor.pt')
     
     # Load from file
-    y = rm.load('tensor.pt')
+    y = adnn.load('tensor.pt')
     print(y)  # tensor([1, 2, 3])
 
 Saving Multi-dimensional Tensors
@@ -4022,16 +4022,16 @@ You can save tensors of any shape and dimension:
 .. code-block:: python
 
     # Create multi-dimensional tensors
-    matrix = rm.randn(3, 4)
-    tensor_3d = rm.randn(2, 3, 4)
+    matrix = adnn.randn(3, 4)
+    tensor_3d = adnn.randn(2, 3, 4)
     
     # Save multi-dimensional tensors
-    rm.save(matrix, 'matrix.pt')
-    rm.save(tensor_3d, 'tensor_3d.pt')
+    adnn.save(matrix, 'matrix.pt')
+    adnn.save(tensor_3d, 'tensor_3d.pt')
     
     # Load and verify
-    loaded_matrix = rm.load('matrix.pt')
-    loaded_tensor_3d = rm.load('tensor_3d.pt')
+    loaded_matrix = adnn.load('matrix.pt')
+    loaded_tensor_3d = adnn.load('tensor_3d.pt')
     
     print(f"Matrix shape: {loaded_matrix.shape}")  # (3, 4)
     print(f"3D tensor shape: {loaded_tensor_3d.shape}")  # (2, 3, 4)
@@ -4044,22 +4044,22 @@ When training deep learning models, you typically need to save the model's param
 .. code-block:: python
 
     # Create a simple neural network
-    model = rm.nn.Sequential(
-        rm.nn.Linear(10, 64),
-        rm.nn.ReLU(),
-        rm.nn.Linear(64, 10)
+    model = adnn.nn.Sequential(
+        adnn.nn.Linear(10, 64),
+        adnn.nn.ReLU(),
+        adnn.nn.Linear(64, 10)
     )
     
     # Save model state dict
-    rm.save(model.state_dict(), 'model_weights.pt')
+    adnn.save(model.state_dict(), 'model_weights.pt')
     
     # Create new model and load weights
-    new_model = rm.nn.Sequential(
-        rm.nn.Linear(10, 64),
-        rm.nn.ReLU(),
-        rm.nn.Linear(64, 10)
+    new_model = adnn.nn.Sequential(
+        adnn.nn.Linear(10, 64),
+        adnn.nn.ReLU(),
+        adnn.nn.Linear(64, 10)
     )
-    new_model.load_state_dict(rm.load('model_weights.pt'))
+    new_model.load_state_dict(adnn.load('model_weights.pt'))
 
 Saving Training Checkpoints
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -4069,8 +4069,8 @@ During training, you can save complete checkpoints containing model state, optim
 .. code-block:: python
 
     # Assume model training is in progress
-    model = rm.nn.Linear(10, 5)
-    optimizer = rm.optim.Adam(model.parameters(), lr=0.001)
+    model = adnn.nn.Linear(10, 5)
+    optimizer = adnn.optim.Adam(model.parameters(), lr=0.001)
     
     # Train for several epochs
     for epoch in range(10):
@@ -4084,10 +4084,10 @@ During training, you can save complete checkpoints containing model state, optim
         'optimizer_state_dict': optimizer.state_dict(),
         'loss': 0.5,  # Current loss value
     }
-    rm.save(checkpoint, 'checkpoint.pt')
+    adnn.save(checkpoint, 'checkpoint.pt')
     
     # Resume training from checkpoint
-    checkpoint = rm.load('checkpoint.pt')
+    checkpoint = adnn.load('checkpoint.pt')
     model.load_state_dict(checkpoint['model_state_dict'])
     optimizer.load_state_dict(checkpoint['optimizer_state_dict'])
     start_epoch = checkpoint['epoch'] + 1
@@ -4104,14 +4104,14 @@ When loading models between different devices (CPU/GPU), you can use the ``map_l
 
     # Load tensor saved on GPU to CPU
     # Assume training and saving on GPU
-    # rm.save(gpu_tensor, 'gpu_tensor.pt')
+    # adnn.save(gpu_tensor, 'gpu_tensor.pt')
     
     # Load on CPU
-    cpu_tensor = rm.load('gpu_tensor.pt', map_location='cpu')
+    cpu_tensor = adnn.load('gpu_tensor.pt', map_location='cpu')
     
     # Use dictionary for device mapping
     map_location = {'cuda:0': 'cpu', 'cuda:1': 'cpu'}
-    cpu_tensor = rm.load('model.pt', map_location=map_location)
+    cpu_tensor = adnn.load('model.pt', map_location=map_location)
 
 Saving Multiple Tensors
 ~~~~~~~~~~~~~~~~~~~~~~~
@@ -4121,9 +4121,9 @@ You can save multiple tensors in a single file:
 .. code-block:: python
 
     # Create multiple tensors
-    tensor_a = rm.randn(3, 3)
-    tensor_b = rm.randn(4, 4)
-    tensor_c = rm.tensor([1, 2, 3, 4, 5])
+    tensor_a = adnn.randn(3, 3)
+    tensor_b = adnn.randn(4, 4)
+    tensor_c = adnn.tensor([1, 2, 3, 4, 5])
     
     # Save as dictionary
     tensor_dict = {
@@ -4131,10 +4131,10 @@ You can save multiple tensors in a single file:
         'biases': tensor_b,
         'labels': tensor_c
     }
-    rm.save(tensor_dict, 'tensors.pt')
+    adnn.save(tensor_dict, 'tensors.pt')
     
     # Load and access individual tensors
-    loaded_dict = rm.load('tensors.pt')
+    loaded_dict = adnn.load('tensors.pt')
     weights = loaded_dict['weights']
     biases = loaded_dict['biases']
     labels = loaded_dict['labels']
@@ -4142,7 +4142,7 @@ You can save multiple tensors in a single file:
 Important Notes
 ~~~~~~~~~~~~~~~
 
-1. **File Format**: Riemann uses ZIP format for serialization, with file extensions typically being ``.pt`` or ``.pth``
+1. **File Format**: adnn uses ZIP format for serialization, with file extensions typically being ``.pt`` or ``.pth``
 
 2. **Compatibility**: The serialization format is compatible with PyTorch, and can load PyTorch-saved tensors (with some limitations)
 
@@ -4155,7 +4155,7 @@ Important Notes
 Einstein Summation Convention (einsum)
 --------------------------------------
 
-The Einstein summation convention is a concise notation for tensor operations in mathematics and physics. Riemann's ``einsum`` function leverages this convention to provide a unified, elegant, and powerful way to express various tensor operations.
+The Einstein summation convention is a concise notation for tensor operations in mathematics and physics. adnn's ``einsum`` function leverages this convention to provide a unified, elegant, and powerful way to express various tensor operations.
 
 **Core Concept**
 
@@ -4168,19 +4168,19 @@ For example, matrix multiplication :math:`C_{ik} = \sum_{j} A_{ij} B_{jk}` can b
 .. code-block:: python
 
     # Matrix multiplication
-    C = rm.einsum('ij,jk->ik', A, B)
+    C = adnn.einsum('ij,jk->ik', A, B)
 
     # Batch matrix multiplication
-    C = rm.einsum('bij,bjk->bik', A, B)
+    C = adnn.einsum('bij,bjk->bik', A, B)
 
     # Using ellipsis to support arbitrary batch dimensions
-    C = rm.einsum('...ij,...jk->...ik', A, B)
+    C = adnn.einsum('...ij,...jk->...ik', A, B)
 
     # Matrix trace
-    trace = rm.einsum('ii->', A)
+    trace = adnn.einsum('ii->', A)
 
     # Diagonal extraction
-    diag = rm.einsum('ii->i', A)
+    diag = adnn.einsum('ii->i', A)
 
 **Operations einsum Can Replace**
 
@@ -4234,26 +4234,26 @@ einsum can uniformly express various tensor operations:
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
 
     # Matrix multiplication
-    A = rm.tensor([[1, 2], [3, 4]])
-    B = rm.tensor([[5, 6], [7, 8]])
-    C = rm.einsum('ij,jk->ik', A, B)
+    A = adnn.tensor([[1, 2], [3, 4]])
+    B = adnn.tensor([[5, 6], [7, 8]])
+    C = adnn.einsum('ij,jk->ik', A, B)
 
     # Batch matrix multiplication
-    batch_A = rm.randn(2, 3, 4)
-    batch_B = rm.randn(2, 4, 5)
-    batch_C = rm.einsum('bij,bjk->bik', batch_A, batch_B)
+    batch_A = adnn.randn(2, 3, 4)
+    batch_B = adnn.randn(2, 4, 5)
+    batch_C = adnn.einsum('bij,bjk->bik', batch_A, batch_B)
 
     # Trace operation
-    trace = rm.einsum('ii->', A)
+    trace = adnn.einsum('ii->', A)
 
     # Vector operations
-    a = rm.tensor([1, 2, 3])
-    b = rm.tensor([4, 5, 6])
-    dot = rm.einsum('i,i->', a, b)  # Dot product
-    outer = rm.einsum('i,j->ij', a, b)  # Outer product
+    a = adnn.tensor([1, 2, 3])
+    b = adnn.tensor([4, 5, 6])
+    dot = adnn.einsum('i,i->', a, b)  # Dot product
+    outer = adnn.einsum('i,j->ij', a, b)  # Outer product
 
 **Detailed Documentation**
 

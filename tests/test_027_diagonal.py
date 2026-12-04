@@ -23,13 +23,13 @@ try:
     
     print(f"PyTorch预热完成，耗时: {time.time() - warmup_start:.4f}秒")
 except ImportError:
-    print("警告: 无法导入PyTorch，将只测试riemann的对角线操作函数")
+    print("警告: 无法导入PyTorch，将只测试adnn的对角线操作函数")
     TORCH_AVAILABLE = False
 
 # 添加项目根目录到Python路径
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..','src')))
 
-import riemann as rm
+import adnn
 
 # 定义颜色类用于美化输出
 class Colors:
@@ -344,36 +344,36 @@ class TestDiagonalFunctions(unittest.TestCase):
     def _test_diagonal_basic(self):
         """基本对角线提取子测试"""
         # 创建2D张量
-        x = rm.tensor([[1, 2], [3, 4]])
-        expected = rm.tensor([1, 4])
+        x = adnn.tensor([[1, 2], [3, 4]])
+        expected = adnn.tensor([1, 4])
         
         # 测试基本对角线提取
         case_name = "基本对角线提取-默认维度"
-        passed1 = run_test_case(case_name, stats, lambda: compare_values(rm.diagonal(x), expected, stats, case_name))
+        passed1 = run_test_case(case_name, stats, lambda: compare_values(adnn.diagonal(x), expected, stats, case_name))
         
         # 测试指定维度对角线提取
         case_name = "基本对角线提取-指定维度"
-        passed2 = run_test_case(case_name, stats, lambda: compare_values(rm.diagonal(x, dim1=0, dim2=1), expected, stats, case_name))
+        passed2 = run_test_case(case_name, stats, lambda: compare_values(adnn.diagonal(x, dim1=0, dim2=1), expected, stats, case_name))
         
         return passed1 and passed2
     
     def _test_diagonal_offset(self):
         """带偏移量的对角线提取子测试"""
         # 创建2D张量
-        x = rm.tensor([[1, 2, 3], [4, 5, 6], [7, 8, 9]])
+        x = adnn.tensor([[1, 2, 3], [4, 5, 6], [7, 8, 9]])
         
         # 测试正偏移
         case_name = "正偏移对角线"
-        passed1 = run_test_case(case_name, stats, lambda: compare_values(rm.diagonal(x, offset=1), rm.tensor([2, 6]), stats, case_name))
+        passed1 = run_test_case(case_name, stats, lambda: compare_values(adnn.diagonal(x, offset=1), adnn.tensor([2, 6]), stats, case_name))
         
         # 测试负偏移
         case_name = "负偏移对角线"
-        passed2 = run_test_case(case_name, stats, lambda: compare_values(rm.diagonal(x, offset=-1), rm.tensor([4, 8]), stats, case_name))
+        passed2 = run_test_case(case_name, stats, lambda: compare_values(adnn.diagonal(x, offset=-1), adnn.tensor([4, 8]), stats, case_name))
         
         # 测试异常偏移值处理
         case_name = "异常偏移值处理-中等"
         try:
-            result = rm.diagonal(x, offset=10)
+            result = adnn.diagonal(x, offset=10)
             # 对于超出范围的偏移，应该返回空张量或适当处理
             passed3 = len(result.shape) == 1 and result.shape[0] == 0
             stats.add_result(case_name, passed3)
@@ -389,10 +389,10 @@ class TestDiagonalFunctions(unittest.TestCase):
         case_name = "高维对角线"
         try:
             # 创建高维张量
-            x = rm.tensor(np.random.rand(2, 3, 4, 5))
+            x = adnn.tensor(np.random.rand(2, 3, 4, 5))
             
             # 测试不同维度组合
-            result = rm.diagonal(x, dim1=0, dim2=3)
+            result = adnn.diagonal(x, dim1=0, dim2=3)
             # 对于4维张量，对角线操作后应该是3维
             passed = len(result.shape) == 3
             stats.add_result(case_name, passed)
@@ -407,7 +407,7 @@ class TestDiagonalFunctions(unittest.TestCase):
         """极端偏移值处理子测试"""
         try:
             # 创建2D张量，使用不同维度大小以便更清晰地测试offset边界条件
-            x = rm.tensor([[1, 2, 3, 4], 
+            x = adnn.tensor([[1, 2, 3, 4], 
                           [5, 6, 7, 8],
                           [9, 10, 11, 12]])  # 3x4张量
             large_dim = 4
@@ -418,7 +418,7 @@ class TestDiagonalFunctions(unittest.TestCase):
             # 测试1: offset大于较小维度
             case_name = "极端偏移值-大于较小维度"
             try:
-                result1 = rm.diagonal(x, offset=large_dim)  # offset=4
+                result1 = adnn.diagonal(x, offset=large_dim)  # offset=4
                 expected_shape1 = (0,)  # 期望是1D空张量
                 passed1 = result1.shape == expected_shape1
                 stats.add_result(case_name, passed1)
@@ -430,7 +430,7 @@ class TestDiagonalFunctions(unittest.TestCase):
             # 测试2: offset为负值但绝对值大于较小维度
             case_name = "极端偏移值-负绝对值大于较小维度"
             try:
-                result2 = rm.diagonal(x, offset=-small_dim)  # offset=-3
+                result2 = adnn.diagonal(x, offset=-small_dim)  # offset=-3
                 expected_shape2 = (0,)  # 期望是空张量
                 passed2 = result2.shape == expected_shape2
                 stats.add_result(case_name, passed2)
@@ -442,7 +442,7 @@ class TestDiagonalFunctions(unittest.TestCase):
             # 测试3: 极端大的正offset值
             case_name = "极端偏移值-极大正值"
             try:
-                result3 = rm.diagonal(x, offset=1000)
+                result3 = adnn.diagonal(x, offset=1000)
                 expected_shape3 = (0,)  # 期望是空张量
                 passed3 = result3.shape == expected_shape3
                 stats.add_result(case_name, passed3)
@@ -454,7 +454,7 @@ class TestDiagonalFunctions(unittest.TestCase):
             # 测试4: 极端大的负offset值
             case_name = "极端偏移值-极大负值"
             try:
-                result4 = rm.diagonal(x, offset=-1000)
+                result4 = adnn.diagonal(x, offset=-1000)
                 expected_shape4 = (0,)  # 期望是空张量
                 passed4 = result4.shape == expected_shape4
                 stats.add_result(case_name, passed4)
@@ -491,16 +491,16 @@ class TestDiagonalFunctions(unittest.TestCase):
         case_name = "对角线梯度计算"
         try:
             # 创建浮点型张量，只有浮点型才能require_grad
-            x = rm.tensor([[1.0, 2.0], [3.0, 4.0]], requires_grad=True)
+            x = adnn.tensor([[1.0, 2.0], [3.0, 4.0]], requires_grad=True)
             
             # 计算对角线
-            y = rm.diagonal(x)
+            y = adnn.diagonal(x)
             
             # 求和并反向传播
             y.sum().backward()
             
             # 检查梯度
-            grad_expected = rm.tensor([[1.0, 0.0], [0.0, 1.0]])
+            grad_expected = adnn.tensor([[1.0, 0.0], [0.0, 1.0]])
             passed = x.grad is not None and np.array_equal(x.grad.detach().numpy(), grad_expected.detach().numpy())
             stats.add_result(case_name, passed)
             
@@ -519,13 +519,13 @@ class TestDiagonalFunctions(unittest.TestCase):
         test_cases = [
             {
                 'name': '1D对角矩阵',
-                'input': rm.tensor([1, 2, 3]),
-                'expected': rm.tensor([[1, 0, 0], [0, 2, 0], [0, 0, 3]])
+                'input': adnn.tensor([1, 2, 3]),
+                'expected': adnn.tensor([[1, 0, 0], [0, 2, 0], [0, 0, 3]])
             },
             {
                 'name': '2D对角线提取',
-                'input': rm.tensor([[1, 2], [3, 4]]),
-                'expected': rm.tensor([1, 4])
+                'input': adnn.tensor([[1, 2], [3, 4]]),
+                'expected': adnn.tensor([1, 4])
             }
         ]
         
@@ -538,7 +538,7 @@ class TestDiagonalFunctions(unittest.TestCase):
                 
                 try:
                     # 调用diag函数
-                    result = rm.diag(case['input'])
+                    result = adnn.diag(case['input'])
                     
                     # 检查结果
                     passed = np.array_equal(result.detach().numpy(), case['expected'].detach().numpy())
@@ -591,12 +591,12 @@ class TestDiagonalFunctions(unittest.TestCase):
         start_time = time.time()
         try:
             # 测试diag函数的梯度 - 使用浮点型张量
-            x = rm.tensor([1.0, 2.0, 3.0], requires_grad=True)
-            y = rm.diag(x).sum()
+            x = adnn.tensor([1.0, 2.0, 3.0], requires_grad=True)
+            y = adnn.diag(x).sum()
             y.backward()
             
             # 检查梯度
-            grad_expected = rm.tensor([1.0, 1.0, 1.0])
+            grad_expected = adnn.tensor([1.0, 1.0, 1.0])
             passed = x.grad is not None and np.array_equal(x.grad.detach().numpy(), grad_expected.detach().numpy())
             stats.add_result(case_name, passed)
             
@@ -624,31 +624,31 @@ class TestDiagonalFunctions(unittest.TestCase):
             {
                 'name': '标量填充',
                 'value': 5,
-                'expected': rm.tensor([[5, 0, 0], [0, 5, 0], [0, 0, 5]])
+                'expected': adnn.tensor([[5, 0, 0], [0, 5, 0], [0, 0, 5]])
             },
             {
                 'name': '张量填充',
-                'value': rm.tensor([1, 2, 3]),
-                'expected': rm.tensor([[1, 0, 0], [0, 2, 0], [0, 0, 3]])
+                'value': adnn.tensor([1, 2, 3]),
+                'expected': adnn.tensor([[1, 0, 0], [0, 2, 0], [0, 0, 3]])
             },
             {
                 'name': '列表填充',
                 'value': [6, 7, 8],
-                'expected': rm.tensor([[6, 0, 0], [0, 7, 0], [0, 0, 8]])
+                'expected': adnn.tensor([[6, 0, 0], [0, 7, 0], [0, 0, 8]])
             },
             {
                 'name': '元组填充',
                 'value': (9, 10, 11),
-                'expected': rm.tensor([[9, 0, 0], [0, 10, 0], [0, 0, 11]])
+                'expected': adnn.tensor([[9, 0, 0], [0, 10, 0], [0, 0, 11]])
             },
             {
                 'name': 'numpy数组填充',
                 'value': np.array([12, 13, 14]),
-                'expected': rm.tensor([[12, 0, 0], [0, 13, 0], [0, 0, 14]])
+                'expected': adnn.tensor([[12, 0, 0], [0, 13, 0], [0, 0, 14]])
             },
             {
                 'name': '填充值梯度测试',
-                'value': rm.tensor([1.0, 2.0, 3.0], requires_grad=True),
+                'value': adnn.tensor([1.0, 2.0, 3.0], requires_grad=True),
                 'expected': None,  # 梯度测试不需要预期值，只检查梯度
                 'is_grad_test': True
             },
@@ -675,13 +675,13 @@ class TestDiagonalFunctions(unittest.TestCase):
                         # 梯度测试逻辑
                         if case.get('matrix_requires_grad', False):
                             # 测试原矩阵的梯度
-                            x = rm.tensor([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0], [7.0, 8.0, 9.0]], requires_grad=True)
-                            result = rm.fill_diagonal(x, case['value'])
+                            x = adnn.tensor([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0], [7.0, 8.0, 9.0]], requires_grad=True)
+                            result = adnn.fill_diagonal(x, case['value'])
                             output = result.sum()
                             output.backward()
                             
                             # 检查原矩阵的梯度 - 对角线位置的梯度应为0.0（因为被覆盖了），非对角线位置的梯度应为1.0
-                            grad_expected = rm.ones((3, 3))
+                            grad_expected = adnn.ones((3, 3))
                             for i in range(3):
                                 grad_expected[i, i] = 0.0
                             
@@ -694,13 +694,13 @@ class TestDiagonalFunctions(unittest.TestCase):
                         else:
                             # 测试填充值的梯度
                             value_tensor = case['value']
-                            x = rm.zeros((3, 3))
-                            result = rm.fill_diagonal(x, value_tensor)
+                            x = adnn.zeros((3, 3))
+                            result = adnn.fill_diagonal(x, value_tensor)
                             output = result.sum()
                             output.backward()
                             
                             # 检查填充值的梯度 - 应为全1.0
-                            grad_expected = rm.tensor([1.0, 1.0, 1.0])
+                            grad_expected = adnn.tensor([1.0, 1.0, 1.0])
                             passed = value_tensor.grad is not None and np.array_equal(value_tensor.grad.detach().numpy(), grad_expected.detach().numpy())
                             
                             if not passed:
@@ -709,8 +709,8 @@ class TestDiagonalFunctions(unittest.TestCase):
                                 print(f"预期梯度: {grad_expected.detach().numpy()}")
                     else:
                         # 普通测试逻辑
-                        x = rm.zeros((3, 3))
-                        result = rm.fill_diagonal(x, case['value'])
+                        x = adnn.zeros((3, 3))
+                        result = adnn.fill_diagonal(x, case['value'])
                         
                         # 检查结果
                         passed = np.array_equal(result.detach().numpy(), case['expected'].detach().numpy())
@@ -771,17 +771,17 @@ class TestDiagonalFunctions(unittest.TestCase):
             start_time = time.time()
             
             # 创建需要计算梯度的填充值张量
-            fill_values = rm.tensor([1.0, 2.0, 3.0], requires_grad=True)
+            fill_values = adnn.tensor([1.0, 2.0, 3.0], requires_grad=True)
             # 创建目标矩阵
-            x = rm.zeros((3, 3))
+            x = adnn.zeros((3, 3))
             
             # 执行fill_diagonal操作并计算梯度
-            result = rm.fill_diagonal(x, fill_values)
+            result = adnn.fill_diagonal(x, fill_values)
             output = result.sum()
             output.backward()
             
             # 检查填充值的梯度 - 应为全1.0
-            grad_expected = rm.tensor([1.0, 1.0, 1.0])
+            grad_expected = adnn.tensor([1.0, 1.0, 1.0])
             passed = fill_values.grad is not None and np.array_equal(fill_values.grad.detach().numpy(), grad_expected.detach().numpy())
             
             stats.add_result(case_name, passed)
@@ -798,17 +798,17 @@ class TestDiagonalFunctions(unittest.TestCase):
             start_time = time.time()
             
             # 创建需要计算梯度的原矩阵
-            x = rm.tensor([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0], [7.0, 8.0, 9.0]], requires_grad=True)
+            x = adnn.tensor([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0], [7.0, 8.0, 9.0]], requires_grad=True)
             # 填充值（标量）
             fill_value = 5.0
             
             # 执行fill_diagonal操作并计算梯度
-            result = rm.fill_diagonal(x, fill_value)
+            result = adnn.fill_diagonal(x, fill_value)
             output = result.sum()
             output.backward()
             
             # 检查原矩阵的梯度 - 对角线位置的梯度应为0.0（因为被覆盖了），非对角线位置的梯度应为1.0
-            grad_expected = rm.ones((3, 3))
+            grad_expected = adnn.ones((3, 3))
             for i in range(3):
                 grad_expected[i, i] = 0.0
             
@@ -828,20 +828,20 @@ class TestDiagonalFunctions(unittest.TestCase):
             start_time = time.time()
             
             # 创建需要计算梯度的原矩阵和填充值
-            x = rm.tensor([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0], [7.0, 8.0, 9.0]], requires_grad=True)
-            fill_values = rm.tensor([10.0, 20.0, 30.0], requires_grad=True)
+            x = adnn.tensor([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0], [7.0, 8.0, 9.0]], requires_grad=True)
+            fill_values = adnn.tensor([10.0, 20.0, 30.0], requires_grad=True)
             
             # 执行fill_diagonal操作并计算梯度
-            result = rm.fill_diagonal(x, fill_values)
+            result = adnn.fill_diagonal(x, fill_values)
             output = result.sum()
             output.backward()
             
             # 检查填充值的梯度
-            fill_grad_expected = rm.tensor([1.0, 1.0, 1.0])
+            fill_grad_expected = adnn.tensor([1.0, 1.0, 1.0])
             fill_grad_passed = fill_values.grad is not None and np.array_equal(fill_values.grad.detach().numpy(), fill_grad_expected.detach().numpy())
             
             # 检查原矩阵的梯度 - 对角线位置的梯度应为0.0（因为被覆盖了），非对角线位置的梯度应为1.0
-            x_grad_expected = rm.ones((3, 3))
+            x_grad_expected = adnn.ones((3, 3))
             for i in range(3):
                 x_grad_expected[i, i] = 0.0
             
@@ -872,12 +872,12 @@ class TestDiagonalFunctions(unittest.TestCase):
         start_time = time.time()
         try:
             # 测试batch_diag函数的梯度 - 使用浮点型张量
-            x = rm.tensor([1.0, 2.0, 3.0], requires_grad=True)
-            y = rm.batch_diag(x).sum()
+            x = adnn.tensor([1.0, 2.0, 3.0], requires_grad=True)
+            y = adnn.batch_diag(x).sum()
             y.backward()
             
             # 检查梯度
-            grad_expected = rm.tensor([1.0, 1.0, 1.0])
+            grad_expected = adnn.tensor([1.0, 1.0, 1.0])
             passed = x.grad is not None and np.array_equal(x.grad.detach().numpy(), grad_expected.detach().numpy())
             stats.add_result(case_name, passed)
             
@@ -891,12 +891,12 @@ class TestDiagonalFunctions(unittest.TestCase):
             # 测试批处理张量的梯度
             case_name = "批处理batch_diag梯度计算"
             start_time = time.time()
-            x_batch = rm.tensor([[1.0, 2.0], [3.0, 4.0]], requires_grad=True)
-            y_batch = rm.batch_diag(x_batch).sum()
+            x_batch = adnn.tensor([[1.0, 2.0], [3.0, 4.0]], requires_grad=True)
+            y_batch = adnn.batch_diag(x_batch).sum()
             y_batch.backward()
             
             # 检查梯度
-            grad_batch_expected = rm.tensor([[1.0, 1.0], [1.0, 1.0]])
+            grad_batch_expected = adnn.tensor([[1.0, 1.0], [1.0, 1.0]])
             passed_batch = x_batch.grad is not None and np.array_equal(x_batch.grad.detach().numpy(), grad_batch_expected.detach().numpy())
             stats.add_result(case_name, passed_batch)
             
@@ -941,14 +941,14 @@ class TestDiagonalFunctions(unittest.TestCase):
                 np_x = np.random.randn(*shape).astype(np.float64)
                 
                 # 1. 测试函数值
-                # Riemann计算
-                rm_x = rm.tensor(np_x)
-                rm_output = rm.tril(rm_x, diagonal=diagonal)
+                # adnn计算
+                adnn_x = adnn.tensor(np_x)
+                adnn_output = adnn.tril(adnn_x, diagonal=diagonal)
                 
                 # 验证输出形状
-                if rm_output.shape != shape:
+                if adnn_output.shape != shape:
                     passed = False
-                    details = f"输出形状不匹配: 期望 {shape}, 得到 {rm_output.shape}"
+                    details = f"输出形状不匹配: 期望 {shape}, 得到 {adnn_output.shape}"
                     stats.add_result(case_name, passed, details)
                     if IS_RUNNING_AS_SCRIPT:
                         time_taken = time.time() - start_time
@@ -964,32 +964,32 @@ class TestDiagonalFunctions(unittest.TestCase):
                     torch_x = torch.tensor(np_x)
                     torch_output = torch.tril(torch_x, diagonal=diagonal)
                     
-                    if not np.allclose(rm_output.detach().cpu().numpy(), torch_output.numpy(), rtol=1e-5, atol=1e-5):
+                    if not np.allclose(adnn_output.detach().cpu().numpy(), torch_output.numpy(), rtol=1e-5, atol=1e-5):
                         passed = False
-                        max_diff = np.max(np.abs(rm_output.detach().cpu().numpy() - torch_output.numpy()))
+                        max_diff = np.max(np.abs(adnn_output.detach().cpu().numpy() - torch_output.numpy()))
                         details = f"函数值不匹配，最大差异: {max_diff}"
                 else:
                     # 直接与numpy结果对比
                     np_output = np.tril(np_x, k=diagonal)
-                    if not np.array_equal(rm_output.detach().cpu().numpy(), np_output):
+                    if not np.array_equal(adnn_output.detach().cpu().numpy(), np_output):
                         passed = False
                         details = "函数值与numpy.tril结果不匹配"
                 
                 # 2. 测试梯度计算
                 if passed:
                     # 创建需要梯度的张量
-                    rm_x2 = rm.tensor(np_x, requires_grad=True)
+                    adnn_x2 = adnn.tensor(np_x, requires_grad=True)
                     # 三角化操作
-                    rm_tril_result = rm.tril(rm_x2, diagonal=diagonal)
+                    adnn_tril_result = adnn.tril(adnn_x2, diagonal=diagonal)
                     # 标量化：对结果求和
-                    rm_sum = rm_tril_result.sum()
+                    adnn_sum = adnn_tril_result.sum()
                     # 反向传播（对标量求导）
-                    rm_sum.backward()
+                    adnn_sum.backward()
                     
                     # 验证梯度存在
-                    if rm_x2.grad is None:
+                    if adnn_x2.grad is None:
                         passed = False
-                        details = "Riemann梯度未生成"
+                        details = "adnn梯度未生成"
                     elif TORCH_AVAILABLE:
                         # PyTorch梯度计算 - 使用相同的方法
                         torch_x2 = torch.tensor(np_x, requires_grad=True)
@@ -1000,17 +1000,17 @@ class TestDiagonalFunctions(unittest.TestCase):
                         torch_sum.backward()
                         
                         # 比较梯度
-                        rm_grad = rm_x2.grad.detach().cpu().numpy()
+                        adnn_grad = adnn_x2.grad.detach().cpu().numpy()
                         torch_grad = torch_x2.grad.detach().numpy()
                         
-                        if not np.allclose(rm_grad, torch_grad, rtol=1e-5, atol=1e-5):
+                        if not np.allclose(adnn_grad, torch_grad, rtol=1e-5, atol=1e-5):
                             passed = False
-                            max_diff = np.max(np.abs(rm_grad - torch_grad))
+                            max_diff = np.max(np.abs(adnn_grad - torch_grad))
                             details = f"梯度不匹配，最大差异: {max_diff}"
-                    elif rm_x2.grad.shape != shape:
+                    elif adnn_x2.grad.shape != shape:
                         # 直接验证梯度形状
                         passed = False
-                        details = f"梯度形状不匹配: 期望 {shape}, 得到 {rm_x2.grad.shape}"
+                        details = f"梯度形状不匹配: 期望 {shape}, 得到 {adnn_x2.grad.shape}"
                 
                 # 记录结果
                 stats.add_result(case_name, passed, details)
@@ -1059,14 +1059,14 @@ class TestDiagonalFunctions(unittest.TestCase):
                 np_x = np.random.randn(*shape).astype(np.float64)
                 
                 # 1. 测试函数值
-                # Riemann计算
-                rm_x = rm.tensor(np_x)
-                rm_output = rm.triu(rm_x, diagonal=diagonal)
+                # adnn计算
+                adnn_x = adnn.tensor(np_x)
+                adnn_output = adnn.triu(adnn_x, diagonal=diagonal)
                 
                 # 验证输出形状
-                if rm_output.shape != shape:
+                if adnn_output.shape != shape:
                     passed = False
-                    details = f"输出形状不匹配: 期望 {shape}, 得到 {rm_output.shape}"
+                    details = f"输出形状不匹配: 期望 {shape}, 得到 {adnn_output.shape}"
                     stats.add_result(case_name, passed, details)
                     if IS_RUNNING_AS_SCRIPT:
                         time_taken = time.time() - start_time
@@ -1082,32 +1082,32 @@ class TestDiagonalFunctions(unittest.TestCase):
                     torch_x = torch.tensor(np_x)
                     torch_output = torch.triu(torch_x, diagonal=diagonal)
                     
-                    if not np.allclose(rm_output.detach().cpu().numpy(), torch_output.detach().numpy(), rtol=1e-5, atol=1e-5):
+                    if not np.allclose(adnn_output.detach().cpu().numpy(), torch_output.detach().numpy(), rtol=1e-5, atol=1e-5):
                         passed = False
-                        max_diff = np.max(np.abs(rm_output.detach().cpu().numpy() - torch_output.detach().numpy()))
+                        max_diff = np.max(np.abs(adnn_output.detach().cpu().numpy() - torch_output.detach().numpy()))
                         details = f"函数值不匹配，最大差异: {max_diff}"
                 else:
                     # 直接与numpy结果对比
                     np_output = np.triu(np_x, k=diagonal)
-                    if not np.array_equal(rm_output.detach().cpu().numpy(), np_output):
+                    if not np.array_equal(adnn_output.detach().cpu().numpy(), np_output):
                         passed = False
                         details = "函数值与numpy.triu结果不匹配"
                 
                 # 2. 测试梯度计算
                 if passed:
                     # 创建需要梯度的张量
-                    rm_x_grad = rm.tensor(np_x, requires_grad=True)
+                    adnn_x_grad = adnn.tensor(np_x, requires_grad=True)
                     # 三角化操作
-                    rm_triu_result = rm.triu(rm_x_grad, diagonal=diagonal)
+                    adnn_triu_result = adnn.triu(adnn_x_grad, diagonal=diagonal)
                     # 标量化：对结果求和
-                    rm_sum = rm_triu_result.sum()
+                    adnn_sum = adnn_triu_result.sum()
                     # 反向传播（对标量求导）
-                    rm_sum.backward()
+                    adnn_sum.backward()
                     
                     # 验证梯度存在
-                    if rm_x_grad.grad is None:
+                    if adnn_x_grad.grad is None:
                         passed = False
-                        details = "Riemann梯度未生成"
+                        details = "adnn梯度未生成"
                     elif TORCH_AVAILABLE:
                         # PyTorch梯度计算 - 使用相同的方法
                         torch_x = torch.tensor(np_x, requires_grad=True)
@@ -1118,17 +1118,17 @@ class TestDiagonalFunctions(unittest.TestCase):
                         torch_sum.backward()
                         
                         # 比较梯度
-                        rm_grad = rm_x_grad.grad.detach().cpu().numpy()
+                        adnn_grad = adnn_x_grad.grad.detach().cpu().numpy()
                         torch_grad = torch_x.grad.detach().numpy()
                         
-                        if not np.allclose(rm_grad, torch_grad, rtol=1e-5, atol=1e-5):
+                        if not np.allclose(adnn_grad, torch_grad, rtol=1e-5, atol=1e-5):
                             passed = False
-                            max_diff = np.max(np.abs(rm_grad - torch_grad))
+                            max_diff = np.max(np.abs(adnn_grad - torch_grad))
                             details = f"梯度不匹配，最大差异: {max_diff}"
-                    elif rm_x_grad.grad.shape != shape:
+                    elif adnn_x_grad.grad.shape != shape:
                         # 直接验证梯度形状
                         passed = False
-                        details = f"梯度形状不匹配: 期望 {shape}, 得到 {rm_x_grad.grad.shape}"
+                        details = f"梯度形状不匹配: 期望 {shape}, 得到 {adnn_x_grad.grad.shape}"
                 
                 # 记录结果
                 stats.add_result(case_name, passed, details)
@@ -1157,7 +1157,7 @@ def run_all_tests():
     IS_RUNNING_AS_SCRIPT = True
     
     clear_screen()
-    print("欢迎使用Riemann对角线函数测试工具")
+    print("欢迎使用adnn对角线函数测试工具")
     print("="*60)
     
     # 运行测试 - 移除重复的test_diag_grad

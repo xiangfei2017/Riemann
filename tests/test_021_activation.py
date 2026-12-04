@@ -6,16 +6,16 @@ import sys, os
 # 添加项目根目录到sys.path
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..','src')))
 
-# 导入riemann模块
+# 导入adnn模块
 try:
-    import riemann as rm
-    from riemann.nn import functional as F
-    from riemann.nn import SwiGLU
+    import adnn
+    from adnn.nn import functional as F
+    from adnn.nn import SwiGLU
     # 从rm.cuda获取cupy引用和CUDA可用性
-    CUDA_AVAILABLE = rm.cuda.CUPY_AVAILABLE
-    cp = rm.cuda.cp
+    CUDA_AVAILABLE = adnn.cuda.CUPY_AVAILABLE
+    cp = adnn.cuda.cp
 except ImportError:
-    print("无法导入riemann模块，请确保项目路径设置正确")
+    print("无法导入adnn模块，请确保项目路径设置正确")
     sys.exit(1)
 
 # 尝试导入PyTorch进行比较
@@ -24,7 +24,7 @@ try:
     import torch.nn.functional as torch_F
     TORCH_AVAILABLE = True
 except ImportError:
-    print("警告: 无法导入PyTorch，将只测试riemann的激活函数")
+    print("警告: 无法导入PyTorch，将只测试adnn的激活函数")
     TORCH_AVAILABLE = False
 
 # 定义颜色类用于美化输出
@@ -178,25 +178,25 @@ stats = StatisticsCollector()
 IS_RUNNING_AS_SCRIPT = False
 
 # 比较值的函数
-def compare_values(rm_result, torch_result, atol=1e-6, rtol=1e-6):
-    """比较Riemann和PyTorch的值是否接近"""
+def compare_values(adnn_result, torch_result, atol=1e-6, rtol=1e-6):
+    """比较adnn和PyTorch的值是否接近"""
     # 处理None值的情况
     if not TORCH_AVAILABLE:
-        # 如果没有PyTorch，只检查riemann结果是否存在
-        return rm_result is not None
+        # 如果没有PyTorch，只检查adnn结果是否存在
+        return adnn_result is not None
     
-    if rm_result is None and torch_result is None:
+    if adnn_result is None and torch_result is None:
         return True
-    if rm_result is None or torch_result is None:
+    if adnn_result is None or torch_result is None:
         return False
     
     # 处理嵌套元组/列表的情况
-    if isinstance(rm_result, (list, tuple)) and isinstance(torch_result, (list, tuple)):
-        if len(rm_result) != len(torch_result):
+    if isinstance(adnn_result, (list, tuple)) and isinstance(torch_result, (list, tuple)):
+        if len(adnn_result) != len(torch_result):
             return False
         
         all_passed = True
-        for i, (r, t) in enumerate(zip(rm_result, torch_result)):
+        for i, (r, t) in enumerate(zip(adnn_result, torch_result)):
             if not compare_values(r, t, atol, rtol):
                 all_passed = False
                 break
@@ -205,8 +205,8 @@ def compare_values(rm_result, torch_result, atol=1e-6, rtol=1e-6):
     
     # 转换为numpy数组
     try:
-        # 处理Riemann结果
-        rm_data = rm_result.detach().cpu().numpy()
+        # 处理adnn结果
+        adnn_data = adnn_result.detach().cpu().numpy()
         
         # 处理PyTorch结果
         torch_data = torch_result.detach().cpu().numpy()
@@ -217,7 +217,7 @@ def compare_values(rm_result, torch_result, atol=1e-6, rtol=1e-6):
     # 处理形状不匹配的情况
     try:
         # 增加容差参数
-        np.testing.assert_allclose(rm_data, torch_data, rtol=rtol, atol=atol)
+        np.testing.assert_allclose(adnn_data, torch_data, rtol=rtol, atol=atol)
         return True
     except AssertionError:
         return False
@@ -231,14 +231,14 @@ def generate_test_data(case):
         shape = case['shape']
         # 对于标量输入([])，生成单个随机值并确保是NumPy数组
         if shape == []:
-            return np.array(np.random.randn(), dtype=case.get('dtype', rm.get_default_dtype()))
+            return np.array(np.random.randn(), dtype=case.get('dtype', adnn.get_default_dtype()))
         else:
-            return np.random.randn(*shape).astype(case.get('dtype', rm.get_default_dtype()))
+            return np.random.randn(*shape).astype(case.get('dtype', adnn.get_default_dtype()))
     elif 'values' in case:
         # 直接使用提供的值
         values = case['values']
         # 确保返回numpy数组格式
-        return np.array(values).astype(case.get('dtype', rm.get_default_dtype()))
+        return np.array(values).astype(case.get('dtype', adnn.get_default_dtype()))
     else:
         raise ValueError("测试用例必须包含'shape'或'values'键")
 
@@ -293,12 +293,12 @@ class TestActivationFunctions(unittest.TestCase):
                     input_data = generate_test_data(case)
                     
                     # 1. 测试函数值
-                    # Riemann计算
+                    # adnn计算
                     if device == "cpu":
-                        rm_input = rm.tensor(input_data, requires_grad=True)
+                        adnn_input = adnn.tensor(input_data, requires_grad=True)
                     else:  # cuda
-                        rm_input = rm.tensor(input_data, requires_grad=True, device=device)
-                    rm_output = F.sigmoid(rm_input)
+                        adnn_input = adnn.tensor(input_data, requires_grad=True, device=device)
+                    adnn_output = F.sigmoid(adnn_input)
                     
                     # PyTorch计算
                     if TORCH_AVAILABLE:
@@ -307,7 +307,7 @@ class TestActivationFunctions(unittest.TestCase):
                         else:  # cuda
                             torch_input = torch.tensor(input_data, requires_grad=True, device=device)
                         torch_output = torch_F.sigmoid(torch_input)
-                        value_match = compare_values(rm_output, torch_output)
+                        value_match = compare_values(adnn_output, torch_output)
                     else:
                         value_match = True
                     
@@ -317,14 +317,14 @@ class TestActivationFunctions(unittest.TestCase):
                         grad_output = np.random.randn(*input_data.shape)
                     else:
                         grad_output = np.float32(np.random.randn())
-                    grad_output = grad_output.astype(rm.get_default_dtype())
+                    grad_output = grad_output.astype(adnn.get_default_dtype())
                     
-                    # Riemann反向传播
+                    # adnn反向传播
                     if device == "cpu":
-                        rm_output.backward(rm.tensor(grad_output))
+                        adnn_output.backward(adnn.tensor(grad_output))
                     else:  # cuda
-                        rm_output.backward(rm.tensor(grad_output, device=device))
-                    rm_grad = rm_input.grad
+                        adnn_output.backward(adnn.tensor(grad_output, device=device))
+                    adnn_grad = adnn_input.grad
                     
                     # PyTorch反向传播
                     if TORCH_AVAILABLE:
@@ -333,7 +333,7 @@ class TestActivationFunctions(unittest.TestCase):
                         else:  # cuda
                             torch_output.backward(torch.tensor(grad_output, device=device))
                         torch_grad = torch_input.grad
-                        grad_match = compare_values(rm_grad, torch_grad)
+                        grad_match = compare_values(adnn_grad, torch_grad)
                     else:
                         grad_match = True
                 
@@ -387,12 +387,12 @@ class TestActivationFunctions(unittest.TestCase):
                     input_data = generate_test_data(case)
                     
                     # 1. 测试函数值
-                    # Riemann计算
+                    # adnn计算
                     if device == "cpu":
-                        rm_input = rm.tensor(input_data, requires_grad=True)
+                        adnn_input = adnn.tensor(input_data, requires_grad=True)
                     else:  # cuda
-                        rm_input = rm.tensor(input_data, requires_grad=True, device=device)
-                    rm_output = F.softmax(rm_input, dim=case["dim"])
+                        adnn_input = adnn.tensor(input_data, requires_grad=True, device=device)
+                    adnn_output = F.softmax(adnn_input, dim=case["dim"])
                     
                     # PyTorch计算
                     if TORCH_AVAILABLE:
@@ -401,20 +401,20 @@ class TestActivationFunctions(unittest.TestCase):
                         else:  # cuda
                             torch_input = torch.tensor(input_data, requires_grad=True, device=device)
                         torch_output = torch_F.softmax(torch_input, dim=case["dim"])
-                        value_match = compare_values(rm_output, torch_output)
+                        value_match = compare_values(adnn_output, torch_output)
                     else:
                         value_match = True
                     
                     # 2. 测试梯度
                     # 随机生成梯度输出
-                    grad_output = np.random.randn(*input_data.shape).astype(rm.get_default_dtype())
+                    grad_output = np.random.randn(*input_data.shape).astype(adnn.get_default_dtype())
                     
-                    # Riemann反向传播
+                    # adnn反向传播
                     if device == "cpu":
-                        rm_output.backward(rm.tensor(grad_output))
+                        adnn_output.backward(adnn.tensor(grad_output))
                     else:  # cuda
-                        rm_output.backward(rm.tensor(grad_output, device=device))
-                    rm_grad = rm_input.grad
+                        adnn_output.backward(adnn.tensor(grad_output, device=device))
+                    adnn_grad = adnn_input.grad
                     
                     # PyTorch反向传播
                     if TORCH_AVAILABLE:
@@ -423,7 +423,7 @@ class TestActivationFunctions(unittest.TestCase):
                         else:  # cuda
                             torch_output.backward(torch.tensor(grad_output, device=device))
                         torch_grad = torch_input.grad
-                        grad_match = compare_values(rm_grad, torch_grad)
+                        grad_match = compare_values(adnn_grad, torch_grad)
                     else:
                         grad_match = True
                 
@@ -479,12 +479,12 @@ class TestActivationFunctions(unittest.TestCase):
                     input_data = generate_test_data(case)
                     
                     # 1. 测试函数值
-                    # Riemann计算
+                    # adnn计算
                     if device == "cpu":
-                        rm_input = rm.tensor(input_data, requires_grad=True)
+                        adnn_input = adnn.tensor(input_data, requires_grad=True)
                     else:  # cuda
-                        rm_input = rm.tensor(input_data, requires_grad=True, device=device)
-                    rm_output = F.relu(rm_input)
+                        adnn_input = adnn.tensor(input_data, requires_grad=True, device=device)
+                    adnn_output = F.relu(adnn_input)
                     
                     # PyTorch计算
                     if TORCH_AVAILABLE:
@@ -493,7 +493,7 @@ class TestActivationFunctions(unittest.TestCase):
                         else:  # cuda
                             torch_input = torch.tensor(input_data, requires_grad=True, device=device)
                         torch_output = torch.relu(torch_input)
-                        value_match = compare_values(rm_output, torch_output)
+                        value_match = compare_values(adnn_output, torch_output)
                     else:
                         value_match = True
                     
@@ -504,14 +504,14 @@ class TestActivationFunctions(unittest.TestCase):
                     else:
                         grad_output = np.random.randn()
                     # 将grad_output转换为numpy数组后再调用astype
-                    grad_output = np.array(grad_output).astype(rm.get_default_dtype())
+                    grad_output = np.array(grad_output).astype(adnn.get_default_dtype())
                     
-                    # Riemann反向传播
+                    # adnn反向传播
                     if device == "cpu":
-                        rm_output.backward(rm.tensor(grad_output))
+                        adnn_output.backward(adnn.tensor(grad_output))
                     else:  # cuda
-                        rm_output.backward(rm.tensor(grad_output, device=device))
-                    rm_grad = rm_input.grad
+                        adnn_output.backward(adnn.tensor(grad_output, device=device))
+                    adnn_grad = adnn_input.grad
                     
                     # PyTorch反向传播
                     if TORCH_AVAILABLE:
@@ -520,7 +520,7 @@ class TestActivationFunctions(unittest.TestCase):
                         else:  # cuda
                             torch_output.backward(torch.tensor(grad_output, device=device))
                         torch_grad = torch_input.grad
-                        grad_match = compare_values(rm_grad, torch_grad)
+                        grad_match = compare_values(adnn_grad, torch_grad)
                     else:
                         grad_match = True
                 
@@ -576,12 +576,12 @@ class TestActivationFunctions(unittest.TestCase):
                     alpha = case.get("alpha", 0.01)
                     
                     # 1. 测试函数值
-                    # Riemann计算
+                    # adnn计算
                     if device == "cpu":
-                        rm_input = rm.tensor(input_data, requires_grad=True)
+                        adnn_input = adnn.tensor(input_data, requires_grad=True)
                     else:  # cuda
-                        rm_input = rm.tensor(input_data, requires_grad=True, device=device)
-                    rm_output = F.leaky_relu(rm_input, alpha=alpha)
+                        adnn_input = adnn.tensor(input_data, requires_grad=True, device=device)
+                    adnn_output = F.leaky_relu(adnn_input, alpha=alpha)
                     
                     # PyTorch计算
                     if TORCH_AVAILABLE:
@@ -590,7 +590,7 @@ class TestActivationFunctions(unittest.TestCase):
                         else:  # cuda
                             torch_input = torch.tensor(input_data, requires_grad=True, device=device)
                         torch_output = torch_F.leaky_relu(torch_input, negative_slope=alpha)
-                        value_match = compare_values(rm_output, torch_output)
+                        value_match = compare_values(adnn_output, torch_output)
                     else:
                         value_match = True
                     
@@ -600,14 +600,14 @@ class TestActivationFunctions(unittest.TestCase):
                         grad_output = np.random.randn(*input_data.shape)
                     else:
                         grad_output = np.float32(np.random.randn())
-                    grad_output = grad_output.astype(rm.get_default_dtype())
+                    grad_output = grad_output.astype(adnn.get_default_dtype())
                     
-                    # Riemann反向传播
+                    # adnn反向传播
                     if device == "cpu":
-                        rm_output.backward(rm.tensor(grad_output))
+                        adnn_output.backward(adnn.tensor(grad_output))
                     else:  # cuda
-                        rm_output.backward(rm.tensor(grad_output, device=device))
-                    rm_grad = rm_input.grad
+                        adnn_output.backward(adnn.tensor(grad_output, device=device))
+                    adnn_grad = adnn_input.grad
                     
                     # PyTorch反向传播
                     if TORCH_AVAILABLE:
@@ -616,7 +616,7 @@ class TestActivationFunctions(unittest.TestCase):
                         else:  # cuda
                             torch_output.backward(torch.tensor(grad_output, device=device))
                         torch_grad = torch_input.grad
-                        grad_match = compare_values(rm_grad, torch_grad)
+                        grad_match = compare_values(adnn_grad, torch_grad)
                     else:
                         grad_match = True
                 
@@ -669,17 +669,17 @@ class TestActivationFunctions(unittest.TestCase):
                     # 随机生成参数并转换为TN张量
                     alpha_value = np.random.rand() * 0.5  # 生成0-0.5之间的随机值            
                     if device == "cpu":
-                        alpha_tensor = rm.tensor([alpha_value], requires_grad=True)
+                        alpha_tensor = adnn.tensor([alpha_value], requires_grad=True)
                     else:  # cuda
-                        alpha_tensor = rm.tensor([alpha_value], requires_grad=True, device=device)
+                        alpha_tensor = adnn.tensor([alpha_value], requires_grad=True, device=device)
                     
                     # 1. 测试函数值
-                    # Riemann计算
+                    # adnn计算
                     if device == "cpu":
-                        rm_input = rm.tensor(input_data, requires_grad=True)
+                        adnn_input = adnn.tensor(input_data, requires_grad=True)
                     else:  # cuda
-                        rm_input = rm.tensor(input_data, requires_grad=True, device=device)
-                    rm_output = F.prelu(rm_input, alpha=alpha_tensor)
+                        adnn_input = adnn.tensor(input_data, requires_grad=True, device=device)
+                    adnn_output = F.prelu(adnn_input, alpha=alpha_tensor)
                     
                     # PyTorch计算
                     if TORCH_AVAILABLE:
@@ -690,7 +690,7 @@ class TestActivationFunctions(unittest.TestCase):
                             torch_input = torch.tensor(input_data, requires_grad=True, device=device)
                             torch_alpha = torch.tensor([alpha_value], requires_grad=True, device=device)
                         torch_output = torch_F.prelu(torch_input, torch_alpha)
-                        value_match = compare_values(rm_output, torch_output)
+                        value_match = compare_values(adnn_output, torch_output)
                     else:
                         value_match = True
                     
@@ -700,15 +700,15 @@ class TestActivationFunctions(unittest.TestCase):
                         grad_output = np.random.randn(*input_data.shape)
                     else:
                         grad_output = np.float32(np.random.randn())
-                    grad_output = grad_output.astype(rm.get_default_dtype())
+                    grad_output = grad_output.astype(adnn.get_default_dtype())
                     
-                    # Riemann反向传播
+                    # adnn反向传播
                     if device == "cpu":
-                        rm_output.backward(rm.tensor(grad_output))
+                        adnn_output.backward(adnn.tensor(grad_output))
                     else:  # cuda
-                        rm_output.backward(rm.tensor(grad_output, device=device))
-                    rm_grad_x = rm_input.grad
-                    rm_grad_alpha = alpha_tensor.grad
+                        adnn_output.backward(adnn.tensor(grad_output, device=device))
+                    adnn_grad_x = adnn_input.grad
+                    adnn_grad_alpha = alpha_tensor.grad
                     
                     # PyTorch反向传播
                     if TORCH_AVAILABLE:
@@ -718,14 +718,14 @@ class TestActivationFunctions(unittest.TestCase):
                             torch_output.backward(torch.tensor(grad_output, device=device))
                         torch_grad_x = torch_input.grad
                         torch_grad_alpha = torch_alpha.grad
-                        grad_x_match = compare_values(rm_grad_x, torch_grad_x)
-                        grad_alpha_match = compare_values(rm_grad_alpha, torch_grad_alpha)
+                        grad_x_match = compare_values(adnn_grad_x, torch_grad_x)
+                        grad_alpha_match = compare_values(adnn_grad_alpha, torch_grad_alpha)
                     else:
                         grad_x_match = True
                         grad_alpha_match = True
                     
                     # 额外: 梯度dtype应与输入一致（不应被错误提升为float64）
-                    dtype_ok = rm_grad_x.dtype == rm_input.dtype and rm_grad_alpha.dtype == alpha_tensor.dtype
+                    dtype_ok = adnn_grad_x.dtype == adnn_input.dtype and adnn_grad_alpha.dtype == alpha_tensor.dtype
                 
                     # 判断测试是否通过
                     passed = value_match and grad_x_match and grad_alpha_match and dtype_ok
@@ -788,12 +788,12 @@ class TestActivationFunctions(unittest.TestCase):
                     training = case.get("training", True)
                     
                     # 1. 测试函数值
-                    # Riemann计算
+                    # adnn计算
                     if device == "cpu":
-                        rm_input = rm.tensor(input_data, requires_grad=True)
+                        adnn_input = adnn.tensor(input_data, requires_grad=True)
                     else:  # cuda
-                        rm_input = rm.tensor(input_data, requires_grad=True, device=device)
-                    rm_output = F.rrelu(rm_input, lower=lower, upper=upper, training=training)
+                        adnn_input = adnn.tensor(input_data, requires_grad=True, device=device)
+                    adnn_output = F.rrelu(adnn_input, lower=lower, upper=upper, training=training)
                     
                     # PyTorch计算
                     if TORCH_AVAILABLE:
@@ -804,7 +804,7 @@ class TestActivationFunctions(unittest.TestCase):
                         torch_output = torch_F.rrelu(torch_input, lower=lower, upper=upper, training=training)
                         if not training:
                             # training=False时alpha固定为(lower+upper)/2, 可精确比较
-                            value_match = compare_values(rm_output, torch_output)
+                            value_match = compare_values(adnn_output, torch_output)
                         else:
                             # training=True时有随机性, 只验证存在性
                             value_match = True
@@ -817,14 +817,14 @@ class TestActivationFunctions(unittest.TestCase):
                         grad_output = np.random.randn(*input_data.shape)
                     else:
                         grad_output = np.float32(np.random.randn())
-                    grad_output = grad_output.astype(rm.get_default_dtype())
+                    grad_output = grad_output.astype(adnn.get_default_dtype())
                     
-                    # Riemann反向传播
+                    # adnn反向传播
                     if device == "cpu":
-                        rm_output.backward(rm.tensor(grad_output))
+                        adnn_output.backward(adnn.tensor(grad_output))
                     else:  # cuda
-                        rm_output.backward(rm.tensor(grad_output, device=device))
-                    rm_grad = rm_input.grad
+                        adnn_output.backward(adnn.tensor(grad_output, device=device))
+                    adnn_grad = adnn_input.grad
                     
                     if TORCH_AVAILABLE:
                         if device == "cpu":
@@ -834,15 +834,15 @@ class TestActivationFunctions(unittest.TestCase):
                         torch_grad = torch_input.grad
                         if training:
                             # 随机模式下只验证梯度存在性和dtype一致
-                            grad_match = rm_grad is not None
+                            grad_match = adnn_grad is not None
                         else:
                             # training=False确定性模式: 精确对齐PyTorch梯度
-                            grad_match = compare_values(rm_grad, torch_grad)
+                            grad_match = compare_values(adnn_grad, torch_grad)
                     else:
-                        grad_match = rm_grad is not None
+                        grad_match = adnn_grad is not None
                     
                     # 梯度dtype应与输入一致
-                    dtype_ok = rm_grad.dtype == rm_input.dtype
+                    dtype_ok = adnn_grad.dtype == adnn_input.dtype
                 
                     # 判断测试是否通过
                     passed = value_match and grad_match and dtype_ok
@@ -894,12 +894,12 @@ class TestActivationFunctions(unittest.TestCase):
                     input_data = generate_test_data(case)
                     
                     # 1. 测试函数值
-                    # Riemann计算
+                    # adnn计算
                     if device == "cpu":
-                        rm_input = rm.tensor(input_data, requires_grad=True)
+                        adnn_input = adnn.tensor(input_data, requires_grad=True)
                     else:  # cuda
-                        rm_input = rm.tensor(input_data, requires_grad=True, device=device)
-                    rm_output = F.gelu(rm_input)
+                        adnn_input = adnn.tensor(input_data, requires_grad=True, device=device)
+                    adnn_output = F.gelu(adnn_input)
                     
                     # PyTorch计算
                     if TORCH_AVAILABLE:
@@ -909,7 +909,7 @@ class TestActivationFunctions(unittest.TestCase):
                             torch_input = torch.tensor(input_data, requires_grad=True, device=device)
                         torch_output = torch_F.gelu(torch_input)
                         # 修改这里，传入更低的精度要求
-                        value_match = compare_values(rm_output, torch_output, atol=1e-3, rtol=1e-3)
+                        value_match = compare_values(adnn_output, torch_output, atol=1e-3, rtol=1e-3)
                     else:
                         value_match = True
                     
@@ -919,14 +919,14 @@ class TestActivationFunctions(unittest.TestCase):
                         grad_output = np.random.randn(*input_data.shape)
                     else:
                         grad_output = np.float32(np.random.randn())
-                    grad_output = grad_output.astype(rm.get_default_dtype())
+                    grad_output = grad_output.astype(adnn.get_default_dtype())
                     
-                    # Riemann反向传播
+                    # adnn反向传播
                     if device == "cpu":
-                        rm_output.backward(rm.tensor(grad_output))
+                        adnn_output.backward(adnn.tensor(grad_output))
                     else:  # cuda
-                        rm_output.backward(rm.tensor(grad_output, device=device))
-                    rm_grad = rm_input.grad
+                        adnn_output.backward(adnn.tensor(grad_output, device=device))
+                    adnn_grad = adnn_input.grad
                     
                     # PyTorch反向传播
                     if TORCH_AVAILABLE:
@@ -936,7 +936,7 @@ class TestActivationFunctions(unittest.TestCase):
                             torch_output.backward(torch.tensor(grad_output, device=device))
                         torch_grad = torch_input.grad
                         # 在test_gelu函数中，将梯度比较的精度进一步降低
-                        grad_match = compare_values(rm_grad, torch_grad, atol=1e-2, rtol=1e-2)
+                        grad_match = compare_values(adnn_grad, torch_grad, atol=1e-2, rtol=1e-2)
                     else:
                         grad_match = True
                 
@@ -990,12 +990,12 @@ class TestActivationFunctions(unittest.TestCase):
                     input_data = generate_test_data(case)
                     
                     # 1. 测试函数值
-                    # Riemann计算
+                    # adnn计算
                     if device == "cpu":
-                        rm_input = rm.tensor(input_data, requires_grad=True)
+                        adnn_input = adnn.tensor(input_data, requires_grad=True)
                     else:  # cuda
-                        rm_input = rm.tensor(input_data, requires_grad=True, device=device)
-                    rm_output = F.log_softmax(rm_input, dim=case["dim"])
+                        adnn_input = adnn.tensor(input_data, requires_grad=True, device=device)
+                    adnn_output = F.log_softmax(adnn_input, dim=case["dim"])
                     
                     # PyTorch计算
                     if TORCH_AVAILABLE:
@@ -1004,20 +1004,20 @@ class TestActivationFunctions(unittest.TestCase):
                         else:  # cuda
                             torch_input = torch.tensor(input_data, requires_grad=True, device=device)
                         torch_output = torch_F.log_softmax(torch_input, dim=case["dim"])
-                        value_match = compare_values(rm_output, torch_output)
+                        value_match = compare_values(adnn_output, torch_output)
                     else:
                         value_match = True
                     
                     # 2. 测试梯度
                     # 随机生成梯度输出
-                    grad_output = np.random.randn(*input_data.shape).astype(rm.get_default_dtype())
+                    grad_output = np.random.randn(*input_data.shape).astype(adnn.get_default_dtype())
                     
-                    # Riemann反向传播
+                    # adnn反向传播
                     if device == "cpu":
-                        rm_output.backward(rm.tensor(grad_output))
+                        adnn_output.backward(adnn.tensor(grad_output))
                     else:  # cuda
-                        rm_output.backward(rm.tensor(grad_output, device=device))
-                    rm_grad = rm_input.grad
+                        adnn_output.backward(adnn.tensor(grad_output, device=device))
+                    adnn_grad = adnn_input.grad
                     
                     # PyTorch反向传播
                     if TORCH_AVAILABLE:
@@ -1026,7 +1026,7 @@ class TestActivationFunctions(unittest.TestCase):
                         else:  # cuda
                             torch_output.backward(torch.tensor(grad_output, device=device))
                         torch_grad = torch_input.grad
-                        grad_match = compare_values(rm_grad, torch_grad)
+                        grad_match = compare_values(adnn_grad, torch_grad)
                     else:
                         grad_match = True
                 
@@ -1082,12 +1082,12 @@ class TestActivationFunctions(unittest.TestCase):
                     input_data = generate_test_data(case)
                     
                     # 1. 测试函数值
-                    # Riemann计算
+                    # adnn计算
                     if device == "cpu":
-                        rm_input = rm.tensor(input_data, requires_grad=True)
+                        adnn_input = adnn.tensor(input_data, requires_grad=True)
                     else:  # cuda
-                        rm_input = rm.tensor(input_data, requires_grad=True, device=device)
-                    rm_output = F.softplus(rm_input)
+                        adnn_input = adnn.tensor(input_data, requires_grad=True, device=device)
+                    adnn_output = F.softplus(adnn_input)
                         
                     # PyTorch计算
                     if TORCH_AVAILABLE:
@@ -1096,7 +1096,7 @@ class TestActivationFunctions(unittest.TestCase):
                         else:  # cuda
                             torch_input = torch.tensor(input_data, requires_grad=True, device=device)
                         torch_output = torch_F.softplus(torch_input)
-                        value_match = compare_values(rm_output, torch_output)
+                        value_match = compare_values(adnn_output, torch_output)
                     else:
                         value_match = True
                     
@@ -1106,14 +1106,14 @@ class TestActivationFunctions(unittest.TestCase):
                         grad_output = np.random.randn(*input_data.shape)
                     else:
                         grad_output = np.float32(np.random.randn())
-                    grad_output = grad_output.astype(rm.get_default_dtype())
+                    grad_output = grad_output.astype(adnn.get_default_dtype())
                     
-                    # Riemann反向传播
+                    # adnn反向传播
                     if device == "cpu":
-                        rm_output.backward(rm.tensor(grad_output))
+                        adnn_output.backward(adnn.tensor(grad_output))
                     else:  # cuda
-                        rm_output.backward(rm.tensor(grad_output, device=device))
-                    rm_grad = rm_input.grad
+                        adnn_output.backward(adnn.tensor(grad_output, device=device))
+                    adnn_grad = adnn_input.grad
                     
                     # PyTorch反向传播
                     if TORCH_AVAILABLE:
@@ -1122,7 +1122,7 @@ class TestActivationFunctions(unittest.TestCase):
                         else:  # cuda
                             torch_output.backward(torch.tensor(grad_output, device=device))
                         torch_grad = torch_input.grad
-                        grad_match = compare_values(rm_grad, torch_grad)
+                        grad_match = compare_values(adnn_grad, torch_grad)
                     else:
                         grad_match = True
                 
@@ -1178,12 +1178,12 @@ class TestActivationFunctions(unittest.TestCase):
                     input_data = generate_test_data(case)
                     
                     # 1. 测试函数值
-                    # Riemann计算
+                    # adnn计算
                     if device == "cpu":
-                        rm_input = rm.tensor(input_data, requires_grad=True)
+                        adnn_input = adnn.tensor(input_data, requires_grad=True)
                     else:  # cuda
-                        rm_input = rm.tensor(input_data, requires_grad=True, device=device)
-                    rm_output = F.tanh(rm_input)
+                        adnn_input = adnn.tensor(input_data, requires_grad=True, device=device)
+                    adnn_output = F.tanh(adnn_input)
                     
                     # PyTorch计算
                     if TORCH_AVAILABLE:
@@ -1192,7 +1192,7 @@ class TestActivationFunctions(unittest.TestCase):
                         else:  # cuda
                             torch_input = torch.tensor(input_data, requires_grad=True, device=device)
                         torch_output = torch_F.tanh(torch_input)
-                        value_match = compare_values(rm_output, torch_output)
+                        value_match = compare_values(adnn_output, torch_output)
                     else:
                         value_match = True
                     
@@ -1202,14 +1202,14 @@ class TestActivationFunctions(unittest.TestCase):
                         grad_output = np.random.randn(*input_data.shape)
                     else:
                         grad_output = np.float32(np.random.randn())
-                    grad_output = grad_output.astype(rm.get_default_dtype())
+                    grad_output = grad_output.astype(adnn.get_default_dtype())
                     
-                    # Riemann反向传播
+                    # adnn反向传播
                     if device == "cpu":
-                        rm_output.backward(rm.tensor(grad_output))
+                        adnn_output.backward(adnn.tensor(grad_output))
                     else:  # cuda
-                        rm_output.backward(rm.tensor(grad_output, device=device))
-                    rm_grad = rm_input.grad
+                        adnn_output.backward(adnn.tensor(grad_output, device=device))
+                    adnn_grad = adnn_input.grad
                     
                     # PyTorch反向传播
                     if TORCH_AVAILABLE:
@@ -1218,7 +1218,7 @@ class TestActivationFunctions(unittest.TestCase):
                         else:  # cuda
                             torch_output.backward(torch.tensor(grad_output, device=device))
                         torch_grad = torch_input.grad
-                        grad_match = compare_values(rm_grad, torch_grad)
+                        grad_match = compare_values(adnn_grad, torch_grad)
                     else:
                         grad_match = True
                 
@@ -1274,12 +1274,12 @@ class TestActivationFunctions(unittest.TestCase):
                     input_data = generate_test_data(case)
                     
                     # 1. 测试函数值
-                    # Riemann计算
+                    # adnn计算
                     if device == "cpu":
-                        rm_input = rm.tensor(input_data, requires_grad=True)
+                        adnn_input = adnn.tensor(input_data, requires_grad=True)
                     else:  # cuda
-                        rm_input = rm.tensor(input_data, requires_grad=True, device=device)
-                    rm_output = F.silu(rm_input)
+                        adnn_input = adnn.tensor(input_data, requires_grad=True, device=device)
+                    adnn_output = F.silu(adnn_input)
                     
                     # PyTorch计算
                     if TORCH_AVAILABLE:
@@ -1288,7 +1288,7 @@ class TestActivationFunctions(unittest.TestCase):
                         else:  # cuda
                             torch_input = torch.tensor(input_data, requires_grad=True, device=device)
                         torch_output = torch_F.silu(torch_input)
-                        value_match = compare_values(rm_output, torch_output)
+                        value_match = compare_values(adnn_output, torch_output)
                     else:
                         value_match = True
                     
@@ -1298,14 +1298,14 @@ class TestActivationFunctions(unittest.TestCase):
                         grad_output = np.random.randn(*input_data.shape)
                     else:
                         grad_output = np.float32(np.random.randn())
-                    grad_output = grad_output.astype(rm.get_default_dtype())
+                    grad_output = grad_output.astype(adnn.get_default_dtype())
                     
-                    # Riemann反向传播
+                    # adnn反向传播
                     if device == "cpu":
-                        rm_output.backward(rm.tensor(grad_output))
+                        adnn_output.backward(adnn.tensor(grad_output))
                     else:  # cuda
-                        rm_output.backward(rm.tensor(grad_output, device=device))
-                    rm_grad = rm_input.grad
+                        adnn_output.backward(adnn.tensor(grad_output, device=device))
+                    adnn_grad = adnn_input.grad
                     
                     # PyTorch反向传播
                     if TORCH_AVAILABLE:
@@ -1314,7 +1314,7 @@ class TestActivationFunctions(unittest.TestCase):
                         else:  # cuda
                             torch_output.backward(torch.tensor(grad_output, device=device))
                         torch_grad = torch_input.grad
-                        grad_match = compare_values(rm_grad, torch_grad)
+                        grad_match = compare_values(adnn_grad, torch_grad)
                     else:
                         grad_match = True
                 
@@ -1368,10 +1368,10 @@ class TestActivationFunctions(unittest.TestCase):
                     
                     # 1. 测试函数值
                     if device == "cpu":
-                        rm_input = rm.tensor(input_data, requires_grad=True)
+                        adnn_input = adnn.tensor(input_data, requires_grad=True)
                     else:
-                        rm_input = rm.tensor(input_data, requires_grad=True, device=device)
-                    rm_output = F.elu(rm_input, alpha=alpha)
+                        adnn_input = adnn.tensor(input_data, requires_grad=True, device=device)
+                    adnn_output = F.elu(adnn_input, alpha=alpha)
                     
                     if TORCH_AVAILABLE:
                         if device == "cpu":
@@ -1379,7 +1379,7 @@ class TestActivationFunctions(unittest.TestCase):
                         else:
                             torch_input = torch.tensor(input_data, requires_grad=True, device=device)
                         torch_output = torch_F.elu(torch_input, alpha=alpha)
-                        value_match = compare_values(rm_output, torch_output)
+                        value_match = compare_values(adnn_output, torch_output)
                     else:
                         value_match = True
                     
@@ -1388,13 +1388,13 @@ class TestActivationFunctions(unittest.TestCase):
                         grad_output = np.random.randn(*input_data.shape)
                     else:
                         grad_output = np.float32(np.random.randn())
-                    grad_output = grad_output.astype(rm.get_default_dtype())
+                    grad_output = grad_output.astype(adnn.get_default_dtype())
                     
                     if device == "cpu":
-                        rm_output.backward(rm.tensor(grad_output))
+                        adnn_output.backward(adnn.tensor(grad_output))
                     else:
-                        rm_output.backward(rm.tensor(grad_output, device=device))
-                    rm_grad = rm_input.grad
+                        adnn_output.backward(adnn.tensor(grad_output, device=device))
+                    adnn_grad = adnn_input.grad
                     
                     if TORCH_AVAILABLE:
                         if device == "cpu":
@@ -1402,7 +1402,7 @@ class TestActivationFunctions(unittest.TestCase):
                         else:
                             torch_output.backward(torch.tensor(grad_output, device=device))
                         torch_grad = torch_input.grad
-                        grad_match = compare_values(rm_grad, torch_grad)
+                        grad_match = compare_values(adnn_grad, torch_grad)
                     else:
                         grad_match = True
                 
@@ -1454,10 +1454,10 @@ class TestActivationFunctions(unittest.TestCase):
                     
                     # 1. 测试函数值
                     if device == "cpu":
-                        rm_input = rm.tensor(input_data, requires_grad=True)
+                        adnn_input = adnn.tensor(input_data, requires_grad=True)
                     else:
-                        rm_input = rm.tensor(input_data, requires_grad=True, device=device)
-                    rm_output = F.celu(rm_input, alpha=alpha)
+                        adnn_input = adnn.tensor(input_data, requires_grad=True, device=device)
+                    adnn_output = F.celu(adnn_input, alpha=alpha)
                     
                     if TORCH_AVAILABLE:
                         if device == "cpu":
@@ -1465,7 +1465,7 @@ class TestActivationFunctions(unittest.TestCase):
                         else:
                             torch_input = torch.tensor(input_data, requires_grad=True, device=device)
                         torch_output = torch_F.celu(torch_input, alpha=alpha)
-                        value_match = compare_values(rm_output, torch_output)
+                        value_match = compare_values(adnn_output, torch_output)
                     else:
                         value_match = True
                     
@@ -1474,13 +1474,13 @@ class TestActivationFunctions(unittest.TestCase):
                         grad_output = np.random.randn(*input_data.shape)
                     else:
                         grad_output = np.float32(np.random.randn())
-                    grad_output = grad_output.astype(rm.get_default_dtype())
+                    grad_output = grad_output.astype(adnn.get_default_dtype())
                     
                     if device == "cpu":
-                        rm_output.backward(rm.tensor(grad_output))
+                        adnn_output.backward(adnn.tensor(grad_output))
                     else:
-                        rm_output.backward(rm.tensor(grad_output, device=device))
-                    rm_grad = rm_input.grad
+                        adnn_output.backward(adnn.tensor(grad_output, device=device))
+                    adnn_grad = adnn_input.grad
                     
                     if TORCH_AVAILABLE:
                         if device == "cpu":
@@ -1488,7 +1488,7 @@ class TestActivationFunctions(unittest.TestCase):
                         else:
                             torch_output.backward(torch.tensor(grad_output, device=device))
                         torch_grad = torch_input.grad
-                        grad_match = compare_values(rm_grad, torch_grad)
+                        grad_match = compare_values(adnn_grad, torch_grad)
                     else:
                         grad_match = True
                 
@@ -1537,10 +1537,10 @@ class TestActivationFunctions(unittest.TestCase):
                     
                     # 1. 测试函数值
                     if device == "cpu":
-                        rm_input = rm.tensor(input_data, requires_grad=True)
+                        adnn_input = adnn.tensor(input_data, requires_grad=True)
                     else:
-                        rm_input = rm.tensor(input_data, requires_grad=True, device=device)
-                    rm_output = F.selu(rm_input)
+                        adnn_input = adnn.tensor(input_data, requires_grad=True, device=device)
+                    adnn_output = F.selu(adnn_input)
                     
                     if TORCH_AVAILABLE:
                         if device == "cpu":
@@ -1548,7 +1548,7 @@ class TestActivationFunctions(unittest.TestCase):
                         else:
                             torch_input = torch.tensor(input_data, requires_grad=True, device=device)
                         torch_output = torch_F.selu(torch_input)
-                        value_match = compare_values(rm_output, torch_output)
+                        value_match = compare_values(adnn_output, torch_output)
                     else:
                         value_match = True
                     
@@ -1557,13 +1557,13 @@ class TestActivationFunctions(unittest.TestCase):
                         grad_output = np.random.randn(*input_data.shape)
                     else:
                         grad_output = np.float32(np.random.randn())
-                    grad_output = grad_output.astype(rm.get_default_dtype())
+                    grad_output = grad_output.astype(adnn.get_default_dtype())
                     
                     if device == "cpu":
-                        rm_output.backward(rm.tensor(grad_output))
+                        adnn_output.backward(adnn.tensor(grad_output))
                     else:
-                        rm_output.backward(rm.tensor(grad_output, device=device))
-                    rm_grad = rm_input.grad
+                        adnn_output.backward(adnn.tensor(grad_output, device=device))
+                    adnn_grad = adnn_input.grad
                     
                     if TORCH_AVAILABLE:
                         if device == "cpu":
@@ -1571,7 +1571,7 @@ class TestActivationFunctions(unittest.TestCase):
                         else:
                             torch_output.backward(torch.tensor(grad_output, device=device))
                         torch_grad = torch_input.grad
-                        grad_match = compare_values(rm_grad, torch_grad)
+                        grad_match = compare_values(adnn_grad, torch_grad)
                     else:
                         grad_match = True
                 
@@ -1639,16 +1639,16 @@ class TestActivationFunctions(unittest.TestCase):
                     hidden = case["hidden"]
                     bias = case["bias"]
 
-                    # Riemann
-                    rm_swiglu = SwiGLU(
+                    # adnn
+                    adnn_swiglu = SwiGLU(
                         in_features=input_data.shape[-1],
                         hidden_features=hidden,
                         bias=bias,
                     )
                     if device != "cpu":
-                        rm_swiglu = rm_swiglu.to(device)
-                    rm_input = rm.tensor(input_data, requires_grad=True, device=device)
-                    rm_output = rm_swiglu(rm_input)
+                        adnn_swiglu = adnn_swiglu.to(device)
+                    adnn_input = adnn.tensor(input_data, requires_grad=True, device=device)
+                    adnn_output = adnn_swiglu(adnn_input)
 
                     value_match = True
                     grad_match = True
@@ -1665,11 +1665,11 @@ class TestActivationFunctions(unittest.TestCase):
                         # 注意：CUDA张量的data是CuPy数组，不允许np.array隐式转换，
                         # 须先.cpu()搬到主机内存再取NumPy数组
                         torch_swiglu.fc.weight = torch.nn.Parameter(torch.tensor(
-                            rm_swiglu.fc.weight.cpu().detach().numpy()
+                            adnn_swiglu.fc.weight.cpu().detach().numpy()
                         ))
                         if bias:
                             torch_swiglu.fc.bias = torch.nn.Parameter(torch.tensor(
-                                rm_swiglu.fc.bias.cpu().detach().numpy()
+                                adnn_swiglu.fc.bias.cpu().detach().numpy()
                             ))
                         if device != "cpu":
                             torch_swiglu = torch_swiglu.to(device)
@@ -1677,26 +1677,26 @@ class TestActivationFunctions(unittest.TestCase):
                         torch_input = torch.tensor(input_data, requires_grad=True, device=device)
                         torch_output = torch_swiglu(torch_input)
 
-                        value_match = compare_values(rm_output, torch_output)
+                        value_match = compare_values(adnn_output, torch_output)
 
                         # 反向传播：用全1梯度
                         grad_np = np.ones_like(input_data)
-                        grad_np = grad_np.astype(rm.get_default_dtype())
+                        grad_np = grad_np.astype(adnn.get_default_dtype())
 
-                        rm_output.backward(rm.ones_like(rm_output))
+                        adnn_output.backward(adnn.ones_like(adnn_output))
                         torch_output.backward(torch.ones_like(torch_output))
 
                         # 比较输入梯度
-                        grad_close_input = compare_values(rm_input.grad, torch_input.grad)
+                        grad_close_input = compare_values(adnn_input.grad, torch_input.grad)
 
                         # 比较 fc.weight / fc.bias 梯度（当 bias=True）
                         grad_close_weight = compare_values(
-                            rm_swiglu.fc.weight.grad, torch_swiglu.fc.weight.grad
+                            adnn_swiglu.fc.weight.grad, torch_swiglu.fc.weight.grad
                         )
                         grad_close_bias = True
-                        if bias and rm_swiglu.fc.bias is not None:
+                        if bias and adnn_swiglu.fc.bias is not None:
                             grad_close_bias = compare_values(
-                                rm_swiglu.fc.bias.grad, torch_swiglu.fc.bias.grad
+                                adnn_swiglu.fc.bias.grad, torch_swiglu.fc.bias.grad
                             )
 
                         grad_match = (
@@ -1728,7 +1728,7 @@ class TestActivationFunctions(unittest.TestCase):
 if __name__ == "__main__":
     IS_RUNNING_AS_SCRIPT = True
 
-    # rm.set_default_dtype(rm.float64)
+    # adnn.set_default_dtype(adnn.float64)
     # torch.set_default_dtype(torch.float64)
 
     clear_screen()

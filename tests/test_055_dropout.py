@@ -6,14 +6,14 @@ import sys, os
 # 添加项目根目录到sys.path
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 
-# 导入riemann模块
+# 导入adnn模块
 try:
-    import riemann as rm
+    import adnn
     # 从rm.cuda获取cupy引用和CUDA可用性
-    CUDA_AVAILABLE = rm.cuda.CUPY_AVAILABLE
-    cp = rm.cuda.cp
+    CUDA_AVAILABLE = adnn.cuda.CUPY_AVAILABLE
+    cp = adnn.cuda.cp
 except ImportError as e:
-    print(f"无法导入riemann模块: {e}")
+    print(f"无法导入adnn模块: {e}")
     print("请确保项目路径设置正确")
     sys.exit(1)
 
@@ -37,7 +37,7 @@ try:
     print(f"PyTorch预热完成，耗时: {time.time() - warmup_start:.4f}秒")
     
 except ImportError:
-    print("警告: 无法导入PyTorch，将只测试riemann的dropout函数")
+    print("警告: 无法导入PyTorch，将只测试adnn的dropout函数")
     TORCH_AVAILABLE = False
 
 # 定义颜色类用于美化输出
@@ -353,9 +353,9 @@ class TestDropout(unittest.TestCase):
                         # 对于原地操作，创建一个非叶子张量
                         if device == "cpu":
                             # 先创建一个叶子张量
-                            leaf_input = rm.tensor(input_data, requires_grad=True)
+                            leaf_input = adnn.tensor(input_data, requires_grad=True)
                             # 通过操作创建一个非叶子张量
-                            rm_input = leaf_input + 0
+                            adnn_input = leaf_input + 0
                             if TORCH_AVAILABLE:
                                 torch_leaf_input = torch.tensor(input_data, requires_grad=True)
                                 torch_input = torch_leaf_input + 0
@@ -363,9 +363,9 @@ class TestDropout(unittest.TestCase):
                                 torch_input = None
                         else:  # cuda
                             # 先创建一个叶子张量
-                            leaf_input = rm.tensor(input_data, requires_grad=True, device=device)
+                            leaf_input = adnn.tensor(input_data, requires_grad=True, device=device)
                             # 通过操作创建一个非叶子张量
-                            rm_input = leaf_input + 0
+                            adnn_input = leaf_input + 0
                             if TORCH_AVAILABLE:
                                 torch_leaf_input = torch.tensor(input_data, requires_grad=True, device=device)
                                 torch_input = torch_leaf_input + 0
@@ -374,21 +374,21 @@ class TestDropout(unittest.TestCase):
                     else:
                         # 常规情况，创建叶子张量
                         if device == "cpu":
-                            rm_input = rm.tensor(input_data, requires_grad=True)
+                            adnn_input = adnn.tensor(input_data, requires_grad=True)
                             if TORCH_AVAILABLE:
                                 torch_input = torch.tensor(input_data, requires_grad=True)
                             else:
                                 torch_input = None
                         else:  # cuda
-                            rm_input = rm.tensor(input_data, requires_grad=True, device=device)
+                            adnn_input = adnn.tensor(input_data, requires_grad=True, device=device)
                             if TORCH_AVAILABLE:
                                 torch_input = torch.tensor(input_data, requires_grad=True, device=device)
                             else:
                                 torch_input = None
                     
                     # 前向传播测试
-                    rm_output = rm.nn.functional.dropout(
-                        rm_input, 
+                    adnn_output = adnn.nn.functional.dropout(
+                        adnn_input, 
                         p=case["p"], 
                         training=case["training"], 
                         inplace=case["inplace"]
@@ -396,8 +396,8 @@ class TestDropout(unittest.TestCase):
                     
                     # 验证前向传播结果
                     forward_passed = verify_dropout_behavior(
-                        rm_input, 
-                        rm_output, 
+                        adnn_input, 
+                        adnn_output, 
                         case["p"], 
                         case["training"]
                     )
@@ -406,10 +406,10 @@ class TestDropout(unittest.TestCase):
                     backward_passed = True
                     if case["training"] and case["p"] > 0:
                         # 计算损失
-                        rm_loss = rm_output.sum()
+                        adnn_loss = adnn_output.sum()
                         
                         # 反向传播
-                        rm_loss.backward()
+                        adnn_loss.backward()
                         
                         # 验证梯度是否存在
                         if case["inplace"]:
@@ -419,7 +419,7 @@ class TestDropout(unittest.TestCase):
                                 backward_passed = False
                         else:
                             # 对于非原地操作，梯度存储在输入张量中
-                            if rm_input.grad is None:
+                            if adnn_input.grad is None:
                                 print("反向传播后梯度为None")
                                 backward_passed = False
                     
@@ -476,9 +476,9 @@ class TestDropout(unittest.TestCase):
                         # 对于原地操作，创建一个非叶子张量
                         if device == "cpu":
                             # 先创建一个叶子张量
-                            leaf_input = rm.tensor(input_data, requires_grad=True)
+                            leaf_input = adnn.tensor(input_data, requires_grad=True)
                             # 通过操作创建一个非叶子张量
-                            rm_input = leaf_input + 0
+                            adnn_input = leaf_input + 0
                             if TORCH_AVAILABLE:
                                 torch_leaf_input = torch.tensor(input_data, requires_grad=True)
                                 torch_input = torch_leaf_input + 0
@@ -486,9 +486,9 @@ class TestDropout(unittest.TestCase):
                                 torch_input = None
                         else:  # cuda
                             # 先创建一个叶子张量
-                            leaf_input = rm.tensor(input_data, requires_grad=True, device=device)
+                            leaf_input = adnn.tensor(input_data, requires_grad=True, device=device)
                             # 通过操作创建一个非叶子张量
-                            rm_input = leaf_input + 0
+                            adnn_input = leaf_input + 0
                             if TORCH_AVAILABLE:
                                 torch_leaf_input = torch.tensor(input_data, requires_grad=True, device=device)
                                 torch_input = torch_leaf_input + 0
@@ -497,21 +497,21 @@ class TestDropout(unittest.TestCase):
                     else:
                         # 常规情况，创建叶子张量
                         if device == "cpu":
-                            rm_input = rm.tensor(input_data, requires_grad=True)
+                            adnn_input = adnn.tensor(input_data, requires_grad=True)
                             if TORCH_AVAILABLE:
                                 torch_input = torch.tensor(input_data, requires_grad=True)
                             else:
                                 torch_input = None
                         else:  # cuda
-                            rm_input = rm.tensor(input_data, requires_grad=True, device=device)
+                            adnn_input = adnn.tensor(input_data, requires_grad=True, device=device)
                             if TORCH_AVAILABLE:
                                 torch_input = torch.tensor(input_data, requires_grad=True, device=device)
                             else:
                                 torch_input = None
                     
                     # 前向传播测试
-                    rm_output = rm.nn.functional.dropout2d(
-                        rm_input, 
+                    adnn_output = adnn.nn.functional.dropout2d(
+                        adnn_input, 
                         p=case["p"], 
                         training=case["training"], 
                         inplace=case["inplace"]
@@ -519,8 +519,8 @@ class TestDropout(unittest.TestCase):
                     
                     # 验证前向传播结果
                     forward_passed = verify_channel_dropout_behavior(
-                        rm_input, 
-                        rm_output, 
+                        adnn_input, 
+                        adnn_output, 
                         case["p"], 
                         case["training"],
                         '2d'
@@ -530,10 +530,10 @@ class TestDropout(unittest.TestCase):
                     backward_passed = True
                     if case["training"] and case["p"] > 0:
                         # 计算损失
-                        rm_loss = rm_output.sum()
+                        adnn_loss = adnn_output.sum()
                         
                         # 反向传播
-                        rm_loss.backward()
+                        adnn_loss.backward()
                         
                         # 验证梯度是否存在
                         if case["inplace"]:
@@ -543,7 +543,7 @@ class TestDropout(unittest.TestCase):
                                 backward_passed = False
                         else:
                             # 对于非原地操作，梯度存储在输入张量中
-                            if rm_input.grad is None:
+                            if adnn_input.grad is None:
                                 print("反向传播后梯度为None")
                                 backward_passed = False
                     
@@ -600,9 +600,9 @@ class TestDropout(unittest.TestCase):
                         # 对于原地操作，创建一个非叶子张量
                         if device == "cpu":
                             # 先创建一个叶子张量
-                            leaf_input = rm.tensor(input_data, requires_grad=True)
+                            leaf_input = adnn.tensor(input_data, requires_grad=True)
                             # 通过操作创建一个非叶子张量
-                            rm_input = leaf_input + 0
+                            adnn_input = leaf_input + 0
                             if TORCH_AVAILABLE:
                                 torch_leaf_input = torch.tensor(input_data, requires_grad=True)
                                 torch_input = torch_leaf_input + 0
@@ -610,9 +610,9 @@ class TestDropout(unittest.TestCase):
                                 torch_input = None
                         else:  # cuda
                             # 先创建一个叶子张量
-                            leaf_input = rm.tensor(input_data, requires_grad=True, device=device)
+                            leaf_input = adnn.tensor(input_data, requires_grad=True, device=device)
                             # 通过操作创建一个非叶子张量
-                            rm_input = leaf_input + 0
+                            adnn_input = leaf_input + 0
                             if TORCH_AVAILABLE:
                                 torch_leaf_input = torch.tensor(input_data, requires_grad=True, device=device)
                                 torch_input = torch_leaf_input + 0
@@ -621,21 +621,21 @@ class TestDropout(unittest.TestCase):
                     else:
                         # 常规情况，创建叶子张量
                         if device == "cpu":
-                            rm_input = rm.tensor(input_data, requires_grad=True)
+                            adnn_input = adnn.tensor(input_data, requires_grad=True)
                             if TORCH_AVAILABLE:
                                 torch_input = torch.tensor(input_data, requires_grad=True)
                             else:
                                 torch_input = None
                         else:  # cuda
-                            rm_input = rm.tensor(input_data, requires_grad=True, device=device)
+                            adnn_input = adnn.tensor(input_data, requires_grad=True, device=device)
                             if TORCH_AVAILABLE:
                                 torch_input = torch.tensor(input_data, requires_grad=True, device=device)
                             else:
                                 torch_input = None
                     
                     # 前向传播测试
-                    rm_output = rm.nn.functional.dropout3d(
-                        rm_input, 
+                    adnn_output = adnn.nn.functional.dropout3d(
+                        adnn_input, 
                         p=case["p"], 
                         training=case["training"], 
                         inplace=case["inplace"]
@@ -643,8 +643,8 @@ class TestDropout(unittest.TestCase):
                     
                     # 验证前向传播结果
                     forward_passed = verify_channel_dropout_behavior(
-                        rm_input, 
-                        rm_output, 
+                        adnn_input, 
+                        adnn_output, 
                         case["p"], 
                         case["training"],
                         '3d'
@@ -654,10 +654,10 @@ class TestDropout(unittest.TestCase):
                     backward_passed = True
                     if case["training"] and case["p"] > 0:
                         # 计算损失
-                        rm_loss = rm_output.sum()
+                        adnn_loss = adnn_output.sum()
                         
                         # 反向传播
-                        rm_loss.backward()
+                        adnn_loss.backward()
                         
                         # 验证梯度是否存在
                         if case["inplace"]:
@@ -667,7 +667,7 @@ class TestDropout(unittest.TestCase):
                                 backward_passed = False
                         else:
                             # 对于非原地操作，梯度存储在输入张量中
-                            if rm_input.grad is None:
+                            if adnn_input.grad is None:
                                 print("反向传播后梯度为None")
                                 backward_passed = False
                     

@@ -11,11 +11,11 @@
 import os
 import time
 from tqdm import tqdm
-from riemann import nn, optim
-from riemann.vision import datasets, transforms
-from riemann.utils.data import DataLoader
-from riemann import tensor, get_default_dtype
-from riemann import cuda
+from adnn import nn, optim
+from adnn.vision import datasets, transforms
+from adnn.utils.data import DataLoader
+from adnn import tensor, get_default_dtype
+from adnn import cuda
 
 
 def clear_screen():

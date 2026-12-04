@@ -7,11 +7,11 @@ import tempfile
 # 添加项目根目录到sys.path
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..','src')))
 
-# 导入riemann模块
+# 导入adnn模块
 try:
-    import riemann as rm
+    import adnn
 except ImportError:
-    print("无法导入riemann模块，请确保项目路径设置正确")
+    print("无法导入adnn模块，请确保项目路径设置正确")
     sys.exit(1)
 
 # 尝试导入torch
@@ -23,10 +23,10 @@ except ImportError:
     print("警告: 无法导入torch模块，将跳过PyTorch兼容性测试")
 
 # 检测CUDA是否可用
-has_cuda = rm.cuda.is_available()
+has_cuda = adnn.cuda.is_available()
 
-# 从riemann.cuda获取cupy句柄
-cp = rm.cuda.cp
+# 从adnn.cuda获取cupy句柄
+cp = adnn.cuda.cp
 
 # 定义颜色类用于美化输出
 class Colors:
@@ -236,15 +236,15 @@ class TestSerialization(unittest.TestCase):
                         else:
                             data = np.random.randn(*case['shape']).astype(case['dtype'])
                     
-                    original_tensor = rm.tensor(data, requires_grad=case['requires_grad'], device=case['device'])
+                    original_tensor = adnn.tensor(data, requires_grad=case['requires_grad'], device=case['device'])
                     
                     # 保存到临时文件
                     with tempfile.NamedTemporaryFile(suffix='.pt', delete=False) as f:
                         temp_path = f.name
                     
                     try:
-                        rm.save(original_tensor, temp_path)
-                        loaded_tensor = rm.load(temp_path)
+                        adnn.save(original_tensor, temp_path)
+                        loaded_tensor = adnn.load(temp_path)
                         
                         # 验证形状
                         self.assertEqual(loaded_tensor.shape, original_tensor.shape)
@@ -300,15 +300,15 @@ class TestSerialization(unittest.TestCase):
                 try:
                     # 创建测试数据
                     data = np.random.randn(*case['shape']).astype(case['dtype'])
-                    original_param = rm.nn.Parameter(rm.tensor(data, device=case['device']))
+                    original_param = adnn.nn.Parameter(adnn.tensor(data, device=case['device']))
                     
                     # 保存到临时文件
                     with tempfile.NamedTemporaryFile(suffix='.pt', delete=False) as f:
                         temp_path = f.name
                     
                     try:
-                        rm.save(original_param, temp_path)
-                        loaded_param = rm.load(temp_path)
+                        adnn.save(original_param, temp_path)
+                        loaded_param = adnn.load(temp_path)
                         
                         # 验证形状
                         self.assertEqual(loaded_param.shape, original_param.shape)
@@ -353,8 +353,8 @@ class TestSerialization(unittest.TestCase):
             ]
         
             # 为包含张量的测试用例创建张量
-            test_cases[1]["data"]["tensor1"] = rm.randn(2, 3)
-            test_cases[1]["data"]["tensor2"] = rm.randn(4, 5)
+            test_cases[1]["data"]["tensor1"] = adnn.randn(2, 3)
+            test_cases[1]["data"]["tensor2"] = adnn.randn(4, 5)
             
             for case in test_cases:
                 case_name = f"字典序列化 - {case['name']}"
@@ -367,8 +367,8 @@ class TestSerialization(unittest.TestCase):
                         temp_path = f.name
                     
                     try:
-                        rm.save(original_dict, temp_path)
-                        loaded_dict = rm.load(temp_path)
+                        adnn.save(original_dict, temp_path)
+                        loaded_dict = adnn.load(temp_path)
                         
                         # 验证基本数据
                         for key, value in original_dict.items():
@@ -409,12 +409,12 @@ class TestSerialization(unittest.TestCase):
                 try:
                     # 创建模块
                     if case['module_type'] == 'Linear':
-                        model = rm.nn.Linear(10, 5)
+                        model = adnn.nn.Linear(10, 5)
                     elif case['module_type'] == 'Sequential':
-                        model = rm.nn.Sequential(
-                            rm.nn.Linear(10, 20),
-                            rm.nn.ReLU(),
-                            rm.nn.Linear(20, 5)
+                        model = adnn.nn.Sequential(
+                            adnn.nn.Linear(10, 20),
+                            adnn.nn.ReLU(),
+                            adnn.nn.Linear(20, 5)
                         )
                     
                     original_state_dict = model.state_dict(keep_vars=True)
@@ -424,8 +424,8 @@ class TestSerialization(unittest.TestCase):
                         temp_path = f.name
                     
                     try:
-                        rm.save(original_state_dict, temp_path)
-                        loaded_state_dict = rm.load(temp_path)
+                        adnn.save(original_state_dict, temp_path)
+                        loaded_state_dict = adnn.load(temp_path)
                         
                         # 验证键匹配
                         self.assertEqual(set(loaded_state_dict.keys()), set(original_state_dict.keys()))
@@ -467,14 +467,14 @@ class TestSerialization(unittest.TestCase):
                 case_name = f"pickle模块参数 - {case['name']}"
                 start_time = time.time()
                 try:
-                    tensor = rm.randn(3, 3)
+                    tensor = adnn.randn(3, 3)
                     
                     with tempfile.NamedTemporaryFile(suffix='.pt', delete=False) as f:
                         temp_path = f.name
                     
                     try:
-                        rm.save(tensor, temp_path, pickle_module=case['pickle_module'])
-                        loaded = rm.load(temp_path, pickle_module=case['pickle_module'])
+                        adnn.save(tensor, temp_path, pickle_module=case['pickle_module'])
+                        loaded = adnn.load(temp_path, pickle_module=case['pickle_module'])
                         
                         self.assertEqual(loaded.shape, tensor.shape)
                         np.testing.assert_allclose(loaded.detach().cpu().numpy(), tensor.detach().cpu().numpy(), rtol=1e-6)
@@ -508,14 +508,14 @@ class TestSerialization(unittest.TestCase):
                 case_name = f"pickle协议版本 - 协议{protocol}"
                 start_time = time.time()
                 try:
-                    tensor = rm.randn(2, 2)
+                    tensor = adnn.randn(2, 2)
                     
                     with tempfile.NamedTemporaryFile(suffix='.pt', delete=False) as f:
                         temp_path = f.name
                     
                     try:
-                        rm.save(tensor, temp_path, pickle_protocol=protocol)
-                        loaded = rm.load(temp_path)
+                        adnn.save(tensor, temp_path, pickle_protocol=protocol)
+                        loaded = adnn.load(temp_path)
                         
                         self.assertEqual(loaded.shape, tensor.shape)
                         np.testing.assert_allclose(loaded.detach().cpu().numpy(), tensor.detach().cpu().numpy(), rtol=1e-6)
@@ -551,12 +551,12 @@ class TestSerialization(unittest.TestCase):
                 case_name = f"文件类对象 - {case['name']}"
                 start_time = time.time()
                 try:
-                    tensor = rm.randn(3, 3)
+                    tensor = adnn.randn(3, 3)
                     buffer = io.BytesIO()
                     
-                    rm.save(tensor, buffer)
+                    adnn.save(tensor, buffer)
                     buffer.seek(0)
-                    loaded = rm.load(buffer)
+                    loaded = adnn.load(buffer)
                     
                     self.assertEqual(loaded.shape, tensor.shape)
                     np.testing.assert_allclose(loaded.detach().cpu().numpy(), tensor.detach().cpu().numpy(), rtol=1e-6)
@@ -586,20 +586,20 @@ class TestSerialization(unittest.TestCase):
             nested_data = {
                 'level1': {
                     'level2': {
-                        'tensor': rm.randn(2, 2),
-                        'list': [rm.randn(1, 1), rm.randn(2, 2)]
+                        'tensor': adnn.randn(2, 2),
+                        'list': [adnn.randn(1, 1), adnn.randn(2, 2)]
                     },
                     'simple_list': [1, 2, 3]
                 },
-                'top_tensor': rm.randn(3, 3),
-                'tuple_data': (rm.randn(1, 1), 'string', 42)
+                'top_tensor': adnn.randn(3, 3),
+                'tuple_data': (adnn.randn(1, 1), 'string', 42)
             }
             test_cases[0]["data"] = nested_data
             
             mixed_list = [
-                rm.randn(2, 2),
-                {"nested_tensor": rm.randn(1, 1)},
-                (rm.randn(3, 3), "text", 123)
+                adnn.randn(2, 2),
+                {"nested_tensor": adnn.randn(1, 1)},
+                (adnn.randn(3, 3), "text", 123)
             ]
             test_cases[1]["data"] = mixed_list
             
@@ -613,8 +613,8 @@ class TestSerialization(unittest.TestCase):
                         temp_path = f.name
                     
                     try:
-                        rm.save(original_data, temp_path)
-                        loaded_data = rm.load(temp_path)
+                        adnn.save(original_data, temp_path)
+                        loaded_data = adnn.load(temp_path)
                         
                         # 验证嵌套结构中的张量
                         def verify_structure(orig, loaded):
@@ -666,7 +666,7 @@ class TestSerialization(unittest.TestCase):
                 if case['operation'] == 'load_nonexistent':
                     # 测试加载不存在的文件
                     with self.assertRaises((FileNotFoundError, OSError)):
-                        rm.load('non_existent_file.pt')
+                        adnn.load('non_existent_file.pt')
                         
                 elif case['operation'] == 'load_invalid':
                     # 测试加载无效数据
@@ -676,7 +676,7 @@ class TestSerialization(unittest.TestCase):
                     
                     try:
                         with self.assertRaises((pickle.UnpicklingError, EOFError)):
-                            rm.load(temp_path)
+                            adnn.load(temp_path)
                     finally:
                         if os.path.exists(temp_path):
                             os.unlink(temp_path)
@@ -697,15 +697,15 @@ class TestSerialization(unittest.TestCase):
         try:
             start_time = time.time()
             # 测试CPU设备
-            cpu_tensor = rm.tensor([1.0, 2.0, 3.0], requires_grad=True, device='cpu')
+            cpu_tensor = adnn.tensor([1.0, 2.0, 3.0], requires_grad=True, device='cpu')
             
             # 保存到临时文件
             with tempfile.NamedTemporaryFile(suffix='.pt', delete=False) as f:
                 temp_path = f.name
             
             try:
-                rm.save(cpu_tensor, temp_path)
-                loaded_cpu_tensor = rm.load(temp_path)
+                adnn.save(cpu_tensor, temp_path)
+                loaded_cpu_tensor = adnn.load(temp_path)
                 
                 # 验证数据
                 np.testing.assert_allclose(loaded_cpu_tensor.detach().cpu().numpy(), cpu_tensor.detach().cpu().numpy(), rtol=1e-6)
@@ -719,9 +719,9 @@ class TestSerialization(unittest.TestCase):
                 print(f"测试用例: 张量Device参数序列化 - CPU设备 - {Colors.OKGREEN}通过{Colors.ENDC} ({time_taken:.4f}秒)")
                 
                 # 测试参数的device序列化
-                cpu_param = rm.nn.Parameter(rm.tensor([4.0, 5.0, 6.0], device='cpu'))
-                rm.save(cpu_param, temp_path)
-                loaded_cpu_param = rm.load(temp_path)
+                cpu_param = adnn.nn.Parameter(adnn.tensor([4.0, 5.0, 6.0], device='cpu'))
+                adnn.save(cpu_param, temp_path)
+                loaded_cpu_param = adnn.load(temp_path)
                 
                 # 验证参数数据
                 np.testing.assert_allclose(loaded_cpu_param.detach().cpu().numpy(), cpu_param.detach().cpu().numpy(), rtol=1e-6)
@@ -754,7 +754,7 @@ class TestSerialization(unittest.TestCase):
                 {"name": "整数", "data": 42},
                 {"name": "浮点数", "data": 3.14159},
                 {"name": "复数", "data": 1 + 2j},
-                {"name": "字符串", "data": "Hello, Riemann!"},
+                {"name": "字符串", "data": "Hello, adnn!"},
                 {"name": "布尔值True", "data": True},
                 {"name": "布尔值False", "data": False},
                 {"name": "None值", "data": None},
@@ -771,8 +771,8 @@ class TestSerialization(unittest.TestCase):
                         temp_path = f.name
                     
                     try:
-                        rm.save(original_data, temp_path)
-                        loaded_data = rm.load(temp_path)
+                        adnn.save(original_data, temp_path)
+                        loaded_data = adnn.load(temp_path)
                         
                         # 验证数据
                         self.assertEqual(loaded_data, original_data)
@@ -840,12 +840,12 @@ class TestSerialization(unittest.TestCase):
                         temp_path = f.name
                     
                     try:
-                        rm.save(original_array, temp_path)
-                        loaded_array = rm.load(temp_path)
+                        adnn.save(original_array, temp_path)
+                        loaded_array = adnn.load(temp_path)
                         
                         # 验证数据
-                        if isinstance(loaded_array, rm.TN):
-                            # 如果加载为Riemann张量，提取其数据
+                        if isinstance(loaded_array, adnn.TN):
+                            # 如果加载为adnn张量，提取其数据
                             loaded_data = loaded_array.detach().cpu().numpy()
                         else:
                             loaded_data = loaded_array
@@ -868,23 +868,23 @@ class TestSerialization(unittest.TestCase):
             stats.end_function()
             
     def test_pytorch_compatibility(self):
-        """测试Riemann与PyTorch序列化兼容性"""
+        """测试adnn与PyTorch序列化兼容性"""
         if not has_torch:
             return
         
         stats.start_function("PyTorch兼容性")
         try:
             test_cases = [
-                {"name": "Riemann加载PyTorch文件", "test_type": "riemann_load_torch"},
-                {"name": "PyTorch加载Riemann文件", "test_type": "torch_load_riemann"},
+                {"name": "adnn加载PyTorch文件", "test_type": "adnn_load_torch"},
+                {"name": "PyTorch加载adnn文件", "test_type": "torch_load_adnn"},
             ]
         
             for case in test_cases:
                 case_name = f"PyTorch兼容性 - {case['name']}"
                 start_time = time.time()
                 try:
-                    if case['test_type'] == 'riemann_load_torch':
-                        # 测试Riemann加载PyTorch保存的文件
+                    if case['test_type'] == 'adnn_load_torch':
+                        # 测试adnn加载PyTorch保存的文件
                         # 创建PyTorch张量
                         t1 = torch.tensor([1.0, 2.0, 3.0, 4.0])
                         t2 = torch.randn(2, 3)
@@ -896,8 +896,8 @@ class TestSerialization(unittest.TestCase):
                         try:
                             torch.save({'t1': t1, 't2': t2}, filename)
                             
-                            # Riemann加载
-                            loaded = rm.load(filename)
+                            # adnn加载
+                            loaded = adnn.load(filename)
                             
                             # 验证数据（转换为numpy比较）
                             t1_numpy = t1.detach().numpy() if t1.requires_grad else t1.numpy()
@@ -916,18 +916,18 @@ class TestSerialization(unittest.TestCase):
                         stats.add_result(case_name, True)
                         print(f"测试用例: {case_name} - {Colors.OKGREEN}通过{Colors.ENDC} ({time_taken:.4f}秒)")
                             
-                    elif case['test_type'] == 'torch_load_riemann':
-                        # 测试PyTorch加载Riemann保存的文件
-                        # 创建Riemann张量
-                        t1 = rm.tensor([1.0, 2.0, 3.0, 4.0])
-                        t2 = rm.randn(2, 3)
+                    elif case['test_type'] == 'torch_load_adnn':
+                        # 测试PyTorch加载adnn保存的文件
+                        # 创建adnn张量
+                        t1 = adnn.tensor([1.0, 2.0, 3.0, 4.0])
+                        t2 = adnn.randn(2, 3)
                         
-                        # Riemann保存
+                        # adnn保存
                         with tempfile.NamedTemporaryFile(suffix='.pt', delete=False) as f:
                             filename = f.name
                         
                         try:
-                            rm.save({'t1': t1, 't2': t2}, filename)
+                            adnn.save({'t1': t1, 't2': t2}, filename)
                             
                             # PyTorch加载（设置weights_only=False以允许加载自定义构造函数）
                             loaded = torch.load(filename, weights_only=False)
@@ -1000,13 +1000,13 @@ class TestSerialization(unittest.TestCase):
                         temp_path = f.name
                     
                     try:
-                        rm.save(original_array, temp_path)
-                        loaded_array = rm.load(temp_path)
+                        adnn.save(original_array, temp_path)
+                        loaded_array = adnn.load(temp_path)
                         
                         # 验证数据
                         original_np = original_array.get()
-                        if isinstance(loaded_array, rm.TN):
-                            # 如果加载为Riemann张量，提取其数据
+                        if isinstance(loaded_array, adnn.TN):
+                            # 如果加载为adnn张量，提取其数据
                             loaded_data = loaded_array.detach().cpu().numpy()
                             # 确保转换为NumPy数组
                             if cp is not None and isinstance(loaded_data, cp.ndarray):
@@ -1047,21 +1047,21 @@ class TestSerialization(unittest.TestCase):
                 {
                     "name": "包含张量的字典", 
                     "data": {
-                        "cpu_tensor": rm.randn(2, 3, device="cpu"),
+                        "cpu_tensor": adnn.randn(2, 3, device="cpu"),
                         "numpy_array": np.random.randn(3, 2),
                         "metadata": {"version": 1, "author": "Test"}
                     }
                 },
                 {
                     "name": "混合类型列表", 
-                    "data": [1, "string", 3.14, True, rm.randn(2, 2)]
+                    "data": [1, "string", 3.14, True, adnn.randn(2, 2)]
                 },
                 {
                     "name": "嵌套字典", 
                     "data": {
                         "level1": {
                             "level2": {
-                                "tensor": rm.randn(1, 1),
+                                "tensor": adnn.randn(1, 1),
                                 "array": np.array([1, 2, 3])
                             }
                         }
@@ -1073,8 +1073,8 @@ class TestSerialization(unittest.TestCase):
                 test_cases.append({
                     "name": "混合设备张量的字典", 
                     "data": {
-                        "cpu": rm.randn(2, 3, device="cpu"),
-                        "cuda": rm.randn(2, 3, device="cuda")
+                        "cpu": adnn.randn(2, 3, device="cpu"),
+                        "cuda": adnn.randn(2, 3, device="cuda")
                     }
                 })
         
@@ -1089,14 +1089,14 @@ class TestSerialization(unittest.TestCase):
                         temp_path = f.name
                     
                     try:
-                        rm.save(original_data, temp_path)
-                        loaded_data = rm.load(temp_path)
+                        adnn.save(original_data, temp_path)
+                        loaded_data = adnn.load(temp_path)
                         
                         # 验证数据
                         def verify_structure(orig, loaded):
                             if hasattr(orig, 'shape'):
                                 # 张量
-                                if isinstance(loaded, rm.TN):
+                                if isinstance(loaded, adnn.TN):
                                     self.assertEqual(loaded.shape, orig.shape)
                                     # 处理CUDA张量
                                     orig_data = orig.detach().cpu().numpy()
@@ -1104,7 +1104,7 @@ class TestSerialization(unittest.TestCase):
                                     np.testing.assert_allclose(loaded_data, orig_data, rtol=1e-6)
                                 # 数组
                                 elif isinstance(orig, np.ndarray):
-                                    if isinstance(loaded, rm.TN):
+                                    if isinstance(loaded, adnn.TN):
                                         loaded_data = loaded.detach().cpu().numpy()
                                         np.testing.assert_array_equal(orig, loaded_data)
                                     else:
@@ -1143,7 +1143,7 @@ class TestSerialization(unittest.TestCase):
         try:
             test_cases = [
                 {"name": "大型NumPy数组", "data": np.random.randn(100, 100)},
-                {"name": "空张量", "data": rm.tensor([])},
+                {"name": "空张量", "data": adnn.tensor([])},
             ]
         
             for case in test_cases:
@@ -1157,16 +1157,16 @@ class TestSerialization(unittest.TestCase):
                         temp_path = f.name
                     
                     try:
-                        rm.save(original_data, temp_path)
-                        loaded_data = rm.load(temp_path)
+                        adnn.save(original_data, temp_path)
+                        loaded_data = adnn.load(temp_path)
                         
                         # 验证数据
                         if isinstance(original_data, np.ndarray):
-                            if isinstance(loaded_data, rm.TN):
+                            if isinstance(loaded_data, adnn.TN):
                                 np.testing.assert_array_equal(original_data, loaded_data.detach().cpu().numpy())
                             else:
                                 np.testing.assert_array_equal(original_data, loaded_data)
-                        elif isinstance(original_data, rm.TN):
+                        elif isinstance(original_data, adnn.TN):
                             self.assertEqual(loaded_data.shape, original_data.shape)
                             if original_data.shape:
                                 np.testing.assert_allclose(loaded_data.detach().cpu().numpy(), original_data.detach().cpu().numpy(), rtol=1e-6)

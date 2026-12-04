@@ -6,22 +6,22 @@ import sys, os
 # 添加项目根目录到sys.path
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..','src')))
 
-# 导入riemann模块
+# 导入adnn模块
 try:
-    import riemann as rm
+    import adnn
 except ImportError:
-    print("无法导入riemann模块，请确保项目路径设置正确")
+    print("无法导入adnn模块，请确保项目路径设置正确")
     sys.exit(1)
 
 # 检查CUDA是否可用
 try:
-    CUDA_AVAILABLE = rm.cuda.is_available()
+    CUDA_AVAILABLE = adnn.cuda.is_available()
 except Exception:
     CUDA_AVAILABLE = False
 
 # 检查CuPy是否可用
-CUPY_AVAILABLE = bool(getattr(rm.cuda, 'CUPY_AVAILABLE', False))
-cp = rm.cuda.cp if CUPY_AVAILABLE else None
+CUPY_AVAILABLE = bool(getattr(adnn.cuda, 'CUPY_AVAILABLE', False))
+cp = adnn.cuda.cp if CUPY_AVAILABLE else None
 
 # 检查torch是否可用
 try:
@@ -48,7 +48,7 @@ def clear_screen():
 
 # 辅助函数：取对象的底层数组（TN 用 .array() 零拷贝取得设备原生数组）
 def _native(obj):
-    return obj.detach().array() if isinstance(obj, rm.TN) else obj
+    return obj.detach().array() if isinstance(obj, adnn.TN) else obj
 
 # 辅助函数：判断底层数据是否在GPU上
 def _is_gpu(obj):
@@ -205,12 +205,12 @@ IS_RUNNING_AS_SCRIPT = False
 
 
 class TestTensorInterop(unittest.TestCase):
-    """测试Riemann张量与 numpy数组 / cupy数组 / torch CPU与CUDA张量的互相转换"""
+    """测试adnn张量与 numpy数组 / cupy数组 / torch CPU与CUDA张量的互相转换"""
 
     def setUp(self):
         # 设备解析依赖全局默认设备，统一归位到CPU，避免其它测试残留的默认设备影响断言
         try:
-            rm.cuda.set_default_device('cpu')
+            adnn.cuda.set_default_device('cpu')
         except Exception:
             pass
         # 延迟到真正执行第一个子用例时才打印开始信息并启动统计，
@@ -247,17 +247,17 @@ class TestTensorInterop(unittest.TestCase):
             raise
 
     # ------------------------------------------------------------------
-    # numpy数组 -> Riemann张量
+    # numpy数组 -> adnn张量
     # ------------------------------------------------------------------
     def test_from_numpy(self):
-        """numpy数组转Riemann张量"""
+        """numpy数组转adnn张量"""
         doc = self.test_from_numpy.__doc__
 
         def _tensor_copy():
             arr = np.array([1.0, 2.0, 3.0], dtype=np.float32)
-            t = rm.tensor(arr, device='cpu')
+            t = adnn.tensor(arr, device='cpu')
             self.assertEqual(t.device.type, 'cpu')
-            self.assertEqual(t.dtype, rm.float32, "tensor应保留numpy数组的dtype")
+            self.assertEqual(t.dtype, adnn.float32, "tensor应保留numpy数组的dtype")
             self.assertFalse(shares_memory(t, arr), "tensor(numpy数组)不应共享内存")
             arr[0] = 42.0
             self.assertEqual(float(t.array()[0]), 1.0, "tensor(numpy数组)应独立拷贝")
@@ -265,16 +265,16 @@ class TestTensorInterop(unittest.TestCase):
 
         def _tensor_dtype_diff():
             arr = np.array([1.0, 2.0], dtype=np.float32)
-            t = rm.tensor(arr, dtype=rm.float64, device='cpu')
-            self.assertEqual(t.dtype, rm.float64, "tensor指定dtype应生效")
+            t = adnn.tensor(arr, dtype=adnn.float64, device='cpu')
+            self.assertEqual(t.dtype, adnn.float64, "tensor指定dtype应生效")
             self.assertFalse(shares_memory(t, arr), "dtype不一致时tensor不应共享内存")
         self._run_subcase(doc, "tensor-dtype不一致", _tensor_dtype_diff)
 
         def _as_tensor_shared():
             arr = np.array([1.0, 2.0], dtype=np.float32)
-            t = rm.as_tensor(arr, device='cpu')
+            t = adnn.as_tensor(arr, device='cpu')
             self.assertEqual(t.device.type, 'cpu')
-            self.assertEqual(t.dtype, rm.float32, "as_tensor应保留numpy数组的dtype")
+            self.assertEqual(t.dtype, adnn.float32, "as_tensor应保留numpy数组的dtype")
             self.assertTrue(shares_memory(t, arr), "同dtype同设备时as_tensor(numpy数组)应共享内存")
             arr[0] = 42.0
             self.assertEqual(float(t.array()[0]), 42.0, "as_tensor(numpy数组)应与源数组共享内存")
@@ -282,23 +282,23 @@ class TestTensorInterop(unittest.TestCase):
 
         def _as_tensor_dtype_diff():
             arr = np.array([1.0, 2.0], dtype=np.float32)
-            t = rm.as_tensor(arr, dtype=rm.float64, device='cpu')
-            self.assertEqual(t.dtype, rm.float64, "as_tensor指定dtype应生效")
+            t = adnn.as_tensor(arr, dtype=adnn.float64, device='cpu')
+            self.assertEqual(t.dtype, adnn.float64, "as_tensor指定dtype应生效")
             self.assertFalse(shares_memory(t, arr), "dtype不一致时as_tensor(numpy数组)不应共享内存")
         self._run_subcase(doc, "as_tensor-dtype不一致则复制", _as_tensor_dtype_diff)
 
         def _as_tensor_int():
             arr = np.array([1, 2, 3], dtype=np.int32)
-            t = rm.as_tensor(arr, device='cpu')
-            self.assertEqual(t.dtype, rm.int32, "as_tensor应保留int32 dtype")
+            t = adnn.as_tensor(arr, device='cpu')
+            self.assertEqual(t.dtype, adnn.int32, "as_tensor应保留int32 dtype")
             self.assertTrue(shares_memory(t, arr), "as_tensor(int32 numpy数组)应共享内存")
         self._run_subcase(doc, "as_tensor-int32共享内存", _as_tensor_int)
 
         def _from_dlpack_shared():
             arr = np.array([1.0, 2.0], dtype=np.float32)
-            t = rm.from_dlpack(arr)
+            t = adnn.from_dlpack(arr)
             self.assertEqual(t.device.type, 'cpu')
-            self.assertEqual(t.dtype, rm.float32, "from_dlpack应保留numpy数组的dtype")
+            self.assertEqual(t.dtype, adnn.float32, "from_dlpack应保留numpy数组的dtype")
             self.assertTrue(shares_memory(t, arr), "from_dlpack(numpy数组)应共享内存")
             arr[1] = 7.0
             self.assertEqual(float(t.array()[1]), 7.0, "from_dlpack(numpy数组)应与源数组共享内存")
@@ -306,25 +306,25 @@ class TestTensorInterop(unittest.TestCase):
 
         def _from_dlpack_float64():
             arr = np.array([1.0, 2.0], dtype=np.float64)
-            t = rm.from_dlpack(arr)
-            self.assertEqual(t.dtype, rm.float64, "from_dlpack应保留float64 dtype")
+            t = adnn.from_dlpack(arr)
+            self.assertEqual(t.dtype, adnn.float64, "from_dlpack应保留float64 dtype")
             self.assertTrue(shares_memory(t, arr), "from_dlpack(float64 numpy数组)应共享内存")
         self._run_subcase(doc, "from_dlpack-float64共享内存", _from_dlpack_float64)
 
     # ------------------------------------------------------------------
-    # torch CPU张量 -> Riemann张量
+    # torch CPU张量 -> adnn张量
     # ------------------------------------------------------------------
     def test_from_torch_cpu(self):
-        """torch CPU张量转Riemann张量"""
+        """torch CPU张量转adnn张量"""
         if not TORCH_AVAILABLE:
             self.skipTest("PyTorch不可用")
         doc = self.test_from_torch_cpu.__doc__
 
         def _tensor_copy():
             src = torch.tensor([1.0, 2.0, 3.0], dtype=torch.float32)
-            t = rm.tensor(src, device='cpu')
+            t = adnn.tensor(src, device='cpu')
             self.assertEqual(t.device.type, 'cpu')
-            self.assertEqual(t.dtype, rm.float32)
+            self.assertEqual(t.dtype, adnn.float32)
             self.assertFalse(shares_memory(t, src), "tensor(torch张量)不应共享内存")
             src[0] = 42.0
             self.assertEqual(float(t.array()[0]), 1.0, "tensor(torch张量)应独立拷贝")
@@ -332,16 +332,16 @@ class TestTensorInterop(unittest.TestCase):
 
         def _tensor_dtype_diff():
             src = torch.tensor([1.0, 2.0], dtype=torch.float32)
-            t = rm.tensor(src, dtype=rm.float64, device='cpu')
-            self.assertEqual(t.dtype, rm.float64, "tensor指定dtype应生效")
+            t = adnn.tensor(src, dtype=adnn.float64, device='cpu')
+            self.assertEqual(t.dtype, adnn.float64, "tensor指定dtype应生效")
             self.assertFalse(shares_memory(t, src), "dtype不一致时tensor不应共享内存")
         self._run_subcase(doc, "tensor-dtype不一致", _tensor_dtype_diff)
 
         def _as_tensor_shared():
             src = torch.tensor([1.0, 2.0], dtype=torch.float32)
-            t = rm.as_tensor(src, device='cpu')
+            t = adnn.as_tensor(src, device='cpu')
             self.assertEqual(t.device.type, 'cpu')
-            self.assertEqual(t.dtype, rm.float32)
+            self.assertEqual(t.dtype, adnn.float32)
             self.assertTrue(shares_memory(t, src), "同dtype同设备时as_tensor(torch张量)应共享内存")
             src[0] = 42.0
             self.assertEqual(float(t.array()[0]), 42.0, "as_tensor(torch张量)应与源张量共享内存")
@@ -349,31 +349,31 @@ class TestTensorInterop(unittest.TestCase):
 
         def _as_tensor_dtype_diff():
             src = torch.tensor([1.0, 2.0], dtype=torch.float32)
-            t = rm.as_tensor(src, dtype=rm.float64, device='cpu')
-            self.assertEqual(t.dtype, rm.float64)
+            t = adnn.as_tensor(src, dtype=adnn.float64, device='cpu')
+            self.assertEqual(t.dtype, adnn.float64)
             self.assertFalse(shares_memory(t, src), "dtype不一致时as_tensor(torch张量)不应共享内存")
         self._run_subcase(doc, "as_tensor-dtype不一致则复制", _as_tensor_dtype_diff)
 
         def _from_dlpack_shared():
             src = torch.tensor([1.0, 2.0], dtype=torch.float32)
-            t = rm.from_dlpack(src)
+            t = adnn.from_dlpack(src)
             self.assertEqual(t.device.type, 'cpu')
-            self.assertEqual(t.dtype, rm.float32)
+            self.assertEqual(t.dtype, adnn.float32)
             self.assertTrue(shares_memory(t, src), "from_dlpack(torch CPU张量)应共享内存")
         self._run_subcase(doc, "from_dlpack-共享内存", _from_dlpack_shared)
 
         def _from_dlpack_float64():
             src = torch.tensor([1.0, 2.0], dtype=torch.float64)
-            t = rm.from_dlpack(src)
-            self.assertEqual(t.dtype, rm.float64, "from_dlpack应保留torch张量的dtype")
+            t = adnn.from_dlpack(src)
+            self.assertEqual(t.dtype, adnn.float64, "from_dlpack应保留torch张量的dtype")
             self.assertTrue(shares_memory(t, src), "from_dlpack(float64 torch张量)应共享内存")
         self._run_subcase(doc, "from_dlpack-dtype保留", _from_dlpack_float64)
 
     # ------------------------------------------------------------------
-    # torch CUDA张量 -> Riemann张量
+    # torch CUDA张量 -> adnn张量
     # ------------------------------------------------------------------
     def test_from_torch_cuda(self):
-        """torch CUDA张量转Riemann张量"""
+        """torch CUDA张量转adnn张量"""
         if not TORCH_AVAILABLE:
             self.skipTest("PyTorch不可用")
         if not CUDA_AVAILABLE:
@@ -382,10 +382,10 @@ class TestTensorInterop(unittest.TestCase):
 
         def _tensor_copy():
             src = torch.tensor([1.0, 2.0, 3.0], dtype=torch.float32, device='cuda:0')
-            t = rm.tensor(src)
+            t = adnn.tensor(src)
             self.assertEqual(t.device.type, 'cuda', "tensor应沿用torch CUDA张量的设备")
             self.assertEqual(t.device.index, 0)
-            self.assertEqual(t.dtype, rm.float32)
+            self.assertEqual(t.dtype, adnn.float32)
             self.assertFalse(shares_memory(t, src), "tensor(torch CUDA张量)不应共享内存")
             src[0] = 42.0
             self.assertEqual(float(_values(t)[0]), 1.0, "tensor(torch CUDA张量)应独立拷贝")
@@ -393,49 +393,49 @@ class TestTensorInterop(unittest.TestCase):
 
         def _as_tensor_shared():
             src = torch.tensor([1.0, 2.0], dtype=torch.float32, device='cuda:0')
-            t = rm.as_tensor(src)
+            t = adnn.as_tensor(src)
             self.assertEqual(t.device.type, 'cuda', "as_tensor应沿用torch CUDA张量的设备")
-            self.assertEqual(t.dtype, rm.float32)
+            self.assertEqual(t.dtype, adnn.float32)
             self.assertTrue(shares_memory(t, src), "同设备同dtype时as_tensor(torch CUDA张量)应共享显存")
         self._run_subcase(doc, "as_tensor-共享内存", _as_tensor_shared)
 
         def _as_tensor_dtype_diff():
             src = torch.tensor([1.0, 2.0], dtype=torch.float32, device='cuda:0')
-            t = rm.as_tensor(src, dtype=rm.float64)
-            self.assertEqual(t.dtype, rm.float64)
+            t = adnn.as_tensor(src, dtype=adnn.float64)
+            self.assertEqual(t.dtype, adnn.float64)
             self.assertEqual(t.device.type, 'cuda')
             self.assertFalse(shares_memory(t, src), "dtype不一致时as_tensor(torch CUDA张量)不应共享内存")
         self._run_subcase(doc, "as_tensor-dtype不一致则复制", _as_tensor_dtype_diff)
 
         def _from_dlpack_shared():
             src = torch.tensor([1.0, 2.0], dtype=torch.float32, device='cuda:0')
-            t = rm.from_dlpack(src)
+            t = adnn.from_dlpack(src)
             self.assertEqual(t.device.type, 'cuda', "from_dlpack应沿用torch CUDA张量的设备")
-            self.assertEqual(t.dtype, rm.float32)
+            self.assertEqual(t.dtype, adnn.float32)
             self.assertTrue(shares_memory(t, src), "from_dlpack(torch CUDA张量)应共享显存")
         self._run_subcase(doc, "from_dlpack-共享内存", _from_dlpack_shared)
 
         def _from_dlpack_float64():
             src = torch.tensor([1.0, 2.0], dtype=torch.float64, device='cuda:0')
-            t = rm.from_dlpack(src)
-            self.assertEqual(t.dtype, rm.float64, "from_dlpack应保留torch CUDA张量的dtype")
+            t = adnn.from_dlpack(src)
+            self.assertEqual(t.dtype, adnn.float64, "from_dlpack应保留torch CUDA张量的dtype")
             self.assertTrue(shares_memory(t, src), "from_dlpack(float64 torch CUDA张量)应共享显存")
         self._run_subcase(doc, "from_dlpack-dtype保留", _from_dlpack_float64)
 
     # ------------------------------------------------------------------
-    # cupy数组 -> Riemann张量
+    # cupy数组 -> adnn张量
     # ------------------------------------------------------------------
     def test_from_cupy(self):
-        """cupy数组转Riemann张量"""
+        """cupy数组转adnn张量"""
         if not CUPY_AVAILABLE:
             self.skipTest("CuPy不可用")
         doc = self.test_from_cupy.__doc__
 
         def _tensor_copy():
             arr = cp.array([1.0, 2.0, 3.0], dtype=cp.float32)
-            t = rm.tensor(arr)
+            t = adnn.tensor(arr)
             self.assertEqual(t.device.type, 'cuda', "tensor应沿用cupy数组的设备")
-            self.assertEqual(t.dtype, rm.float32)
+            self.assertEqual(t.dtype, adnn.float32)
             self.assertFalse(shares_memory(t, arr), "tensor(cupy数组)不应共享显存")
             arr[0] = 42.0
             self.assertEqual(float(_values(t)[0]), 1.0, "tensor(cupy数组)应独立拷贝")
@@ -443,98 +443,98 @@ class TestTensorInterop(unittest.TestCase):
 
         def _as_tensor_shared():
             arr = cp.array([1.0, 2.0], dtype=cp.float32)
-            t = rm.as_tensor(arr)
+            t = adnn.as_tensor(arr)
             self.assertEqual(t.device.type, 'cuda')
-            self.assertEqual(t.dtype, rm.float32)
+            self.assertEqual(t.dtype, adnn.float32)
             self.assertTrue(shares_memory(t, arr), "同设备同dtype时as_tensor(cupy数组)应共享显存")
         self._run_subcase(doc, "as_tensor-共享内存", _as_tensor_shared)
 
         def _as_tensor_dtype_diff():
             arr = cp.array([1.0, 2.0], dtype=cp.float32)
-            t = rm.as_tensor(arr, dtype=rm.float64)
-            self.assertEqual(t.dtype, rm.float64)
+            t = adnn.as_tensor(arr, dtype=adnn.float64)
+            self.assertEqual(t.dtype, adnn.float64)
             self.assertEqual(t.device.type, 'cuda')
             self.assertFalse(shares_memory(t, arr), "dtype不一致时as_tensor(cupy数组)不应共享显存")
         self._run_subcase(doc, "as_tensor-dtype不一致则复制", _as_tensor_dtype_diff)
 
         def _from_dlpack_shared():
             arr = cp.array([1.0, 2.0], dtype=cp.float32)
-            t = rm.from_dlpack(arr)
+            t = adnn.from_dlpack(arr)
             self.assertEqual(t.device.type, 'cuda', "from_dlpack应沿用cupy数组的设备")
-            self.assertEqual(t.dtype, rm.float32)
+            self.assertEqual(t.dtype, adnn.float32)
             self.assertTrue(shares_memory(t, arr), "from_dlpack(cupy数组)应共享显存")
         self._run_subcase(doc, "from_dlpack-共享内存", _from_dlpack_shared)
 
         def _from_dlpack_float64():
             arr = cp.array([1.0, 2.0], dtype=cp.float64)
-            t = rm.from_dlpack(arr)
-            self.assertEqual(t.dtype, rm.float64, "from_dlpack应保留cupy数组的dtype")
+            t = adnn.from_dlpack(arr)
+            self.assertEqual(t.dtype, adnn.float64, "from_dlpack应保留cupy数组的dtype")
             self.assertTrue(shares_memory(t, arr), "from_dlpack(float64 cupy数组)应共享显存")
         self._run_subcase(doc, "from_dlpack-dtype保留", _from_dlpack_float64)
 
     # ------------------------------------------------------------------
-    # Riemann CPU张量 -> torch张量
+    # adnn CPU张量 -> torch张量
     # ------------------------------------------------------------------
     def test_to_torch_cpu(self):
-        """Riemann CPU张量转torch张量"""
+        """adnn CPU张量转torch张量"""
         if not TORCH_AVAILABLE:
             self.skipTest("PyTorch不可用")
         doc = self.test_to_torch_cpu.__doc__
 
         def _torch_tensor_copy():
-            t = rm.tensor([1.0, 2.0, 3.0], dtype=rm.float32)
+            t = adnn.tensor([1.0, 2.0, 3.0], dtype=adnn.float32)
             out = torch.tensor(t)
             self.assertEqual(out.device.type, 'cpu')
             self.assertEqual(str(out.dtype), 'torch.float32')
-            self.assertFalse(shares_memory(out, t), "torch.tensor(Riemann张量)不应共享内存")
+            self.assertFalse(shares_memory(out, t), "torch.tensor(adnn张量)不应共享内存")
             t[0] = 42.0
-            self.assertEqual(float(out[0]), 1.0, "torch.tensor(Riemann张量)应独立拷贝")
+            self.assertEqual(float(out[0]), 1.0, "torch.tensor(adnn张量)应独立拷贝")
         self._run_subcase(doc, "tensor-复制内存", _torch_tensor_copy)
 
         def _torch_tensor_dtype_diff():
-            t = rm.tensor([1.0, 2.0], dtype=rm.float32)
+            t = adnn.tensor([1.0, 2.0], dtype=adnn.float32)
             out = torch.tensor(t, dtype=torch.float64)
             self.assertEqual(str(out.dtype), 'torch.float64', "torch.tensor指定dtype应生效")
             self.assertFalse(shares_memory(out, t), "dtype不一致时torch.tensor不应共享内存")
         self._run_subcase(doc, "tensor-dtype不一致", _torch_tensor_dtype_diff)
 
         def _torch_as_tensor_shared():
-            t = rm.tensor([1.0, 2.0], dtype=rm.float32)
+            t = adnn.tensor([1.0, 2.0], dtype=adnn.float32)
             out = torch.as_tensor(t)
             self.assertEqual(out.device.type, 'cpu')
             self.assertEqual(str(out.dtype), 'torch.float32')
-            self.assertTrue(shares_memory(out, t), "同dtype时torch.as_tensor(Riemann张量)应共享内存")
+            self.assertTrue(shares_memory(out, t), "同dtype时torch.as_tensor(adnn张量)应共享内存")
             t[0] = 42.0
-            self.assertEqual(float(out[0]), 42.0, "torch.as_tensor(Riemann张量)应与张量共享内存")
+            self.assertEqual(float(out[0]), 42.0, "torch.as_tensor(adnn张量)应与张量共享内存")
         self._run_subcase(doc, "as_tensor-共享内存", _torch_as_tensor_shared)
 
         def _torch_as_tensor_dtype_diff():
-            t = rm.tensor([1.0, 2.0], dtype=rm.float32)
+            t = adnn.tensor([1.0, 2.0], dtype=adnn.float32)
             out = torch.as_tensor(t, dtype=torch.float64)
             self.assertEqual(str(out.dtype), 'torch.float64')
             self.assertFalse(shares_memory(out, t), "dtype不一致时torch.as_tensor不应共享内存")
         self._run_subcase(doc, "as_tensor-dtype不一致则复制", _torch_as_tensor_dtype_diff)
 
         def _torch_from_dlpack_shared():
-            t = rm.tensor([1.0, 2.0], dtype=rm.float32)
+            t = adnn.tensor([1.0, 2.0], dtype=adnn.float32)
             out = torch.from_dlpack(t)
             self.assertEqual(out.device.type, 'cpu')
             self.assertEqual(str(out.dtype), 'torch.float32')
-            self.assertTrue(shares_memory(out, t), "torch.from_dlpack(Riemann张量)应共享内存")
+            self.assertTrue(shares_memory(out, t), "torch.from_dlpack(adnn张量)应共享内存")
         self._run_subcase(doc, "from_dlpack-共享内存", _torch_from_dlpack_shared)
 
         def _torch_from_dlpack_float64():
-            t = rm.tensor([1.0, 2.0], dtype=rm.float64)
+            t = adnn.tensor([1.0, 2.0], dtype=adnn.float64)
             out = torch.from_dlpack(t)
             self.assertEqual(str(out.dtype), 'torch.float64', "torch.from_dlpack应保留dtype")
             self.assertTrue(shares_memory(out, t), "torch.from_dlpack(float64张量)应共享内存")
         self._run_subcase(doc, "from_dlpack-dtype保留", _torch_from_dlpack_float64)
 
     # ------------------------------------------------------------------
-    # Riemann CUDA张量 -> torch张量
+    # adnn CUDA张量 -> torch张量
     # ------------------------------------------------------------------
     def test_to_torch_cuda(self):
-        """Riemann CUDA张量转torch张量"""
+        """adnn CUDA张量转torch张量"""
         if not TORCH_AVAILABLE:
             self.skipTest("PyTorch不可用")
         if not CUDA_AVAILABLE:
@@ -542,47 +542,47 @@ class TestTensorInterop(unittest.TestCase):
         doc = self.test_to_torch_cuda.__doc__
 
         def _torch_tensor_copy():
-            t = rm.tensor([1.0, 2.0, 3.0], dtype=rm.float32, device='cuda:0')
+            t = adnn.tensor([1.0, 2.0, 3.0], dtype=adnn.float32, device='cuda:0')
             out = torch.tensor(t)
             self.assertEqual(out.device.type, 'cuda', "torch.tensor应保持张量所在设备")
             self.assertEqual(out.device.index, 0)
             self.assertEqual(str(out.dtype), 'torch.float32')
-            self.assertFalse(shares_memory(out, t), "torch.tensor(Riemann CUDA张量)不应共享显存")
+            self.assertFalse(shares_memory(out, t), "torch.tensor(adnn CUDA张量)不应共享显存")
         self._run_subcase(doc, "tensor-复制内存且保持设备", _torch_tensor_copy)
 
         def _torch_as_tensor_shared():
-            t = rm.tensor([1.0, 2.0], dtype=rm.float32, device='cuda:0')
+            t = adnn.tensor([1.0, 2.0], dtype=adnn.float32, device='cuda:0')
             out = torch.as_tensor(t)
             self.assertEqual(out.device.type, 'cuda')
             self.assertEqual(str(out.dtype), 'torch.float32')
-            self.assertTrue(shares_memory(out, t), "同设备同dtype时torch.as_tensor(Riemann CUDA张量)应共享显存")
+            self.assertTrue(shares_memory(out, t), "同设备同dtype时torch.as_tensor(adnn CUDA张量)应共享显存")
         self._run_subcase(doc, "as_tensor-共享内存", _torch_as_tensor_shared)
 
         def _torch_as_tensor_dtype_diff():
-            t = rm.tensor([1.0, 2.0], dtype=rm.float32, device='cuda:0')
+            t = adnn.tensor([1.0, 2.0], dtype=adnn.float32, device='cuda:0')
             out = torch.as_tensor(t, dtype=torch.float64)
             self.assertEqual(str(out.dtype), 'torch.float64')
             self.assertFalse(shares_memory(out, t), "dtype不一致时torch.as_tensor不应共享显存")
         self._run_subcase(doc, "as_tensor-dtype不一致则复制", _torch_as_tensor_dtype_diff)
 
         def _torch_from_dlpack_shared():
-            t = rm.tensor([1.0, 2.0], dtype=rm.float32, device='cuda:0')
+            t = adnn.tensor([1.0, 2.0], dtype=adnn.float32, device='cuda:0')
             out = torch.from_dlpack(t)
             self.assertEqual(out.device.type, 'cuda', "torch.from_dlpack应保持张量所在设备")
             self.assertEqual(out.device.index, 0)
             self.assertEqual(str(out.dtype), 'torch.float32')
-            self.assertTrue(shares_memory(out, t), "torch.from_dlpack(Riemann CUDA张量)应共享显存")
+            self.assertTrue(shares_memory(out, t), "torch.from_dlpack(adnn CUDA张量)应共享显存")
         self._run_subcase(doc, "from_dlpack-共享内存", _torch_from_dlpack_shared)
 
     # ------------------------------------------------------------------
-    # Riemann张量 -> numpy数组
+    # adnn张量 -> numpy数组
     # ------------------------------------------------------------------
     def test_to_numpy(self):
-        """Riemann张量转numpy数组"""
+        """adnn张量转numpy数组"""
         doc = self.test_to_numpy.__doc__
 
         def _np_array_copy():
-            t = rm.tensor([1.0, 2.0, 3.0], dtype=rm.float32)
+            t = adnn.tensor([1.0, 2.0, 3.0], dtype=adnn.float32)
             out = np.array(t)
             self.assertIsInstance(out, np.ndarray, "np.array(TN)应返回numpy数组")
             self.assertEqual(out.dtype, np.float32)
@@ -592,14 +592,14 @@ class TestTensorInterop(unittest.TestCase):
         self._run_subcase(doc, "array-CPU张量复制内存", _np_array_copy)
 
         def _np_array_dtype_diff():
-            t = rm.tensor([1.0, 2.0], dtype=rm.float32)
+            t = adnn.tensor([1.0, 2.0], dtype=adnn.float32)
             out = np.array(t, dtype=np.float64)
             self.assertEqual(out.dtype, np.float64, "np.array指定dtype应生效")
             self.assertFalse(shares_memory(out, t), "dtype不一致时np.array不应共享内存")
         self._run_subcase(doc, "array-dtype不一致", _np_array_dtype_diff)
 
         def _np_asarray_shared():
-            t = rm.tensor([1.0, 2.0], dtype=rm.float32)
+            t = adnn.tensor([1.0, 2.0], dtype=adnn.float32)
             out = np.asarray(t)
             self.assertIsInstance(out, np.ndarray, "np.asarray(TN)应返回numpy数组")
             self.assertEqual(out.dtype, np.float32)
@@ -609,7 +609,7 @@ class TestTensorInterop(unittest.TestCase):
         self._run_subcase(doc, "asarray-CPU张量共享内存", _np_asarray_shared)
 
         def _np_asarray_dtype_diff():
-            t = rm.tensor([1.0, 2.0], dtype=rm.float32)
+            t = adnn.tensor([1.0, 2.0], dtype=adnn.float32)
             out = np.asarray(t, dtype=np.float64)
             self.assertEqual(out.dtype, np.float64)
             self.assertFalse(shares_memory(out, t), "dtype不一致时np.asarray不应共享内存")
@@ -617,7 +617,7 @@ class TestTensorInterop(unittest.TestCase):
 
         if CUDA_AVAILABLE:
             def _np_array_cuda():
-                t = rm.tensor([1.0, 2.0], dtype=rm.float32, device='cuda:0')
+                t = adnn.tensor([1.0, 2.0], dtype=adnn.float32, device='cuda:0')
                 out = np.array(t)
                 self.assertIsInstance(out, np.ndarray, "np.array(CUDA张量)应返回CPU端numpy数组")
                 self.assertEqual(out.dtype, np.float32, "np.array(CUDA张量)应保留dtype")
@@ -626,10 +626,10 @@ class TestTensorInterop(unittest.TestCase):
             self._run_subcase(doc, "array-CUDA张量拉回CPU", _np_array_cuda)
 
     # ------------------------------------------------------------------
-    # Riemann CUDA张量 -> cupy数组
+    # adnn CUDA张量 -> cupy数组
     # ------------------------------------------------------------------
     def test_to_cupy(self):
-        """Riemann CUDA张量转cupy数组"""
+        """adnn CUDA张量转cupy数组"""
         if not CUPY_AVAILABLE:
             self.skipTest("CuPy不可用")
         if not CUDA_AVAILABLE:
@@ -637,7 +637,7 @@ class TestTensorInterop(unittest.TestCase):
         doc = self.test_to_cupy.__doc__
 
         def _cp_array_copy():
-            t = rm.tensor([1.0, 2.0, 3.0], dtype=rm.float32, device='cuda:0')
+            t = adnn.tensor([1.0, 2.0, 3.0], dtype=adnn.float32, device='cuda:0')
             out = cp.array(t)
             self.assertIsInstance(out, cp.ndarray, "cp.array(TN)应返回cupy数组")
             self.assertEqual(out.dtype, cp.float32)
@@ -647,14 +647,14 @@ class TestTensorInterop(unittest.TestCase):
         self._run_subcase(doc, "array-CUDA张量复制内存", _cp_array_copy)
 
         def _cp_array_dtype_diff():
-            t = rm.tensor([1.0, 2.0], dtype=rm.float32, device='cuda:0')
+            t = adnn.tensor([1.0, 2.0], dtype=adnn.float32, device='cuda:0')
             out = cp.array(t, dtype=cp.float64)
             self.assertEqual(out.dtype, cp.float64, "cp.array指定dtype应生效")
             self.assertFalse(shares_memory(out, t), "dtype不一致时cp.array不应共享显存")
         self._run_subcase(doc, "array-dtype不一致", _cp_array_dtype_diff)
 
         def _cp_asarray_shared():
-            t = rm.tensor([1.0, 2.0], dtype=rm.float32, device='cuda:0')
+            t = adnn.tensor([1.0, 2.0], dtype=adnn.float32, device='cuda:0')
             out = cp.asarray(t)
             self.assertIsInstance(out, cp.ndarray, "cp.asarray(TN)应返回cupy数组")
             self.assertEqual(out.dtype, cp.float32)
@@ -664,7 +664,7 @@ class TestTensorInterop(unittest.TestCase):
         self._run_subcase(doc, "asarray-CUDA张量共享内存", _cp_asarray_shared)
 
         def _cp_asarray_dtype_diff():
-            t = rm.tensor([1.0, 2.0], dtype=rm.float32, device='cuda:0')
+            t = adnn.tensor([1.0, 2.0], dtype=adnn.float32, device='cuda:0')
             out = cp.asarray(t, dtype=cp.float64)
             self.assertEqual(out.dtype, cp.float64)
             self.assertFalse(shares_memory(out, t), "dtype不一致时cp.asarray不应共享显存")
@@ -677,11 +677,11 @@ class TestTensorInterop(unittest.TestCase):
     @unittest.skipUnless(sys.version_info >= (3, 12),
                          "在纯 Python 对象上实现缓冲区协议需要 Python 3.12+（PEP 688）")
     def test_buffer_protocol(self):
-        """Riemann张量buffer接口协议测试"""
+        """adnn张量buffer接口协议测试"""
         doc = self.test_buffer_protocol.__doc__
 
         def _memview_basic():
-            t = rm.tensor([[1.0, 2.0], [3.0, 4.0]], dtype=rm.float32)
+            t = adnn.tensor([[1.0, 2.0], [3.0, 4.0]], dtype=adnn.float32)
             mv = memoryview(t)
             self.assertEqual(mv.format, 'f', "float32张量的memoryview格式应为'f'")
             self.assertEqual(mv.itemsize, 4, "float32张量元素的字节数应为4")
@@ -691,7 +691,7 @@ class TestTensorInterop(unittest.TestCase):
         self._run_subcase(doc, "memoryview-格式与形状", _memview_basic)
 
         def _memview_shared_write():
-            t = rm.tensor([[1.0, 2.0], [3.0, 4.0]], dtype=rm.float32)
+            t = adnn.tensor([[1.0, 2.0], [3.0, 4.0]], dtype=adnn.float32)
             mv = memoryview(t)
             self.assertTrue(shares_memory(np.asarray(mv), t), "CPU张量的buffer应与张量共享内存")
             mv[0, 0] = 42.0
@@ -699,18 +699,18 @@ class TestTensorInterop(unittest.TestCase):
         self._run_subcase(doc, "memoryview-共享内存且可写", _memview_shared_write)
 
         def _memview_dtype_formats():
-            self.assertEqual(memoryview(rm.tensor([1, 2], dtype=rm.float64)).format, 'd',
+            self.assertEqual(memoryview(adnn.tensor([1, 2], dtype=adnn.float64)).format, 'd',
                              "float64张量的memoryview格式应为'd'")
-            self.assertEqual(memoryview(rm.tensor([1, 2], dtype=rm.complex64)).format, 'Zf',
+            self.assertEqual(memoryview(adnn.tensor([1, 2], dtype=adnn.complex64)).format, 'Zf',
                              "complex64张量的memoryview格式应为'Zf'")
-            self.assertEqual(memoryview(rm.tensor([1, 2], dtype=rm.int32)).itemsize, 4,
+            self.assertEqual(memoryview(adnn.tensor([1, 2], dtype=adnn.int32)).itemsize, 4,
                              "int32张量元素的字节数应为4")
-            self.assertEqual(memoryview(rm.tensor([1, 2], dtype=rm.int64)).itemsize, 8,
+            self.assertEqual(memoryview(adnn.tensor([1, 2], dtype=adnn.int64)).itemsize, 8,
                              "int64张量元素的字节数应为8")
         self._run_subcase(doc, "memoryview-dtype格式映射", _memview_dtype_formats)
 
         def _memview_scalar():
-            t = rm.tensor(3.5)
+            t = adnn.tensor(3.5)
             mv = memoryview(t)
             self.assertEqual(mv.ndim, 0, "标量张量的memoryview应为0维")
             self.assertEqual(tuple(mv.shape), (), "标量张量的memoryview形状应为空元组")
@@ -718,14 +718,14 @@ class TestTensorInterop(unittest.TestCase):
         self._run_subcase(doc, "memoryview-标量张量", _memview_scalar)
 
         def _bytes_export():
-            t = rm.tensor([[1.0, 2.0], [3.0, 4.0]], dtype=rm.float32)
+            t = adnn.tensor([[1.0, 2.0], [3.0, 4.0]], dtype=adnn.float32)
             data = bytes(t)
             self.assertEqual(len(data), 16, "2x2 float32张量应导出16字节")
             self.assertEqual(data, t.array().tobytes(), "bytes(张量)应按C顺序导出原始字节")
         self._run_subcase(doc, "bytes-按C顺序导出", _bytes_export)
 
         def _np_frombuffer_view():
-            t = rm.tensor([1.0, 2.0, 3.0], dtype=rm.float32)
+            t = adnn.tensor([1.0, 2.0, 3.0], dtype=adnn.float32)
             view = np.frombuffer(memoryview(t), dtype=np.float32)
             self.assertTrue(shares_memory(view, t), "np.frombuffer(memoryview(张量))应为零拷贝视图")
             self.assertTrue(np.array_equal(view, np.array([1.0, 2.0, 3.0], dtype=np.float32)))
@@ -734,7 +734,7 @@ class TestTensorInterop(unittest.TestCase):
         self._run_subcase(doc, "np.frombuffer-零拷贝视图", _np_frombuffer_view)
 
         def _memview_requires_grad():
-            t = rm.tensor([1.0, 2.0], requires_grad=True)
+            t = adnn.tensor([1.0, 2.0], requires_grad=True)
             mv = memoryview(t)
             self.assertTrue(np.array_equal(np.asarray(mv), np.array([1.0, 2.0], dtype=np.float32)),
                             "requires_grad张量的buffer应可读且值正确")
@@ -742,7 +742,7 @@ class TestTensorInterop(unittest.TestCase):
 
         if CUDA_AVAILABLE:
             def _memview_cuda():
-                t = rm.tensor([[1.0, 2.0]], dtype=rm.float32, device='cuda:0')
+                t = adnn.tensor([[1.0, 2.0]], dtype=adnn.float32, device='cuda:0')
                 mv = memoryview(t)
                 self.assertEqual(tuple(mv.shape), (1, 2), "CUDA张量的buffer应保留形状")
                 self.assertTrue(np.array_equal(np.asarray(mv), np.array([[1.0, 2.0]], dtype=np.float32)),
@@ -763,7 +763,7 @@ if __name__ == '__main__':
 
     print(f"{Colors.HEADER}{Colors.BOLD}===== 开始运行张量互转测试 ====={Colors.ENDC}")
     print(f"{Colors.OKBLUE}测试时间: {time.strftime('%Y-%m-%d %H:%M:%S')}{Colors.ENDC}")
-    print(f"{Colors.OKBLUE}测试框架: Riemann vs NumPy / CuPy / PyTorch{Colors.ENDC}")
+    print(f"{Colors.OKBLUE}测试框架: adnn vs NumPy / CuPy / PyTorch{Colors.ENDC}")
     print(f"{Colors.OKBLUE}CUDA可用: {CUDA_AVAILABLE}, CuPy可用: {CUPY_AVAILABLE}, PyTorch可用: {TORCH_AVAILABLE}{Colors.ENDC}")
     print()
 

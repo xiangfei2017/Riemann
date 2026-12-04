@@ -1,14 +1,14 @@
 如何搭建神经网络
 ================
 
-Riemann 通过 ``riemann.nn`` 包提供了一套全面的神经网络模块。这些模块是创建和训练神经网络的构建块。
+adnn 通过 ``adnn.nn`` 包提供了一套全面的神经网络模块。这些模块是创建和训练神经网络的构建块。
 
-本章节将详细讲解如何使用 Riemann 搭建、训练和评估一个完整的神经网络。我们将以 **MNIST手写数字识别** 为例，演示从数据准备到模型评估的完整流程。
+本章节将详细讲解如何使用 adnn 搭建、训练和评估一个完整的神经网络。我们将以 **MNIST手写数字识别** 为例，演示从数据准备到模型评估的完整流程。
 
 步骤1：数据准备
 ----------------
 
-在构建神经网络之前，需要准备好数据集。Riemann 提供了 ``Dataset`` 和 ``DataLoader`` 接口用于数据加载和处理。
+在构建神经网络之前，需要准备好数据集。adnn 提供了 ``Dataset`` 和 ``DataLoader`` 接口用于数据加载和处理。
 
 理解 Dataset
 ~~~~~~~~~~~~
@@ -24,7 +24,7 @@ Riemann 通过 ``riemann.nn`` 包提供了一套全面的神经网络模块。�
 
 .. code-block:: python
 
-    from riemann.utils.data import Dataset
+    from adnn.utils.data import Dataset
     
     class MyDataset(Dataset):
         def __init__(self, data, labels, transform=None):
@@ -46,11 +46,11 @@ Riemann 通过 ``riemann.nn`` 包提供了一套全面的神经网络模块。�
 
 **使用内置数据集**
 
-Riemann 为常见任务提供了内置数据集，简化了数据加载过程。对于计算机视觉任务，可以使用 ``riemann.vision.datasets`` 中的数据集。本示例将直接使用 Riemann 提供的 MNIST 手写数字数据集：
+adnn 为常见任务提供了内置数据集，简化了数据加载过程。对于计算机视觉任务，可以使用 ``adnn.vision.datasets`` 中的数据集。本示例将直接使用 adnn 提供的 MNIST 手写数字数据集：
 
 .. code-block:: python
 
-    from riemann.vision.datasets import MNIST
+    from adnn.vision.datasets import MNIST
 
 使用 Transforms 进行数据变换
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -59,7 +59,7 @@ Riemann 为常见任务提供了内置数据集，简化了数据加载过程。
 
 .. code-block:: python
 
-    from riemann.vision import transforms
+    from adnn.vision import transforms
 
     # 定义数据变换
     transform = transforms.Compose([
@@ -77,16 +77,16 @@ Riemann 为常见任务提供了内置数据集，简化了数据加载过程。
 
 **数据根目录管理**
 
-为了方便管理数据存储位置，Riemann 提供了 ``get_data_root()`` 工具函数，用于获取项目的数据根目录：
+为了方便管理数据存储位置，adnn 提供了 ``get_data_root()`` 工具函数，用于获取项目的数据根目录：
 
 .. code-block:: python
 
-    from riemann.utils import get_data_root
+    from adnn.utils import get_data_root
     
     # 获取数据根目录路径
     data_root = get_data_root()
     print(f"数据根目录: {data_root}")
-    # 输出示例: D:\\code\\Riemann\\data
+    # 输出示例: D:\\code\\adnn\\data
 
 该函数会自动定位到项目根目录下的 ``data`` 文件夹，避免在不同环境中手动指定路径的问题。
 
@@ -94,7 +94,7 @@ Riemann 为常见任务提供了内置数据集，简化了数据加载过程。
 
 .. code-block:: python
 
-    from riemann.utils import get_data_root
+    from adnn.utils import get_data_root
     
     # 加载训练集和测试集
     train_dataset = MNIST(
@@ -130,7 +130,7 @@ Riemann 为常见任务提供了内置数据集，简化了数据加载过程。
 
 .. code-block:: python
 
-    from riemann.utils.data import DataLoader
+    from adnn.utils.data import DataLoader
 
     # 创建训练数据加载器
     train_loader = DataLoader(
@@ -155,7 +155,7 @@ Riemann 为常见任务提供了内置数据集，简化了数据加载过程。
 步骤2：构建神经网络
 --------------------
 
-Riemann 中的神经网络通过继承 ``nn.Module`` 并实现 ``forward`` 方法来构建。
+adnn 中的神经网络通过继承 ``nn.Module`` 并实现 ``forward`` 方法来构建。
 
 理解 nn.Module
 ~~~~~~~~~~~~~~~
@@ -220,8 +220,8 @@ Riemann 中的神经网络通过继承 ``nn.Module`` 并实现 ``forward`` 方�
 
 .. code-block:: python
 
-    import riemann.nn as nn
-    import riemann.optim as opt
+    import adnn.nn as nn
+    import adnn.optim as opt
 
     class Classifier(nn.Module):
         """
@@ -506,12 +506,12 @@ Riemann 中的神经网络通过继承 ``nn.Module`` 并实现 ``forward`` 方�
     import os
     import time
     
-    # 导入 Riemann 模块
-    import riemann.nn as nn
-    import riemann.optim as opt
-    from riemann.vision.datasets import MNIST
-    from riemann.vision import transforms
-    from riemann.utils.data import DataLoader
+    # 导入 adnn 模块
+    import adnn.nn as nn
+    import adnn.optim as opt
+    from adnn.vision.datasets import MNIST
+    from adnn.vision import transforms
+    from adnn.utils.data import DataLoader
 
 
     class Classifier(nn.Module):
@@ -701,7 +701,7 @@ Dataset 和 DataLoader
 Module 类与容器
 ===============
 
-Riemann 中的所有神经网络模块都继承自 ``nn.Module`` 类，它是构建神经网络的基础。本节将详细介绍 Module 类的核心功能、参数管理以及各种容器类的使用方法。
+adnn 中的所有神经网络模块都继承自 ``nn.Module`` 类，它是构建神经网络的基础。本节将详细介绍 Module 类的核心功能、参数管理以及各种容器类的使用方法。
 
 Module 类核心功能
 -----------------
@@ -784,10 +784,10 @@ Module 类主要方法
      - ``model.load_state_dict(state)``
    * - ``register_parameter(name, param)``
      - 向模块注册参数
-     - ``self.register_parameter('weight', nn.Parameter(rm.randn(10, 5)))``
+     - ``self.register_parameter('weight', nn.Parameter(adnn.randn(10, 5)))``
    * - ``register_buffer(name, tensor)``
      - 向模块注册缓冲区
-     - ``self.register_buffer('running_mean', rm.zeros(10))``
+     - ``self.register_buffer('running_mean', adnn.zeros(10))``
    * - ``add_module(name, module)``
      - 显式添加子模块
      - ``self.add_module('linear', nn.Linear(10, 5))``
@@ -845,8 +845,8 @@ Module 类主要方法
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.nn as nn
+    import adnn
+    import adnn.nn as nn
     
     class MyNetwork(nn.Module):
         def __init__(self):
@@ -870,7 +870,7 @@ Module 类主要方法
 容器类
 ------
 
-Riemann 提供了多个容器类来组织和管理模块：
+adnn 提供了多个容器类来组织和管理模块：
 
 Sequential
 ~~~~~~~~~~
@@ -885,8 +885,8 @@ Sequential
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.nn as nn
+    import adnn
+    import adnn.nn as nn
     
     # 方法1：使用模块列表
     model = nn.Sequential(
@@ -903,7 +903,7 @@ Sequential
     )
     
     # 前向传播
-    x = rm.randn(32, 10)
+    x = adnn.randn(32, 10)
     output = model(x)
     print(output.shape)  # [32, 5]
 
@@ -926,8 +926,8 @@ ModuleList
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.nn as nn
+    import adnn
+    import adnn.nn as nn
     
     # 创建模块列表
     layers = nn.ModuleList([
@@ -941,7 +941,7 @@ ModuleList
     layers.append(nn.Linear(10, 5))
     
     # 前向传播
-    x = rm.randn(32, 10)
+    x = adnn.randn(32, 10)
     for i, layer in enumerate(layers):
         x = layer(x)
         print(f"After layer {i}: {x.shape}")
@@ -966,8 +966,8 @@ ModuleDict
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.nn as nn
+    import adnn
+    import adnn.nn as nn
     
     # 创建模块字典
     layers = nn.ModuleDict({
@@ -980,7 +980,7 @@ ModuleDict
     layers.update({'dropout': nn.Dropout(p=0.5)})
     
     # 前向传播
-    x = rm.randn(32, 10)
+    x = adnn.randn(32, 10)
     x = layers['linear1'](x)
     x = layers['relu'](x)
     x = layers['dropout'](x)
@@ -997,17 +997,17 @@ ParameterList
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.nn as nn
+    import adnn
+    import adnn.nn as nn
     
     # 创建参数列表
     params = nn.ParameterList([
-        nn.Parameter(rm.randn(10, 20)),
-        nn.Parameter(rm.randn(20))
+        nn.Parameter(adnn.randn(10, 20)),
+        nn.Parameter(adnn.randn(20))
     ])
     
     # 添加更多参数
-    params.append(nn.Parameter(rm.randn(20, 5)))
+    params.append(nn.Parameter(adnn.randn(20, 5)))
     
     # 索引访问
     weight = params[0]
@@ -1022,15 +1022,15 @@ ParameterDict
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.nn as nn
+    import adnn
+    import adnn.nn as nn
     
     # 创建参数字典
     params = nn.ParameterDict({
-        'w1': nn.Parameter(rm.randn(10, 20)),
-        'b1': nn.Parameter(rm.randn(20)),
-        'w2': nn.Parameter(rm.randn(20, 5)),
-        'b2': nn.Parameter(rm.randn(5))
+        'w1': nn.Parameter(adnn.randn(10, 20)),
+        'b1': nn.Parameter(adnn.randn(20)),
+        'w2': nn.Parameter(adnn.randn(20, 5)),
+        'b2': nn.Parameter(adnn.randn(5))
     })
     
     # 按键访问
@@ -1045,7 +1045,7 @@ ParameterDict
 激活函数列表
 ------------
 
-.. list-table:: Riemann 支持的激活函数
+.. list-table:: adnn 支持的激活函数
    :widths: 15 20 25 25 15
    :header-rows: 1
 
@@ -1143,7 +1143,7 @@ ParameterDict
 损失函数列表
 ------------
 
-.. list-table:: Riemann 支持的损失函数
+.. list-table:: adnn 支持的损失函数
    :widths: 15 20 25 25 15
    :header-rows: 1
 
@@ -1198,7 +1198,7 @@ ParameterDict
 初始化模块
 ==========
 
-Riemann 的初始化模块（``riemann.nn.init``）提供了一系列用于初始化神经网络参数的实用函数，与 PyTorch 的 ``nn.init`` 模块保持接口一致。合理的参数初始化对于神经网络的训练至关重要，可以帮助模型更快地收敛并达到更好的性能。
+adnn 的初始化模块（``adnn.nn.init``）提供了一系列用于初始化神经网络参数的实用函数，与 PyTorch 的 ``nn.init`` 模块保持接口一致。合理的参数初始化对于神经网络的训练至关重要，可以帮助模型更快地收敛并达到更好的性能。
 
 **主要功能**：
 
@@ -1210,11 +1210,11 @@ Riemann 的初始化模块（``riemann.nn.init``）提供了一系列用于初�
 
 .. code-block:: python
 
-    import riemann as rm
-    from riemann import nn
+    import adnn
+    from adnn import nn
     
     # 创建一个张量
-    w = rm.empty(3, 5)
+    w = adnn.empty(3, 5)
     
     # 使用 Xavier 均匀初始化
     nn.init.xavier_uniform_(w)
@@ -1225,7 +1225,7 @@ Riemann 的初始化模块（``riemann.nn.init``）提供了一系列用于初�
 初始化函数列表
 --------------
 
-.. list-table:: Riemann 支持的初始化函数
+.. list-table:: adnn 支持的初始化函数
    :widths: 18 25 30 27
    :header-rows: 1
 
@@ -1344,8 +1344,8 @@ Riemann 的初始化模块（``riemann.nn.init``）提供了一系列用于初�
 
 .. code-block:: python
 
-    import riemann as rm
-    from riemann import nn
+    import adnn
+    from adnn import nn
     
     # 创建线性层
     linear = nn.Linear(784, 256)
@@ -1358,8 +1358,8 @@ Riemann 的初始化模块（``riemann.nn.init``）提供了一系列用于初�
 
 .. code-block:: python
 
-    import riemann as rm
-    from riemann import nn
+    import adnn
+    from adnn import nn
     
     # 创建卷积层
     conv = nn.Conv2d(3, 64, kernel_size=3)
@@ -1372,12 +1372,12 @@ Riemann 的初始化模块（``riemann.nn.init``）提供了一系列用于初�
 
 .. code-block:: python
 
-    import riemann as rm
-    from riemann import nn
+    import adnn
+    from adnn import nn
     import math
     
     # 创建张量
-    w = rm.empty(256, 128)
+    w = adnn.empty(256, 128)
     
     # 计算增益值
     gain = nn.init.calculate_gain('leaky_relu', 0.2)
@@ -1409,14 +1409,14 @@ Riemann 的初始化模块（``riemann.nn.init``）提供了一系列用于初�
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.nn as nn
+    import adnn
+    import adnn.nn as nn
     
     # 创建线性层
     linear = nn.Linear(in_features=20, out_features=10)
     
     # 前向传播
-    x = rm.randn(32, 20)
+    x = adnn.randn(32, 20)
     output = linear(x)
     print(output.shape)  # [32, 10]
 
@@ -1439,14 +1439,14 @@ Dropout 层通过随机停用神经元来防止过拟合，是一种常用的正
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.nn as nn
+    import adnn
+    import adnn.nn as nn
     
     # 创建 dropout 层
     dropout = nn.Dropout(p=0.5)
     
     # 前向传播（训练模式）
-    x = rm.randn(4, 16)
+    x = adnn.randn(4, 16)
     dropout.train()
     output_train = dropout(x)
     
@@ -1473,14 +1473,14 @@ Dropout2d 层以通道为单位随机丢弃整个特征图，适用于卷积神�
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.nn as nn
+    import adnn
+    import adnn.nn as nn
     
     # 创建 Dropout2d 层
     dropout2d = nn.Dropout2d(p=0.5)
     
     # 前向传播（输入形状为 [N, C, H, W]）
-    x = rm.randn(4, 16, 32, 32)
+    x = adnn.randn(4, 16, 32, 32)
     dropout2d.train()
     output = dropout2d(x)
     print(output.shape)  # [4, 16, 32, 32]
@@ -1504,14 +1504,14 @@ Dropout3d 层以通道为单位随机丢弃整个 3D 特征图，适用于 3D �
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.nn as nn
+    import adnn
+    import adnn.nn as nn
     
     # 创建 Dropout3d 层
     dropout3d = nn.Dropout3d(p=0.5)
     
     # 前向传播（输入形状为 [N, C, D, H, W]）
-    x = rm.randn(4, 16, 8, 32, 32)
+    x = adnn.randn(4, 16, 8, 32, 32)
     dropout3d.train()
     output = dropout3d(x)
     print(output.shape)  # [4, 16, 8, 32, 32]
@@ -1536,13 +1536,13 @@ Flatten 层将输入张量在指定维度范围内进行展平操作。
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.nn as nn
+    import adnn
+    import adnn.nn as nn
     
     flatten = nn.Flatten()
     
     # 将 (batch, 1, 28, 28) 展平为 (batch, 784)
-    x = rm.randn(32, 1, 28, 28)
+    x = adnn.randn(32, 1, 28, 28)
     output = flatten(x)
     print(output.shape)  # [32, 784]
 
@@ -1570,19 +1570,19 @@ BatchNorm1d 层
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.nn as nn
+    import adnn
+    import adnn.nn as nn
     
     # 创建 BatchNorm1d 层
     bn = nn.BatchNorm1d(num_features=100)
     
     # 2D 输入 (N, C)
-    x = rm.randn(20, 100)
+    x = adnn.randn(20, 100)
     output = bn(x)
     print(output.shape)  # [20, 100]
     
     # 3D 输入 (N, C, L)
-    x = rm.randn(20, 100, 35)
+    x = adnn.randn(20, 100, 35)
     output = bn(x)
     print(output.shape)  # [20, 100, 35]
 
@@ -1610,14 +1610,14 @@ BatchNorm2d 层
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.nn as nn
+    import adnn
+    import adnn.nn as nn
     
     # 创建 BatchNorm2d 层
     bn = nn.BatchNorm2d(num_features=64)
     
     # 4D 输入 (N, C, H, W)
-    x = rm.randn(16, 64, 32, 32)
+    x = adnn.randn(16, 64, 32, 32)
     output = bn(x)
     print(output.shape)  # [16, 64, 32, 32]
 
@@ -1644,14 +1644,14 @@ BatchNorm3d 层
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.nn as nn
+    import adnn
+    import adnn.nn as nn
     
     # 创建 BatchNorm3d 层
     bn = nn.BatchNorm3d(num_features=32)
     
     # 5D 输入 (N, C, D, H, W)
-    x = rm.randn(8, 32, 4, 16, 16)
+    x = adnn.randn(8, 32, 4, 16, 16)
     output = bn(x)
     print(output.shape)  # [8, 32, 4, 16, 16]
 
@@ -1677,19 +1677,19 @@ LayerNorm 层
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.nn as nn
+    import adnn
+    import adnn.nn as nn
     
     # 创建 LayerNorm 层
     ln = nn.LayerNorm(normalized_shape=128)
     
     # 输入可以是任意形状，最后维度需要匹配 normalized_shape
-    x = rm.randn(20, 128)
+    x = adnn.randn(20, 128)
     output = ln(x)
     print(output.shape)  # [20, 128]
     
     # 多维输入
-    x = rm.randn(20, 10, 128)
+    x = adnn.randn(20, 10, 128)
     output = ln(x)
     print(output.shape)  # [20, 10, 128]
 
@@ -1716,20 +1716,20 @@ RMSNorm 层
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.nn as nn
+    import adnn
+    import adnn.nn as nn
     
     # 创建 RMSNorm 层
     rms = nn.RMSNorm(normalized_shape=128)
     
     # 对最后一个维度（128）做归一化
-    x = rm.randn(20, 128)
+    x = adnn.randn(20, 128)
     output = rms(x)
     print(output.shape)  # [20, 128]
     
     # 同时对最后两个维度归一化
     rms2 = nn.RMSNorm(normalized_shape=(10, 128))
-    x = rm.randn(20, 10, 128)
+    x = adnn.randn(20, 10, 128)
     output = rms2(x)
     print(output.shape)  # [20, 10, 128]
 
@@ -1758,31 +1758,31 @@ Embedding 层
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.nn as nn
+    import adnn
+    import adnn.nn as nn
     
     # 创建 Embedding 层，词典大小为 10000，嵌入维度为 128
     embedding = nn.Embedding(num_embeddings=10000, embedding_dim=128)
     
     # 输入是整数索引
-    input_indices = rm.tensor([1, 5, 10, 100])
+    input_indices = adnn.tensor([1, 5, 10, 100])
     output = embedding(input_indices)
     print(output.shape)  # [4, 128]
     
     # 使用 padding_idx
     embedding_with_pad = nn.Embedding(10000, 128, padding_idx=0)
-    input_with_pad = rm.tensor([0, 1, 2, 0])  # 0 是填充索引
+    input_with_pad = adnn.tensor([0, 1, 2, 0])  # 0 是填充索引
     output = embedding_with_pad(input_with_pad)
 
 模块钩子管理
 ============
 
-Riemann 提供了强大的模块钩子机制，允许用户在模块的前向传播和反向传播过程中插入自定义逻辑。钩子机制是调试、监控和修改网络行为的强大工具。
+adnn 提供了强大的模块钩子机制，允许用户在模块的前向传播和反向传播过程中插入自定义逻辑。钩子机制是调试、监控和修改网络行为的强大工具。
 
 钩子类型概述
 ------------
 
-Riemann 支持四种类型的模块钩子，分别在前向传播和反向传播的不同阶段执行：
+adnn 支持四种类型的模块钩子，分别在前向传播和反向传播的不同阶段执行：
 
 .. list-table::
    :header-rows: 1
@@ -1853,8 +1853,8 @@ Riemann 支持四种类型的模块钩子，分别在前向传播和反向传播
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.nn as nn
+    import adnn
+    import adnn.nn as nn
 
     # 定义前向预处理钩子：打印输入信息
     def print_input_hook(module, input):
@@ -1872,7 +1872,7 @@ Riemann 支持四种类型的模块钩子，分别在前向传播和反向传播
     handle2 = linear.register_forward_pre_hook(double_input_hook)
 
     # 前向传播
-    x = rm.ones(2, 10)
+    x = adnn.ones(2, 10)
     output = linear(x)  # 实际使用的是 x * 2
 
     # 移除钩子
@@ -1920,8 +1920,8 @@ Riemann 支持四种类型的模块钩子，分别在前向传播和反向传播
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.nn as nn
+    import adnn
+    import adnn.nn as nn
 
     # 定义前向钩子：特征提取器
     class FeatureExtractor:
@@ -1943,7 +1943,7 @@ Riemann 支持四种类型的模块钩子，分别在前向传播和反向传播
     handle = model[0].register_forward_hook(extractor.hook)
 
     # 前向传播
-    x = rm.randn(4, 784)
+    x = adnn.randn(4, 784)
     output = model(x)
 
     # 查看提取的特征
@@ -1987,8 +1987,8 @@ Riemann 支持四种类型的模块钩子，分别在前向传播和反向传播
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.nn as nn
+    import adnn
+    import adnn.nn as nn
 
     # 定义反向预处理钩子：梯度裁剪
     def clip_grad_hook(module, grad_output):
@@ -2010,7 +2010,7 @@ Riemann 支持四种类型的模块钩子，分别在前向传播和反向传播
     handle = linear.register_full_backward_pre_hook(clip_grad_hook)
 
     # 前向传播和反向传播
-    x = rm.randn(2, 10)
+    x = adnn.randn(2, 10)
     x.requires_grad = True
     output = linear(x)
     output.sum().backward()  # 梯度将被裁剪到 [-1, 1] 范围
@@ -2054,8 +2054,8 @@ Riemann 支持四种类型的模块钩子，分别在前向传播和反向传播
   **重要**：如果只想修改部分梯度，返回的元组必须包含**所有**输入梯度。对于不想修改的位置，返回原始梯度值；如果返回 ``None``，该位置梯度将被**清零**（设为0）
   
   .. note::
-     Riemann 的这一行为与 PyTorch 不同。在 PyTorch 中，返回 ``None`` 会使该位置梯度保持为 ``None``。
-     Riemann 选择清零的方式是为了：
+     adnn 的这一行为与 PyTorch 不同。在 PyTorch 中，返回 ``None`` 会使该位置梯度保持为 ``None``。
+     adnn 选择清零的方式是为了：
      
      1. **语义一致性**：与反向预处理钩子行为保持一致（返回 ``None`` 均表示清零）
      2. **实用性**：清零是阻止梯度传播的直观方式，而 ``None`` 需要额外处理
@@ -2065,8 +2065,8 @@ Riemann 支持四种类型的模块钩子，分别在前向传播和反向传播
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.nn as nn
+    import adnn
+    import adnn.nn as nn
 
     # 定义反向钩子：梯度监控器
     class GradientMonitor:
@@ -2093,7 +2093,7 @@ Riemann 支持四种类型的模块钩子，分别在前向传播和反向传播
         layer.register_full_backward_hook(monitor.hook)
 
     # 前向传播和反向传播
-    x = rm.randn(4, 784)
+    x = adnn.randn(4, 784)
     x.requires_grad = True
     output = model(x)
     output.sum().backward()
@@ -2165,9 +2165,9 @@ Riemann 支持四种类型的模块钩子，分别在前向传播和反向传播
 
 .. code-block:: python
 
-    import riemann.nn as nn
-    from riemann.vision.datasets import EasyMNIST
-    from riemann.utils import get_data_root
+    import adnn.nn as nn
+    from adnn.vision.datasets import EasyMNIST
+    from adnn.utils import get_data_root
     import matplotlib.pyplot as plt
 
     # 设置中文字体（如果需要显示中文标题）
@@ -2250,8 +2250,8 @@ Riemann 支持四种类型的模块钩子，分别在前向传播和反向传播
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.nn as nn
+    import adnn
+    import adnn.nn as nn
 
     class GradientChecker:
         """全面监控各种问题的梯度检查器"""
@@ -2267,10 +2267,10 @@ Riemann 支持四种类型的模块钩子，分别在前向传播和反向传播
             # 检查 grad_output 中的 NaN 或 Inf
             for i, g in enumerate(grad_output):
                 if g is not None:
-                    if rm.isnan(g).any():
+                    if adnn.isnan(g).any():
                         print(f"错误: 在 {module_name} 的 grad_output[{i}] 中检测到 NaN")
                         self.has_nan_inf = True
-                    if rm.isinf(g).any():
+                    if adnn.isinf(g).any():
                         print(f"错误: 在 {module_name} 的 grad_output[{i}] 中检测到 Inf")
                         self.has_nan_inf = True
                     
@@ -2282,7 +2282,7 @@ Riemann 支持四种类型的模块钩子，分别在前向传播和反向传播
             # 同时检查 grad_input
             for i, g in enumerate(grad_input):
                 if g is not None:
-                    if rm.isnan(g).any() or rm.isinf(g).any():
+                    if adnn.isnan(g).any() or adnn.isinf(g).any():
                         print(f"错误: {module_name} 的 grad_input[{i}] 包含无效梯度")
                         self.has_nan_inf = True
             
@@ -2335,8 +2335,8 @@ Riemann 支持四种类型的模块钩子，分别在前向传播和反向传播
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.nn as nn
+    import adnn
+    import adnn.nn as nn
 
     class TrainingMonitor:
         """监控训练期间的权重、偏置和激活值"""
@@ -2552,12 +2552,12 @@ Riemann 支持四种类型的模块钩子，分别在前向传播和反向传播
 卷积网络
 ========
 
-卷积神经网络（CNN）是深度学习中最重要和广泛应用的架构之一，特别适用于处理具有网格结构的数据，如图像、视频和序列数据。Riemann 提供了完整的卷积网络组件，包括一维、二维、三维卷积层和池化层。
+卷积神经网络（CNN）是深度学习中最重要和广泛应用的架构之一，特别适用于处理具有网格结构的数据，如图像、视频和序列数据。adnn 提供了完整的卷积网络组件，包括一维、二维、三维卷积层和池化层。
 
 卷积层
 ------
 
-卷积层通过可学习的卷积核在输入数据上滑动，提取局部特征模式。Riemann 支持三种维度的卷积操作：
+卷积层通过可学习的卷积核在输入数据上滑动，提取局部特征模式。adnn 支持三种维度的卷积操作：
 
 .. list-table:: 卷积层类型
    :header-rows: 1
@@ -2600,12 +2600,12 @@ Conv1d 层
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.nn as nn
+    import adnn
+    import adnn.nn as nn
 
     # 音频信号处理
     conv1d = nn.Conv1d(in_channels=1, out_channels=16, kernel_size=3, stride=1, padding=1)
-    audio = rm.randn(8, 1, 1000)  # batch=8, channels=1, samples=1000
+    audio = adnn.randn(8, 1, 1000)  # batch=8, channels=1, samples=1000
     output = conv1d(audio)
     print(output.shape)  # [8, 16, 1000]
 
@@ -2633,12 +2633,12 @@ Conv2d 层
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.nn as nn
+    import adnn
+    import adnn.nn as nn
 
     # 标准图像卷积
     conv2d = nn.Conv2d(in_channels=3, out_channels=64, kernel_size=3, stride=1, padding=1)
-    image = rm.randn(4, 3, 224, 224)  # batch=4, RGB, height=224, width=224
+    image = adnn.randn(4, 3, 224, 224)  # batch=4, RGB, height=224, width=224
     output = conv2d(image)
     print(output.shape)  # [4, 64, 224, 224]
 
@@ -2666,19 +2666,19 @@ Conv3d 层
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.nn as nn
+    import adnn
+    import adnn.nn as nn
 
     # 视频数据处理
     conv3d = nn.Conv3d(in_channels=3, out_channels=16, kernel_size=3, stride=1, padding=1)
-    video = rm.randn(2, 3, 10, 64, 64)  # batch=2, RGB, frames=10, height=64, width=64
+    video = adnn.randn(2, 3, 10, 64, 64)  # batch=2, RGB, frames=10, height=64, width=64
     output = conv3d(video)
     print(output.shape)  # [2, 16, 10, 64, 64]
 
 池化层
 ------
 
-池化层用于降低特征图的空间维度，减少计算量，并提供平移不变性。Riemann 提供最大池化和平均池化两种主要操作，每种都有标准和自适应变体。
+池化层用于降低特征图的空间维度，减少计算量，并提供平移不变性。adnn 提供最大池化和平均池化两种主要操作，每种都有标准和自适应变体。
 
 .. list-table:: 池化层类型
    :header-rows: 1
@@ -2703,7 +2703,7 @@ Conv3d 层
 最大池化层
 ~~~~~~~~~~
 
-最大池化层在池化窗口内选择最大值，保留最显著的特征，对噪声具有鲁棒性。Riemann 提供标准最大池化和自适应最大池化两种类型。
+最大池化层在池化窗口内选择最大值，保留最显著的特征，对噪声具有鲁棒性。adnn 提供标准最大池化和自适应最大池化两种类型。
 
 标准最大池化
 ^^^^^^^^^^^^
@@ -2730,12 +2730,12 @@ MaxPool1d 层
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.nn as nn
+    import adnn
+    import adnn.nn as nn
 
     # 序列数据下采样
     maxpool = nn.MaxPool1d(kernel_size=3, stride=2, padding=1)
-    features = rm.randn(4, 16, 100)  # batch=4, channels=16, length=100
+    features = adnn.randn(4, 16, 100)  # batch=4, channels=16, length=100
     output = maxpool(features)
     print(output.shape)  # [4, 16, 50]
 
@@ -2761,12 +2761,12 @@ MaxPool2d 层
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.nn as nn
+    import adnn
+    import adnn.nn as nn
 
     # 标准图像下采样
     maxpool = nn.MaxPool2d(kernel_size=2, stride=2)
-    features = rm.randn(4, 64, 224, 224)
+    features = adnn.randn(4, 64, 224, 224)
     output = maxpool(features)
     print(output.shape)  # [4, 64, 112, 112]
 
@@ -2792,12 +2792,12 @@ MaxPool3d 层
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.nn as nn
+    import adnn
+    import adnn.nn as nn
 
     # 视频数据下采样
     maxpool = nn.MaxPool3d(kernel_size=2, stride=2)
-    features = rm.randn(4, 3, 16, 64, 64)  # batch=4, channels=3, frames=16, height=64, width=64
+    features = adnn.randn(4, 3, 16, 64, 64)  # batch=4, channels=3, frames=16, height=64, width=64
     output = maxpool(features)
     print(output.shape)  # [4, 3, 8, 32, 32]
 
@@ -2824,12 +2824,12 @@ AdaptiveMaxPool1d 层
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.nn as nn
+    import adnn
+    import adnn.nn as nn
 
     # 自适应最大池化
     adaptive_pool = nn.AdaptiveMaxPool1d(output_size=10)
-    features = rm.randn(4, 16, 50)
+    features = adnn.randn(4, 16, 50)
     output = adaptive_pool(features)
     print(output.shape)  # [4, 16, 10]
 
@@ -2851,12 +2851,12 @@ AdaptiveMaxPool2d 层
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.nn as nn
+    import adnn
+    import adnn.nn as nn
 
     # 自适应最大池化
     adaptive_pool = nn.AdaptiveMaxPool2d(output_size=(7, 7))
-    features = rm.randn(4, 64, 224, 224)
+    features = adnn.randn(4, 64, 224, 224)
     output = adaptive_pool(features)
     print(output.shape)  # [4, 64, 7, 7]
 
@@ -2878,19 +2878,19 @@ AdaptiveMaxPool3d 层
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.nn as nn
+    import adnn
+    import adnn.nn as nn
 
     # 三维自适应最大池化
     adaptive_pool = nn.AdaptiveMaxPool3d(output_size=(4, 7, 7))
-    features = rm.randn(4, 32, 16, 64, 64)
+    features = adnn.randn(4, 32, 16, 64, 64)
     output = adaptive_pool(features)
     print(output.shape)  # [4, 32, 4, 7, 7]
 
 平均池化层
 ~~~~~~~~~~
 
-平均池化层计算池化窗口内的平均值，提供平滑的下采样效果，保留整体统计信息。Riemann 提供标准平均池化和自适应平均池化两种类型。
+平均池化层计算池化窗口内的平均值，提供平滑的下采样效果，保留整体统计信息。adnn 提供标准平均池化和自适应平均池化两种类型。
 
 标准平均池化
 ^^^^^^^^^^^^
@@ -2917,12 +2917,12 @@ AvgPool1d 层
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.nn as nn
+    import adnn
+    import adnn.nn as nn
 
     # 平滑序列下采样
     avgpool = nn.AvgPool1d(kernel_size=3, stride=2, padding=1)
-    features = rm.randn(4, 16, 100)  # batch=4, channels=16, length=100
+    features = adnn.randn(4, 16, 100)  # batch=4, channels=16, length=100
     output = avgpool(features)
     print(output.shape)  # [4, 16, 50]
 
@@ -2947,12 +2947,12 @@ AvgPool2d 层
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.nn as nn
+    import adnn
+    import adnn.nn as nn
 
     # 平滑下采样
     avgpool = nn.AvgPool2d(kernel_size=2, stride=2)
-    features = rm.randn(4, 64, 224, 224)
+    features = adnn.randn(4, 64, 224, 224)
     output = avgpool(features)
     print(output.shape)  # [4, 64, 112, 112]
 
@@ -2978,12 +2978,12 @@ AvgPool3d 层
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.nn as nn
+    import adnn
+    import adnn.nn as nn
 
     # 三维数据平滑下采样
     avgpool = nn.AvgPool3d(kernel_size=2, stride=2)
-    features = rm.randn(4, 32, 16, 64, 64)  # batch=4, channels=32, depth=16, height=64, width=64
+    features = adnn.randn(4, 32, 16, 64, 64)  # batch=4, channels=32, depth=16, height=64, width=64
     output = avgpool(features)
     print(output.shape)  # [4, 32, 8, 32, 32]
 
@@ -3009,19 +3009,19 @@ AdaptiveAvgPool1d 层
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.nn as nn
+    import adnn
+    import adnn.nn as nn
 
     # 将不同长度的序列映射到固定长度 10
     adaptive_pool = nn.AdaptiveAvgPool1d(output_size=10)
     
     # 输入序列长度为 50
-    features = rm.randn(4, 16, 50)  # batch=4, channels=16, length=50
+    features = adnn.randn(4, 16, 50)  # batch=4, channels=16, length=50
     output = adaptive_pool(features)
     print(output.shape)  # [4, 16, 10]
     
     # 输入序列长度为 100，输出仍为 10
-    features = rm.randn(4, 16, 100)
+    features = adnn.randn(4, 16, 100)
     output = adaptive_pool(features)
     print(output.shape)  # [4, 16, 10]
 
@@ -3042,19 +3042,19 @@ AdaptiveAvgPool2d 层
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.nn as nn
+    import adnn
+    import adnn.nn as nn
 
     # 将任意尺寸的特征图映射到 7x7
     adaptive_pool = nn.AdaptiveAvgPool2d(output_size=(7, 7))
     
     # 输入尺寸为 224x224
-    features = rm.randn(4, 64, 224, 224)
+    features = adnn.randn(4, 64, 224, 224)
     output = adaptive_pool(features)
     print(output.shape)  # [4, 64, 7, 7]
     
     # 输入尺寸为 128x128，输出仍为 7x7
-    features = rm.randn(4, 64, 128, 128)
+    features = adnn.randn(4, 64, 128, 128)
     output = adaptive_pool(features)
     print(output.shape)  # [4, 64, 7, 7]
 
@@ -3075,14 +3075,14 @@ AdaptiveAvgPool3d 层
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.nn as nn
+    import adnn
+    import adnn.nn as nn
 
     # 将任意尺寸的三维特征映射到 4x7x7
     adaptive_pool = nn.AdaptiveAvgPool3d(output_size=(4, 7, 7))
     
     # 输入尺寸为 16x64x64
-    features = rm.randn(4, 32, 16, 64, 64)
+    features = adnn.randn(4, 32, 16, 64, 64)
     output = adaptive_pool(features)
     print(output.shape)  # [4, 32, 4, 7, 7]
 
@@ -3093,13 +3093,13 @@ MNIST 手写体识别示例
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.nn as nn
-    import riemann.optim as opt
-    from riemann.vision.datasets import MNIST
-    from riemann.vision import transforms
-    from riemann.utils.data import DataLoader
-    from riemann import cuda
+    import adnn
+    import adnn.nn as nn
+    import adnn.optim as opt
+    from adnn.vision.datasets import MNIST
+    from adnn.vision import transforms
+    from adnn.utils.data import DataLoader
+    from adnn import cuda
 
     class MNISTNet(nn.Module):
         """MNIST 手写体识别网络"""
@@ -3246,7 +3246,7 @@ MNIST 手写体识别示例
         test_labels = test_labels.to(device)
         
         # 前向传播
-        with rm.no_grad():
+        with adnn.no_grad():
             outputs = model(test_images[:5])
             predictions = outputs.argmax(dim=1)
         
@@ -3264,13 +3264,13 @@ CIFAR-10 图像分类示例
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.nn as nn
-    import riemann.optim as opt
-    from riemann.vision.datasets import CIFAR10
-    from riemann.vision import transforms
-    from riemann.utils.data import DataLoader
-    from riemann import cuda
+    import adnn
+    import adnn.nn as nn
+    import adnn.optim as opt
+    from adnn.vision.datasets import CIFAR10
+    from adnn.vision import transforms
+    from adnn.utils.data import DataLoader
+    from adnn import cuda
 
     class CIFAR10Net(nn.Module):
         """CIFAR-10 图像分类网络（简化版）"""
@@ -3441,7 +3441,7 @@ CIFAR-10 图像分类示例
                    'dog', 'frog', 'horse', 'ship', 'truck']
         
         # 前向传播
-        with rm.no_grad():
+        with adnn.no_grad():
             outputs = model(test_images[:5])
             predictions = outputs.argmax(dim=1)
         
@@ -3478,7 +3478,7 @@ CIFAR-10 图像分类示例
 Transformer
 ===========
 
-Transformer 是一种基于注意力机制的深度学习架构，最初用于自然语言处理任务，现已广泛应用于计算机视觉、语音识别等领域。Riemann 提供了完整的 Transformer 组件，与 PyTorch 接口兼容。
+Transformer 是一种基于注意力机制的深度学习架构，最初用于自然语言处理任务，现已广泛应用于计算机视觉、语音识别等领域。adnn 提供了完整的 Transformer 组件，与 PyTorch 接口兼容。
 
 Transformer 架构概述
 --------------------
@@ -3541,17 +3541,17 @@ Transformer 由编码器（Encoder）和解码器（Decoder）两部分组成：
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.nn as nn
+    import adnn
+    import adnn.nn as nn
 
     # 创建多头注意力层
     mha = nn.MultiheadAttention(embed_dim=512, num_heads=8, batch_first=True)
 
     # 输入张量
     batch_size, seq_len, embed_dim = 2, 10, 512
-    query = rm.randn(batch_size, seq_len, embed_dim)
-    key = rm.randn(batch_size, seq_len, embed_dim)
-    value = rm.randn(batch_size, seq_len, embed_dim)
+    query = adnn.randn(batch_size, seq_len, embed_dim)
+    key = adnn.randn(batch_size, seq_len, embed_dim)
+    value = adnn.randn(batch_size, seq_len, embed_dim)
 
     # 前向传播
     output, attn_weights = mha(query, key, value)
@@ -3562,26 +3562,26 @@ Transformer 由编码器（Encoder）和解码器（Decoder）两部分组成：
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.nn as nn
+    import adnn
+    import adnn.nn as nn
 
     mha = nn.MultiheadAttention(embed_dim=512, num_heads=8, batch_first=True)
 
     batch_size, seq_len, embed_dim = 2, 10, 512
-    query = rm.randn(batch_size, seq_len, embed_dim)
-    key = rm.randn(batch_size, seq_len, embed_dim)
-    value = rm.randn(batch_size, seq_len, embed_dim)
+    query = adnn.randn(batch_size, seq_len, embed_dim)
+    key = adnn.randn(batch_size, seq_len, embed_dim)
+    value = adnn.randn(batch_size, seq_len, embed_dim)
 
     # 因果掩码（用于自回归模型）
     output, attn_weights = mha(query, key, value, is_causal=True)
 
     # 自定义注意力掩码（2D）
-    attn_mask = rm.zeros(seq_len, seq_len)
+    attn_mask = adnn.zeros(seq_len, seq_len)
     attn_mask[0, 5:] = float('-inf')  # 第0个位置不能关注第5个及之后的位置
     output, _ = mha(query, key, value, attn_mask=attn_mask)
 
     # key 填充掩码（忽略填充位置）
-    key_padding_mask = rm.zeros(batch_size, seq_len)
+    key_padding_mask = adnn.zeros(batch_size, seq_len)
     key_padding_mask[0, 8:] = float('-inf')  # 第0个样本的第8个及之后位置为填充
     output, _ = mha(query, key, value, key_padding_mask=key_padding_mask)
 
@@ -3608,8 +3608,8 @@ Transformer 编码器
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.nn as nn
+    import adnn
+    import adnn.nn as nn
 
     # 创建编码器层
     encoder_layer = nn.TransformerEncoderLayer(
@@ -3621,7 +3621,7 @@ Transformer 编码器
     encoder = nn.TransformerEncoder(encoder_layer, num_layers=6)
 
     # 输入序列 (batch=2, seq_len=10, d_model=512)
-    src = rm.randn(2, 10, 512)
+    src = adnn.randn(2, 10, 512)
     
     # 前向传播
     output = encoder(src)
@@ -3646,8 +3646,8 @@ Transformer 解码器
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.nn as nn
+    import adnn
+    import adnn.nn as nn
 
     # 创建解码器层
     decoder_layer = nn.TransformerDecoderLayer(
@@ -3659,10 +3659,10 @@ Transformer 解码器
     decoder = nn.TransformerDecoder(decoder_layer, num_layers=6)
 
     # 目标序列 (batch=2, tgt_len=20, d_model=512)
-    tgt = rm.randn(2, 20, 512)
+    tgt = adnn.randn(2, 20, 512)
     
     # 编码器输出 (batch=2, src_len=10, d_model=512)
-    memory = rm.randn(2, 10, 512)
+    memory = adnn.randn(2, 10, 512)
     
     # 前向传播
     output = decoder(tgt, memory)
@@ -3671,7 +3671,7 @@ Transformer 解码器
 完整 Transformer 模型
 ---------------------
 
-Riemann 提供了完整的 Transformer 模型，包含编码器和解码器。
+adnn 提供了完整的 Transformer 模型，包含编码器和解码器。
 
 **参数**：
 
@@ -3688,8 +3688,8 @@ Riemann 提供了完整的 Transformer 模型，包含编码器和解码器。
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.nn as nn
+    import adnn
+    import adnn.nn as nn
 
     # 创建 Transformer 模型
     transformer = nn.Transformer(
@@ -3698,10 +3698,10 @@ Riemann 提供了完整的 Transformer 模型，包含编码器和解码器。
     )
 
     # 源序列 (batch=2, src_len=10, d_model=512)
-    src = rm.randn(2, 10, 512)
+    src = adnn.randn(2, 10, 512)
     
     # 目标序列 (batch=2, tgt_len=20, d_model=512)
-    tgt = rm.randn(2, 20, 512)
+    tgt = adnn.randn(2, 20, 512)
     
     # 前向传播
     output = transformer(src, tgt)
@@ -3714,8 +3714,8 @@ Riemann 提供了完整的 Transformer 模型，包含编码器和解码器。
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.nn as nn
+    import adnn
+    import adnn.nn as nn
 
     class TransformerTranslationModel(nn.Module):
         """Transformer 机器翻译模型"""
@@ -3747,8 +3747,8 @@ Riemann 提供了完整的 Transformer 模型，包含编码器和解码器。
         def forward(self, src, tgt, src_mask=None, tgt_mask=None):
             """训练前向传播"""
             # 添加位置编码
-            src_pos = rm.arange(src.shape[1]).expand(src.shape[0], -1)
-            tgt_pos = rm.arange(tgt.shape[1]).expand(tgt.shape[0], -1)
+            src_pos = adnn.arange(src.shape[1]).expand(src.shape[0], -1)
+            tgt_pos = adnn.arange(tgt.shape[1]).expand(tgt.shape[0], -1)
             
             src_emb = self.src_embedding(src) + self.pos_encoding(src_pos)
             tgt_emb = self.tgt_embedding(tgt) + self.pos_encoding(tgt_pos)
@@ -3765,20 +3765,20 @@ Riemann 提供了完整的 Transformer 模型，包含编码器和解码器。
             self.eval()
             
             # 编码源序列
-            src_pos = rm.arange(src.shape[1]).expand(src.shape[0], -1)
+            src_pos = adnn.arange(src.shape[1]).expand(src.shape[0], -1)
             src_emb = self.src_embedding(src) + self.pos_encoding(src_pos)
             memory = self.transformer.encoder(src_emb)
             
             # 自回归生成
-            tgt = rm.full(src.shape[0], 1, fill_value=start_token, dtype=rm.int64)
+            tgt = adnn.full(src.shape[0], 1, fill_value=start_token, dtype=adnn.int64)
             
             for _ in range(max_len):
                 # 生成因果掩码（上三角为True，防止关注未来位置）
-                tgt_mask = rm.full(tgt.shape[1], tgt.shape[1], fill_value=float('-inf'))
+                tgt_mask = adnn.full(tgt.shape[1], tgt.shape[1], fill_value=float('-inf'))
                 tgt_mask = tgt_mask.triu(diagonal=1)  # 上三角（不包括对角线）设为-inf
                 
                 # 解码
-                tgt_pos = rm.arange(tgt.shape[1]).expand(tgt.shape[0], -1)
+                tgt_pos = adnn.arange(tgt.shape[1]).expand(tgt.shape[0], -1)
                 tgt_emb = self.tgt_embedding(tgt) + self.pos_encoding(tgt_pos)
                 output = self.transformer.decoder(tgt_emb, memory, tgt_mask=tgt_mask)
                 
@@ -3787,7 +3787,7 @@ Riemann 提供了完整的 Transformer 模型，包含编码器和解码器。
                 next_token = logits.argmax(dim=-1, keepdim=True)
                 
                 # 添加到序列
-                tgt = rm.concatenate([tgt, next_token], dim=1)
+                tgt = adnn.concatenate([tgt, next_token], dim=1)
                 
                 # 检查是否生成结束符
                 if (next_token == end_token).all():
@@ -3802,8 +3802,8 @@ Riemann 提供了完整的 Transformer 模型，包含编码器和解码器。
     )
 
     # 模拟训练数据
-    src = rm.randint(0, 10000, (2, 20))  # 源序列
-    tgt = rm.randint(0, 10000, (2, 25))  # 目标序列
+    src = adnn.randint(0, 10000, (2, 20))  # 源序列
+    tgt = adnn.randint(0, 10000, (2, 25))  # 目标序列
 
     # 训练前向传播
     logits = model(src, tgt)
@@ -3876,7 +3876,7 @@ Riemann 提供了完整的 Transformer 模型，包含编码器和解码器。
 4. **初始化**：
    
    - Transformer 对初始化敏感，使用 Xavier/Glorot 初始化
-   - Riemann 的 Transformer 组件已包含适当的初始化
+   - adnn 的 Transformer 组件已包含适当的初始化
 
 KAN网络
 ========
@@ -3993,7 +3993,7 @@ KAN支持自适应网格更新，根据输入数据分布动态调整网格点�
 
 **自适应网格算法**
 
-Riemann的KAN实现采用以下自适应策略：
+adnn的KAN实现采用以下自适应策略：
 
 **步骤1：计算当前样条输出**
 
@@ -4104,10 +4104,10 @@ KAN网络特别适合以下场景：
 | 适用场景     | 通用              | 科学计算、解释性  |
 +--------------+-------------------+-------------------+
 
-Riemann的KAN模块
+adnn的KAN模块
 -----------------
 
-Riemann在 ``riemann.nn.kan`` 模块中提供了完整的KAN实现：
+adnn在 ``adnn.nn.kan`` 模块中提供了完整的KAN实现：
 
 **主要组件**：
 
@@ -4119,7 +4119,7 @@ Riemann在 ``riemann.nn.kan`` 模块中提供了完整的KAN实现：
 - 高效的矩阵乘法实现
 - 支持自适应网格更新
 - 提供L1正则化和熵正则化
-- 与Riemann自动求导完全兼容
+- 与adnn自动求导完全兼容
 
 KANLinear模块
 -------------
@@ -4155,8 +4155,8 @@ KANLinear是KAN网络的基本构建块，包含以下参数：
 
 .. code-block:: python
 
-    import riemann as rm
-    from riemann.nn import KANLinear
+    import adnn
+    from adnn.nn import KANLinear
 
     # 创建KAN线性层
     layer = KANLinear(
@@ -4167,7 +4167,7 @@ KANLinear是KAN网络的基本构建块，包含以下参数：
     )
 
     # 输入数据
-    x = rm.randn(4, 10)  # (batch_size, in_features)
+    x = adnn.randn(4, 10)  # (batch_size, in_features)
 
     # 前向传播
     output = layer(x)
@@ -4230,7 +4230,7 @@ KAN是多层KAN网络的容器，自动堆叠多个KANLinear层。
 
 .. code-block:: python
 
-    from riemann.nn import KAN
+    from adnn.nn import KAN
 
     # 创建多层KAN网络
     model = KAN(
@@ -4240,7 +4240,7 @@ KAN是多层KAN网络的容器，自动堆叠多个KANLinear层。
     )
 
     # 输入数据
-    x = rm.randn(4, 784)
+    x = adnn.randn(4, 784)
 
     # 前向传播
     output = model(x)
@@ -4257,14 +4257,14 @@ KAN是多层KAN网络的容器，自动堆叠多个KANLinear层。
 
 .. code-block:: python
 
-    import riemann as rm
-    from riemann.nn import KAN
-    from riemann.optim import Adam
+    import adnn
+    from adnn.nn import KAN
+    from adnn.optim import Adam
 
     # 创建模型
     model = KAN([784, 64, 10], grid_size=5, spline_order=3)
     optimizer = Adam(model.parameters(), lr=0.001)
-    criterion = rm.nn.CrossEntropyLoss()
+    criterion = adnn.nn.CrossEntropyLoss()
 
     # 训练循环
     for epoch in range(100):

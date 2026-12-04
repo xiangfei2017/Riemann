@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
-Riemann nn.Container 容器类全功能测试套件
+adnn nn.Container 容器类全功能测试套件
 
-本测试文件全面验证 Riemann nn.Module 容器类的所有功能，
+本测试文件全面验证 adnn nn.Module 容器类的所有功能，
 包括Sequential、ModuleList、ModuleDict、ParameterList、ParameterDict。
 确保与 PyTorch nn.Module 容器类的行为一致。
 
@@ -23,14 +23,14 @@ from collections import OrderedDict
 # 添加项目根目录到sys.path
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..', 'src')))
 
-# 导入riemann模块
+# 导入adnn模块
 try:
-    import riemann as rm
-    from riemann.nn import Parameter, Module, Linear, ReLU, Sequential, ModuleList, ModuleDict, ParameterList, ParameterDict
-    RIEMANN_AVAILABLE = True
+    import adnn
+    from adnn.nn import Parameter, Module, Linear, ReLU, Sequential, ModuleList, ModuleDict, ParameterList, ParameterDict
+    ADNN_AVAILABLE = True
 except ImportError as e:
-    print(f"无法导入riemann模块: {e}")
-    RIEMANN_AVAILABLE = False
+    print(f"无法导入adnn模块: {e}")
+    ADNN_AVAILABLE = False
     sys.exit(1)
 
 
@@ -231,7 +231,7 @@ def test_sequential():
         # 测试4: 前向传播
         print("测试前向传播...")
         seq = Sequential(Linear(10, 20), ReLU(), Linear(20, 5))
-        x = rm.randn(2, 10)
+        x = adnn.randn(2, 10)
         output = seq(x)
         passed = output.shape == (2, 5)
         stats.add_result("前向传播", passed, f"输出形状: {output.shape}")
@@ -314,7 +314,7 @@ def test_sequential():
                 return self.seq(x)
         
         module = TestModule()
-        x = rm.randn(2, 10)
+        x = adnn.randn(2, 10)
         output = module(x)
         passed = output.shape == (2, 5)
         stats.add_result("自定义模块中使用", passed, f"输出形状: {output.shape}")
@@ -455,7 +455,7 @@ def test_module_list():
                 return x
         
         module = TestModule()
-        x = rm.randn(2, 10)
+        x = adnn.randn(2, 10)
         output = module(x)
         passed = output.shape == (2, 5)
         stats.add_result("自定义模块中使用", passed, f"输出形状: {output.shape}")
@@ -600,7 +600,7 @@ def test_module_dict():
                 return x
         
         module = TestModule()
-        x = rm.randn(2, 10)
+        x = adnn.randn(2, 10)
         output = module(x)
         passed = output.shape == (2, 5)
         stats.add_result("自定义模块中使用", passed, f"输出形状: {output.shape}")
@@ -636,26 +636,26 @@ def test_parameter_list():
         # 测试2: 从列表创建ParameterList
         print("测试从列表创建ParameterList...")
         params = ParameterList([
-            Parameter(rm.randn(10, 20)),
-            Parameter(rm.randn(20))
+            Parameter(adnn.randn(10, 20)),
+            Parameter(adnn.randn(20))
         ])
         passed = len(params) == 2
         stats.add_result("从列表创建", passed, f"列表长度: {len(params)}")
         
         # 测试3: append方法
         print("测试append方法...")
-        params.append(Parameter(rm.randn(20, 5)))
-        params.append(Parameter(rm.randn(5)))
+        params.append(Parameter(adnn.randn(20, 5)))
+        params.append(Parameter(adnn.randn(5)))
         passed = len(params) == 4
         stats.add_result("append方法", passed, f"添加后长度: {len(params)}")
         
         # 测试4: 索引访问
         print("测试索引访问...")
         params = ParameterList([
-            Parameter(rm.randn(10, 20)),
-            Parameter(rm.randn(20)),
-            Parameter(rm.randn(20, 5)),
-            Parameter(rm.randn(5))
+            Parameter(adnn.randn(10, 20)),
+            Parameter(adnn.randn(20)),
+            Parameter(adnn.randn(20, 5)),
+            Parameter(adnn.randn(5))
         ])
         weight1 = params[0]
         bias1 = params[1]
@@ -667,9 +667,9 @@ def test_parameter_list():
         # 测试5: 负数索引
         print("测试负数索引...")
         params = ParameterList([
-            Parameter(rm.randn(10, 20)),
-            Parameter(rm.randn(20)),
-            Parameter(rm.randn(20, 5))
+            Parameter(adnn.randn(10, 20)),
+            Parameter(adnn.randn(20)),
+            Parameter(adnn.randn(20, 5))
         ])
         last_param = params[-1]
         second_last = params[-2]
@@ -679,18 +679,18 @@ def test_parameter_list():
         # 测试6: __setitem__方法
         print("测试__setitem__方法...")
         params = ParameterList([
-            Parameter(rm.randn(10, 20)),
-            Parameter(rm.randn(20))
+            Parameter(adnn.randn(10, 20)),
+            Parameter(adnn.randn(20))
         ])
-        new_param = Parameter(rm.randn(10, 30))
+        new_param = Parameter(adnn.randn(10, 30))
         params[0] = new_param
         passed = params[0] is new_param
         stats.add_result("__setitem__方法", passed, "可以替换参数")
         
         # 测试7: extend方法
         print("测试extend方法...")
-        params = ParameterList([Parameter(rm.randn(10, 20))])
-        new_params = [Parameter(rm.randn(20, 5)), Parameter(rm.randn(5))]
+        params = ParameterList([Parameter(adnn.randn(10, 20))])
+        new_params = [Parameter(adnn.randn(20, 5)), Parameter(adnn.randn(5))]
         params.extend(new_params)
         passed = len(params) == 3
         stats.add_result("extend方法", passed, f"扩展后长度: {len(params)}")
@@ -698,9 +698,9 @@ def test_parameter_list():
         # 测试8: 迭代访问
         print("测试迭代访问...")
         params = ParameterList([
-            Parameter(rm.randn(10, 20)),
-            Parameter(rm.randn(20)),
-            Parameter(rm.randn(20, 5))
+            Parameter(adnn.randn(10, 20)),
+            Parameter(adnn.randn(20)),
+            Parameter(adnn.randn(20, 5))
         ])
         param_count = 0
         for param in params:
@@ -711,9 +711,9 @@ def test_parameter_list():
         # 测试9: 参数注册
         print("测试参数注册...")
         params = ParameterList([
-            Parameter(rm.randn(10, 20)),
-            Parameter(rm.randn(20)),
-            Parameter(rm.randn(20, 5))
+            Parameter(adnn.randn(10, 20)),
+            Parameter(adnn.randn(20)),
+            Parameter(adnn.randn(20, 5))
         ])
         named_params = list(params.named_parameters())
         passed = len(named_params) == 3
@@ -725,15 +725,15 @@ def test_parameter_list():
             def __init__(self):
                 super().__init__()
                 self.params = ParameterList([
-                    Parameter(rm.randn(10, 20)),
-                    Parameter(rm.randn(20))
+                    Parameter(adnn.randn(10, 20)),
+                    Parameter(adnn.randn(20))
                 ])
             
             def forward(self, x):
                 return x @ self.params[0] + self.params[1]
         
         module = TestModule()
-        x = rm.randn(2, 10)
+        x = adnn.randn(2, 10)
         output = module(x)
         passed = output.shape == (2, 20)
         stats.add_result("模块中使用", passed, f"输出形状: {output.shape}")
@@ -742,16 +742,16 @@ def test_parameter_list():
         print("测试类型检查...")
         params = ParameterList()
         try:
-            params.append(rm.randn(5, 5))
+            params.append(adnn.randn(5, 5))
             stats.add_result("类型检查", False, "应该拒绝非Parameter对象")
         except TypeError:
             stats.add_result("类型检查", True, "正确拒绝非Parameter对象")
         
         # 测试12: __setitem__类型检查
         print("测试__setitem__类型检查...")
-        params = ParameterList([Parameter(rm.randn(10, 20))])
+        params = ParameterList([Parameter(adnn.randn(10, 20))])
         try:
-            params[0] = rm.randn(10, 20)
+            params[0] = adnn.randn(10, 20)
             stats.add_result("__setitem__类型检查", False, "应该拒绝非Parameter对象")
         except TypeError:
             stats.add_result("__setitem__类型检查", True, "正确拒绝非Parameter对象")
@@ -780,8 +780,8 @@ def test_parameter_dict():
         # 测试2: 从字典创建ParameterDict
         print("测试从字典创建ParameterDict...")
         params = ParameterDict({
-            'w1': Parameter(rm.randn(10, 20)),
-            'b1': Parameter(rm.randn(20))
+            'w1': Parameter(adnn.randn(10, 20)),
+            'b1': Parameter(adnn.randn(20))
         })
         passed = len(params) == 2
         stats.add_result("从字典创建", passed, f"字典长度: {len(params)}")
@@ -789,16 +789,16 @@ def test_parameter_dict():
         # 测试3: __setitem__方法
         print("测试__setitem__方法...")
         params = ParameterDict()
-        params['w1'] = Parameter(rm.randn(10, 20))
-        params['b1'] = Parameter(rm.randn(20))
+        params['w1'] = Parameter(adnn.randn(10, 20))
+        params['b1'] = Parameter(adnn.randn(20))
         passed = len(params) == 2
         stats.add_result("__setitem__方法", passed, f"添加后长度: {len(params)}")
         
         # 测试4: __getitem__方法
         print("测试__getitem__方法...")
         params = ParameterDict({
-            'w1': Parameter(rm.randn(10, 20)),
-            'b1': Parameter(rm.randn(20))
+            'w1': Parameter(adnn.randn(10, 20)),
+            'b1': Parameter(adnn.randn(20))
         })
         weight1 = params['w1']
         bias1 = params['b1']
@@ -807,10 +807,10 @@ def test_parameter_dict():
         
         # 测试5: update方法
         print("测试update方法...")
-        params = ParameterDict({'w1': Parameter(rm.randn(10, 20))})
+        params = ParameterDict({'w1': Parameter(adnn.randn(10, 20))})
         params.update({
-            'b1': Parameter(rm.randn(20)),
-            'w2': Parameter(rm.randn(20, 5))
+            'b1': Parameter(adnn.randn(20)),
+            'w2': Parameter(adnn.randn(20, 5))
         })
         passed = len(params) == 3
         stats.add_result("update方法", passed, f"更新后长度: {len(params)}")
@@ -818,8 +818,8 @@ def test_parameter_dict():
         # 测试6: keys方法
         print("测试keys方法...")
         params = ParameterDict({
-            'w1': Parameter(rm.randn(10, 20)),
-            'b1': Parameter(rm.randn(20))
+            'w1': Parameter(adnn.randn(10, 20)),
+            'b1': Parameter(adnn.randn(20))
         })
         keys = list(params.keys())
         passed = len(keys) == 2 and all(isinstance(k, str) for k in keys)
@@ -828,8 +828,8 @@ def test_parameter_dict():
         # 测试7: items方法
         print("测试items方法...")
         params = ParameterDict({
-            'w1': Parameter(rm.randn(10, 20)),
-            'b1': Parameter(rm.randn(20))
+            'w1': Parameter(adnn.randn(10, 20)),
+            'b1': Parameter(adnn.randn(20))
         })
         items = list(params.items())
         passed = len(items) == 2 and all(isinstance(item, tuple) and len(item) == 2 for item in items)
@@ -838,8 +838,8 @@ def test_parameter_dict():
         # 测试8: values方法
         print("测试values方法...")
         params = ParameterDict({
-            'w1': Parameter(rm.randn(10, 20)),
-            'b1': Parameter(rm.randn(20))
+            'w1': Parameter(adnn.randn(10, 20)),
+            'b1': Parameter(adnn.randn(20))
         })
         values = list(params.values())
         passed = len(values) == 2
@@ -848,8 +848,8 @@ def test_parameter_dict():
         # 测试9: 迭代访问
         print("测试迭代访问...")
         params = ParameterDict({
-            'w1': Parameter(rm.randn(10, 20)),
-            'b1': Parameter(rm.randn(20))
+            'w1': Parameter(adnn.randn(10, 20)),
+            'b1': Parameter(adnn.randn(20))
         })
         key_count = 0
         for key in params:
@@ -861,8 +861,8 @@ def test_parameter_dict():
         # 测试10: 参数注册
         print("测试参数注册...")
         params = ParameterDict({
-            'w1': Parameter(rm.randn(10, 20)),
-            'b1': Parameter(rm.randn(20))
+            'w1': Parameter(adnn.randn(10, 20)),
+            'b1': Parameter(adnn.randn(20))
         })
         named_params = list(params.named_parameters())
         passed = len(named_params) == 2
@@ -874,15 +874,15 @@ def test_parameter_dict():
             def __init__(self):
                 super().__init__()
                 self.params = ParameterDict({
-                    'w1': Parameter(rm.randn(10, 20)),
-                    'b1': Parameter(rm.randn(20))
+                    'w1': Parameter(adnn.randn(10, 20)),
+                    'b1': Parameter(adnn.randn(20))
                 })
             
             def forward(self, x):
                 return x @ self.params['w1'] + self.params['b1']
         
         module = TestModule()
-        x = rm.randn(2, 10)
+        x = adnn.randn(2, 10)
         output = module(x)
         passed = output.shape == (2, 20)
         stats.add_result("模块中使用", passed, f"输出形状: {output.shape}")
@@ -891,7 +891,7 @@ def test_parameter_dict():
         print("测试类型检查...")
         params = ParameterDict()
         try:
-            params['test'] = rm.randn(5, 5)
+            params['test'] = adnn.randn(5, 5)
             stats.add_result("类型检查", False, "应该拒绝非Parameter对象")
         except TypeError:
             stats.add_result("类型检查", True, "正确拒绝非Parameter对象")
@@ -900,16 +900,16 @@ def test_parameter_dict():
         print("测试键类型检查...")
         params = ParameterDict()
         try:
-            params[123] = Parameter(rm.randn(5, 5))
+            params[123] = Parameter(adnn.randn(5, 5))
             stats.add_result("键类型检查", False, "应该拒绝非字符串键")
         except TypeError:
             stats.add_result("键类型检查", True, "正确拒绝非字符串键")
         
         # 测试14: 覆盖参数
         print("测试覆盖参数...")
-        params = ParameterDict({'w1': Parameter(rm.randn(10, 20))})
+        params = ParameterDict({'w1': Parameter(adnn.randn(10, 20))})
         old_param = params['w1']
-        params['w1'] = Parameter(rm.randn(10, 20))
+        params['w1'] = Parameter(adnn.randn(10, 20))
         new_param = params['w1']
         passed = old_param is not new_param
         stats.add_result("覆盖参数", passed, "参数被正确覆盖")
@@ -917,8 +917,8 @@ def test_parameter_dict():
         # 测试15: pop方法
         print("测试pop方法...")
         params = ParameterDict({
-            'w1': Parameter(rm.randn(10, 20)),
-            'b1': Parameter(rm.randn(20))
+            'w1': Parameter(adnn.randn(10, 20)),
+            'b1': Parameter(adnn.randn(20))
         })
         popped = params.pop('w1')
         passed = len(params) == 1
@@ -927,8 +927,8 @@ def test_parameter_dict():
         # 测试16: clear方法
         print("测试clear方法...")
         params = ParameterDict({
-            'w1': Parameter(rm.randn(10, 20)),
-            'b1': Parameter(rm.randn(20))
+            'w1': Parameter(adnn.randn(10, 20)),
+            'b1': Parameter(adnn.randn(20))
         })
         params.clear()
         passed = len(params) == 0
@@ -946,9 +946,9 @@ def test_parameter_dict():
 # ==================== 测试运行入口 ====================
 def run_all_tests():
     """运行所有测试"""
-    print(f"{Colors.BOLD}Riemann nn.Container 容器类全功能测试套件{Colors.ENDC}")
+    print(f"{Colors.BOLD}adnn nn.Container 容器类全功能测试套件{Colors.ENDC}")
     print("="*80)
-    print(f"Riemann版本: 可用")
+    print(f"adnn版本: 可用")
     print("="*80)
     
     # 设置随机种子确保可重复性

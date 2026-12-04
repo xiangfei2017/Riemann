@@ -6,17 +6,17 @@ import sys, os
 # 添加项目根目录到sys.path
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..', 'src')))
 
-# 导入riemann模块
+# 导入adnn模块
 try:
-    import riemann as rm
-    from riemann.linalg import eig as rm_eig
-    from riemann.linalg import eigh as rm_eigh
+    import adnn
+    from adnn.linalg import eig as adnn_eig
+    from adnn.linalg import eigh as adnn_eigh
     # 检查CUDA可用性
-    CUDA_AVAILABLE = rm.cuda.CUPY_AVAILABLE
+    CUDA_AVAILABLE = adnn.cuda.CUPY_AVAILABLE
     if CUDA_AVAILABLE:
-        cp = rm.cuda.cp
+        cp = adnn.cuda.cp
 except ImportError:
-    print("无法导入riemann模块，请确保项目路径设置正确")
+    print("无法导入adnn模块，请确保项目路径设置正确")
     sys.exit(1)
 
 # 尝试导入PyTorch进行比较
@@ -28,7 +28,7 @@ try:
     # 检查PyTorch CUDA可用性
     TORCH_CUDA_AVAILABLE = torch.cuda.is_available()
 except ImportError:
-    print("警告: 无法导入PyTorch，将只测试riemann的eig和eigh函数")
+    print("警告: 无法导入PyTorch，将只测试adnn的eig和eigh函数")
     TORCH_AVAILABLE = False
     TORCH_CUDA_AVAILABLE = False
 
@@ -183,27 +183,27 @@ stats = StatisticsCollector()
 IS_RUNNING_AS_SCRIPT = False
 
 # 比较值的函数
-def compare_values(rm_result, torch_result, atol=1e-6, rtol=1e-6):
-    """比较Riemann和PyTorch的eig/eigh结果是否接近"""
+def compare_values(adnn_result, torch_result, atol=1e-6, rtol=1e-6):
+    """比较adnn和PyTorch的eig/eigh结果是否接近"""
     # 处理None值的情况
     if not TORCH_AVAILABLE:
-        # 如果没有PyTorch，只检查riemann结果是否存在
-        return rm_result is not None
+        # 如果没有PyTorch，只检查adnn结果是否存在
+        return adnn_result is not None
     
-    if rm_result is None and torch_result is None:
+    if adnn_result is None and torch_result is None:
         return True
-    if rm_result is None or torch_result is None:
+    if adnn_result is None or torch_result is None:
         return False
     
     # 处理元组的情况
-    if isinstance(rm_result, tuple) and isinstance(torch_result, tuple):
-        if len(rm_result) != len(torch_result):
+    if isinstance(adnn_result, tuple) and isinstance(torch_result, tuple):
+        if len(adnn_result) != len(torch_result):
             return False
         
         all_passed = True
-        for i, (r, t) in enumerate(zip(rm_result, torch_result)):
+        for i, (r, t) in enumerate(zip(adnn_result, torch_result)):
             try:
-                # 获取Riemann数据，处理CUDA情况
+                # 获取adnn数据，处理CUDA情况
                 r_data = r.detach().cpu().numpy()
                 
                 # 获取PyTorch张量的numpy数据，处理可能的复数格式和CUDA情况
@@ -211,8 +211,8 @@ def compare_values(rm_result, torch_result, atol=1e-6, rtol=1e-6):
                 
                 # 调试信息
                 if IS_RUNNING_AS_SCRIPT:
-                    print(f"  比较元素 {i}: Riemann形状 {r.shape}, PyTorch形状 {t_numpy.shape}")
-                    print(f"    Riemann数据类型: {r_data.dtype}, PyTorch数据类型: {t_numpy.dtype}")
+                    print(f"  比较元素 {i}: adnn形状 {r.shape}, PyTorch形状 {t_numpy.shape}")
+                    print(f"    adnn数据类型: {r_data.dtype}, PyTorch数据类型: {t_numpy.dtype}")
                 
                 # 检查是否是特征向量（二维方阵）
                 is_eigenvector = len(r_data.shape) >= 2 and r_data.shape[-2] == r_data.shape[-1]
@@ -243,7 +243,7 @@ def compare_values(rm_result, torch_result, atol=1e-6, rtol=1e-6):
             except AssertionError as e:
                 if IS_RUNNING_AS_SCRIPT:
                     print(f"  比较失败: {e}")
-                    print(f"    Riemann数据: {r_data}")
+                    print(f"    adnn数据: {r_data}")
                     print(f"    PyTorch数据: {t_numpy}")
                 all_passed = False
                 break
@@ -320,14 +320,14 @@ def gradient_for_decomp(A, decomp_func_name, case_name, device='cpu'):
     try:
         # 函数名称到实际函数的映射
         func_map = {
-            'eig': (rm_eig, torch_eig),
-            'eigh': (rm_eigh, torch_eigh)
+            'eig': (adnn_eig, torch_eig),
+            'eigh': (adnn_eigh, torch_eigh)
         }
         
         if decomp_func_name not in func_map:
             raise ValueError(f"不支持的分解函数: {decomp_func_name}")
         
-        rm_func, torch_func = func_map[decomp_func_name]
+        adnn_func, torch_func = func_map[decomp_func_name]
         
         # 统一的梯度计算函数
         def compute_gradients(tensor, func):
@@ -364,7 +364,7 @@ def gradient_for_decomp(A, decomp_func_name, case_name, device='cpu'):
                         proj, device=component.device,
                         dtype=component.dtype if comp_idx == 0 else None)
                 else:
-                    proj_t = rm.tensor(proj, device=component.device)
+                    proj_t = adnn.tensor(proj, device=component.device)
                 scalar = ((component * proj_t).sum() if comp_idx == 0
                           else (component.abs() * proj_t).sum()).real
                 
@@ -377,9 +377,9 @@ def gradient_for_decomp(A, decomp_func_name, case_name, device='cpu'):
                 
             return tuple(gradients)
         
-        # Riemann梯度计算
-        rm_A = rm.tensor(A.copy(), requires_grad=True, device=device)
-        rm_grad_w, rm_grad_V = compute_gradients(rm_A, rm_func)
+        # adnn梯度计算
+        adnn_A = adnn.tensor(A.copy(), requires_grad=True, device=device)
+        adnn_grad_w, adnn_grad_V = compute_gradients(adnn_A, adnn_func)
         
         if not TORCH_AVAILABLE:
             return True, True, None
@@ -389,15 +389,15 @@ def gradient_for_decomp(A, decomp_func_name, case_name, device='cpu'):
         torch_A = torch.tensor(A.copy(), requires_grad=True, device=torch_device)
         torch_grad_w, torch_grad_V = compute_gradients(torch_A, torch_func)
         
-        rm_grad_w_np = rm_grad_w.detach().cpu().numpy()
-        rm_grad_V_np = rm_grad_V.detach().cpu().numpy()
+        adnn_grad_w_np = adnn_grad_w.detach().cpu().numpy()
+        adnn_grad_V_np = adnn_grad_V.detach().cpu().numpy()
         
         # torch .cpu() 对 CPU tensor 就是 self-return，无脑调用
         torch_grad_w_np = torch_grad_w.detach().cpu().numpy()
         torch_grad_V_np = torch_grad_V.detach().cpu().numpy()
         
-        w_grad_close = np.allclose(rm_grad_w_np, torch_grad_w_np, rtol=1e-3, atol=1e-3)
-        v_grad_close = np.allclose(rm_grad_V_np, torch_grad_V_np, rtol=1e-3, atol=1e-3)
+        w_grad_close = np.allclose(adnn_grad_w_np, torch_grad_w_np, rtol=1e-3, atol=1e-3)
+        v_grad_close = np.allclose(adnn_grad_V_np, torch_grad_V_np, rtol=1e-3, atol=1e-3)
         
         error_msg = None
         if not w_grad_close or not v_grad_close:
@@ -430,8 +430,8 @@ class TestLinalgEig(unittest.TestCase):
     def _test_eig_single_case(self, np_data, case_name, is_batch=False, device='cpu'):
         """统一的eig测试用例处理函数"""
         try:
-            # 转换为riemann张量
-            riemann_tensor = rm.tensor(np_data, requires_grad=True, device=device)
+            # 转换为adnn张量
+            adnn_tensor = adnn.tensor(np_data, requires_grad=True, device=device)
             
             # 转换为torch张量
             if TORCH_AVAILABLE:
@@ -441,7 +441,7 @@ class TestLinalgEig(unittest.TestCase):
                 torch_tensor = None
             
             # 执行eig分解
-            rm_w, rm_V = rm_eig(riemann_tensor)
+            adnn_w, adnn_V = adnn_eig(adnn_tensor)
             
             if TORCH_AVAILABLE:
                 torch_w, torch_V = torch_eig(torch_tensor)
@@ -456,16 +456,16 @@ class TestLinalgEig(unittest.TestCase):
                 torch_w, torch_V = None, None
             
             # 比较结果
-            passed = compare_values((rm_w, rm_V), (torch_w, torch_V))
+            passed = compare_values((adnn_w, adnn_V), (torch_w, torch_V))
             
             # 检查重构误差
             if is_batch:
                 # 批量测试只检查第一个批次
                 reconstruction_passed = check_eigen_reconstruction(
-                    rm.tensor(np_data[0], device=device), rm_w[0], rm_V[0]
+                    adnn.tensor(np_data[0], device=device), adnn_w[0], adnn_V[0]
                 )
             else:
-                reconstruction_passed = check_eigen_reconstruction(riemann_tensor, rm_w, rm_V)
+                reconstruction_passed = check_eigen_reconstruction(adnn_tensor, adnn_w, adnn_V)
             
             return passed, reconstruction_passed, None
             
@@ -588,8 +588,8 @@ class TestLinalgEig(unittest.TestCase):
         """统一的eigh测试逻辑"""
         start_time = time.time()
         try:
-            # 转换为riemann张量
-            riemann_tensor = rm.tensor(np_data, requires_grad=True, device=device)
+            # 转换为adnn张量
+            adnn_tensor = adnn.tensor(np_data, requires_grad=True, device=device)
             
             # 转换为torch张量
             if TORCH_AVAILABLE:
@@ -599,7 +599,7 @@ class TestLinalgEig(unittest.TestCase):
                 torch_tensor = None
             
             # 执行eigh分解
-            rm_w, rm_V = rm_eigh(riemann_tensor)
+            adnn_w, adnn_V = adnn_eigh(adnn_tensor)
             
             if TORCH_AVAILABLE:
                 torch_w, torch_V = torch_eigh(torch_tensor)
@@ -607,16 +607,16 @@ class TestLinalgEig(unittest.TestCase):
                 torch_w, torch_V = None, None
             
             # 比较结果
-            passed = compare_values((rm_w, rm_V), (torch_w, torch_V))
+            passed = compare_values((adnn_w, adnn_V), (torch_w, torch_V))
             
             # 检查重构误差
             if is_batch:
                 # 批量测试只检查第一个批次
                 reconstruction_passed = check_eigh_reconstruction(
-                    rm.tensor(np_data[0], device=device), rm_w[0], rm_V[0]
+                    adnn.tensor(np_data[0], device=device), adnn_w[0], adnn_V[0]
                 )
             else:
-                reconstruction_passed = check_eigh_reconstruction(riemann_tensor, rm_w, rm_V)
+                reconstruction_passed = check_eigh_reconstruction(adnn_tensor, adnn_w, adnn_V)
             
             time_taken = time.time() - start_time
             
@@ -808,10 +808,10 @@ class TestLinalgEig(unittest.TestCase):
                  ('批量 Hermitian UPLO=L', Hb, 'L')]
         all_ok = True
         for name, A, uplo in cases:
-            A_rm = rm.tensor(A, requires_grad=True)
-            w, V = rm_eigh(A_rm, UPLO=uplo)
+            A_rm = adnn.tensor(A, requires_grad=True)
+            w, V = adnn_eigh(A_rm, UPLO=uplo)
             G = rng.normal(size=V.shape)  # |V| 是实数，使用实投影
-            (V.abs() * rm.tensor(G)).sum().backward()
+            (V.abs() * adnn.tensor(G)).sum().backward()
             g_rm = A_rm.grad.detach().cpu().numpy()
 
             A_t = torch.tensor(A, requires_grad=True)
@@ -848,7 +848,7 @@ class TestLinalgEig(unittest.TestCase):
                 dA = dA + 1j * rng.normal(size=A.shape)
 
             # 前向特征向量的逐列符号/相位规范（numpy 与 torch 可能不同）
-            _, V0 = rm_eigh(rm.tensor(A), UPLO=uplo)
+            _, V0 = adnn_eigh(adnn.tensor(A), UPLO=uplo)
             _, V0t = torch_eigh(torch.tensor(A), UPLO=uplo)
             c = np.sum(np.conj(V0t.detach().cpu().numpy())
                        * V0.detach().cpu().numpy(), axis=-2)
@@ -856,9 +856,9 @@ class TestLinalgEig(unittest.TestCase):
 
             case_ok = True
             for which, idx in (('w', 0), ('V', 1)):
-                _, j = rm.func.jvp(
-                    lambda a: rm_eigh(a, UPLO=uplo)[idx],
-                    (rm.tensor(A),), (rm.tensor(dA),))
+                _, j = adnn.func.jvp(
+                    lambda a: adnn_eigh(a, UPLO=uplo)[idx],
+                    (adnn.tensor(A),), (adnn.tensor(dA),))
                 _, t = torch.func.jvp(
                     lambda a: torch_eigh(a, UPLO=uplo)[idx],
                     (torch.tensor(A),), (torch.tensor(dA),))
@@ -995,8 +995,8 @@ class TestLinalgEig(unittest.TestCase):
                 G = np.cos(grid * 0.7) + np.sin(grid * 1.3)
 
                 def loss(X):
-                    _, V = rm_eig(rm.tensor(X))
-                    return float((V.abs() * rm.tensor(G)).sum())
+                    _, V = adnn_eig(adnn.tensor(X))
+                    return float((V.abs() * adnn.tensor(G)).sum())
 
                 eps = 1e-6
                 num = np.zeros(A.shape, dtype=complex)
@@ -1012,9 +1012,9 @@ class TestLinalgEig(unittest.TestCase):
                 if not np.iscomplexobj(A):
                     num = num.real
 
-                A_rm = rm.tensor(A, requires_grad=True)
-                _, V = rm_eig(A_rm)
-                (V.abs() * rm.tensor(G)).sum().backward()
+                A_rm = adnn.tensor(A, requires_grad=True)
+                _, V = adnn_eig(A_rm)
+                (V.abs() * adnn.tensor(G)).sum().backward()
                 ok = np.allclose(A_rm.grad._array, num, rtol=1e-4, atol=1e-4)
                 all_passed = all_passed and ok
                 if IS_RUNNING_AS_SCRIPT:
@@ -1073,10 +1073,10 @@ class TestLinalgEig(unittest.TestCase):
                         else:
                             np_data = np.random.randn(*shape).astype(np.float32)
                         
-                        riemann_tensor = rm.tensor(np_data, device=device)
+                        adnn_tensor = adnn.tensor(np_data, device=device)
                         
                         # 执行eig分解
-                        w, V = rm_eig(riemann_tensor)
+                        w, V = adnn_eig(adnn_tensor)
                         
                         # 检查w的形状
                         expected_w_shape = shape[:-1]
@@ -1157,10 +1157,10 @@ class TestLinalgEig(unittest.TestCase):
                             np_data = np.random.randn(*shape).astype(np.float32)
                             np_data = (np_data + np_data.transpose(0, 2, 1)) / 2  # 使其对称
                         
-                        riemann_tensor = rm.tensor(np_data, device=device)
+                        adnn_tensor = adnn.tensor(np_data, device=device)
                         
                         # 执行eigh分解
-                        w, V = rm_eigh(riemann_tensor)
+                        w, V = adnn_eigh(adnn_tensor)
                         
                         # 检查w的形状
                         expected_w_shape = shape[:-1]

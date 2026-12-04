@@ -1,5 +1,5 @@
 """
-测试riemann的einsum函数实现
+测试adnn的einsum函数实现
 """
 import unittest
 import numpy as np
@@ -9,14 +9,14 @@ import sys, os
 # 添加项目根目录到sys.path
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..','src')))
 
-# 导入riemann模块
+# 导入adnn模块
 try:
-    import riemann as rm
+    import adnn
     # 从rm.cuda获取cupy引用和CUDA可用性
-    CUDA_AVAILABLE = rm.cuda.CUPY_AVAILABLE
-    cp = rm.cuda.cp
+    CUDA_AVAILABLE = adnn.cuda.CUPY_AVAILABLE
+    cp = adnn.cuda.cp
 except ImportError as e:
-    print(f"无法导入riemann模块: {e}")
+    print(f"无法导入adnn模块: {e}")
     print("请确保项目路径设置正确")
     sys.exit(1)
 
@@ -46,7 +46,7 @@ try:
     print(f"PyTorch预热完成，耗时: {time.time() - warmup_start:.4f}秒")
     
 except ImportError:
-    print("警告: 无法导入PyTorch，将只测试riemann的einsum函数")
+    print("警告: 无法导入PyTorch，将只测试adnn的einsum函数")
     TORCH_AVAILABLE = False
 
 # 定义颜色类用于美化输出
@@ -200,25 +200,25 @@ stats = StatisticsCollector()
 IS_RUNNING_AS_SCRIPT = False
 
 # 比较值的函数
-def compare_values(rm_result, torch_result, atol=1e-5, rtol=1e-5):
-    """比较Riemann和PyTorch的值是否接近"""
+def compare_values(adnn_result, torch_result, atol=1e-5, rtol=1e-5):
+    """比较adnn和PyTorch的值是否接近"""
     # 处理None值的情况
     if not TORCH_AVAILABLE:
-        # 如果没有PyTorch，只检查riemann结果是否存在
-        return rm_result is not None
+        # 如果没有PyTorch，只检查adnn结果是否存在
+        return adnn_result is not None
     
-    if rm_result is None and torch_result is None:
+    if adnn_result is None and torch_result is None:
         return True
-    if rm_result is None or torch_result is None:
+    if adnn_result is None or torch_result is None:
         return False
     
     # 处理嵌套元组/列表的情况
-    if isinstance(rm_result, (list, tuple)) and isinstance(torch_result, (list, tuple)):
-        if len(rm_result) != len(torch_result):
+    if isinstance(adnn_result, (list, tuple)) and isinstance(torch_result, (list, tuple)):
+        if len(adnn_result) != len(torch_result):
             return False
         
         all_passed = True
-        for i, (r, t) in enumerate(zip(rm_result, torch_result)):
+        for i, (r, t) in enumerate(zip(adnn_result, torch_result)):
             if not compare_values(r, t, atol, rtol):
                 all_passed = False
                 break
@@ -226,13 +226,13 @@ def compare_values(rm_result, torch_result, atol=1e-5, rtol=1e-5):
         return all_passed
     
     # 检查形状是否一致
-    if rm_result.shape != torch_result.shape:
+    if adnn_result.shape != torch_result.shape:
         return False
     
     # 转换为numpy数组
     try:
-        # 处理Riemann结果
-        rm_data = rm_result.detach().cpu().numpy()
+        # 处理adnn结果
+        adnn_data = adnn_result.detach().cpu().numpy()
         
         # 处理PyTorch结果 - torch .cpu() 对 CPU tensor 就是 self-return，无脑 .cpu().numpy()
         torch_data = torch_result.detach().cpu().numpy()
@@ -243,7 +243,7 @@ def compare_values(rm_result, torch_result, atol=1e-5, rtol=1e-5):
     # 处理形状不匹配的情况
     try:
         # 增加容差参数
-        np.testing.assert_allclose(rm_data, torch_data, rtol=rtol, atol=atol)
+        np.testing.assert_allclose(adnn_data, torch_data, rtol=rtol, atol=atol)
         return True
     except AssertionError:
         return False
@@ -330,11 +330,11 @@ class TestEinsum(unittest.TestCase):
                     raise
 
     def _create_tensor_pair(self, np_ops, device, complex_):
-        """把同设备、带梯度的 numpy 数据列表分别转成 riemann / torch 张量"""
-        rm_kwargs = {"requires_grad": True}
+        """把同设备、带梯度的 numpy 数据列表分别转成 adnn / torch 张量"""
+        adnn_kwargs = {"requires_grad": True}
         if device != "cpu":
-            rm_kwargs["device"] = device
-        ops = [rm.tensor(a, **rm_kwargs) for a in np_ops]
+            adnn_kwargs["device"] = device
+        ops = [adnn.tensor(a, **adnn_kwargs) for a in np_ops]
 
         ops_torch = None
         if TORCH_AVAILABLE:
@@ -348,7 +348,7 @@ class TestEinsum(unittest.TestCase):
         return ops, ops_torch
 
     def _build_case_operands(self, case, device):
-        """按用例配置生成 numpy 数据并构造 riemann / torch 操作数张量对"""
+        """按用例配置生成 numpy 数据并构造 adnn / torch 操作数张量对"""
         shapes = case['shapes']
         if case.get('noncontiguous'):
             # 扩大一倍尺寸后按 [::2] 切片，得到非连续视图
@@ -359,7 +359,7 @@ class TestEinsum(unittest.TestCase):
             ops_torch = [t[step] for t in base_torch] if base_torch is not None else None
             return ops, ops_torch
 
-        # np.asarray 保证 0-d 标量场景也得到 ndarray（而非 numpy 标量），使 rm.tensor 保留 float64
+        # np.asarray 保证 0-d 标量场景也得到 ndarray（而非 numpy 标量），使 adnn.tensor 保留 float64
         if case.get('complex'):
             np_ops = [np.asarray(np.random.randn(*s) + 1j * np.random.randn(*s)) for s in shapes]
         else:
@@ -371,13 +371,13 @@ class TestEinsum(unittest.TestCase):
     def _forward_check(self, case, device):
         """执行单个方程的前向对比，并校验隐式输出、输出 dtype 与设备一致性"""
         ops, ops_torch = self._build_case_operands(case, device)
-        result = rm.einsum(case['eq'], *ops)
+        result = adnn.einsum(case['eq'], *ops)
         result_torch = torch.einsum(case['eq'], *ops_torch) if TORCH_AVAILABLE else None
 
         passed = compare_values(result, result_torch)
         # 隐式输出应与对应的显式输出完全一致
         if case.get('implicit'):
-            explicit = rm.einsum(case['implicit'], *ops)
+            explicit = adnn.einsum(case['implicit'], *ops)
             passed = passed and bool(np.allclose(result.detach().array(), explicit.detach().array(), atol=1e-6))
         # 输出 dtype 校验
         if case.get('check_dtype') is not None:
@@ -385,27 +385,27 @@ class TestEinsum(unittest.TestCase):
         return passed, result.device == ops[0].device, result, result_torch, ops, ops_torch
 
     def _backward_check(self, case, grad_mode, device, result, result_torch, ops, ops_torch):
-        """注入上游梯度并逐操作数对齐 riemann / PyTorch 的梯度"""
+        """注入上游梯度并逐操作数对齐 adnn / PyTorch 的梯度"""
         if not TORCH_AVAILABLE:
             return True
         dev_kwargs = {} if device == "cpu" else {"device": device}
         if case.get('complex'):
             # 复数场景需显式传入复数上游梯度，标量输出取 1+0j
             if result.ndim == 0:
-                r_grad = rm.tensor(1 + 0j, dtype=result.dtype)
+                r_grad = adnn.tensor(1 + 0j, dtype=result.dtype)
                 t_grad = torch.tensor(1 + 0j, dtype=torch.complex64)
             else:
-                r_grad = rm.ones_like(result)
+                r_grad = adnn.ones_like(result)
                 t_grad = torch.ones_like(result_torch, dtype=torch.complex64)
         elif grad_mode == 'ones':
-            r_grad = rm.ones_like(result)
+            r_grad = adnn.ones_like(result)
             t_grad = torch.ones_like(result_torch)
         else:
             # 随机非均匀上游梯度（0 维输出时即为非单位梯度）
             w_np = np.asarray(np.random.randn(*result.shape))
             if case.get('dtype') is not None:
                 w_np = w_np.astype(case['dtype'])
-            r_grad = rm.tensor(w_np, **dev_kwargs)
+            r_grad = adnn.tensor(w_np, **dev_kwargs)
             t_grad = torch.tensor(w_np, **dev_kwargs)
         result.backward(r_grad)
         result_torch.backward(t_grad)

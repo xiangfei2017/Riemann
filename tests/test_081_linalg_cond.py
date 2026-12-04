@@ -6,9 +6,9 @@ import time
 
 # 添加项目根目录到sys.path
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..','src')))
-from riemann.linalg import cond
-from riemann.core import tensor
-import riemann as rm
+from adnn.linalg import cond
+from adnn.core import tensor
+import adnn
 
 # 定义颜色类用于美化输出
 class Colors:
@@ -126,10 +126,10 @@ class TestLinalgCond(unittest.TestCase):
     def test_square_matrix_cond(self):
         """测试方阵的条件数计算，覆盖各种p范数场景"""
         # 测试数据 - 使用默认float32精度
-        np_data = np.random.randn(5, 5).astype(rm.get_default_dtype())
+        np_data = np.random.randn(5, 5).astype(adnn.get_default_dtype())
         
-        # 转换为riemann和torch张量
-        riemann_tensor = tensor(np_data, requires_grad=True)
+        # 转换为adnn和torch张量
+        adnn_tensor = tensor(np_data, requires_grad=True)
         torch_tensor = torch.tensor(np_data, requires_grad=True)
         
         # 测试各种范数 - 对于批量矩阵，只测试支持的p值
@@ -145,15 +145,15 @@ class TestLinalgCond(unittest.TestCase):
             case_name = f"square_matrix_cond_p={p}"
             
             try:
-                # 计算riemann的结果
-                riemann_result = cond(riemann_tensor, p=p)
+                # 计算adnn的结果
+                adnn_result = cond(adnn_tensor, p=p)
                 
                 # 计算torch的结果
                 torch_result = torch.linalg.cond(torch_tensor, p=p)
                 
                 # 对比结果 - 统一转换为numpy数组进行比较，使用更宽松的容差
                 np.testing.assert_allclose(
-                    riemann_result.detach().cpu().numpy(),
+                    adnn_result.detach().cpu().numpy(),
                     torch_result.detach().numpy(),
                     rtol=1e-5,  # 稍微放宽相对误差
                     atol=1e-7,  # 稍微放宽绝对误差
@@ -161,13 +161,13 @@ class TestLinalgCond(unittest.TestCase):
                 )
                 
                 # 数据类型检查 - 不再直接比较dtype对象，而是检查数据类型的字符串表示是否包含相同的关键字
-                riemann_dtype_str = str(riemann_result.dtype)
+                adnn_dtype_str = str(adnn_result.dtype)
                 torch_dtype_str = str(torch_result.dtype)
                 # 提取关键字float32/float64等进行比较
-                riemann_type = 'float32' if '32' in riemann_dtype_str else 'float64'
+                adnn_type = 'float32' if '32' in adnn_dtype_str else 'float64'
                 torch_type = 'float32' if '32' in torch_dtype_str else 'float64'
-                self.assertEqual(riemann_type, torch_type, 
-                                f"数据类型不匹配，p={p}: riemann={riemann_type}, torch={torch_type}")
+                self.assertEqual(adnn_type, torch_type, 
+                                f"数据类型不匹配，p={p}: adnn={adnn_type}, torch={torch_type}")
                 
                 if IS_RUNNING_AS_SCRIPT:
                     print(f"  {Colors.OKGREEN}✓ 通过{Colors.ENDC} - 方阵条件数 p={p}")
@@ -186,10 +186,10 @@ class TestLinalgCond(unittest.TestCase):
     def test_rectangular_matrix_cond(self):
         """测试非方阵的条件数计算（仅支持p=2和p=-2）"""
         # 测试数据 - 使用默认float32精度
-        np_data = np.random.randn(4, 6).astype(rm.get_default_dtype())
+        np_data = np.random.randn(4, 6).astype(adnn.get_default_dtype())
         
-        # 转换为riemann和torch张量
-        riemann_tensor = tensor(np_data, requires_grad=True)
+        # 转换为adnn和torch张量
+        adnn_tensor = tensor(np_data, requires_grad=True)
         torch_tensor = torch.tensor(np_data, requires_grad=True)
         
         # 对于非方阵，只测试p=2和p=-2
@@ -205,15 +205,15 @@ class TestLinalgCond(unittest.TestCase):
             case_name = f"rectangular_matrix_cond_p={p}"
             
             try:
-                # 计算riemann的结果
-                riemann_result = cond(riemann_tensor, p=p)
+                # 计算adnn的结果
+                adnn_result = cond(adnn_tensor, p=p)
                 
                 # 计算torch的结果
                 torch_result = torch.linalg.cond(torch_tensor, p=p)
                 
                 # 对比结果，使用更宽松的容差
                 np.testing.assert_allclose(
-                    riemann_result.detach().cpu().numpy(),
+                    adnn_result.detach().cpu().numpy(),
                     torch_result.detach().numpy(),
                     rtol=1e-5,
                     atol=1e-7,
@@ -221,11 +221,11 @@ class TestLinalgCond(unittest.TestCase):
                 )
                 
                 # 数据类型检查
-                riemann_dtype_str = str(riemann_result.dtype)
+                adnn_dtype_str = str(adnn_result.dtype)
                 torch_dtype_str = str(torch_result.dtype)
-                riemann_type = 'float32' if '32' in riemann_dtype_str else 'float64'
+                adnn_type = 'float32' if '32' in adnn_dtype_str else 'float64'
                 torch_type = 'float32' if '32' in torch_dtype_str else 'float64'
-                self.assertEqual(riemann_type, torch_type)
+                self.assertEqual(adnn_type, torch_type)
                 
                 if IS_RUNNING_AS_SCRIPT:
                     print(f"  {Colors.OKGREEN}✓ 通过{Colors.ENDC} - 非方阵条件数 p={p}")
@@ -243,7 +243,7 @@ class TestLinalgCond(unittest.TestCase):
             case_name = f"invalid_p_for_rectangular_p={p}"
             try:
                 with self.assertRaises(RuntimeError):
-                    cond(riemann_tensor, p=p)
+                    cond(adnn_tensor, p=p)
                 if IS_RUNNING_AS_SCRIPT:
                     print(f"  {Colors.OKGREEN}✓ 通过{Colors.ENDC} - 非方阵无效p值检查 p={p}")
                     stats.add_result(case_name, True)
@@ -265,16 +265,16 @@ class TestLinalgCond(unittest.TestCase):
             [1.0, 2.0, 3.0],
             [1.0, 2.0, 3.0],  # 第一行和第二行相同
             [4.0, 5.0, 6.0]
-        ]).astype(rm.get_default_dtype())
+        ]).astype(adnn.get_default_dtype())
         
         # 2. 有零特征值的矩阵（例如上三角矩阵，对角线有0）
         zero_eigen_data = np.array([
             [1.0, 2.0, 3.0],
             [0.0, 0.0, 4.0],  # 第二行对角线元素为0
             [0.0, 0.0, 5.0]
-        ]).astype(rm.get_default_dtype())
+        ]).astype(adnn.get_default_dtype())
         
-        # 转换为riemann张量
+        # 转换为adnn张量
         rank_deficient_tensor = tensor(rank_deficient_data, requires_grad=False)
         zero_eigen_tensor = tensor(zero_eigen_data, requires_grad=False)
         
@@ -336,12 +336,12 @@ class TestLinalgCond(unittest.TestCase):
     def test_complex_matrix_cond(self):
         """测试复数矩阵的条件数计算"""
         # 创建复数测试数据
-        np_real = np.random.randn(5, 5).astype(rm.get_default_dtype())
-        np_imag = np.random.randn(5, 5).astype(rm.get_default_dtype())
+        np_real = np.random.randn(5, 5).astype(adnn.get_default_dtype())
+        np_imag = np.random.randn(5, 5).astype(adnn.get_default_dtype())
         np_data = np_real + 1j * np_imag
         
-        # 转换为riemann和torch张量
-        riemann_tensor = tensor(np_data, requires_grad=True)
+        # 转换为adnn和torch张量
+        adnn_tensor = tensor(np_data, requires_grad=True)
         torch_tensor = torch.tensor(np_data, requires_grad=True)
         
         # 测试各种范数 - 对于批量矩阵，只测试支持的p值
@@ -357,15 +357,15 @@ class TestLinalgCond(unittest.TestCase):
             case_name = f"complex_matrix_cond_p={p}"
             
             try:
-                # 计算riemann的结果
-                riemann_result = cond(riemann_tensor, p=p)
+                # 计算adnn的结果
+                adnn_result = cond(adnn_tensor, p=p)
                 
                 # 计算torch的结果
                 torch_result = torch.linalg.cond(torch_tensor, p=p)
                 
                 # 对比结果，使用更宽松的容差
                 np.testing.assert_allclose(
-                    riemann_result.detach().cpu().numpy(),
+                    adnn_result.detach().cpu().numpy(),
                     torch_result.detach().numpy(),
                     rtol=1e-5,
                     atol=1e-7,
@@ -373,15 +373,15 @@ class TestLinalgCond(unittest.TestCase):
                 )
                 
                 # 数据类型检查
-                riemann_dtype_str = str(riemann_result.dtype)
+                adnn_dtype_str = str(adnn_result.dtype)
                 torch_dtype_str = str(torch_result.dtype)
-                riemann_type = 'float32' if '32' in riemann_dtype_str else 'float64'
+                adnn_type = 'float32' if '32' in adnn_dtype_str else 'float64'
                 torch_type = 'float32' if '32' in torch_dtype_str else 'float64'
-                self.assertEqual(riemann_type, torch_type)
+                self.assertEqual(adnn_type, torch_type)
                 
                 # 测试复数矩阵条件数应该是实数
-                self.assertFalse(np.iscomplexobj(riemann_result.detach().cpu().numpy()),
-                                f"复数矩阵条件数应该是实数，实际类型: {riemann_result.detach().dtype}")
+                self.assertFalse(np.iscomplexobj(adnn_result.detach().cpu().numpy()),
+                                f"复数矩阵条件数应该是实数，实际类型: {adnn_result.detach().dtype}")
                 
                 if IS_RUNNING_AS_SCRIPT:
                     print(f"  {Colors.OKGREEN}✓ 通过{Colors.ENDC} - 复数矩阵条件数 p={p}")
@@ -402,21 +402,21 @@ class TestLinalgCond(unittest.TestCase):
         # 只测试基本功能是否正常运行
         try:
             # 创建批量矩阵测试数据
-            np_data = np.random.randn(3, 4, 4).astype(rm.get_default_dtype())  # 3个4x4矩阵
+            np_data = np.random.randn(3, 4, 4).astype(adnn.get_default_dtype())  # 3个4x4矩阵
             
-            # 转换为riemann张量
-            riemann_tensor = tensor(np_data, requires_grad=True)
+            # 转换为adnn张量
+            adnn_tensor = tensor(np_data, requires_grad=True)
             
             # 只测试p=2
             p = 2
             if IS_RUNNING_AS_SCRIPT:
                 print(f"  测试批量矩阵范数类型: p={p}")
             
-            # 计算riemann的结果
-            riemann_result = cond(riemann_tensor, p=p)
+            # 计算adnn的结果
+            adnn_result = cond(adnn_tensor, p=p)
             
             # 验证结果形状正确
-            self.assertEqual(riemann_result.shape, (3,))
+            self.assertEqual(adnn_result.shape, (3,))
             
             if IS_RUNNING_AS_SCRIPT:
                 print(f"  {Colors.OKGREEN}✓ 通过{Colors.ENDC} - 批量矩阵条件数基本功能测试")
@@ -430,10 +430,10 @@ class TestLinalgCond(unittest.TestCase):
     def test_cond_with_out(self):
         """测试cond函数的out参数功能"""
         # 测试数据 - 使用默认float32精度的方阵
-        np_data = np.random.randn(5, 5).astype(rm.get_default_dtype())
+        np_data = np.random.randn(5, 5).astype(adnn.get_default_dtype())
         
-        # 转换为riemann张量
-        riemann_tensor = tensor(np_data, requires_grad=True)
+        # 转换为adnn张量
+        adnn_tensor = tensor(np_data, requires_grad=True)
         
         # 测试各种p值
         p_values = [2, -2, None]  # 只测试常用的p值
@@ -449,13 +449,13 @@ class TestLinalgCond(unittest.TestCase):
             
             try:
                 # 先计算没有out参数的结果作为参考
-                ref_result = cond(riemann_tensor, p=p)
+                ref_result = cond(adnn_tensor, p=p)
                 
                 # 创建适当形状的out张量（out参数作为输出容器，不需要梯度）
                 out_tensor = tensor(np.zeros_like(ref_result.detach().numpy()), requires_grad=False)
                 
                 # 使用out参数调用cond函数
-                result = cond(riemann_tensor, p=p, out=out_tensor)
+                result = cond(adnn_tensor, p=p, out=out_tensor)
                 
                 # 验证结果是否正确
                 # 1. 检查返回值是否就是out参数本身
@@ -485,7 +485,7 @@ class TestLinalgCond(unittest.TestCase):
             # 测试out参数形状不正确的情况
             wrong_shape_out = tensor(np.zeros((3, 3)), requires_grad=False)  # 形状错误
             with self.assertRaises((RuntimeError, ValueError)):
-                cond(riemann_tensor, p=2, out=wrong_shape_out)
+                cond(adnn_tensor, p=2, out=wrong_shape_out)
             
             if IS_RUNNING_AS_SCRIPT:
                 print(f"  {Colors.OKGREEN}✓ 通过{Colors.ENDC} - 错误形状的out参数测试")
@@ -607,7 +607,7 @@ class TestLinalgCond(unittest.TestCase):
 if __name__ == '__main__':
     # 设置为独立脚本运行模式
     IS_RUNNING_AS_SCRIPT = True
-    # rm.set_default_dtype(rm.float64)
+    # adnn.set_default_dtype(adnn.float64)
     # torch.set_default_dtype(torch.float64)
     
     # 清屏
@@ -615,7 +615,7 @@ if __name__ == '__main__':
     
     print(f"{Colors.HEADER}{Colors.BOLD}===== 开始运行矩阵条件数测试 ====={Colors.ENDC}")
     print(f"{Colors.OKBLUE}测试时间: {time.strftime('%Y-%m-%d %H:%M:%S')}{Colors.ENDC}")
-    print(f"{Colors.OKBLUE}测试框架: Riemann vs PyTorch{Colors.ENDC}")
+    print(f"{Colors.OKBLUE}测试框架: adnn vs PyTorch{Colors.ENDC}")
     print()
     
     # 创建测试套件

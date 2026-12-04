@@ -7,13 +7,13 @@ import numpy as np
 # 添加项目根目录到sys.path
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..','src')))
 
-# 导入riemann模块
+# 导入adnn模块
 try:
-    import riemann as rm
-    from riemann import no_grad, enable_grad, is_grad_enabled, set_grad_enabled
+    import adnn
+    from adnn import no_grad, enable_grad, is_grad_enabled, set_grad_enabled
     RM_AVAILABLE = True
 except ImportError:
-    print("无法导入riemann模块，请确保项目路径设置正确")
+    print("无法导入adnn模块，请确保项目路径设置正确")
     RM_AVAILABLE = False
 
 # 导入PyTorch模块（如果可用）
@@ -22,7 +22,7 @@ try:
     import torch.autograd
     TORCH_AVAILABLE = True
 except ImportError:
-    print("无法导入PyTorch模块，将仅测试Riemann功能")
+    print("无法导入PyTorch模块，将仅测试adnn功能")
     TORCH_AVAILABLE = False
 
 # 定义颜色类用于美化输出
@@ -217,28 +217,28 @@ stats = StatisticsCollector()
 # 标识是否作为独立脚本运行
 IS_RUNNING_AS_SCRIPT = False
 
-# 比较Riemann和PyTorch的结果
-def compare_grad_context_behaviors(rm_result, torch_result):
-    """比较Riemann和PyTorch在梯度上下文控制中的行为"""
+# 比较adnn和PyTorch的结果
+def compare_grad_context_behaviors(adnn_result, torch_result):
+    """比较adnn和PyTorch在梯度上下文控制中的行为"""
     if not TORCH_AVAILABLE or torch_result is None:
         return True  # 如果PyTorch不可用，则默认通过
     
     # 对于布尔值结果直接比较
-    if isinstance(rm_result, bool) and isinstance(torch_result, bool):
-        return rm_result == torch_result
+    if isinstance(adnn_result, bool) and isinstance(torch_result, bool):
+        return adnn_result == torch_result
     
     # 对于张量属性的比较
-    if hasattr(rm_result, 'requires_grad') and hasattr(torch_result, 'requires_grad'):
-        return rm_result.requires_grad == torch_result.requires_grad
+    if hasattr(adnn_result, 'requires_grad') and hasattr(torch_result, 'requires_grad'):
+        return adnn_result.requires_grad == torch_result.requires_grad
     
     # 对于列表或元组形式的结果进行递归比较
-    if isinstance(rm_result, (list, tuple)) and isinstance(torch_result, (list, tuple)):
-        if len(rm_result) != len(torch_result):
+    if isinstance(adnn_result, (list, tuple)) and isinstance(torch_result, (list, tuple)):
+        if len(adnn_result) != len(torch_result):
             return False
-        return all(compare_grad_context_behaviors(r, t) for r, t in zip(rm_result, torch_result))
+        return all(compare_grad_context_behaviors(r, t) for r, t in zip(adnn_result, torch_result))
     
     # 默认比较值
-    return rm_result == torch_result
+    return adnn_result == torch_result
 
 class TestGradContext(unittest.TestCase):
     def setUp(self):
@@ -265,30 +265,30 @@ class TestGradContext(unittest.TestCase):
         start_time = time.time()
         try:
             # 测试默认梯度状态
-            rm_grad_enabled = is_grad_enabled()
+            adnn_grad_enabled = is_grad_enabled()
             torch_grad_enabled = torch.is_grad_enabled() if TORCH_AVAILABLE else True
             
             # 创建requires_grad=True的张量
             x_np = 2.0
-            rm_x = rm.tensor(x_np, requires_grad=True)
+            adnn_x = adnn.tensor(x_np, requires_grad=True)
             if TORCH_AVAILABLE:
                 torch_x = torch.tensor(x_np, requires_grad=True)
             else:
                 torch_x = None
             
             # 执行计算
-            rm_y = rm_x * 2
-            rm_z = rm_y + 3
+            adnn_y = adnn_x * 2
+            adnn_z = adnn_y + 3
             
             torch_y = torch_x * 2 if TORCH_AVAILABLE else None
             torch_z = torch_y + 3 if TORCH_AVAILABLE else None
             
             # 收集结果
-            rm_result = (rm_grad_enabled, rm_x.requires_grad, rm_y.requires_grad, rm_z.requires_grad)
+            adnn_result = (adnn_grad_enabled, adnn_x.requires_grad, adnn_y.requires_grad, adnn_z.requires_grad)
             torch_result = (torch_grad_enabled, torch_x.requires_grad, torch_y.requires_grad, torch_z.requires_grad) if TORCH_AVAILABLE else None
             
             # 比较结果
-            passed = compare_grad_context_behaviors(rm_result, torch_result)
+            passed = compare_grad_context_behaviors(adnn_result, torch_result)
             time_taken = time.time() - start_time
             
             if IS_RUNNING_AS_SCRIPT:
@@ -297,7 +297,7 @@ class TestGradContext(unittest.TestCase):
                 print(f"测试用例: {case_name} - {Colors.OKGREEN if passed else Colors.FAIL}{status}{Colors.ENDC} ({time_taken:.4f}秒)")
                 if not passed:
                     print(f"  行为比较: 失败")
-                    print(f"  Riemann: {rm_result}")
+                    print(f"  adnn: {adnn_result}")
                     print(f"  PyTorch: {torch_result}")
             
             # 断言确保测试通过
@@ -317,7 +317,7 @@ class TestGradContext(unittest.TestCase):
         try:
             # 创建requires_grad=True的张量
             x_np = 2.0
-            rm_x = rm.tensor(x_np, requires_grad=True)
+            adnn_x = adnn.tensor(x_np, requires_grad=True)
             if TORCH_AVAILABLE:
                 torch_x = torch.tensor(x_np, requires_grad=True)
             else:
@@ -325,10 +325,10 @@ class TestGradContext(unittest.TestCase):
             
             # 在no_grad上下文中执行计算
             with no_grad():
-                rm_grad_enabled = is_grad_enabled()
-                rm_y = rm_x * 2
-                rm_z = rm_y + 3
-                rm_new_tensor = rm.tensor(x_np, requires_grad=True)
+                adnn_grad_enabled = is_grad_enabled()
+                adnn_y = adnn_x * 2
+                adnn_z = adnn_y + 3
+                adnn_new_tensor = adnn.tensor(x_np, requires_grad=True)
             
             if TORCH_AVAILABLE:
                 with torch.no_grad():
@@ -343,12 +343,12 @@ class TestGradContext(unittest.TestCase):
                 torch_new_tensor = None
             
             # 收集结果
-            rm_result = (
-                rm_grad_enabled,
-                rm_x.requires_grad,
-                rm_y.requires_grad,
-                rm_z.requires_grad,
-                rm_new_tensor.requires_grad
+            adnn_result = (
+                adnn_grad_enabled,
+                adnn_x.requires_grad,
+                adnn_y.requires_grad,
+                adnn_z.requires_grad,
+                adnn_new_tensor.requires_grad
             )
             
             torch_result = (
@@ -360,7 +360,7 @@ class TestGradContext(unittest.TestCase):
             ) if TORCH_AVAILABLE else None
             
             # 比较结果
-            passed = compare_grad_context_behaviors(rm_result, torch_result)
+            passed = compare_grad_context_behaviors(adnn_result, torch_result)
             time_taken = time.time() - start_time
             
             if IS_RUNNING_AS_SCRIPT:
@@ -369,7 +369,7 @@ class TestGradContext(unittest.TestCase):
                 print(f"测试用例: {case_name} - {Colors.OKGREEN if passed else Colors.FAIL}{status}{Colors.ENDC} ({time_taken:.4f}秒)")
                 if not passed:
                     print(f"  行为比较: 失败")
-                    print(f"  Riemann: {rm_result}")
+                    print(f"  adnn: {adnn_result}")
                     print(f"  PyTorch: {torch_result}")
             
             # 断言确保测试通过
@@ -389,7 +389,7 @@ class TestGradContext(unittest.TestCase):
         try:
             # 创建requires_grad=True的张量
             x_np = 2.0
-            rm_x = rm.tensor(x_np, requires_grad=True)
+            adnn_x = adnn.tensor(x_np, requires_grad=True)
             if TORCH_AVAILABLE:
                 torch_x = torch.tensor(x_np, requires_grad=True)
             else:
@@ -398,17 +398,17 @@ class TestGradContext(unittest.TestCase):
             # 嵌套上下文管理器测试
             with no_grad():
                 # 外层no_grad
-                rm_y = rm_x * 2
+                adnn_y = adnn_x * 2
                 
                 # 内层enable_grad
                 with enable_grad():
-                    rm_grad_enabled_inner = is_grad_enabled()
-                    rm_z = rm_y + 3
-                    rm_new_tensor = rm.tensor(x_np, requires_grad=True)
+                    adnn_grad_enabled_inner = is_grad_enabled()
+                    adnn_z = adnn_y + 3
+                    adnn_new_tensor = adnn.tensor(x_np, requires_grad=True)
                 
                 # 回到外层no_grad
-                rm_grad_enabled_outer = is_grad_enabled()
-                rm_w = rm_z * 4
+                adnn_grad_enabled_outer = is_grad_enabled()
+                adnn_w = adnn_z * 4
             
             if TORCH_AVAILABLE:
                 with torch.no_grad():
@@ -433,13 +433,13 @@ class TestGradContext(unittest.TestCase):
                 torch_new_tensor = None
             
             # 收集结果
-            rm_result = (
-                rm_grad_enabled_inner,
-                rm_grad_enabled_outer,
-                rm_y.requires_grad,
-                rm_z.requires_grad,
-                rm_w.requires_grad,
-                rm_new_tensor.requires_grad
+            adnn_result = (
+                adnn_grad_enabled_inner,
+                adnn_grad_enabled_outer,
+                adnn_y.requires_grad,
+                adnn_z.requires_grad,
+                adnn_w.requires_grad,
+                adnn_new_tensor.requires_grad
             )
             
             torch_result = (
@@ -452,7 +452,7 @@ class TestGradContext(unittest.TestCase):
             ) if TORCH_AVAILABLE else None
             
             # 比较结果
-            passed = compare_grad_context_behaviors(rm_result, torch_result)
+            passed = compare_grad_context_behaviors(adnn_result, torch_result)
             time_taken = time.time() - start_time
             
             if IS_RUNNING_AS_SCRIPT:
@@ -461,7 +461,7 @@ class TestGradContext(unittest.TestCase):
                 print(f"测试用例: {case_name} - {Colors.OKGREEN if passed else Colors.FAIL}{status}{Colors.ENDC} ({time_taken:.4f}秒)")
                 if not passed:
                     print(f"  行为比较: 失败")
-                    print(f"  Riemann: {rm_result}")
+                    print(f"  adnn: {adnn_result}")
                     print(f"  PyTorch: {torch_result}")
             
             # 断言确保测试通过
@@ -481,13 +481,13 @@ class TestGradContext(unittest.TestCase):
         try:
         # 定义测试函数
             @no_grad  # 修复：移除括号
-            def riemann_function():
-                x = rm.tensor(2.0, requires_grad=True)
+            def adnn_function():
+                x = adnn.tensor(2.0, requires_grad=True)
                 result = x * 3 + 4
                 return (is_grad_enabled(), x.requires_grad, result.requires_grad)
             
             # 执行函数
-            rm_result = riemann_function()
+            adnn_result = adnn_function()
             
             # PyTorch版本
             if TORCH_AVAILABLE:
@@ -502,7 +502,7 @@ class TestGradContext(unittest.TestCase):
                 torch_result = None
             
             # 比较结果
-            passed = compare_grad_context_behaviors(rm_result, torch_result)
+            passed = compare_grad_context_behaviors(adnn_result, torch_result)
             time_taken = time.time() - start_time
             
             if IS_RUNNING_AS_SCRIPT:
@@ -511,7 +511,7 @@ class TestGradContext(unittest.TestCase):
                 print(f"测试用例: {case_name} - {Colors.OKGREEN if passed else Colors.FAIL}{status}{Colors.ENDC} ({time_taken:.4f}秒)")
                 if not passed:
                     print(f"  行为比较: 失败")
-                    print(f"  Riemann: {rm_result}")
+                    print(f"  adnn: {adnn_result}")
                     print(f"  PyTorch: {torch_result}")
             
             # 断言确保测试通过
@@ -531,17 +531,17 @@ class TestGradContext(unittest.TestCase):
         try:
             # 定义测试函数
             @enable_grad  # 修复：移除括号
-            def riemann_function():
-                x = rm.tensor(2.0, requires_grad=True)
+            def adnn_function():
+                x = adnn.tensor(2.0, requires_grad=True)
                 result = x * 3 + 4
                 return (is_grad_enabled(), x.requires_grad, result.requires_grad)
             
             # 测试1: 正常调用
-            rm_result_normal = riemann_function()
+            adnn_result_normal = adnn_function()
             
             # 测试2: 在no_grad上下文中调用
             with no_grad():
-                rm_result_in_no_grad = riemann_function()
+                adnn_result_in_no_grad = adnn_function()
             
             # PyTorch版本
             if TORCH_AVAILABLE:
@@ -560,11 +560,11 @@ class TestGradContext(unittest.TestCase):
                 torch_result_in_no_grad = None
             
             # 收集结果
-            rm_result = (rm_result_normal, rm_result_in_no_grad)
+            adnn_result = (adnn_result_normal, adnn_result_in_no_grad)
             torch_result = (torch_result_normal, torch_result_in_no_grad) if TORCH_AVAILABLE else None
             
             # 比较结果
-            passed = compare_grad_context_behaviors(rm_result, torch_result)
+            passed = compare_grad_context_behaviors(adnn_result, torch_result)
             time_taken = time.time() - start_time
             
             if IS_RUNNING_AS_SCRIPT:
@@ -573,8 +573,8 @@ class TestGradContext(unittest.TestCase):
                 print(f"测试用例: {case_name} - {Colors.OKGREEN if passed else Colors.FAIL}{status}{Colors.ENDC} ({time_taken:.4f}秒)")
                 if not passed:
                     print(f"  行为比较: 失败")
-                    print(f"  Riemann正常: {rm_result_normal}")
-                    print(f"  Riemann在no_grad中: {rm_result_in_no_grad}")
+                    print(f"  adnn正常: {adnn_result_normal}")
+                    print(f"  adnn在no_grad中: {adnn_result_in_no_grad}")
                     if TORCH_AVAILABLE:
                         print(f"  PyTorch正常: {torch_result_normal}")
                         print(f"  PyTorch在no_grad中: {torch_result_in_no_grad}")
@@ -596,13 +596,13 @@ class TestGradContext(unittest.TestCase):
         try:
             # 定义嵌套装饰器测试函数
             @no_grad  # 修复：移除括号
-            def outer_riemann_function():
+            def outer_adnn_function():
                 # 外层no_grad
-                x = rm.tensor(2.0, requires_grad=True)
+                x = adnn.tensor(2.0, requires_grad=True)
                 intermediate = x * 2
                 
                 # 调用内层函数
-                result = inner_riemann_function(intermediate)
+                result = inner_adnn_function(intermediate)
                 
                 # 回到外层no_grad
                 final = result + 10
@@ -615,12 +615,12 @@ class TestGradContext(unittest.TestCase):
                 )
             
             @enable_grad  # 修复：移除括号
-            def inner_riemann_function(input_tensor):
+            def inner_adnn_function(input_tensor):
                 # 内层enable_grad
                 return input_tensor * 3 + 4
             
             # 执行函数
-            rm_result = outer_riemann_function()
+            adnn_result = outer_adnn_function()
             
             # PyTorch版本
             if TORCH_AVAILABLE:
@@ -653,7 +653,7 @@ class TestGradContext(unittest.TestCase):
                 torch_result = None
             
             # 比较结果
-            passed = compare_grad_context_behaviors(rm_result, torch_result)
+            passed = compare_grad_context_behaviors(adnn_result, torch_result)
             time_taken = time.time() - start_time
             
             if IS_RUNNING_AS_SCRIPT:
@@ -662,7 +662,7 @@ class TestGradContext(unittest.TestCase):
                 print(f"测试用例: {case_name} - {Colors.OKGREEN if passed else Colors.FAIL}{status}{Colors.ENDC} ({time_taken:.4f}秒)")
                 if not passed:
                     print(f"  行为比较: 失败")
-                    print(f"  Riemann: {rm_result}")
+                    print(f"  adnn: {adnn_result}")
                     print(f"  PyTorch: {torch_result}")
             
             # 断言确保测试通过
@@ -682,7 +682,7 @@ class TestGradContext(unittest.TestCase):
         try:
             # 创建requires_grad=True的张量
             x_np = 2.0
-            rm_x = rm.tensor(x_np, requires_grad=True)
+            adnn_x = adnn.tensor(x_np, requires_grad=True)
             if TORCH_AVAILABLE:
                 torch_x = torch.tensor(x_np, requires_grad=True)
             else:
@@ -690,22 +690,22 @@ class TestGradContext(unittest.TestCase):
             
             # 测试1: set_grad_enabled(False)
             with set_grad_enabled(False):
-                rm_grad_enabled_false = is_grad_enabled()
-                rm_y = rm_x * 2
+                adnn_grad_enabled_false = is_grad_enabled()
+                adnn_y = adnn_x * 2
             
             # 测试2: set_grad_enabled(True)
             with set_grad_enabled(True):
-                rm_grad_enabled_true = is_grad_enabled()
-                rm_z = rm_x * 3
+                adnn_grad_enabled_true = is_grad_enabled()
+                adnn_z = adnn_x * 3
             
             # 测试3: 嵌套set_grad_enabled
             with set_grad_enabled(False):
-                rm_w1 = rm_x * 4
+                adnn_w1 = adnn_x * 4
                 with set_grad_enabled(True):
-                    rm_grad_enabled_nested = is_grad_enabled()
-                    rm_w2 = rm_x * 5
-                    rm_new_tensor = rm.tensor(x_np, requires_grad=True)
-                rm_w3 = rm_x * 6
+                    adnn_grad_enabled_nested = is_grad_enabled()
+                    adnn_w2 = adnn_x * 5
+                    adnn_new_tensor = adnn.tensor(x_np, requires_grad=True)
+                adnn_w3 = adnn_x * 6
             
             # PyTorch版本
             if TORCH_AVAILABLE:
@@ -739,16 +739,16 @@ class TestGradContext(unittest.TestCase):
                 torch_new_tensor = None
             
             # 收集结果
-            rm_result = (
-                rm_grad_enabled_false,
-                rm_grad_enabled_true,
-                rm_grad_enabled_nested,
-                rm_y.requires_grad,
-                rm_z.requires_grad,
-                rm_w1.requires_grad,
-                rm_w2.requires_grad,
-                rm_w3.requires_grad,
-                rm_new_tensor.requires_grad
+            adnn_result = (
+                adnn_grad_enabled_false,
+                adnn_grad_enabled_true,
+                adnn_grad_enabled_nested,
+                adnn_y.requires_grad,
+                adnn_z.requires_grad,
+                adnn_w1.requires_grad,
+                adnn_w2.requires_grad,
+                adnn_w3.requires_grad,
+                adnn_new_tensor.requires_grad
             )
             
             torch_result = (
@@ -764,7 +764,7 @@ class TestGradContext(unittest.TestCase):
             ) if TORCH_AVAILABLE else None
             
             # 比较结果
-            passed = compare_grad_context_behaviors(rm_result, torch_result)
+            passed = compare_grad_context_behaviors(adnn_result, torch_result)
             time_taken = time.time() - start_time
             
             if IS_RUNNING_AS_SCRIPT:
@@ -773,7 +773,7 @@ class TestGradContext(unittest.TestCase):
                 print(f"测试用例: {case_name} - {Colors.OKGREEN if passed else Colors.FAIL}{status}{Colors.ENDC} ({time_taken:.4f}秒)")
                 if not passed:
                     print(f"  行为比较: 失败")
-                    print(f"  Riemann: {rm_result}")
+                    print(f"  adnn: {adnn_result}")
                     print(f"  PyTorch: {torch_result}")
             
             # 断言确保测试通过
@@ -794,25 +794,25 @@ class TestGradContext(unittest.TestCase):
             # 定义测试函数
             @set_grad_enabled(False)
             def inference_without_grad():
-                x = rm.tensor(2.0, requires_grad=True)
+                x = adnn.tensor(2.0, requires_grad=True)
                 result = x * 3 + 4
                 return (is_grad_enabled(), x.requires_grad, result.requires_grad)
             
             @set_grad_enabled(True)
             def compute_with_grad_explicit():
-                x = rm.tensor(2.0, requires_grad=True)
+                x = adnn.tensor(2.0, requires_grad=True)
                 result = x * 3 + 4
                 return (is_grad_enabled(), x.requires_grad, result.requires_grad)
             
             # 测试1: 禁用梯度的函数
-            rm_result_disabled = inference_without_grad()
+            adnn_result_disabled = inference_without_grad()
             
             # 测试2: 启用梯度的函数
-            rm_result_enabled = compute_with_grad_explicit()
+            adnn_result_enabled = compute_with_grad_explicit()
             
             # 测试3: 在no_grad上下文中调用启用梯度的函数
             with no_grad():
-                rm_result_in_no_grad = compute_with_grad_explicit()
+                adnn_result_in_no_grad = compute_with_grad_explicit()
             
             # PyTorch版本
             if TORCH_AVAILABLE:
@@ -839,11 +839,11 @@ class TestGradContext(unittest.TestCase):
                 torch_result_in_no_grad = None
             
             # 收集结果
-            rm_result = (rm_result_disabled, rm_result_enabled, rm_result_in_no_grad)
+            adnn_result = (adnn_result_disabled, adnn_result_enabled, adnn_result_in_no_grad)
             torch_result = (torch_result_disabled, torch_result_enabled, torch_result_in_no_grad) if TORCH_AVAILABLE else None
             
             # 比较结果
-            passed = compare_grad_context_behaviors(rm_result, torch_result)
+            passed = compare_grad_context_behaviors(adnn_result, torch_result)
             time_taken = time.time() - start_time
             
             if IS_RUNNING_AS_SCRIPT:
@@ -852,9 +852,9 @@ class TestGradContext(unittest.TestCase):
                 print(f"测试用例: {case_name} - {Colors.OKGREEN if passed else Colors.FAIL}{status}{Colors.ENDC} ({time_taken:.4f}秒)")
                 if not passed:
                     print(f"  行为比较: 失败")
-                    print(f"  Riemann禁用梯度: {rm_result_disabled}")
-                    print(f"  Riemann启用梯度: {rm_result_enabled}")
-                    print(f"  Riemann在no_grad中: {rm_result_in_no_grad}")
+                    print(f"  adnn禁用梯度: {adnn_result_disabled}")
+                    print(f"  adnn启用梯度: {adnn_result_enabled}")
+                    print(f"  adnn在no_grad中: {adnn_result_in_no_grad}")
                     if TORCH_AVAILABLE:
                         print(f"  PyTorch禁用梯度: {torch_result_disabled}")
                         print(f"  PyTorch启用梯度: {torch_result_enabled}")
@@ -879,7 +879,7 @@ if __name__ == '__main__':
     
     print(f"{Colors.HEADER}{Colors.BOLD}===== 开始运行梯度上下文控制测试 ====={Colors.ENDC}")
     print(f"{Colors.OKBLUE}测试时间: {time.strftime('%Y-%m-%d %H:%M:%S')}{Colors.ENDC}")
-    print(f"{Colors.OKBLUE}测试框架: Riemann vs PyTorch{Colors.ENDC}")
+    print(f"{Colors.OKBLUE}测试框架: adnn vs PyTorch{Colors.ENDC}")
     print()
     
     # 创建测试套件

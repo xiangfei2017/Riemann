@@ -7,10 +7,10 @@ import sys, os
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..', 'src')))
 
 try:
-    import riemann as rm
-    from riemann.linalg import qr as rm_qr
+    import adnn
+    from adnn.linalg import qr as adnn_qr
 except ImportError:
-    print("无法导入riemann模块，请确保项目路径设置正确")
+    print("无法导入adnn模块，请确保项目路径设置正确")
     sys.exit(1)
 
 try:
@@ -18,7 +18,7 @@ try:
     from torch.linalg import qr as torch_qr
     TORCH_AVAILABLE = True
 except ImportError:
-    print("警告: 无法导入PyTorch，将只测试riemann的qr函数")
+    print("警告: 无法导入PyTorch，将只测试adnn的qr函数")
     TORCH_AVAILABLE = False
 
 # 用于终端彩色输出
@@ -172,30 +172,30 @@ stats = StatisticsCollector()
 # 是否作为独立脚本运行
 IS_RUNNING_AS_SCRIPT = False
 
-# 比较riemann和torch的结果
-def compare_values(rm_result, torch_result, atol=1e-6, rtol=1e-6):
-    """比较riemann张量和torch张量的值"""
-    if isinstance(rm_result, tuple) and isinstance(torch_result, tuple):
-        if len(rm_result) != len(torch_result):
+# 比较adnn和torch的结果
+def compare_values(adnn_result, torch_result, atol=1e-6, rtol=1e-6):
+    """比较adnn张量和torch张量的值"""
+    if isinstance(adnn_result, tuple) and isinstance(torch_result, tuple):
+        if len(adnn_result) != len(torch_result):
             return False
-        return all(compare_values(r, t, atol, rtol) for r, t in zip(rm_result, torch_result))
+        return all(compare_values(r, t, atol, rtol) for r, t in zip(adnn_result, torch_result))
     
     # 获取numpy数组
-    rm_array = rm_result.detach().cpu().numpy()
+    adnn_array = adnn_result.detach().cpu().numpy()
     
     torch_array = torch_result.detach().cpu().numpy()
     
     # 处理复数情况
-    if np.iscomplexobj(rm_array) or np.iscomplexobj(torch_array):
-        rm_real = np.real(rm_array)
-        rm_imag = np.imag(rm_array)
+    if np.iscomplexobj(adnn_array) or np.iscomplexobj(torch_array):
+        adnn_real = np.real(adnn_array)
+        adnn_imag = np.imag(adnn_array)
         torch_real = np.real(torch_array)
         torch_imag = np.imag(torch_array)
-        return (np.allclose(rm_real, torch_real, atol=atol, rtol=rtol) and 
-                np.allclose(rm_imag, torch_imag, atol=atol, rtol=rtol))
+        return (np.allclose(adnn_real, torch_real, atol=atol, rtol=rtol) and 
+                np.allclose(adnn_imag, torch_imag, atol=atol, rtol=rtol))
     
     # 实数情况
-    return np.allclose(rm_array, torch_array, atol=atol, rtol=rtol)
+    return np.allclose(adnn_array, torch_array, atol=atol, rtol=rtol)
 
 # 检查QR分解的重构
 def check_qr_reconstruction(A, Q, R, atol=1e-6):
@@ -322,13 +322,13 @@ def gradient_for_decomp(A, decomp_func_name, case_name, mode='reduced'):
         
         # 函数名称到实际函数的映射
         func_map = {
-            'qr': (rm_qr, torch_qr)
+            'qr': (adnn_qr, torch_qr)
         }
         
         if decomp_func_name not in func_map:
             raise ValueError(f"不支持的分解函数: {decomp_func_name}")
         
-        rm_func, torch_func = func_map[decomp_func_name]
+        adnn_func, torch_func = func_map[decomp_func_name]
         
         # 统一的梯度计算函数
         def compute_gradients(tensor, func):
@@ -363,7 +363,7 @@ def gradient_for_decomp(A, decomp_func_name, case_name, mode='reduced'):
                 if np.iscomplexobj(A):
                     proj = proj + 1j * np.sin(grid * 0.9 + comp_idx)
                 proj_t = (torch.tensor(proj) if isinstance(component, torch.Tensor)
-                          else rm.tensor(proj))
+                          else adnn.tensor(proj))
                 scalar = (component * proj_t).sum().real
                 
                 # 反向传播 - 对于最后一个组件，不需要retain_graph
@@ -378,15 +378,15 @@ def gradient_for_decomp(A, decomp_func_name, case_name, mode='reduced'):
             
             return gradients
         
-        # Riemann梯度计算
-        rm_A = rm.tensor(A.copy(), requires_grad=True)
-        rm_gradients = compute_gradients(rm_A, rm_func)
+        # adnn梯度计算
+        adnn_A = adnn.tensor(A.copy(), requires_grad=True)
+        adnn_gradients = compute_gradients(adnn_A, adnn_func)
         
         # 确保我们有梯度结果
-        if len(rm_gradients) < 2:
+        if len(adnn_gradients) < 2:
             raise ValueError("梯度计算结果不足")
             
-        rm_grad_q, rm_grad_r = rm_gradients[0], rm_gradients[1]
+        adnn_grad_q, adnn_grad_r = adnn_gradients[0], adnn_gradients[1]
         
         if not TORCH_AVAILABLE:
             # 如果PyTorch不可用，默认测试通过
@@ -405,41 +405,41 @@ def gradient_for_decomp(A, decomp_func_name, case_name, mode='reduced'):
         torch_grad_q, torch_grad_r = torch_gradients[0], torch_gradients[1]
         
         # 定义梯度比较辅助函数，减少重复代码
-        def compare_gradients(rm_grad, torch_grad, component_name):
+        def compare_gradients(adnn_grad, torch_grad, component_name):
             """比较两个梯度张量是否接近"""
-            if rm_grad is None or torch_grad is None:
+            if adnn_grad is None or torch_grad is None:
                 return True
                 
-            rm_grad_np = rm_grad.numpy()
+            adnn_grad_np = adnn_grad.numpy()
             torch_grad_np = torch_grad.numpy()
             
             # 检查形状是否匹配
-            if rm_grad_np.shape != torch_grad_np.shape:
+            if adnn_grad_np.shape != torch_grad_np.shape:
                 if IS_RUNNING_AS_SCRIPT:
-                    print(f"  {component_name}梯度形状不匹配: Riemann={rm_grad_np.shape}, PyTorch={torch_grad_np.shape}")
+                    print(f"  {component_name}梯度形状不匹配: adnn={adnn_grad_np.shape}, PyTorch={torch_grad_np.shape}")
                 return False
             
             # 对于批量矩阵，适当放宽容差
-            is_batch = len(rm_grad_np.shape) > 2
+            is_batch = len(adnn_grad_np.shape) > 2
             rtol = 1e-2 if is_batch else 1e-3
             atol = 1e-2 if is_batch else 1e-3
             
-            grad_close = np.allclose(rm_grad_np, torch_grad_np, rtol=rtol, atol=atol)
+            grad_close = np.allclose(adnn_grad_np, torch_grad_np, rtol=rtol, atol=atol)
             
             # 如果不匹配，打印一些统计信息帮助调试（仅对Q梯度）
             if not grad_close and IS_RUNNING_AS_SCRIPT and component_name == "Q":
-                diff = np.abs(rm_grad_np - torch_grad_np)
+                diff = np.abs(adnn_grad_np - torch_grad_np)
                 print(f"  {component_name}梯度不匹配详情:")
                 print(f"    最大差异: {np.max(diff):.8f}")
                 print(f"    平均差异: {np.mean(diff):.8f}")
-                print(f"    梯度范围 - Riemann: [{np.min(rm_grad_np):.8f}, {np.max(rm_grad_np):.8f}]")
+                print(f"    梯度范围 - adnn: [{np.min(adnn_grad_np):.8f}, {np.max(adnn_grad_np):.8f}]")
                 print(f"    梯度范围 - PyTorch: [{np.min(torch_grad_np):.8f}, {np.max(torch_grad_np):.8f}]")
             
             return grad_close
         
         # 比较梯度
-        q_grad_close = compare_gradients(rm_grad_q, torch_grad_q, "Q")
-        r_grad_close = compare_gradients(rm_grad_r, torch_grad_r, "R")
+        q_grad_close = compare_gradients(adnn_grad_q, torch_grad_q, "Q")
+        r_grad_close = compare_gradients(adnn_grad_r, torch_grad_r, "R")
         
         # 汇总结果
         all_ok = q_grad_close and r_grad_close
@@ -494,8 +494,8 @@ class TestLinalgQRBasic(unittest.TestCase):
         """统一的qr测试用例处理函数"""
         start_time = time.time()
         try:
-            # 转换为riemann张量
-            riemann_tensor = rm.tensor(np_data, requires_grad=True)
+            # 转换为adnn张量
+            adnn_tensor = adnn.tensor(np_data, requires_grad=True)
             
             # 转换为torch张量
             if TORCH_AVAILABLE:
@@ -504,22 +504,22 @@ class TestLinalgQRBasic(unittest.TestCase):
                 torch_tensor = None
             
             # 执行qr分解
-            rm_Q, rm_R = rm_qr(riemann_tensor, mode=mode)
+            adnn_Q, adnn_R = adnn_qr(adnn_tensor, mode=mode)
             
             # 检查重构
-            reconstruction_ok = check_qr_reconstruction(riemann_tensor, rm_Q, rm_R)
+            reconstruction_ok = check_qr_reconstruction(adnn_tensor, adnn_Q, adnn_R)
             
             # 检查数据类型
             # 对于mode='r'，Q是0维张量，不需要检查其数据类型
-            if len(rm_Q.shape) == 0:
+            if len(adnn_Q.shape) == 0:
                 dtype_ok = True
             else:
                 # 确保Q不是0维张量再检查数据类型
-                if rm_Q is not None:
-                    dtype_ok = (rm_Q.dtype == riemann_tensor.dtype)
+                if adnn_Q is not None:
+                    dtype_ok = (adnn_Q.dtype == adnn_tensor.dtype)
                 # 检查R的数据类型
-                if rm_R is not None and not (len(rm_R.shape) == 0 or rm_R.shape == ()):
-                    dtype_ok = dtype_ok and (rm_R.dtype == riemann_tensor.dtype)
+                if adnn_R is not None and not (len(adnn_R.shape) == 0 or adnn_R.shape == ()):
+                    dtype_ok = dtype_ok and (adnn_R.dtype == adnn_tensor.dtype)
             
             # 与torch结果比较
             torch_comparison_ok = True
@@ -529,10 +529,10 @@ class TestLinalgQRBasic(unittest.TestCase):
                     # 比较Q和R的值
                     # 对于mode='r'，Q为空张量，只需比较R
                     if mode == 'r':
-                        torch_comparison_ok = compare_values(rm_R, torch_R)
+                        torch_comparison_ok = compare_values(adnn_R, torch_R)
                     else:
-                        torch_comparison_ok = (compare_values(rm_Q, torch_Q) and 
-                                             compare_values(rm_R, torch_R))
+                        torch_comparison_ok = (compare_values(adnn_Q, torch_Q) and 
+                                             compare_values(adnn_R, torch_R))
                 except Exception as e:
                     print(f"PyTorch QR分解错误: {str(e)}")
                     torch_comparison_ok = False

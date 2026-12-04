@@ -1,7 +1,7 @@
 线性代数
 ========
 
-Riemann 通过 ``riemann.linalg`` 模块提供全面的线性代数运算。所有函数都支持带批量维的输入，
+adnn 通过 ``adnn.linalg`` 模块提供全面的线性代数运算。所有函数都支持带批量维的输入，
 并且除特别说明外均支持自动微分。
 
 公共函数按类别组织如下：
@@ -30,21 +30,21 @@ Riemann 通过 ``riemann.linalg`` 模块提供全面的线性代数运算。所�
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.linalg as linalg
+    import adnn
+    import adnn.linalg as linalg
 
-    A = rm.randn(3, 4)
-    B = rm.randn(4, 5)
+    A = adnn.randn(3, 4)
+    B = adnn.randn(4, 5)
     C = linalg.matmul(A, B)
     print(C.shape)  # (3, 5)
 
     # 矩阵乘向量
-    v = rm.randn(4)
+    v = adnn.randn(4)
     print(linalg.matmul(A, v).shape)  # (3,)
 
     # 批量矩阵乘法
-    A_batch = rm.randn(10, 3, 4)
-    B_batch = rm.randn(10, 4, 5)
+    A_batch = adnn.randn(10, 3, 4)
+    B_batch = adnn.randn(10, 4, 5)
     print(linalg.matmul(A_batch, B_batch).shape)  # (10, 3, 5)
 
 叉积
@@ -64,16 +64,16 @@ Riemann 通过 ``riemann.linalg`` 模块提供全面的线性代数运算。所�
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.linalg as linalg
+    import adnn
+    import adnn.linalg as linalg
 
-    a = rm.tensor([1.0, 2.0, 3.0])
-    b = rm.tensor([4.0, 5.0, 6.0])
+    a = adnn.tensor([1.0, 2.0, 3.0])
+    b = adnn.tensor([4.0, 5.0, 6.0])
     print(linalg.cross(a, b))  # tensor([-3., 6., -3.])
 
     # 批量叉积
-    a_batch = rm.tensor([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]])
-    b_batch = rm.tensor([[7.0, 8.0, 9.0], [10.0, 11.0, 12.0]])
+    a_batch = adnn.tensor([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]])
+    b_batch = adnn.tensor([[7.0, 8.0, 9.0], [10.0, 11.0, 12.0]])
     print(linalg.cross(a_batch, b_batch).shape)  # (2, 3)
 
 矩阵求逆
@@ -91,13 +91,13 @@ Riemann 通过 ``riemann.linalg`` 模块提供全面的线性代数运算。所�
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.linalg as linalg
+    import adnn
+    import adnn.linalg as linalg
 
-    A = rm.randn(3, 3)
+    A = adnn.randn(3, 3)
     A_inv = linalg.inv(A)
     print(A_inv.shape)  # (3, 3)
-    print(rm.allclose(A @ A_inv, rm.eye(3), rtol=1e-4, atol=1e-4))  # True
+    print(adnn.allclose(A @ A_inv, adnn.eye(3), rtol=1e-4, atol=1e-4))  # True
 
 Moore-Penrose 伪逆
 ~~~~~~~~~~~~~~~~~~
@@ -119,13 +119,13 @@ Hermitian 矩阵并使用 ``eigh``。小于 ``atol + rtol * sigma_max`` 的奇�
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.linalg as linalg
+    import adnn
+    import adnn.linalg as linalg
 
-    A = rm.randn(3, 4)
+    A = adnn.randn(3, 4)
     A_pinv = linalg.pinv(A)
     print(A_pinv.shape)  # (4, 3)
-    print(rm.allclose(A @ A_pinv @ A, A, rtol=1e-4, atol=1e-4))  # True
+    print(adnn.allclose(A @ A_pinv @ A, A, rtol=1e-4, atol=1e-4))  # True
 
 矩阵行列式
 ~~~~~~~~~~
@@ -142,14 +142,14 @@ Hermitian 矩阵并使用 ``eigh``。小于 ``atol + rtol * sigma_max`` 的奇�
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.linalg as linalg
+    import adnn
+    import adnn.linalg as linalg
 
-    A = rm.randn(3, 3)
+    A = adnn.randn(3, 3)
     print(linalg.det(A).shape)  # ()
-    print(linalg.det(rm.eye(3)))  # tensor(1.)
+    print(linalg.det(adnn.eye(3)))  # tensor(1.)
 
-    A_batch = rm.randn(10, 3, 3)
+    A_batch = adnn.randn(10, 3, 3)
     print(linalg.det(A_batch).shape)  # (10,)
 
 反对称部分
@@ -167,12 +167,12 @@ Hermitian 矩阵并使用 ``eigh``。小于 ``atol + rtol * sigma_max`` 的奇�
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.linalg as linalg
+    import adnn
+    import adnn.linalg as linalg
 
-    A = rm.randn(3, 3)
+    A = adnn.randn(3, 3)
     S = linalg.skew(A)
-    print(rm.allclose(S + S.T, rm.zeros(3, 3), rtol=1e-6, atol=1e-6))  # True
+    print(adnn.allclose(S + S.T, adnn.zeros(3, 3), rtol=1e-6, atol=1e-6))  # True
 
 条件数
 ~~~~~~
@@ -198,14 +198,14 @@ Hermitian 矩阵并使用 ``eigh``。小于 ``atol + rtol * sigma_max`` 的奇�
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.linalg as linalg
+    import adnn
+    import adnn.linalg as linalg
 
-    A = rm.randn(3, 3)
+    A = adnn.randn(3, 3)
     print(linalg.cond(A))       # 2-范数条件数
     print(linalg.cond(A, p=1))  # 1-范数条件数
 
-    A_batch = rm.randn(5, 3, 3)
+    A_batch = adnn.randn(5, 3, 3)
     print(linalg.cond(A_batch, p='fro').shape)  # (5,)
 
 矩阵分解
@@ -230,13 +230,13 @@ Hermitian 矩阵并使用 ``eigh``。小于 ``atol + rtol * sigma_max`` 的奇�
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.linalg as linalg
+    import adnn
+    import adnn.linalg as linalg
 
-    A = rm.randn(4, 3)
+    A = adnn.randn(4, 3)
     U, S, Vh = linalg.svd(A, full_matrices=False)
     print(U.shape, S.shape, Vh.shape)  # (4, 3) (3,) (3, 3)
-    print(rm.allclose(U @ rm.diag(S) @ Vh, A, rtol=1e-4, atol=1e-4))  # True
+    print(adnn.allclose(U @ adnn.diag(S) @ Vh, A, rtol=1e-4, atol=1e-4))  # True
 
     U_full, S_full, Vh_full = linalg.svd(A)
     print(U_full.shape, Vh_full.shape)  # (4, 4) (3, 3)
@@ -256,14 +256,14 @@ Hermitian 矩阵并使用 ``eigh``。小于 ``atol + rtol * sigma_max`` 的奇�
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.linalg as linalg
+    import adnn
+    import adnn.linalg as linalg
 
-    A = rm.randn(4, 3)
+    A = adnn.randn(4, 3)
     S = linalg.svdvals(A)
     print(S.shape)  # (3,)
 
-    A_batch = rm.randn(2, 4, 3)
+    A_batch = adnn.randn(2, 4, 3)
     print(linalg.svdvals(A_batch).shape)  # (2, 3)
 
 特征值分解
@@ -283,15 +283,15 @@ Hermitian 矩阵并使用 ``eigh``。小于 ``atol + rtol * sigma_max`` 的奇�
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.linalg as linalg
+    import adnn
+    import adnn.linalg as linalg
 
     # 对称矩阵具有实特征值和正交特征向量
-    A = rm.randn(3, 3)
+    A = adnn.randn(3, 3)
     A = A + A.T
     w, V = linalg.eig(A)
     print(w.shape, V.shape)  # (3,) (3, 3)
-    print(rm.allclose(A @ V, V @ rm.diag(w), rtol=1e-4, atol=1e-4))  # True
+    print(adnn.allclose(A @ V, V @ adnn.diag(w), rtol=1e-4, atol=1e-4))  # True
 
 Hermitian 特征值分解
 ~~~~~~~~~~~~~~~~~~~~
@@ -311,14 +311,14 @@ Hermitian 特征值分解
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.linalg as linalg
+    import adnn
+    import adnn.linalg as linalg
 
-    A = rm.randn(3, 3)
+    A = adnn.randn(3, 3)
     A = A + A.T
     w, V = linalg.eigh(A)
     print(w.shape, V.shape)  # (3,) (3, 3)
-    print(rm.allclose(A @ V, V @ rm.diag(w), rtol=1e-4, atol=1e-4))  # True
+    print(adnn.allclose(A @ V, V @ adnn.diag(w), rtol=1e-4, atol=1e-4))  # True
 
 QR 分解
 ~~~~~~~
@@ -342,13 +342,13 @@ QR 分解
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.linalg as linalg
+    import adnn
+    import adnn.linalg as linalg
 
-    A = rm.randn(4, 3)
+    A = adnn.randn(4, 3)
     Q, R = linalg.qr(A)
     print(Q.shape, R.shape)  # (4, 3) (3, 3)
-    print(rm.allclose(Q @ R, A, rtol=1e-4, atol=1e-4))  # True
+    print(adnn.allclose(Q @ R, A, rtol=1e-4, atol=1e-4))  # True
 
     Q_c, R_c = linalg.qr(A, mode='complete')
     print(Q_c.shape, R_c.shape)  # (4, 4) (4, 3)
@@ -372,16 +372,16 @@ LU 分解
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.linalg as linalg
+    import adnn
+    import adnn.linalg as linalg
 
-    A = rm.randn(4, 4)
+    A = adnn.randn(4, 4)
     P, L, U = linalg.lu(A)
     print(P.shape, L.shape, U.shape)  # (4, 4) (4, 4) (4, 4)
-    print(rm.allclose(P @ L @ U, A, rtol=1e-4, atol=1e-4))  # True
+    print(adnn.allclose(P @ L @ U, A, rtol=1e-4, atol=1e-4))  # True
 
     # 支持矩形矩阵
-    P, L, U = linalg.lu(rm.randn(3, 5))
+    P, L, U = linalg.lu(adnn.randn(3, 5))
     print(P.shape, L.shape, U.shape)  # (3, 3) (3, 3) (3, 5)
 
 Cholesky 分解
@@ -402,20 +402,20 @@ Cholesky 分解
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.linalg as linalg
+    import adnn
+    import adnn.linalg as linalg
 
-    A = rm.randn(3, 3)
+    A = adnn.randn(3, 3)
     A = A @ A.T  # 对称正定矩阵
     L = linalg.cholesky(A)
     print(L.shape)  # (3, 3)
-    print(rm.allclose(L @ L.T, A, rtol=1e-4, atol=1e-4))  # True
+    print(adnn.allclose(L @ L.T, A, rtol=1e-4, atol=1e-4))  # True
 
     U = linalg.cholesky(A, upper=True)
-    print(rm.allclose(U.T @ U, A, rtol=1e-4, atol=1e-4))  # True
+    print(adnn.allclose(U.T @ U, A, rtol=1e-4, atol=1e-4))  # True
 
     # 批量输入
-    A_batch = rm.randn(4, 3, 3)
+    A_batch = adnn.randn(4, 3, 3)
     A_batch = A_batch @ A_batch.transpose(1, 2)
     print(linalg.cholesky(A_batch).shape)  # (4, 3, 3)
 
@@ -448,22 +448,22 @@ Cholesky 分解
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.linalg as linalg
+    import adnn
+    import adnn.linalg as linalg
 
-    v = rm.randn(5)
+    v = adnn.randn(5)
     print(linalg.norm(v))                          # L2 范数
     print(linalg.norm(v, ord=1))                   # L1 范数
     print(linalg.norm(v, ord=float('inf')))        # 无穷范数
 
-    A = rm.randn(3, 4)
+    A = adnn.randn(3, 4)
     print(linalg.norm(A, ord='fro'))               # Frobenius 范数
     print(linalg.norm(A, ord='nuc'))               # 核范数
     print(linalg.norm(A, ord=2))                   # 谱范数
     print(linalg.norm(A, dim=1).shape)             # (3,)
 
     # 批量多轴范数
-    A_batch = rm.randn(2, 3, 4)
+    A_batch = adnn.randn(2, 3, 4)
     print(linalg.norm(A_batch, ord='fro', dim=(-2, -1)).shape)   # (2,)
     print(linalg.norm(A_batch, dim=(-2, -1), keepdim=True).shape)  # (2, 1, 1)
 
@@ -486,14 +486,14 @@ Cholesky 分解
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.linalg as linalg
+    import adnn
+    import adnn.linalg as linalg
 
-    v = rm.randn(5)
+    v = adnn.randn(5)
     print(linalg.vector_norm(v))          # L2 范数
     print(linalg.vector_norm(v, p=1))     # L1 范数
 
-    A = rm.randn(3, 4)
+    A = adnn.randn(3, 4)
     print(linalg.vector_norm(A, p=2, dim=1).shape)  # (3,)
 
 矩阵范数
@@ -515,15 +515,15 @@ Cholesky 分解
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.linalg as linalg
+    import adnn
+    import adnn.linalg as linalg
 
-    A = rm.randn(3, 4)
+    A = adnn.randn(3, 4)
     print(linalg.matrix_norm(A))            # Frobenius 范数
     print(linalg.matrix_norm(A, p='nuc'))   # 核范数
     print(linalg.matrix_norm(A, p=2))       # 谱范数
 
-    A_batch = rm.randn(2, 3, 4)
+    A_batch = adnn.randn(2, 3, 4)
     print(linalg.matrix_norm(A_batch, p='fro', dim=(1, 2)).shape)  # (2,)
 
 线性方程组
@@ -549,23 +549,23 @@ Cholesky 分解
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.linalg as linalg
+    import adnn
+    import adnn.linalg as linalg
 
-    A = rm.randn(3, 3)
-    b = rm.randn(3)
+    A = adnn.randn(3, 3)
+    b = adnn.randn(3)
     x = linalg.solve(A, b)
     print(x.shape)  # (3,)
-    print(rm.allclose(A @ x, b, rtol=1e-4, atol=1e-4))  # True
+    print(adnn.allclose(A @ x, b, rtol=1e-4, atol=1e-4))  # True
 
     # 矩阵右端项
-    B = rm.randn(3, 2)
+    B = adnn.randn(3, 2)
     X = linalg.solve(A, B)
     print(X.shape)  # (3, 2)
 
     # 批量
-    A_batch = rm.randn(10, 3, 3)
-    b_batch = rm.randn(10, 3)
+    A_batch = adnn.randn(10, 3, 3)
+    b_batch = adnn.randn(10, 3)
     print(linalg.solve(A_batch, b_batch).shape)  # (10, 3)
 
 三角方程组求解
@@ -586,21 +586,21 @@ Cholesky 分解
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.linalg as linalg
+    import adnn
+    import adnn.linalg as linalg
 
-    L = rm.tensor([[2.0, 0.0, 0.0],
+    L = adnn.tensor([[2.0, 0.0, 0.0],
                    [1.0, 3.0, 0.0],
                    [4.0, 5.0, 6.0]])
-    B = rm.randn(3, 2)
+    B = adnn.randn(3, 2)
 
     X = linalg.solve_triangular(L, B)
     print(X.shape)  # (3, 2)
-    print(rm.allclose(L @ X, B, rtol=1e-5, atol=1e-5))  # True
+    print(adnn.allclose(L @ X, B, rtol=1e-5, atol=1e-5))  # True
 
     U = L.T
     X = linalg.solve_triangular(U, B, upper=True)
-    print(rm.allclose(U @ X, B, rtol=1e-5, atol=1e-5))  # True
+    print(adnn.allclose(U @ X, B, rtol=1e-5, atol=1e-5))  # True
 
 最小二乘
 ~~~~~~~~
@@ -626,19 +626,19 @@ Cholesky 分解
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.linalg as linalg
+    import adnn
+    import adnn.linalg as linalg
 
     # 超定系统：方程数多于未知数
-    A = rm.randn(5, 3)
-    b = rm.randn(5)
+    A = adnn.randn(5, 3)
+    b = adnn.randn(5)
     X, residuals, rank, s = linalg.lstsq(A, b)
     print(X.shape, residuals.shape, rank.shape, s.shape)  # (3,) (1,) () (3,)
     print(rank)
 
     # 欠定系统：方程数少于未知数
-    A = rm.randn(3, 5)
-    b = rm.randn(3)
+    A = adnn.randn(3, 5)
+    b = adnn.randn(3)
     X, residuals, rank, s = linalg.lstsq(A, b)
     print(X.shape)          # (5,)
     print(residuals.shape)  # (0,)  因为 m <= n
@@ -646,25 +646,25 @@ Cholesky 分解
 相关矩阵辅助函数
 ----------------
 
-以下便捷函数位于顶层 ``riemann`` 命名空间，常与 ``riemann.linalg`` 搭配使用。
+以下便捷函数位于顶层 ``adnn`` 命名空间，常与 ``adnn.linalg`` 搭配使用。
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
 
     # 单位矩阵
-    I = rm.eye(3)
+    I = adnn.eye(3)
     print(I.shape)  # (3, 3)
 
     # 从向量构造对角矩阵，或提取矩阵对角线
-    v = rm.randn(3)
-    print(rm.diag(v).shape)               # (3, 3)
-    print(rm.diag(rm.randn(3, 3)).shape)  # (3,)
+    v = adnn.randn(3)
+    print(adnn.diag(v).shape)               # (3, 3)
+    print(adnn.diag(adnn.randn(3, 3)).shape)  # (3,)
 
     # 上三角与下三角部分
-    A = rm.randn(3, 3)
-    print(rm.triu(A).shape)  # (3, 3)
-    print(rm.tril(A).shape)  # (3, 3)
+    A = adnn.randn(3, 3)
+    print(adnn.triu(A).shape)  # (3, 3)
+    print(adnn.tril(A).shape)  # (3, 3)
 
 自动微分
 --------
@@ -673,10 +673,10 @@ Cholesky 分解
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.linalg as linalg
+    import adnn
+    import adnn.linalg as linalg
 
-    A = rm.randn(3, 3, requires_grad=True)
+    A = adnn.randn(3, 3, requires_grad=True)
     loss = linalg.norm(A @ A.T, ord='fro')
     loss.backward()
     print(A.grad.shape)  # (3, 3)

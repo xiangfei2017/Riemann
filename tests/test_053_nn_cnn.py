@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Riemann nn.conv 卷积和池化函数测试脚本
+adnn nn.conv 卷积和池化函数测试脚本
 
 测试脚本文件名：test_051_nn_cnn.py
 存在tests目录下，可以作为独立脚本运行，也可以被pytest调用测试
@@ -13,7 +13,7 @@ Riemann nn.conv 卷积和池化函数测试脚本
 
 每个用例包含两个子用例，分别使用Max池化和均值池化
 
-每个子用例均要比较riemann的网络和torch的网络，二者输入数据一样，网络结构完全一样，
+每个子用例均要比较adnn的网络和torch的网络，二者输入数据一样，网络结构完全一样，
 比较前向函数结果值和权重参数的反向跟踪梯度
 
 测试代码结构清晰、简洁，重复代码设计为函数以便重用
@@ -25,23 +25,23 @@ import time
 import numpy as np
 from typing import Tuple, Dict, Any
 
-# 添加Riemann库路径
+# 添加adnn库路径
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'src'))
 
-# 导入riemann模块
+# 导入adnn模块
 try:
-    import riemann as rm
+    import adnn
     # 从rm.cuda获取cupy引用和CUDA可用性
-    CUDA_AVAILABLE = rm.cuda.CUPY_AVAILABLE
-    cp = rm.cuda.cp
-    from riemann.nn import (
+    CUDA_AVAILABLE = adnn.cuda.CUPY_AVAILABLE
+    cp = adnn.cuda.cp
+    from adnn.nn import (
         Conv1d, Conv2d, Conv3d, 
         MaxPool1d, MaxPool2d, MaxPool3d, 
         AvgPool1d, AvgPool2d, AvgPool3d,
         ReLU,Linear, CrossEntropyLoss
     )
 except ImportError as e:
-    print(f"无法导入riemann模块: {e}")
+    print(f"无法导入adnn模块: {e}")
     print("请确保项目路径设置正确")
     sys.exit(1)
 
@@ -55,7 +55,7 @@ try:
     else:
         print("PyTorch CUDA不可用")
 except ImportError:
-    print("警告: 无法导入PyTorch，将只测试riemann的形状操作函数")
+    print("警告: 无法导入PyTorch，将只测试adnn的形状操作函数")
     TORCH_AVAILABLE = False
 
 
@@ -250,9 +250,9 @@ class StatisticsCollector:
 
 # ==================== 网络定义 ====================
 
-# 1D卷积网络 - 确保Riemann和PyTorch网络结构完全一致
-class RiemannCNN1D(rm.nn.Module):
-    """Riemann 1D卷积网络"""
+# 1D卷积网络 - 确保adnn和PyTorch网络结构完全一致
+class AdnnCNN1D(adnn.nn.Module):
+    """adnn 1D卷积网络"""
     def __init__(self, pool_type='max'):
         super().__init__()
         # 使用与PyTorch完全相同的层参数
@@ -282,10 +282,10 @@ class RiemannCNN1D(rm.nn.Module):
 
 
 class TorchCNN1D(tnn.Module):
-    """PyTorch 1D卷积网络 - 与Riemann网络结构完全一致"""
+    """PyTorch 1D卷积网络 - 与adnn网络结构完全一致"""
     def __init__(self, pool_type='max'):
         super().__init__()
-        # 使用与Riemann完全相同的层参数
+        # 使用与adnn完全相同的层参数
         self.conv1 = tnn.Conv1d(in_channels=1, out_channels=16, kernel_size=3, padding=1)
         self.relu = tnn.ReLU()
         if pool_type == 'max':
@@ -311,9 +311,9 @@ class TorchCNN1D(tnn.Module):
         return x
 
 
-# 2D卷积网络 - 确保Riemann和PyTorch网络结构完全一致
-class RiemannCNN2D(rm.nn.Module):
-    """Riemann 2D卷积网络"""
+# 2D卷积网络 - 确保adnn和PyTorch网络结构完全一致
+class AdnnCNN2D(adnn.nn.Module):
+    """adnn 2D卷积网络"""
     def __init__(self, pool_type='max'):
         super().__init__()
         # 使用与PyTorch完全相同的层参数
@@ -343,10 +343,10 @@ class RiemannCNN2D(rm.nn.Module):
 
 
 class TorchCNN2D(tnn.Module):
-    """PyTorch 2D卷积网络 - 与Riemann网络结构完全一致"""
+    """PyTorch 2D卷积网络 - 与adnn网络结构完全一致"""
     def __init__(self, pool_type='max'):
         super().__init__()
-        # 使用与Riemann完全相同的层参数
+        # 使用与adnn完全相同的层参数
         self.conv1 = tnn.Conv2d(in_channels=3, out_channels=16, kernel_size=3, padding=1)
         self.relu = tnn.ReLU()
         if pool_type == 'max':
@@ -372,9 +372,9 @@ class TorchCNN2D(tnn.Module):
         return x
 
 
-# 3D卷积网络 - 确保Riemann和PyTorch网络结构完全一致
-class RiemannCNN3D(rm.nn.Module):
-    """Riemann 3D卷积网络"""
+# 3D卷积网络 - 确保adnn和PyTorch网络结构完全一致
+class AdnnCNN3D(adnn.nn.Module):
+    """adnn 3D卷积网络"""
     def __init__(self, pool_type='max'):
         super().__init__()
         # 使用与PyTorch完全相同的层参数
@@ -404,10 +404,10 @@ class RiemannCNN3D(rm.nn.Module):
 
 
 class TorchCNN3D(tnn.Module):
-    """PyTorch 3D卷积网络 - 与Riemann网络结构完全一致"""
+    """PyTorch 3D卷积网络 - 与adnn网络结构完全一致"""
     def __init__(self, pool_type='max'):
         super().__init__()
-        # 使用与Riemann完全相同的层参数
+        # 使用与adnn完全相同的层参数
         self.conv1 = tnn.Conv3d(in_channels=1, out_channels=8, kernel_size=3, padding=1)
         self.relu = tnn.ReLU()
         if pool_type == 'max':
@@ -435,103 +435,103 @@ class TorchCNN3D(tnn.Module):
 
 # ==================== 工具函数 ====================
 
-def copy_weights_torch_to_riemann(torch_layer, riemann_layer, device="cpu"):
-    """将PyTorch层的权重复制到Riemann层，使用深拷贝避免内存共享"""
-    if hasattr(torch_layer, 'weight') and hasattr(riemann_layer, 'weight'):
+def copy_weights_torch_to_adnn(torch_layer, adnn_layer, device="cpu"):
+    """将PyTorch层的权重复制到adnn层，使用深拷贝避免内存共享"""
+    if hasattr(torch_layer, 'weight') and hasattr(adnn_layer, 'weight'):
         # 现在Linear层的权重格式与PyTorch一致，都是 [out_features, in_features]
-        if isinstance(torch_layer, tnn.Linear) and isinstance(riemann_layer, Linear):
+        if isinstance(torch_layer, tnn.Linear) and isinstance(adnn_layer, Linear):
             torch_weight = torch_layer.weight.detach().cpu().numpy()  # [out_features, in_features]
             # 使用深拷贝创建独立的numpy数组，避免内存共享
             torch_weight_copy = np.array(torch_weight, copy=True)
-            # 创建一个新的Riemann张量
+            # 创建一个新的adnn张量
             if device == "cuda" and CUDA_AVAILABLE:
                 # 创建CPU张量，然后移动到CUDA设备
-                new_weight_tensor = rm.tensor(torch_weight_copy, requires_grad=True)
+                new_weight_tensor = adnn.tensor(torch_weight_copy, requires_grad=True)
                 # 移动到CUDA设备，然后detach_()并设置is_leaf=True
                 new_weight_tensor = new_weight_tensor.to(device).detach_()
                 new_weight_tensor.requires_grad = True
                 # 创建Parameter对象
-                new_weight = rm.nn.Parameter(new_weight_tensor, requires_grad=True)
+                new_weight = adnn.nn.Parameter(new_weight_tensor, requires_grad=True)
             else:
                 # 创建CPU张量
-                new_weight_tensor = rm.tensor(torch_weight_copy, requires_grad=True)
+                new_weight_tensor = adnn.tensor(torch_weight_copy, requires_grad=True)
                 # 创建Parameter对象
-                new_weight = rm.nn.Parameter(new_weight_tensor, requires_grad=True)
+                new_weight = adnn.nn.Parameter(new_weight_tensor, requires_grad=True)
             # 替换权重
-            riemann_layer.weight = new_weight
+            adnn_layer.weight = new_weight
         else:
             # 对于卷积层，权重格式相同
             torch_weight = torch_layer.weight.detach().cpu().numpy()
             # 使用深拷贝创建独立的numpy数组，避免内存共享
             torch_weight_copy = np.array(torch_weight, copy=True)
-            # 创建一个新的Riemann张量
+            # 创建一个新的adnn张量
             if device == "cuda" and CUDA_AVAILABLE:
                 # 创建CPU张量，然后移动到CUDA设备
-                new_weight_tensor = rm.tensor(torch_weight_copy, requires_grad=True)
+                new_weight_tensor = adnn.tensor(torch_weight_copy, requires_grad=True)
                 # 移动到CUDA设备，然后detach_()并设置is_leaf=True
                 new_weight_tensor = new_weight_tensor.to(device).detach_()
                 new_weight_tensor.requires_grad = True
                 # 创建Parameter对象
-                new_weight = rm.nn.Parameter(new_weight_tensor, requires_grad=True)
+                new_weight = adnn.nn.Parameter(new_weight_tensor, requires_grad=True)
             else:
                 # 创建CPU张量
-                new_weight_tensor = rm.tensor(torch_weight_copy, requires_grad=True)
+                new_weight_tensor = adnn.tensor(torch_weight_copy, requires_grad=True)
                 # 创建Parameter对象
-                new_weight = rm.nn.Parameter(new_weight_tensor, requires_grad=True)
+                new_weight = adnn.nn.Parameter(new_weight_tensor, requires_grad=True)
             # 替换权重
-            riemann_layer.weight = new_weight
+            adnn_layer.weight = new_weight
     
-    if hasattr(torch_layer, 'bias') and hasattr(riemann_layer, 'bias'):
+    if hasattr(torch_layer, 'bias') and hasattr(adnn_layer, 'bias'):
         if torch_layer.bias is not None:
             torch_bias = torch_layer.bias.detach().cpu().numpy()
             # 使用深拷贝创建独立的numpy数组，避免内存共享
             torch_bias_copy = np.array(torch_bias, copy=True)
-            # 创建一个新的Riemann张量
+            # 创建一个新的adnn张量
             if device == "cuda" and CUDA_AVAILABLE:
                 # 创建CPU张量，然后移动到CUDA设备
-                new_bias_tensor = rm.tensor(torch_bias_copy, requires_grad=True)
+                new_bias_tensor = adnn.tensor(torch_bias_copy, requires_grad=True)
                 # 移动到CUDA设备，然后detach_()并设置is_leaf=True
                 new_bias_tensor = new_bias_tensor.to(device).detach_()
                 new_bias_tensor.requires_grad = True
                 # 创建Parameter对象
-                new_bias = rm.nn.Parameter(new_bias_tensor, requires_grad=True)
+                new_bias = adnn.nn.Parameter(new_bias_tensor, requires_grad=True)
             else:
                 # 创建CPU张量
-                new_bias_tensor = rm.tensor(torch_bias_copy, requires_grad=True)
+                new_bias_tensor = adnn.tensor(torch_bias_copy, requires_grad=True)
                 # 创建Parameter对象
-                new_bias = rm.nn.Parameter(new_bias_tensor, requires_grad=True)
+                new_bias = adnn.nn.Parameter(new_bias_tensor, requires_grad=True)
             # 替换偏置
-            riemann_layer.bias = new_bias
+            adnn_layer.bias = new_bias
         else:
-            riemann_layer.register_parameter('bias', None)
+            adnn_layer.register_parameter('bias', None)
 
 
-def tensor_allclose(rm_tensor, torch_tensor, rtol=1e-4, atol=1e-6):
-    """比较Riemann张量和PyTorch张量是否接近"""
-    rm_data = rm_tensor.detach().cpu().numpy()
+def tensor_allclose(adnn_tensor, torch_tensor, rtol=1e-4, atol=1e-6):
+    """比较adnn张量和PyTorch张量是否接近"""
+    adnn_data = adnn_tensor.detach().cpu().numpy()
     torch_data = torch_tensor.detach().numpy()
-    return np.allclose(rm_data, torch_data, rtol=rtol, atol=atol)
+    return np.allclose(adnn_data, torch_data, rtol=rtol, atol=atol)
 
 
-def compare_values(rm_result, torch_result, atol=1e-6, rtol=1e-6):
-    """比较Riemann和PyTorch的值是否接近"""
+def compare_values(adnn_result, torch_result, atol=1e-6, rtol=1e-6):
+    """比较adnn和PyTorch的值是否接近"""
     # 处理None值的情况
     if not TORCH_AVAILABLE:
-        # 如果没有PyTorch，只检查riemann结果是否存在
-        return rm_result is not None
+        # 如果没有PyTorch，只检查adnn结果是否存在
+        return adnn_result is not None
     
-    if rm_result is None and torch_result is None:
+    if adnn_result is None and torch_result is None:
         return True
-    if rm_result is None or torch_result is None:
+    if adnn_result is None or torch_result is None:
         return False
     
     # 处理嵌套元组/列表的情况
-    if isinstance(rm_result, (list, tuple)) and isinstance(torch_result, (list, tuple)):
-        if len(rm_result) != len(torch_result):
+    if isinstance(adnn_result, (list, tuple)) and isinstance(torch_result, (list, tuple)):
+        if len(adnn_result) != len(torch_result):
             return False
         
         all_passed = True
-        for r, t in zip(rm_result, torch_result):
+        for r, t in zip(adnn_result, torch_result):
             if not compare_values(r, t, atol, rtol):
                 all_passed = False
                 break
@@ -540,8 +540,8 @@ def compare_values(rm_result, torch_result, atol=1e-6, rtol=1e-6):
     
     # 转换为numpy数组
     try:
-        # 处理Riemann结果
-        rm_data = rm_result.detach().cpu().numpy()
+        # 处理adnn结果
+        adnn_data = adnn_result.detach().cpu().numpy()
         
         # 处理PyTorch结果
         torch_data = torch_result.detach().cpu().numpy()
@@ -551,113 +551,113 @@ def compare_values(rm_result, torch_result, atol=1e-6, rtol=1e-6):
     
     # 处理形状不匹配的情况
     try:
-        np.testing.assert_allclose(rm_data, torch_data, rtol=rtol, atol=atol)
+        np.testing.assert_allclose(adnn_data, torch_data, rtol=rtol, atol=atol)
         return True
     except AssertionError:
         return False
 
 
-def compare_gradients(torch_param, riemann_param, name="parameter"):
-    """比较PyTorch和Riemann参数的梯度"""
-    if torch_param.grad is None and riemann_param.grad is None:
+def compare_gradients(torch_param, adnn_param, name="parameter"):
+    """比较PyTorch和adnn参数的梯度"""
+    if torch_param.grad is None and adnn_param.grad is None:
         return True, "两个梯度都为None"
     
     if torch_param.grad is None:
         return False, f"PyTorch梯度为None"
     
-    # 对于Riemann，即使grad为None，也尝试从data.grad获取
-    if riemann_param.grad is None:
-        return False, f"Riemann梯度为None"
+    # 对于adnn，即使grad为None，也尝试从data.grad获取
+    if adnn_param.grad is None:
+        return False, f"adnn梯度为None"
     else:
-        riemann_grad = riemann_param.grad
+        adnn_grad = adnn_param.grad
     
     # 处理CUDA张量 - torch .cpu() 对 CPU tensor 就是 self-return
     torch_grad = torch_param.grad.detach().cpu().numpy()
     
-    riemann_grad_data = riemann_grad.detach().cpu().numpy()
+    adnn_grad_data = adnn_grad.detach().cpu().numpy()
     
-    # 确保riemann_grad_data是numpy数组
-    if not isinstance(riemann_grad_data, np.ndarray):
+    # 确保adnn_grad_data是numpy数组
+    if not isinstance(adnn_grad_data, np.ndarray):
         try:
-            riemann_grad_data = np.array(riemann_grad_data)
+            adnn_grad_data = np.array(adnn_grad_data)
         except Exception as e:
-            return False, f"无法转换Riemann梯度为numpy数组: {e}"
+            return False, f"无法转换adnn梯度为numpy数组: {e}"
     
-    close_result = np.allclose(torch_grad, riemann_grad_data, rtol=1e-4, atol=1e-6)
-    diff = np.abs(torch_grad - riemann_grad_data).max()
+    close_result = np.allclose(torch_grad, adnn_grad_data, rtol=1e-4, atol=1e-6)
+    diff = np.abs(torch_grad - adnn_grad_data).max()
     
     return close_result, f"梯度差异: {diff:.6f}"
 
 
-def compare_network(rm_net, torch_net, input_data, targets, pool_type, network_type, stats, device="cpu"):
-    """测试Riemann网络与PyTorch网络的比较"""
+def compare_network(adnn_net, torch_net, input_data, targets, pool_type, network_type, stats, device="cpu"):
+    """测试adnn网络与PyTorch网络的比较"""
     # 确保网络在正确的设备上初始化
     # 先创建新的网络实例，确保它们在正确的设备上
     if network_type == "1D":
-        rm_net = RiemannCNN1D(pool_type=pool_type)
+        adnn_net = AdnnCNN1D(pool_type=pool_type)
         torch_net = TorchCNN1D(pool_type=pool_type)
     elif network_type == "2D":
-        rm_net = RiemannCNN2D(pool_type=pool_type)
+        adnn_net = AdnnCNN2D(pool_type=pool_type)
         torch_net = TorchCNN2D(pool_type=pool_type)
     elif network_type == "3D":
-        rm_net = RiemannCNN3D(pool_type=pool_type)
+        adnn_net = AdnnCNN3D(pool_type=pool_type)
         torch_net = TorchCNN3D(pool_type=pool_type)
     
     # 将网络移动到指定设备
     if device == "cuda":
         if CUDA_AVAILABLE:
             # 先移动整个网络
-            rm_net.to(device)
+            adnn_net.to(device)
             # 再确保所有层都移动到CUDA设备
-            rm_net.conv1.to(device)
-            rm_net.fc1.to(device)
-            rm_net.fc2.to(device)
+            adnn_net.conv1.to(device)
+            adnn_net.fc1.to(device)
+            adnn_net.fc2.to(device)
             # 确保池化层也移动到CUDA设备
-            rm_net.pool.to(device)
+            adnn_net.pool.to(device)
         if torch.cuda.is_available():
             torch_net.to(device)
     
     # 复制权重，确保两个网络参数完全一致
-    copy_weights_torch_to_riemann(torch_net.conv1, rm_net.conv1, device=device)
-    copy_weights_torch_to_riemann(torch_net.fc1, rm_net.fc1, device=device)
-    copy_weights_torch_to_riemann(torch_net.fc2, rm_net.fc2, device=device)
+    copy_weights_torch_to_adnn(torch_net.conv1, adnn_net.conv1, device=device)
+    copy_weights_torch_to_adnn(torch_net.fc1, adnn_net.fc1, device=device)
+    copy_weights_torch_to_adnn(torch_net.fc2, adnn_net.fc2, device=device)
     
     # 确保输入数据完全一致：使用深拷贝创建独立的numpy数组，避免内存共享
     input_data_copy = np.array(input_data, copy=True)
-    rm_input = rm.tensor(input_data_copy, requires_grad=True, device=device)
+    adnn_input = adnn.tensor(input_data_copy, requires_grad=True, device=device)
     torch_input = torch.tensor(input_data_copy, requires_grad=True, device=device if device == "cuda" and torch.cuda.is_available() else "cpu")
     
     # 确保目标数据完全一致：使用深拷贝创建独立的numpy数组，避免内存共享
     targets_copy = np.array(targets, copy=True)
-    rm_targets = rm.tensor(targets_copy, device=device)
+    adnn_targets = adnn.tensor(targets_copy, device=device)
     torch_targets = torch.tensor(targets_copy, dtype=torch.long, device=device if device == "cuda" and torch.cuda.is_available() else "cpu")
     
     # 验证输入张量形状一致
-    input_shape_match = rm_input.shape == torch_input.shape
+    input_shape_match = adnn_input.shape == torch_input.shape
     stats.add_result(f"网络比较 {network_type} {pool_type.upper()}池化-{device}-输入形状", input_shape_match,
-                    f"Riemann: {rm_input.shape}, PyTorch: {torch_input.shape}")
+                    f"adnn: {adnn_input.shape}, PyTorch: {torch_input.shape}")
     
     # 前向传播
-    rm_output = rm_net(rm_input)
+    adnn_output = adnn_net(adnn_input)
     torch_output = torch_net(torch_input)
     
     # 比较前向传播结果
-    forward_close = compare_values(rm_output, torch_output)
+    forward_close = compare_values(adnn_output, torch_output)
     stats.add_result(f"网络比较 {network_type} {pool_type.upper()}池化-{device}-前向传播", forward_close, 
-                    f"输出形状: rm={rm_output.shape}, torch={torch_output.shape}")
+                    f"输出形状: adnn={adnn_output.shape}, torch={torch_output.shape}")
     
     # 计算损失
-    rm_loss = rm_net.criterion(rm_output, rm_targets)
+    adnn_loss = adnn_net.criterion(adnn_output, adnn_targets)
     torch_loss = torch_net.criterion(torch_output, torch_targets)
     
     # 比较损失
-    loss_close = compare_values(rm_loss, torch_loss)
+    loss_close = compare_values(adnn_loss, torch_loss)
     stats.add_result(f"网络比较 {network_type} {pool_type.upper()}池化-{device}-损失计算", loss_close,
-                    f"损失值: rm={rm_loss.item():.6f}, torch={torch_loss.item():.6f}")
+                    f"损失值: adnn={adnn_loss.item():.6f}, torch={torch_loss.item():.6f}")
     
     # 执行完整的梯度测试，无论设备类型
     # 反向传播
-    rm_loss.backward()
+    adnn_loss.backward()
     torch_loss.backward()
     
     # 比较梯度
@@ -666,37 +666,37 @@ def compare_network(rm_net, torch_net, input_data, targets, pool_type, network_t
     
     # 比较conv1梯度
     gradient_tests_total += 2
-    conv1_weight_close, conv1_weight_msg = compare_gradients(torch_net.conv1.weight, rm_net.conv1.weight, "conv1.weight")
+    conv1_weight_close, conv1_weight_msg = compare_gradients(torch_net.conv1.weight, adnn_net.conv1.weight, "conv1.weight")
     stats.add_result(f"网络比较 {network_type} {pool_type.upper()}池化-{device}-conv1.weight梯度", conv1_weight_close, conv1_weight_msg)
     if conv1_weight_close:
         gradient_tests_passed += 1
     
     if torch_net.conv1.bias is not None:
-        conv1_bias_close, conv1_bias_msg = compare_gradients(torch_net.conv1.bias, rm_net.conv1.bias, "conv1.bias")
+        conv1_bias_close, conv1_bias_msg = compare_gradients(torch_net.conv1.bias, adnn_net.conv1.bias, "conv1.bias")
         stats.add_result(f"网络比较 {network_type} {pool_type.upper()}池化-{device}-conv1.bias梯度", conv1_bias_close, conv1_bias_msg)
         if conv1_bias_close:
             gradient_tests_passed += 1
     
     # 比较fc1梯度
     gradient_tests_total += 2
-    fc1_weight_close, fc1_weight_msg = compare_gradients(torch_net.fc1.weight, rm_net.fc1.weight, "fc1.weight")
+    fc1_weight_close, fc1_weight_msg = compare_gradients(torch_net.fc1.weight, adnn_net.fc1.weight, "fc1.weight")
     stats.add_result(f"网络比较 {network_type} {pool_type.upper()}池化-{device}-fc1.weight梯度", fc1_weight_close, fc1_weight_msg)
     if fc1_weight_close:
         gradient_tests_passed += 1
     
-    fc1_bias_close, fc1_bias_msg = compare_gradients(torch_net.fc1.bias, rm_net.fc1.bias, "fc1.bias")
+    fc1_bias_close, fc1_bias_msg = compare_gradients(torch_net.fc1.bias, adnn_net.fc1.bias, "fc1.bias")
     stats.add_result(f"网络比较 {network_type} {pool_type.upper()}池化-{device}-fc1.bias梯度", fc1_bias_close, fc1_bias_msg)
     if fc1_bias_close:
         gradient_tests_passed += 1
     
     # 比较fc2梯度
     gradient_tests_total += 2
-    fc2_weight_close, fc2_weight_msg = compare_gradients(torch_net.fc2.weight, rm_net.fc2.weight, "fc2.weight")
+    fc2_weight_close, fc2_weight_msg = compare_gradients(torch_net.fc2.weight, adnn_net.fc2.weight, "fc2.weight")
     stats.add_result(f"网络比较 {network_type} {pool_type.upper()}池化-{device}-fc2.weight梯度", fc2_weight_close, fc2_weight_msg)
     if fc2_weight_close:
         gradient_tests_passed += 1
     
-    fc2_bias_close, fc2_bias_msg = compare_gradients(torch_net.fc2.bias, rm_net.fc2.bias, "fc2.bias")
+    fc2_bias_close, fc2_bias_msg = compare_gradients(torch_net.fc2.bias, adnn_net.fc2.bias, "fc2.bias")
     stats.add_result(f"网络比较 {network_type} {pool_type.upper()}池化-{device}-fc2.bias梯度", fc2_bias_close, fc2_bias_msg)
     if fc2_bias_close:
         gradient_tests_passed += 1
@@ -741,10 +741,10 @@ def test_cnn_1d(stats=None):
             print(f"测试1D {pool_type.upper()}池化 - {device}...")
             
             # 直接进行网络比较
-            print(f"  直接比较Riemann网络与PyTorch网络...")
-            rm_net = RiemannCNN1D(pool_type=pool_type)
+            print(f"  直接比较adnn网络与PyTorch网络...")
+            adnn_net = AdnnCNN1D(pool_type=pool_type)
             torch_net = TorchCNN1D(pool_type=pool_type)
-            compare_network(rm_net, torch_net, input_data, targets, pool_type, "1D", stats, device=device)
+            compare_network(adnn_net, torch_net, input_data, targets, pool_type, "1D", stats, device=device)
             
     stats.end_function()
 
@@ -782,10 +782,10 @@ def test_cnn_2d(stats=None):
                 print(f"测试2D {pool_type.upper()}池化 - {device}...")
                 
                 # 修复：直接进行网络比较，避免重复使用PyTorch网络
-                print(f"  直接比较Riemann网络与PyTorch网络...")
-                rm_net = RiemannCNN2D(pool_type=pool_type)
+                print(f"  直接比较adnn网络与PyTorch网络...")
+                adnn_net = AdnnCNN2D(pool_type=pool_type)
                 torch_net = TorchCNN2D(pool_type=pool_type)
-                compare_network(rm_net, torch_net, input_data, targets, pool_type, "2D", stats, device=device)
+                compare_network(adnn_net, torch_net, input_data, targets, pool_type, "2D", stats, device=device)
                 
     finally:
         stats.end_function()
@@ -824,10 +824,10 @@ def test_cnn_3d(stats=None):
                 print(f"测试3D {pool_type.upper()}池化 - {device}...")
                 
                 # 修复：直接进行网络比较，避免重复使用PyTorch网络
-                print(f"  直接比较Riemann网络与PyTorch网络...")
-                rm_net = RiemannCNN3D(pool_type=pool_type)
+                print(f"  直接比较adnn网络与PyTorch网络...")
+                adnn_net = AdnnCNN3D(pool_type=pool_type)
                 torch_net = TorchCNN3D(pool_type=pool_type)
-                compare_network(rm_net, torch_net, input_data, targets, pool_type, "3D", stats, device=device)
+                compare_network(adnn_net, torch_net, input_data, targets, pool_type, "3D", stats, device=device)
                 
     finally:
         stats.end_function()
@@ -835,7 +835,7 @@ def test_cnn_3d(stats=None):
 
 def main():
     """主测试函数"""
-    print(f"{Colors.HEADER}Riemann nn.conv 卷积和池化函数测试{Colors.ENDC}")
+    print(f"{Colors.HEADER}adnn nn.conv 卷积和池化函数测试{Colors.ENDC}")
     print(f"{Colors.OKCYAN}测试1D、2D和3D卷积网络的前向传播和反向传播{Colors.ENDC}")
     
     # 创建测试统计对象

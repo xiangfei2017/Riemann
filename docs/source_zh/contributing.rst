@@ -1,12 +1,12 @@
 贡献指南
 ========
 
-我们欢迎对 Riemann 库的贡献！本文档提供了为项目做贡献的指南。
+我们欢迎对 adnn 库的贡献！本文档提供了为项目做贡献的指南。
 
 如何贡献
 --------
 
-有多种方式可以为 Riemann 做出贡献：
+有多种方式可以为 adnn 做出贡献：
 
 1. **报告错误**：如果您发现了错误，请在我们的 Gitee 仓库上创建 issue 来报告它。
 2. **建议功能**：有新功能的想法？请打开 issue 来讨论它。
@@ -20,7 +20,7 @@
 
    .. code-block:: bash
 
-      git clone https://gitee.com/[your-username]/Riemann.git
+      git clone https://gitee.com/[your-username]/adnn.git
       cd Riemann
 
 3. 创建虚拟环境：
@@ -83,4 +83,4 @@
 许可证
 ~~~~~~
 
-通过为 Riemann 做出贡献，您同意您的贡献将根据 BSD-3-Clause 许可证进行许可。
+通过为 adnn 做出贡献，您同意您的贡献将根据 BSD-3-Clause 许可证进行许可。

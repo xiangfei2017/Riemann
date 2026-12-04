@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Riemann nn.Module 钩子处理测试套件（重构版）
+adnn nn.Module 钩子处理测试套件（重构版）
 
 测试架构：
 1. 钩子注册与管理
@@ -29,14 +29,14 @@ def stats():
     """提供StatisticsCollector实例的fixture"""
     return StatisticsCollector()
 
-# 导入riemann模块
+# 导入adnn模块
 try:
-    import riemann as rm
-    from riemann.nn import Parameter, Module
-    RIEMANN_AVAILABLE = True
+    import adnn
+    from adnn.nn import Parameter, Module
+    ADNN_AVAILABLE = True
 except ImportError as e:
-    print(f"无法导入riemann模块: {e}")
-    RIEMANN_AVAILABLE = False
+    print(f"无法导入adnn模块: {e}")
+    ADNN_AVAILABLE = False
 
 
 # ==================== 工具类和函数 ====================
@@ -185,7 +185,7 @@ def tensor_allclose(a, b, rtol=1e-5, atol=1e-8):
     """比较两个张量是否接近"""
     if a is None or b is None:
         return a is b
-    if not isinstance(a, rm.TN) or not isinstance(b, rm.TN):
+    if not isinstance(a, adnn.TN) or not isinstance(b, adnn.TN):
         return False
     return np.allclose(a.detach().numpy(), b.detach().numpy(), rtol=rtol, atol=atol)
 
@@ -196,8 +196,8 @@ class SimpleLinearModule(Module):
     """简单线性模块"""
     def __init__(self, in_features, out_features):
         super().__init__()
-        self.weight = Parameter(rm.ones((out_features, in_features)))
-        self.bias = Parameter(rm.ones((out_features,)))
+        self.weight = Parameter(adnn.ones((out_features, in_features)))
+        self.bias = Parameter(adnn.ones((out_features,)))
 
     def forward(self, x):
         return x @ self.weight.T + self.bias
@@ -207,7 +207,7 @@ class TwoInputModule(Module):
     """双输入模块"""
     def __init__(self):
         super().__init__()
-        self.weight = Parameter(rm.ones((10, 5)))
+        self.weight = Parameter(adnn.ones((10, 5)))
 
     def forward(self, x1, x2):
         return (x1 + x2) @ self.weight
@@ -217,7 +217,7 @@ class MultiInputModule(Module):
     """多输入模块"""
     def __init__(self):
         super().__init__()
-        self.weight = Parameter(rm.ones((5, 10)))
+        self.weight = Parameter(adnn.ones((5, 10)))
 
     def forward(self, x, y):
         return (x + y) @ self.weight.T
@@ -227,7 +227,7 @@ class MultiOutputModule(Module):
     """多输出模块"""
     def __init__(self):
         super().__init__()
-        self.weight = Parameter(rm.ones((10, 5)))
+        self.weight = Parameter(adnn.ones((10, 5)))
 
     def forward(self, x):
         return x @ self.weight, x @ self.weight * 2
@@ -243,7 +243,7 @@ class IdentityPassThroughModule(Module):
     """输入透传模块"""
     def __init__(self):
         super().__init__()
-        self.weight = Parameter(rm.ones((5, 10)))
+        self.weight = Parameter(adnn.ones((5, 10)))
 
     def forward(self, x1, x2):
         out1 = x1  # 透传
@@ -255,7 +255,7 @@ class InnerModule(Module):
     """内部模块"""
     def __init__(self):
         super().__init__()
-        self.weight = Parameter(rm.ones((5, 10)))
+        self.weight = Parameter(adnn.ones((5, 10)))
 
     def forward(self, x):
         return x @ self.weight.T
@@ -275,9 +275,9 @@ class ThreeInputThreeOutputModule(Module):
     """3输入3输出模块"""
     def __init__(self):
         super().__init__()
-        self.weight1 = Parameter(rm.ones(2))
-        self.weight2 = Parameter(rm.ones(3))
-        self.weight3 = Parameter(rm.ones(4))
+        self.weight1 = Parameter(adnn.ones(2))
+        self.weight2 = Parameter(adnn.ones(3))
+        self.weight3 = Parameter(adnn.ones(4))
 
     def forward(self, x1, x2, x3):
         out1 = x1 * self.weight1
@@ -304,7 +304,7 @@ def test_hook_registration_and_management(stats):
             return input
         
         handle = module.register_forward_pre_hook(forward_pre_hook)
-        input_data = rm.randn(2, 10)
+        input_data = adnn.randn(2, 10)
         output = module(input_data)
         
         passed = hook_called
@@ -314,7 +314,7 @@ def test_hook_registration_and_management(stats):
         print("测试 forward_pre_hook 移除...")
         hook_called = False
         handle.remove()
-        input_data = rm.randn(2, 10)
+        input_data = adnn.randn(2, 10)
         output = module(input_data)
         
         passed = not hook_called
@@ -330,7 +330,7 @@ def test_hook_registration_and_management(stats):
             hook_called = True
         
         handle = module.register_forward_hook(forward_hook)
-        input_data = rm.randn(2, 10)
+        input_data = adnn.randn(2, 10)
         output = module(input_data)
         
         passed = hook_called
@@ -340,7 +340,7 @@ def test_hook_registration_and_management(stats):
         print("测试 forward_hook 移除...")
         hook_called = False
         handle.remove()
-        input_data = rm.randn(2, 10)
+        input_data = adnn.randn(2, 10)
         output = module(input_data)
         
         passed = not hook_called
@@ -357,7 +357,7 @@ def test_hook_registration_and_management(stats):
             return grad_output
         
         handle = module.register_full_backward_pre_hook(backward_pre_hook)
-        input_data = rm.randn(2, 10, requires_grad=True)
+        input_data = adnn.randn(2, 10, requires_grad=True)
         output = module(input_data)
         loss = output.sum()
         loss.backward()
@@ -369,7 +369,7 @@ def test_hook_registration_and_management(stats):
         print("测试 backward_pre_hook 移除...")
         hook_called = False
         handle.remove()
-        input_data = rm.randn(2, 10, requires_grad=True)
+        input_data = adnn.randn(2, 10, requires_grad=True)
         output = module(input_data)
         loss = output.sum()
         loss.backward()
@@ -388,7 +388,7 @@ def test_hook_registration_and_management(stats):
             return grad_input
         
         handle = module.register_full_backward_hook(backward_hook)
-        input_data = rm.randn(2, 10, requires_grad=True)
+        input_data = adnn.randn(2, 10, requires_grad=True)
         output = module(input_data)
         loss = output.sum()
         loss.backward()
@@ -400,7 +400,7 @@ def test_hook_registration_and_management(stats):
         print("测试 backward_hook 移除...")
         hook_called = False
         handle.remove()
-        input_data = rm.randn(2, 10, requires_grad=True)
+        input_data = adnn.randn(2, 10, requires_grad=True)
         output = module(input_data)
         loss = output.sum()
         loss.backward()
@@ -426,7 +426,7 @@ def test_hook_registration_and_management(stats):
         handle1 = module.register_forward_pre_hook(hook1)
         handle2 = module.register_forward_pre_hook(hook2)
         
-        input_data = rm.randn(2, 10)
+        input_data = adnn.randn(2, 10)
         output = module(input_data)
         
         passed = hook_count == 2
@@ -454,7 +454,7 @@ def test_hook_registration_and_management(stats):
         handle1 = module.register_forward_hook(forward_hook1)
         handle2 = module.register_forward_hook(forward_hook2)
         
-        input_data = rm.randn(2, 10)
+        input_data = adnn.randn(2, 10)
         output = module(input_data)
         
         passed = hook1_called and hook2_called
@@ -481,7 +481,7 @@ def test_hook_registration_and_management(stats):
         handle1 = module.register_full_backward_pre_hook(pre_hook1)
         handle2 = module.register_full_backward_pre_hook(pre_hook2)
         
-        input_data = rm.randn(2, 10, requires_grad=True)
+        input_data = adnn.randn(2, 10, requires_grad=True)
         output = module(input_data)
         loss = output.sum()
         loss.backward()
@@ -511,7 +511,7 @@ def test_hook_registration_and_management(stats):
         handle1 = module.register_full_backward_hook(backward_hook1)
         handle2 = module.register_full_backward_hook(backward_hook2)
         
-        input_data = rm.randn(2, 10, requires_grad=True)
+        input_data = adnn.randn(2, 10, requires_grad=True)
         output = module(input_data)
         loss = output.sum()
         loss.backward()
@@ -544,7 +544,7 @@ def test_forward_pre_hooks(stats):
             return input
         
         module.register_forward_pre_hook(pre_hook)
-        input_data = rm.randn(2, 10)
+        input_data = adnn.randn(2, 10)
         output = module(input_data)
         
         passed = hook_called and output is not None
@@ -563,8 +563,8 @@ def test_forward_pre_hooks(stats):
             return input
         
         module.register_forward_pre_hook(pre_hook_multi)
-        x = rm.randn(2, 10)
-        y = rm.randn(2, 10)
+        x = adnn.randn(2, 10)
+        y = adnn.randn(2, 10)
         output = module(x, y)
         
         passed = hook_called and input_received is not None and len(input_received) == 2
@@ -582,7 +582,7 @@ def test_forward_pre_hooks(stats):
             return (input[0] * 2,)
         
         module.register_forward_pre_hook(pre_hook_modify)
-        input_data = rm.ones(2, 10)
+        input_data = adnn.ones(2, 10)
         output = module(input_data)
         expected = input_data * 2 @ module.weight.T + module.bias
         
@@ -601,7 +601,7 @@ def test_forward_pre_hooks(stats):
             return None
         
         module.register_forward_pre_hook(pre_hook_none)
-        input_data = rm.ones(2, 10)
+        input_data = adnn.ones(2, 10)
         output = module(input_data)
         expected = input_data @ module.weight.T + module.bias
         
@@ -623,7 +623,7 @@ def test_forward_pre_hooks(stats):
         
         module.register_forward_pre_hook(pre_hook_verify_modify)
         
-        input_data = rm.ones(2, 10)
+        input_data = adnn.ones(2, 10)
         output = module(input_data)
         
         # 验证输出（输入被乘以2，所以输出应该是原来的2倍）
@@ -647,7 +647,7 @@ def test_forward_pre_hooks(stats):
         
         # 多次调用
         for i in range(3):
-            input_data = rm.randn(2, 10)
+            input_data = adnn.randn(2, 10)
             output = module(input_data)
         
         passed = call_count == 3
@@ -672,7 +672,7 @@ def test_forward_pre_hooks(stats):
         handle1 = module.register_forward_pre_hook(hook1)
         handle2 = module.register_forward_pre_hook(hook2)
         
-        input_data = rm.randn(2, 10)
+        input_data = adnn.randn(2, 10)
         output = module(input_data)
         
         passed = hook_count == 2
@@ -703,7 +703,7 @@ def test_forward_hooks(stats):
             hook_called = True
         
         module.register_forward_hook(forward_hook)
-        input_data = rm.randn(2, 10)
+        input_data = adnn.randn(2, 10)
         output = module(input_data)
         
         passed = hook_called and output is not None
@@ -720,8 +720,8 @@ def test_forward_hooks(stats):
             hook_called = True
         
         module.register_forward_hook(forward_hook_multi)
-        x = rm.randn(2, 10)
-        y = rm.randn(2, 10)
+        x = adnn.randn(2, 10)
+        y = adnn.randn(2, 10)
         output = module(x, y)
         
         passed = hook_called and output is not None
@@ -739,7 +739,7 @@ def test_forward_hooks(stats):
             output[:] = output * 2
         
         module.register_forward_hook(forward_hook_modify)
-        input_data = rm.ones(2, 10)
+        input_data = adnn.ones(2, 10)
         output = module(input_data)
         expected = (input_data @ module.weight.T + module.bias) * 2
         
@@ -758,7 +758,7 @@ def test_forward_hooks(stats):
             return None
         
         module.register_forward_hook(forward_hook_none)
-        input_data = rm.randn(2, 10)
+        input_data = adnn.randn(2, 10)
         output = module(input_data)
         expected = input_data @ module.weight.T + module.bias
         
@@ -779,7 +779,7 @@ def test_forward_hooks(stats):
             return output
         
         module.register_forward_hook(forward_hook_multi_output)
-        input_data = rm.randn(2, 10)
+        input_data = adnn.randn(2, 10)
         out1, out2 = module(input_data)
         
         passed = hook_called and output_received is not None
@@ -799,7 +799,7 @@ def test_forward_hooks(stats):
         
         module.register_forward_hook(forward_hook_verify_modify)
         
-        input_data = rm.ones(2, 10)
+        input_data = adnn.ones(2, 10)
         output = module(input_data)
         
         # 验证输出（输出被乘以3）
@@ -823,7 +823,7 @@ def test_forward_hooks(stats):
         
         # 多次调用
         for i in range(3):
-            input_data = rm.randn(2, 10)
+            input_data = adnn.randn(2, 10)
             output = module(input_data)
         
         passed = call_count == 3
@@ -852,7 +852,7 @@ def test_backward_pre_hooks(stats):
             return grad_output
         
         module.register_full_backward_pre_hook(backward_pre_hook)
-        input_data = rm.randn(2, 10, requires_grad=True)
+        input_data = adnn.randn(2, 10, requires_grad=True)
         output = module(input_data)
         loss = output.sum()
         loss.backward()
@@ -871,11 +871,11 @@ def test_backward_pre_hooks(stats):
             return tuple(g * 2 if g is not None else None for g in grad_output)
         
         module.register_full_backward_pre_hook(backward_pre_hook_modify)
-        input_data = rm.ones(2, 10, requires_grad=True)
+        input_data = adnn.ones(2, 10, requires_grad=True)
         output = module(input_data)
         output.sum().backward()
         
-        expected_grad = rm.ones((2, 5)) @ module.weight.detach().numpy() * 2
+        expected_grad = adnn.ones((2, 5)) @ module.weight.detach().numpy() * 2
         grad_correct = tensor_allclose(input_data.grad, expected_grad)
         
         passed = hook_called and grad_correct
@@ -893,7 +893,7 @@ def test_backward_pre_hooks(stats):
             return grad_output
         
         module.register_full_backward_pre_hook(backward_pre_hook_multi)
-        input_data = rm.randn(2, 10, requires_grad=True)
+        input_data = adnn.randn(2, 10, requires_grad=True)
         out1, out2 = module(input_data)
         (out1 + out2).sum().backward()
         
@@ -911,11 +911,11 @@ def test_backward_pre_hooks(stats):
             return grad_output
         
         module.register_full_backward_pre_hook(backward_pre_hook_no_param)
-        x1 = rm.tensor([1.0, 2.0, 3.0])
-        x2 = rm.tensor([4.0, 5.0, 6.0])
+        x1 = adnn.tensor([1.0, 2.0, 3.0])
+        x2 = adnn.tensor([4.0, 5.0, 6.0])
         out = module(x1, x2)
-        out_grad = rm.tensor(out.detach().numpy(), requires_grad=True)
-        out_grad.backward(rm.ones_like(out_grad))
+        out_grad = adnn.tensor(out.detach().numpy(), requires_grad=True)
+        out_grad.backward(adnn.ones_like(out_grad))
         
         passed = not hook_called
         stats.add_result("无参数模块 + 反向预处理钩子（输入无需梯度）", passed, 
@@ -932,10 +932,10 @@ def test_backward_pre_hooks(stats):
             return grad_output
         
         module.register_full_backward_pre_hook(pre_hook_no_param_grad)
-        x1 = rm.tensor([1.0, 2.0, 3.0], requires_grad=True)
-        x2 = rm.tensor([4.0, 5.0, 6.0], requires_grad=True)
+        x1 = adnn.tensor([1.0, 2.0, 3.0], requires_grad=True)
+        x2 = adnn.tensor([4.0, 5.0, 6.0], requires_grad=True)
         out = module(x1, x2)
-        out.backward(rm.ones_like(out))
+        out.backward(adnn.ones_like(out))
         
         passed = hook_called
         stats.add_result("无参数模块 + 反向预处理钩子（输入需要梯度）", passed, 
@@ -954,7 +954,7 @@ def test_backward_pre_hooks(stats):
         module.register_full_backward_pre_hook(count_pre_hook)
         
         for i in range(3):
-            input_data = rm.randn(2, 10, requires_grad=True)
+            input_data = adnn.randn(2, 10, requires_grad=True)
             output = module(input_data)
             output.sum().backward()
         
@@ -976,14 +976,14 @@ def test_backward_pre_hooks(stats):
         
         module.register_full_backward_pre_hook(verify_pre_hook)
         
-        input_data = rm.randn(2, 10, requires_grad=True)
+        input_data = adnn.randn(2, 10, requires_grad=True)
         output = module(input_data)
         loss = output.sum()
         loss.backward()
         
         # 验证grad_output的值（对于sum()损失，grad_output应该是全1）
         grad_output_correct = (grad_output_values is not None and 
-                               tensor_allclose(grad_output_values[0], rm.ones((2, 5))))
+                               tensor_allclose(grad_output_values[0], adnn.ones((2, 5))))
         passed = hook_called and grad_output_correct
         stats.add_result("反向预处理钩子 - 验证grad_output值", passed, 
                         f"钩子调用: {hook_called}, grad_output正确: {grad_output_correct}")
@@ -1000,8 +1000,8 @@ def test_backward_pre_hooks(stats):
         
         module.register_full_backward_pre_hook(multi_input_pre_hook)
         
-        x1 = rm.ones(2, 10, requires_grad=True)
-        x2 = rm.ones(2, 10, requires_grad=True)
+        x1 = adnn.ones(2, 10, requires_grad=True)
+        x2 = adnn.ones(2, 10, requires_grad=True)
         output = module(x1, x2)
         output.sum().backward()
         
@@ -1020,7 +1020,7 @@ def test_backward_pre_hooks(stats):
             return None  # 不修改
         
         module.register_full_backward_pre_hook(pre_hook_no_modify)
-        input_data = rm.ones(2, 10, requires_grad=True)
+        input_data = adnn.ones(2, 10, requires_grad=True)
         output = module(input_data)
         output.sum().backward()
         
@@ -1043,7 +1043,7 @@ def test_backward_pre_hooks(stats):
             return modified
         
         module.register_full_backward_pre_hook(pre_hook_partial_modify)
-        input_data = rm.ones(2, 10, requires_grad=True)
+        input_data = adnn.ones(2, 10, requires_grad=True)
         out1, out2 = module(input_data)
         (out1 + out2).sum().backward()
         
@@ -1066,7 +1066,7 @@ def test_backward_pre_hooks(stats):
             return modified
         
         module.register_full_backward_pre_hook(pre_hook_all_modify)
-        input_data = rm.ones(2, 10, requires_grad=True)
+        input_data = adnn.ones(2, 10, requires_grad=True)
         out1, out2 = module(input_data)
         (out1 + out2).sum().backward()
         
@@ -1085,7 +1085,7 @@ def test_backward_pre_hooks(stats):
             return grad_output
         
         module.register_full_backward_pre_hook(pre_hook_with_param)
-        input_data = rm.ones(2, 10, requires_grad=False)
+        input_data = adnn.ones(2, 10, requires_grad=False)
         output = module(input_data)
         output.sum().backward()
         
@@ -1115,7 +1115,7 @@ def test_backward_hooks(stats):
             return grad_input
         
         module.register_full_backward_hook(backward_hook)
-        input_data = rm.randn(2, 10, requires_grad=True)
+        input_data = adnn.randn(2, 10, requires_grad=True)
         output = module(input_data)
         loss = output.sum()
         loss.backward()
@@ -1134,11 +1134,11 @@ def test_backward_hooks(stats):
             return tuple(g * 3 if g is not None else None for g in grad_input)
         
         module.register_full_backward_hook(backward_hook_modify)
-        input_data = rm.ones(2, 10, requires_grad=True)
+        input_data = adnn.ones(2, 10, requires_grad=True)
         output = module(input_data)
         output.sum().backward()
         
-        expected_grad = rm.ones((2, 5)) @ module.weight.detach().numpy() * 3
+        expected_grad = adnn.ones((2, 5)) @ module.weight.detach().numpy() * 3
         grad_correct = tensor_allclose(input_data.grad, expected_grad)
         
         passed = hook_called and grad_correct
@@ -1164,7 +1164,7 @@ def test_backward_hooks(stats):
         module.inner.register_full_backward_hook(inner_backward_hook)
         module.register_full_backward_hook(outer_backward_hook)
         
-        input_data = rm.ones(2, 10, requires_grad=True)
+        input_data = adnn.ones(2, 10, requires_grad=True)
         output = module(input_data)
         loss = output.sum()
         loss.backward()
@@ -1184,11 +1184,11 @@ def test_backward_hooks(stats):
             return grad_input
         
         module.register_full_backward_hook(backward_hook_no_param)
-        x1 = rm.tensor([1.0, 2.0, 3.0])
-        x2 = rm.tensor([4.0, 5.0, 6.0])
+        x1 = adnn.tensor([1.0, 2.0, 3.0])
+        x2 = adnn.tensor([4.0, 5.0, 6.0])
         out = module(x1, x2)
-        out_grad = rm.tensor(out.detach().numpy(), requires_grad=True)
-        out_grad.backward(rm.ones_like(out_grad))
+        out_grad = adnn.tensor(out.detach().numpy(), requires_grad=True)
+        out_grad.backward(adnn.ones_like(out_grad))
         
         passed = not hook_called
         stats.add_result("无参数模块反向钩子（输入无需梯度）", passed, 
@@ -1200,14 +1200,14 @@ def test_backward_hooks(stats):
         class Module1(Module):
             def __init__(self):
                 super().__init__()
-                self.weight = Parameter(rm.ones((5, 10)))
+                self.weight = Parameter(adnn.ones((5, 10)))
             def forward(self, x):
                 return x @ self.weight.T
         
         class Module2(Module):
             def __init__(self):
                 super().__init__()
-                self.weight = Parameter(rm.ones((3, 10)))
+                self.weight = Parameter(adnn.ones((3, 10)))
             def forward(self, x):
                 return x @ self.weight.T
         
@@ -1229,7 +1229,7 @@ def test_backward_hooks(stats):
         module1.register_full_backward_hook(hook1)
         module2.register_full_backward_hook(hook2)
         
-        x = rm.ones(2, 10, requires_grad=True)
+        x = adnn.ones(2, 10, requires_grad=True)
         out1 = module1(x)
         out2 = module2(x)
         (out1.sum() + out2.sum()).backward()
@@ -1249,11 +1249,11 @@ def test_backward_hooks(stats):
             return None
         
         module.register_full_backward_hook(backward_hook_none)
-        input_data = rm.ones(2, 10, requires_grad=True)
+        input_data = adnn.ones(2, 10, requires_grad=True)
         output = module(input_data)
         output.sum().backward()
         
-        expected_grad = rm.ones((2, 5)) @ module.weight.detach().numpy()
+        expected_grad = adnn.ones((2, 5)) @ module.weight.detach().numpy()
         grad_correct = tensor_allclose(input_data.grad, expected_grad)
         
         passed = hook_called and grad_correct
@@ -1271,10 +1271,10 @@ def test_backward_hooks(stats):
             return grad_input
         
         module.register_full_backward_hook(backward_hook_no_param_grad)
-        x1 = rm.tensor([1.0, 2.0, 3.0], requires_grad=True)
-        x2 = rm.tensor([4.0, 5.0, 6.0], requires_grad=True)
+        x1 = adnn.tensor([1.0, 2.0, 3.0], requires_grad=True)
+        x2 = adnn.tensor([4.0, 5.0, 6.0], requires_grad=True)
         out = module(x1, x2)
-        out.backward(rm.ones_like(out))
+        out.backward(adnn.ones_like(out))
         
         passed = hook_called
         stats.add_result("无参数模块反向钩子（输入需要梯度）", passed, 
@@ -1292,11 +1292,11 @@ def test_backward_hooks(stats):
         
         module.register_full_backward_hook(backward_hook_modify_grad)
         
-        input_data = rm.ones(2, 10, requires_grad=True)
+        input_data = adnn.ones(2, 10, requires_grad=True)
         output = module(input_data)
         output.sum().backward()
         
-        expected_grad = rm.ones((2, 5)) @ module.weight.detach().numpy() * 2
+        expected_grad = adnn.ones((2, 5)) @ module.weight.detach().numpy() * 2
         grad_correct = tensor_allclose(input_data.grad, expected_grad)
         passed = hook_called and grad_correct
         stats.add_result("反向钩子 - 修改输入梯度", passed, 
@@ -1315,7 +1315,7 @@ def test_backward_hooks(stats):
         module.register_full_backward_hook(backward_hook_count)
         
         for i in range(3):
-            input_data = rm.randn(2, 10, requires_grad=True)
+            input_data = adnn.randn(2, 10, requires_grad=True)
             output = module(input_data)
             loss = output.sum()
             loss.backward()
@@ -1336,8 +1336,8 @@ def test_backward_hooks(stats):
         
         module.register_full_backward_hook(backward_hook_partial)
         
-        x = rm.ones(2, 10, requires_grad=True)
-        y = rm.ones(2, 10, requires_grad=False)
+        x = adnn.ones(2, 10, requires_grad=True)
+        y = adnn.ones(2, 10, requires_grad=False)
         output = module(x, y)
         output.sum().backward()
         
@@ -1356,7 +1356,7 @@ def test_backward_hooks(stats):
             return None  # 不修改
         
         module.register_full_backward_hook(backward_hook_no_modify)
-        input_data = rm.ones(2, 10, requires_grad=True)
+        input_data = adnn.ones(2, 10, requires_grad=True)
         output = module(input_data)
         output.sum().backward()
         
@@ -1375,11 +1375,11 @@ def test_backward_hooks(stats):
             return tuple(g * 3 if g is not None else None for g in grad_input)
         
         module.register_full_backward_hook(backward_hook_modify_x3)
-        input_data = rm.ones(2, 10, requires_grad=True)
+        input_data = adnn.ones(2, 10, requires_grad=True)
         output = module(input_data)
         output.sum().backward()
         
-        expected_grad = rm.ones((2, 5)) @ module.weight.detach().numpy() * 3
+        expected_grad = adnn.ones((2, 5)) @ module.weight.detach().numpy() * 3
         grad_correct = tensor_allclose(input_data.grad, expected_grad)
         passed = hook_called and grad_correct
         stats.add_result("反向钩子 - 单输入模块 + 修改输入梯度（×3）", passed, 
@@ -1400,15 +1400,15 @@ def test_backward_hooks(stats):
             return modified
         
         module.register_full_backward_hook(backward_hook_partial_modify)
-        x = rm.ones(2, 10, requires_grad=True)
-        y = rm.ones(2, 10, requires_grad=True)
+        x = adnn.ones(2, 10, requires_grad=True)
+        y = adnn.ones(2, 10, requires_grad=True)
         output = module(x, y)
         output.sum().backward()
         
         # TwoInputModule: output = (x + y) @ weight, weight shape is (10, 5)
         # grad_input = grad_output @ weight.T = ones(2, 5) @ (10, 5).T = ones(2, 5) @ (5, 10) = ones(2, 10)
-        expected_x_grad = rm.ones((2, 5)) @ module.weight.detach().numpy().T * 2
-        expected_y_grad = rm.ones((2, 5)) @ module.weight.detach().numpy().T
+        expected_x_grad = adnn.ones((2, 5)) @ module.weight.detach().numpy().T * 2
+        expected_y_grad = adnn.ones((2, 5)) @ module.weight.detach().numpy().T
         x_grad_correct = tensor_allclose(x.grad, expected_x_grad)
         y_grad_correct = tensor_allclose(y.grad, expected_y_grad)
         passed = hook_called and grad_modified and x_grad_correct and y_grad_correct
@@ -1430,14 +1430,14 @@ def test_backward_hooks(stats):
             return modified
         
         module.register_full_backward_hook(backward_hook_all_modify)
-        x = rm.ones(2, 10, requires_grad=True)
-        y = rm.ones(2, 10, requires_grad=True)
+        x = adnn.ones(2, 10, requires_grad=True)
+        y = adnn.ones(2, 10, requires_grad=True)
         output = module(x, y)
         output.sum().backward()
         
         # TwoInputModule: output = (x + y) @ weight, weight shape is (10, 5)
         # grad_input = grad_output @ weight.T = ones(2, 5) @ (10, 5).T = ones(2, 5) @ (5, 10) = ones(2, 10)
-        expected_grad = rm.ones((2, 5)) @ module.weight.detach().numpy().T * 2
+        expected_grad = adnn.ones((2, 5)) @ module.weight.detach().numpy().T * 2
         x_grad_correct = tensor_allclose(x.grad, expected_grad)
         y_grad_correct = tensor_allclose(y.grad, expected_grad)
         passed = hook_called and grad_modified and x_grad_correct and y_grad_correct
@@ -1455,7 +1455,7 @@ def test_backward_hooks(stats):
             return grad_input
         
         module.register_full_backward_hook(backward_hook_with_param)
-        input_data = rm.ones(2, 10, requires_grad=False)
+        input_data = adnn.ones(2, 10, requires_grad=False)
         output = module(input_data)
         output.sum().backward()
         
@@ -1478,7 +1478,7 @@ def test_backward_hooks(stats):
             return grad_input
         
         module.register_full_backward_hook(backward_hook_single_input)
-        x = rm.tensor([[1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0]], requires_grad=True)
+        x = adnn.tensor([[1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0]], requires_grad=True)
         y = module(x)
         loss = y.sum()
         loss.backward()
@@ -1507,8 +1507,8 @@ def test_backward_hooks(stats):
             return grad_input
         
         module.register_full_backward_hook(backward_hook_partial_grad)
-        x = rm.ones((2, 10), requires_grad=True)
-        y = rm.ones((2, 10), requires_grad=False)
+        x = adnn.ones((2, 10), requires_grad=True)
+        y = adnn.ones((2, 10), requires_grad=False)
         output = module(x, y)
         output.sum().backward()
         
@@ -1530,8 +1530,8 @@ def test_backward_hooks(stats):
             return grad_input
         
         module.register_full_backward_hook(backward_hook_all_no_grad)
-        x = rm.ones((2, 10), requires_grad=False)
-        y = rm.ones((2, 10), requires_grad=False)
+        x = adnn.ones((2, 10), requires_grad=False)
+        y = adnn.ones((2, 10), requires_grad=False)
         output = module(x, y)
         output.sum().backward()
         
@@ -1570,7 +1570,7 @@ def test_combined_hooks(stats):
         module.register_full_backward_pre_hook(pre_hook)
         module.register_full_backward_hook(backward_hook)
         
-        input_data = rm.ones(2, 10, requires_grad=True)
+        input_data = adnn.ones(2, 10, requires_grad=True)
         output = module(input_data)
         output.sum().backward()
         
@@ -1597,12 +1597,12 @@ def test_combined_hooks(stats):
         module.register_full_backward_pre_hook(pre_hook_modify)
         module.register_full_backward_hook(backward_hook_modify)
         
-        input_data = rm.ones(2, 10, requires_grad=True)
+        input_data = adnn.ones(2, 10, requires_grad=True)
         output = module(input_data)
         output.sum().backward()
         
         # 预处理钩子×2，反向钩子×3，总共×6
-        expected_grad = rm.ones((2, 5)) @ module.weight.detach().numpy() * 6
+        expected_grad = adnn.ones((2, 5)) @ module.weight.detach().numpy() * 6
         grad_correct = tensor_allclose(input_data.grad, expected_grad)
         
         passed = pre_hook_called and backward_hook_called and grad_correct
@@ -1632,8 +1632,8 @@ def test_combined_hooks(stats):
         module.register_full_backward_pre_hook(pre_hook_identity)
         module.register_full_backward_hook(backward_hook_identity)
         
-        x1 = rm.ones(2, 10, requires_grad=True)
-        x2 = rm.ones(2, 10, requires_grad=True)
+        x1 = adnn.ones(2, 10, requires_grad=True)
+        x2 = adnn.ones(2, 10, requires_grad=True)
         out1, out2 = module(x1, x2)
         loss = out2.sum()
         loss.backward()
@@ -1664,14 +1664,14 @@ def test_combined_hooks(stats):
         module.register_full_backward_pre_hook(pre_hook_modify_out)
         module.register_full_backward_hook(backward_hook_no_modify)
         
-        input_data = rm.ones((2, 10), requires_grad=True)
+        input_data = adnn.ones((2, 10), requires_grad=True)
         output = module(input_data)
         loss = output.sum()
         loss.backward()
         
         # 验证梯度：预处理钩子x2影响反向传播
-        expected_grad = rm.full_like(input_data, 10.0)  # weight.sum() * 2 (pre-hook修改)
-        grad_correct = rm.allclose(input_data.grad, expected_grad)
+        expected_grad = adnn.full_like(input_data, 10.0)  # weight.sum() * 2 (pre-hook修改)
+        grad_correct = adnn.allclose(input_data.grad, expected_grad)
         
         passed = pre_hook_called and backward_hook_called and grad_correct
         stats.add_result("预处理修改输出梯度 + 反向钩子不修改", passed, 
@@ -1696,14 +1696,14 @@ def test_combined_hooks(stats):
         module.register_full_backward_pre_hook(pre_hook_no_modify2)
         module.register_full_backward_hook(backward_hook_modify_in)
         
-        input_data = rm.ones((2, 10), requires_grad=True)
+        input_data = adnn.ones((2, 10), requires_grad=True)
         output = module(input_data)
         loss = output.sum()
         loss.backward()
         
         # 验证梯度：反向钩子x3修改
-        expected_grad = rm.full_like(input_data, 15.0)  # weight.sum() * 3 (backward hook修改)
-        grad_correct = rm.allclose(input_data.grad, expected_grad)
+        expected_grad = adnn.full_like(input_data, 15.0)  # weight.sum() * 3 (backward hook修改)
+        grad_correct = adnn.allclose(input_data.grad, expected_grad)
         
         passed = pre_hook_called and backward_hook_called and grad_correct
         stats.add_result("预处理不修改 + 反向钩子修改输入梯度", passed, 
@@ -1728,14 +1728,14 @@ def test_combined_hooks(stats):
         module.register_full_backward_pre_hook(pre_hook_modify_out2)
         module.register_full_backward_hook(backward_hook_modify_in2)
         
-        input_data = rm.ones((2, 10), requires_grad=True)
+        input_data = adnn.ones((2, 10), requires_grad=True)
         output = module(input_data)
         loss = output.sum()
         loss.backward()
         
         # 验证梯度：预处理x2 * 反向x3 = x6
-        expected_grad = rm.full_like(input_data, 30.0)  # weight.sum() * 2 * 3
-        grad_correct = rm.allclose(input_data.grad, expected_grad)
+        expected_grad = adnn.full_like(input_data, 30.0)  # weight.sum() * 2 * 3
+        grad_correct = adnn.allclose(input_data.grad, expected_grad)
         
         passed = pre_hook_called and backward_hook_called and grad_correct
         stats.add_result("预处理修改输出梯度 + 反向钩子修改输入梯度", passed, 
@@ -1747,8 +1747,8 @@ def test_combined_hooks(stats):
         class MultiOutputBothHooksModule(Module):
             def __init__(self):
                 super().__init__()
-                self.weight1 = Parameter(rm.ones((10, 5)))
-                self.weight2 = Parameter(rm.ones((10, 5)))
+                self.weight1 = Parameter(adnn.ones((10, 5)))
+                self.weight2 = Parameter(adnn.ones((10, 5)))
             
             def forward(self, x):
                 out1 = x @ self.weight1
@@ -1772,15 +1772,15 @@ def test_combined_hooks(stats):
         module.register_full_backward_pre_hook(pre_hook_multi)
         module.register_full_backward_hook(backward_hook_multi)
         
-        input_data = rm.ones((2, 10), requires_grad=True)
+        input_data = adnn.ones((2, 10), requires_grad=True)
         out1, out2 = module(input_data)
         loss = out1.sum() + out2.sum()
         loss.backward()
         
         # 验证梯度：两个输出都参与，预处理x2 * 反向x3 = x6
         # 每个输出贡献 weight.sum() = 5，两个输出共10，再x6 = 60
-        expected_grad = rm.full_like(input_data, 60.0)
-        grad_correct = rm.allclose(input_data.grad, expected_grad)
+        expected_grad = adnn.full_like(input_data, 60.0)
+        grad_correct = adnn.allclose(input_data.grad, expected_grad)
         
         passed = pre_hook_called and backward_hook_called and grad_correct
         stats.add_result("多输出模块 + 两种钩子都修改", passed, 
@@ -1816,9 +1816,9 @@ def test_complex_scenarios(stats):
         module.register_full_backward_pre_hook(backward_pre_hook)
         module.register_full_backward_hook(backward_hook)
         
-        x1 = rm.tensor([1., 2.], requires_grad=True)
-        x2 = rm.tensor([4., 5., 6.], requires_grad=True)
-        x3 = rm.tensor([7., 8., 9., 10.], requires_grad=True)
+        x1 = adnn.tensor([1., 2.], requires_grad=True)
+        x2 = adnn.tensor([4., 5., 6.], requires_grad=True)
+        x3 = adnn.tensor([7., 8., 9., 10.], requires_grad=True)
         out1, out2, out3 = module(x1, x2, x3)
         loss = out2.sum() + out3.sum()
         loss.backward()
@@ -1841,9 +1841,9 @@ def test_complex_scenarios(stats):
         
         module.register_full_backward_hook(backward_hook_count)
         
-        x1 = rm.ones(2, 10, requires_grad=True)
-        x2 = rm.ones(2, 10, requires_grad=True)
-        x3 = rm.ones(2, 10, requires_grad=True)
+        x1 = adnn.ones(2, 10, requires_grad=True)
+        x2 = adnn.ones(2, 10, requires_grad=True)
+        x3 = adnn.ones(2, 10, requires_grad=True)
         y1 = module(x1)
         y2 = module(x2)
         y3 = module(x3)
@@ -1864,7 +1864,7 @@ def test_complex_scenarios(stats):
         
         module.register_full_backward_hook(backward_hook_cache)
         
-        input_data = rm.ones(2, 10, requires_grad=True)
+        input_data = adnn.ones(2, 10, requires_grad=True)
         output = module(input_data)
         
         cache_before = len(module._backward_hook_cache)
@@ -1913,7 +1913,7 @@ def test_complex_scenarios(stats):
         module.middle.register_full_backward_hook(middle_hook)
         module.register_full_backward_hook(outer_hook)
         
-        input_data = rm.randn(2, 10, requires_grad=True)
+        input_data = adnn.randn(2, 10, requires_grad=True)
         output = module(input_data)
         loss = output.sum()
         loss.backward()
@@ -1929,7 +1929,7 @@ def test_complex_scenarios(stats):
         class SharedWeightModule(Module):
             def __init__(self):
                 super().__init__()
-                self.weight = Parameter(rm.ones((5, 10)))
+                self.weight = Parameter(adnn.ones((5, 10)))
             
             def forward(self, x):
                 return x @ self.weight.T
@@ -1964,7 +1964,7 @@ def test_complex_scenarios(stats):
         module.shared1.register_full_backward_hook(hook1)
         module.shared2.register_full_backward_hook(hook2)
         
-        input_data = rm.randn(2, 10, requires_grad=True)
+        input_data = adnn.randn(2, 10, requires_grad=True)
         output = module(input_data)
         loss = output.sum()
         loss.backward()
@@ -1987,12 +1987,12 @@ def test_complex_scenarios(stats):
         
         module.register_full_backward_hook(backward_hook_verify_grad)
         
-        input_data = rm.ones((2, 10), requires_grad=True)
+        input_data = adnn.ones((2, 10), requires_grad=True)
         output = module(input_data)
         loss = output.sum()
         loss.backward()
         
-        expected_grad_input = rm.ones((2, 5)) @ module.weight.detach().numpy()
+        expected_grad_input = adnn.ones((2, 5)) @ module.weight.detach().numpy()
         grad_input_correct = (grad_input_values is not None and 
                              len(grad_input_values) == 1 and
                              tensor_allclose(grad_input_values[0], expected_grad_input))
@@ -2014,15 +2014,15 @@ def test_complex_scenarios(stats):
         
         module.register_full_backward_pre_hook(pre_hook_verify_grad)
         
-        input_data = rm.ones((2, 10), requires_grad=True)
+        input_data = adnn.ones((2, 10), requires_grad=True)
         out1, out2 = module(input_data)
         (out1 + out2).sum().backward()
         
         # 对于sum()损失，grad_output应该是全1
         grad_output_correct = (grad_output_values is not None and 
                               len(grad_output_values) == 2 and
-                              tensor_allclose(grad_output_values[0], rm.ones((2, 5))) and
-                              tensor_allclose(grad_output_values[1], rm.ones((2, 5))))
+                              tensor_allclose(grad_output_values[0], adnn.ones((2, 5))) and
+                              tensor_allclose(grad_output_values[1], adnn.ones((2, 5))))
         passed = hook_called and grad_output_correct
         stats.add_result("反向预处理钩子 - 验证grad_output值", passed, 
                         f"钩子调用: {hook_called}, grad_output正确: {grad_output_correct}")
@@ -2042,28 +2042,28 @@ def test_complex_scenarios(stats):
         def hook2_cascade(module, grad_output):
             nonlocal hook2_received_correct
             hook_calls.append('hook2')
-            hook2_received_correct = rm.allclose(grad_output[0], rm.full_like(grad_output[0], 2.0))
+            hook2_received_correct = adnn.allclose(grad_output[0], adnn.full_like(grad_output[0], 2.0))
             modified = tuple(g + 1 for g in grad_output)
             return modified
         
         def hook3_cascade(module, grad_output):
             nonlocal hook3_received_correct
             hook_calls.append('hook3')
-            hook3_received_correct = rm.allclose(grad_output[0], rm.full_like(grad_output[0], 3.0))
+            hook3_received_correct = adnn.allclose(grad_output[0], adnn.full_like(grad_output[0], 3.0))
             return None
         
         module.register_full_backward_pre_hook(hook1_cascade)
         module.register_full_backward_pre_hook(hook2_cascade)
         module.register_full_backward_pre_hook(hook3_cascade)
         
-        input_data = rm.ones((2, 10), requires_grad=True)
+        input_data = adnn.ones((2, 10), requires_grad=True)
         output = module(input_data)
         loss = output.sum()
         loss.backward()
         
         correct_order = hook_calls == ['hook1', 'hook2', 'hook3']
-        expected_grad = rm.full_like(input_data, 15.0)  # 5 * 3 = 15
-        grad_correct = rm.allclose(input_data.grad, expected_grad)
+        expected_grad = adnn.full_like(input_data, 15.0)  # 5 * 3 = 15
+        grad_correct = adnn.allclose(input_data.grad, expected_grad)
         
         passed = correct_order and hook2_received_correct and hook3_received_correct and grad_correct
         stats.add_result("多个反向预处理钩子级联调用", passed, 
@@ -2106,15 +2106,15 @@ def test_complex_scenarios(stats):
         module.register_full_backward_pre_hook(pre_hook3_verify)
         module.register_full_backward_hook(backward_hook_verify)
         
-        input_data = rm.ones((2, 5), requires_grad=True)
+        input_data = adnn.ones((2, 5), requires_grad=True)
         output = module(input_data)
         loss = output.sum()
         loss.backward()
         
-        pre_hook1_received_correct = rm.allclose(pre_hook1_grad, rm.ones_like(pre_hook1_grad))
-        pre_hook2_received_correct = rm.allclose(pre_hook2_grad, rm.full_like(pre_hook2_grad, 2.0))
-        pre_hook3_received_correct = rm.allclose(pre_hook3_grad, rm.full_like(pre_hook3_grad, 5.0))
-        backward_hook_received_correct = rm.allclose(backward_hook_grad, rm.full_like(backward_hook_grad, 4.0))
+        pre_hook1_received_correct = adnn.allclose(pre_hook1_grad, adnn.ones_like(pre_hook1_grad))
+        pre_hook2_received_correct = adnn.allclose(pre_hook2_grad, adnn.full_like(pre_hook2_grad, 2.0))
+        pre_hook3_received_correct = adnn.allclose(pre_hook3_grad, adnn.full_like(pre_hook3_grad, 5.0))
+        backward_hook_received_correct = adnn.allclose(backward_hook_grad, adnn.full_like(backward_hook_grad, 4.0))
         
         passed = (pre_hook1_received_correct and 
                  pre_hook2_received_correct and 
@@ -2132,8 +2132,8 @@ def test_complex_scenarios(stats):
         class MixedOutputModule(Module):
             def __init__(self):
                 super().__init__()
-                self.weight1 = Parameter(rm.ones((10, 5)))
-                self.weight2 = Parameter(rm.ones((10, 5)))
+                self.weight1 = Parameter(adnn.ones((10, 5)))
+                self.weight2 = Parameter(adnn.ones((10, 5)))
             
             def forward(self, x):
                 y1 = x @ self.weight1
@@ -2153,7 +2153,7 @@ def test_complex_scenarios(stats):
         
         module.register_full_backward_pre_hook(backward_pre_hook_mixed)
         
-        input_data = rm.ones((2, 10), requires_grad=True)
+        input_data = adnn.ones((2, 10), requires_grad=True)
         y1, y2 = module(input_data)
         y2_requires_grad = y2.requires_grad
         loss = y1.sum()
@@ -2177,10 +2177,10 @@ def test_complex_scenarios(stats):
         
         module.register_full_backward_pre_hook(backward_pre_hook_multi_out)
         
-        x1 = rm.ones((2, 10), requires_grad=True)
+        x1 = adnn.ones((2, 10), requires_grad=True)
         y1_a, y1_b = module(x1)
         
-        x2 = rm.ones((2, 10), requires_grad=True)
+        x2 = adnn.ones((2, 10), requires_grad=True)
         y2_a, y2_b = module(x2)
         
         loss = y1_a.sum() + y1_b.sum() + y2_a.sum() + y2_b.sum()
@@ -2202,7 +2202,7 @@ def test_complex_scenarios(stats):
         
         module.register_full_backward_hook(backward_hook_multi_cache)
         
-        input_data = rm.ones((2, 10), requires_grad=True)
+        input_data = adnn.ones((2, 10), requires_grad=True)
         output1 = module(input_data)
         cache_after_1st = len(module._backward_hook_cache)
         
@@ -2246,7 +2246,7 @@ def test_complex_scenarios(stats):
         
         module.register_full_backward_hook(backward_hook_multi_out_cache)
         
-        input_data = rm.ones((2, 10), requires_grad=True)
+        input_data = adnn.ones((2, 10), requires_grad=True)
         out1, out2 = module(input_data)
         cache_after_forward = len(module._backward_hook_cache)
         
@@ -2264,7 +2264,7 @@ def test_complex_scenarios(stats):
         class InnerCacheModule(Module):
             def __init__(self):
                 super().__init__()
-                self.weight = Parameter(rm.ones((5, 10)))
+                self.weight = Parameter(adnn.ones((5, 10)))
             
             def forward(self, x):
                 return x @ self.weight.T
@@ -2294,7 +2294,7 @@ def test_complex_scenarios(stats):
         outer.inner.register_full_backward_hook(inner_hook_cache)
         outer.register_full_backward_hook(outer_hook_cache)
         
-        input_data = rm.ones((2, 10), requires_grad=True)
+        input_data = adnn.ones((2, 10), requires_grad=True)
         output = outer(input_data)
         inner_cache_before = len(outer.inner._backward_hook_cache)
         outer_cache_before = len(outer._backward_hook_cache)
@@ -2332,7 +2332,7 @@ def test_complex_scenarios(stats):
         
         module.register_full_backward_hook(backward_hook_no_param_cache)
         
-        input_data = rm.ones((2, 10), requires_grad=True)
+        input_data = adnn.ones((2, 10), requires_grad=True)
         output = module(input_data)
         cache_after_forward = len(module._backward_hook_cache)
         
@@ -2355,7 +2355,7 @@ def test_complex_scenarios(stats):
         
         module.register_full_backward_pre_hook(pre_hook_raise)
         
-        x = rm.ones((2, 10), requires_grad=True)
+        x = adnn.ones((2, 10), requires_grad=True)
         out = module(x)
         loss = out.sum()
         try:
@@ -2380,7 +2380,7 @@ def test_complex_scenarios(stats):
         
         module.register_full_backward_hook(backward_hook_separate)
         
-        input_data = rm.ones((2, 10), requires_grad=True)
+        input_data = adnn.ones((2, 10), requires_grad=True)
         output1 = module(input_data)
         output2 = module(input_data)
         output3 = module(input_data)
@@ -2395,7 +2395,7 @@ def test_complex_scenarios(stats):
         loss3.backward()
         
         hook_called_correct = hook_called == 3
-        expected_grad = rm.ones((2, 5)) @ module.weight.detach().numpy() * 3
+        expected_grad = adnn.ones((2, 5)) @ module.weight.detach().numpy() * 3
         grad_correct = tensor_allclose(input_data.grad, expected_grad)
         cache_cleaned = len(module._backward_hook_cache) == 0
         
@@ -2422,10 +2422,10 @@ def test_complex_scenarios(stats):
         module.register_full_backward_pre_hook(pre_hook_partial_loss)
         module.register_full_backward_hook(backward_hook_partial_loss)
         
-        x = rm.ones((2, 10), requires_grad=True)
+        x = adnn.ones((2, 10), requires_grad=True)
         out = module(x)
         
-        mask = rm.zeros_like(out)
+        mask = adnn.zeros_like(out)
         mask[0, 0] = 1
         partial_out = out * mask
         loss = partial_out.sum()
@@ -2446,7 +2446,7 @@ def test_complex_scenarios(stats):
 def run_all_tests():
     """运行所有测试"""
     print("\n" + "="*80)
-    print(f"{Colors.BOLD}Riemann nn.Module 钩子处理测试套件（重构版）{Colors.ENDC}")
+    print(f"{Colors.BOLD}adnn nn.Module 钩子处理测试套件（重构版）{Colors.ENDC}")
     print("="*80)
     
     start_time = time.time()

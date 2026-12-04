@@ -2,8 +2,8 @@ import sys
 import time
 import numpy as np
 import unittest
-import riemann as rm
-import riemann.cuda as cuda
+import adnn
+import adnn.cuda as cuda
 
 # 检查CUDA是否可用，如果不可用则设置标志
 CUDA_AVAILABLE = cuda.is_available()
@@ -257,11 +257,11 @@ class TestCUDAUnit(unittest.TestCase):
         num_devices = cuda.device_count()
         if num_devices >= 2:
             with cuda.Device('cuda', 0):
-                tensor0 = rm.tensor([1, 2, 3])
+                tensor0 = adnn.tensor([1, 2, 3])
                 self.assertEqual(tensor0.device.index, 0)
 
             with cuda.Device('cuda', 1):
-                tensor1 = rm.tensor([4, 5, 6])
+                tensor1 = adnn.tensor([4, 5, 6])
                 self.assertEqual(tensor1.device.index, 1)
     
     def _test_context_exception_handling(self):
@@ -279,7 +279,7 @@ class TestCUDAUnit(unittest.TestCase):
     def _test_large_tensor_creation(self):
         """测试大规模张量创建（子用例）"""
         with cuda.Device('cuda:0'):
-            tensor = rm.tensor(np.random.randn(1000, 1000))
+            tensor = adnn.tensor(np.random.randn(1000, 1000))
             self.assertEqual(tensor.shape, (1000, 1000))
             self.assertEqual(tensor.device.type, 'cuda')
 
@@ -371,7 +371,7 @@ class TestCUDAUnit(unittest.TestCase):
     def _test_tensor_to_device_migration(self):
         """测试 TN 张量 to() 函数在 CPU 和 CUDA 之间的迁移（子用例）"""
         # CPU -> CUDA 迁移测试
-        cpu_tensor = rm.tensor([1.0, 2.0, 3.0], requires_grad=True)
+        cpu_tensor = adnn.tensor([1.0, 2.0, 3.0], requires_grad=True)
         cuda_tensor = cpu_tensor.to('cuda:0')
         
         self.assertEqual(cuda_tensor.shape, cpu_tensor.shape)
@@ -385,7 +385,7 @@ class TestCUDAUnit(unittest.TestCase):
         
         # CUDA -> CPU 迁移测试
         with cuda.Device('cuda:0'):
-            cuda_tensor = rm.tensor([4.0, 5.0, 6.0], requires_grad=True)
+            cuda_tensor = adnn.tensor([4.0, 5.0, 6.0], requires_grad=True)
         cpu_tensor = cuda_tensor.to('cpu')
         
         self.assertEqual(cpu_tensor.shape, cuda_tensor.shape)
@@ -398,7 +398,7 @@ class TestCUDAUnit(unittest.TestCase):
     def _test_tensor_to_grad_tracking(self):
         """测试 TN 张量 to() 迁移后的梯度跟踪功能（子用例）"""
         # 浮点张量梯度跟踪
-        cpu_tensor = rm.tensor([1.0, 2.0, 3.0], requires_grad=True)
+        cpu_tensor = adnn.tensor([1.0, 2.0, 3.0], requires_grad=True)
         cuda_tensor = cpu_tensor.to('cuda:0')
         
         result = cuda_tensor.sum()
@@ -409,66 +409,66 @@ class TestCUDAUnit(unittest.TestCase):
         
         # 复数张量梯度跟踪 - 需要显式提供梯度
         with cuda.Device('cuda:0'):
-            cuda_complex = rm.tensor([1+2j, 3+4j, 5+6j], requires_grad=True)
+            cuda_complex = adnn.tensor([1+2j, 3+4j, 5+6j], requires_grad=True)
         cpu_complex = cuda_complex.to('cpu')
         
         result = cpu_complex.sum()
-        result.backward(gradient=rm.tensor(1.0 + 0j))  # 为复数结果提供复梯度
+        result.backward(gradient=adnn.tensor(1.0 + 0j))  # 为复数结果提供复梯度
         
         self.assertIsNotNone(cuda_complex.grad)
     
     def _test_tensor_to_complex_migration(self):
         """测试复数张量的 to() 迁移功能（子用例）"""
         # 复数张量 CPU -> CUDA 迁移
-        cpu_complex = rm.tensor([1+2j, 3+4j, 5+6j], dtype=rm.complex128, requires_grad=True)
+        cpu_complex = adnn.tensor([1+2j, 3+4j, 5+6j], dtype=adnn.complex128, requires_grad=True)
         cuda_complex = cpu_complex.to('cuda:0')
         
         self.assertEqual(cuda_complex.device.type, 'cuda')
-        self.assertEqual(cuda_complex.dtype, rm.complex128)
+        self.assertEqual(cuda_complex.dtype, adnn.complex128)
         self.assertTrue(np.allclose(cpu_complex.detach().array(), cuda_complex.detach().array()))
     
     def _test_tensor_to_parameter_combinations(self):
         """测试 TN 张量 to() 函数中 device 参数和 dtype 的各种取值、各种顺序组合（子用例）"""
         # 创建初始张量
-        cpu_tensor = rm.tensor([1.0, 2.0, 3.0], dtype=rm.float32, device='cpu')
+        cpu_tensor = adnn.tensor([1.0, 2.0, 3.0], dtype=adnn.float32, device='cpu')
         
         # 测试1: 位置参数 - device在前，dtype在后
         # 1.1 device为字符串
-        result1 = cpu_tensor.to('cuda:0', rm.float64)
+        result1 = cpu_tensor.to('cuda:0', adnn.float64)
         self.assertEqual(result1.device.type, 'cuda')
         self.assertEqual(result1.device.index, 0)
-        self.assertEqual(result1.dtype, rm.float64)
+        self.assertEqual(result1.dtype, adnn.float64)
         
         # 1.2 device为整数
-        result2 = cpu_tensor.to(0, rm.int32)
+        result2 = cpu_tensor.to(0, adnn.int32)
         self.assertEqual(result2.device.type, 'cuda')
         self.assertEqual(result2.device.index, 0)
-        self.assertEqual(result2.dtype, rm.int32)
+        self.assertEqual(result2.dtype, adnn.int32)
         
         # 1.3 device为Device对象
-        result3 = cpu_tensor.to(rm.cuda.Device('cuda:0'), rm.float16)
+        result3 = cpu_tensor.to(adnn.cuda.Device('cuda:0'), adnn.float16)
         self.assertEqual(result3.device.type, 'cuda')
         self.assertEqual(result3.device.index, 0)
-        self.assertEqual(result3.dtype, rm.float16)
+        self.assertEqual(result3.dtype, adnn.float16)
         
         # 测试2: 位置参数 - dtype在前，device在后
         # 2.1 device为字符串
-        result4 = cpu_tensor.to(rm.float64, 'cuda:0')
+        result4 = cpu_tensor.to(adnn.float64, 'cuda:0')
         self.assertEqual(result4.device.type, 'cuda')
         self.assertEqual(result4.device.index, 0)
-        self.assertEqual(result4.dtype, rm.float64)
+        self.assertEqual(result4.dtype, adnn.float64)
         
         # 2.2 device为整数
-        result5 = cpu_tensor.to(rm.int32, 0)
+        result5 = cpu_tensor.to(adnn.int32, 0)
         self.assertEqual(result5.device.type, 'cuda')
         self.assertEqual(result5.device.index, 0)
-        self.assertEqual(result5.dtype, rm.int32)
+        self.assertEqual(result5.dtype, adnn.int32)
         
         # 2.3 device为Device对象
-        result6 = cpu_tensor.to(rm.float16, rm.cuda.Device('cuda:0'))
+        result6 = cpu_tensor.to(adnn.float16, adnn.cuda.Device('cuda:0'))
         self.assertEqual(result6.device.type, 'cuda')
         self.assertEqual(result6.device.index, 0)
-        self.assertEqual(result6.dtype, rm.float16)
+        self.assertEqual(result6.dtype, adnn.float16)
         
         # 测试3: 关键字参数
         # 3.1 只传device
@@ -478,40 +478,40 @@ class TestCUDAUnit(unittest.TestCase):
         self.assertEqual(result7.dtype, cpu_tensor.dtype)  # 保持原dtype
         
         # 3.2 只传dtype
-        result8 = cpu_tensor.to(dtype=rm.float64)
+        result8 = cpu_tensor.to(dtype=adnn.float64)
         self.assertEqual(result8.device, cpu_tensor.device)  # 保持原device
-        self.assertEqual(result8.dtype, rm.float64)
+        self.assertEqual(result8.dtype, adnn.float64)
         
         # 3.3 同时传device和dtype，顺序1
-        result9 = cpu_tensor.to(device='cuda:0', dtype=rm.float64)
+        result9 = cpu_tensor.to(device='cuda:0', dtype=adnn.float64)
         self.assertEqual(result9.device.type, 'cuda')
         self.assertEqual(result9.device.index, 0)
-        self.assertEqual(result9.dtype, rm.float64)
+        self.assertEqual(result9.dtype, adnn.float64)
         
         # 3.4 同时传device和dtype，顺序2
-        result10 = cpu_tensor.to(dtype=rm.float64, device='cuda:0')
+        result10 = cpu_tensor.to(dtype=adnn.float64, device='cuda:0')
         self.assertEqual(result10.device.type, 'cuda')
         self.assertEqual(result10.device.index, 0)
-        self.assertEqual(result10.dtype, rm.float64)
+        self.assertEqual(result10.dtype, adnn.float64)
         
         # 测试4: 从另一个张量复制
-        cuda_tensor = rm.tensor([4.0, 5.0, 6.0], dtype=rm.float64, device='cuda:0')
+        cuda_tensor = adnn.tensor([4.0, 5.0, 6.0], dtype=adnn.float64, device='cuda:0')
         result11 = cpu_tensor.to(cuda_tensor)
         self.assertEqual(result11.device.type, 'cuda')
         self.assertEqual(result11.device.index, 0)
-        self.assertEqual(result11.dtype, rm.float64)
+        self.assertEqual(result11.dtype, adnn.float64)
         
         # 测试5: 字符串dtype和字符串device的组合
         result12 = cpu_tensor.to('float64', 'cuda:0')
         self.assertEqual(result12.device.type, 'cuda')
         self.assertEqual(result12.device.index, 0)
-        self.assertEqual(result12.dtype, rm.float64)
+        self.assertEqual(result12.dtype, adnn.float64)
     
     def _test_tensor_cpu_function(self):
         """测试 TN 张量 cpu() 函数功能（子用例）"""
         # CUDA -> CPU 迁移测试
-        with rm.cuda.Device('cuda:0'):
-            cuda_tensor = rm.tensor([1.0, 2.0, 3.0], requires_grad=True)
+        with adnn.cuda.Device('cuda:0'):
+            cuda_tensor = adnn.tensor([1.0, 2.0, 3.0], requires_grad=True)
         
         cpu_tensor = cuda_tensor.cpu()
         
@@ -527,18 +527,18 @@ class TestCUDAUnit(unittest.TestCase):
         self.assertTrue(np.allclose(cpu_tensor2.detach().numpy(), cpu_tensor.detach().numpy()))
         
         # 复数张量 CUDA -> CPU 迁移
-        with rm.cuda.Device('cuda:0'):
-            cuda_complex = rm.tensor([1+2j, 3+4j, 5+6j], dtype=rm.complex128, requires_grad=True)
+        with adnn.cuda.Device('cuda:0'):
+            cuda_complex = adnn.tensor([1+2j, 3+4j, 5+6j], dtype=adnn.complex128, requires_grad=True)
         
         cpu_complex = cuda_complex.cpu()
         self.assertEqual(cpu_complex.device.type, 'cpu')
-        self.assertEqual(cpu_complex.dtype, rm.complex128)
+        self.assertEqual(cpu_complex.dtype, adnn.complex128)
         self.assertTrue(np.allclose(cpu_complex.detach().array(), cuda_complex.detach().array()))
     
     def _test_tensor_cuda_function(self):
         """测试 TN 张量 cuda() 函数功能及不同参数取值（子用例）"""
         # 创建CPU张量
-        cpu_tensor = rm.tensor([1.0, 2.0, 3.0], requires_grad=True)
+        cpu_tensor = adnn.tensor([1.0, 2.0, 3.0], requires_grad=True)
         
         # 测试1: 默认参数（无参数，使用当前设备）
         cuda_tensor1 = cpu_tensor.cuda()
@@ -561,7 +561,7 @@ class TestCUDAUnit(unittest.TestCase):
         self.assertTrue(np.allclose(cuda_tensor3.detach().array(), cpu_tensor.detach().array()))
         
         # 测试4: 上下文管理器中使用cuda()
-        with rm.cuda.Device('cuda:0'):
+        with adnn.cuda.Device('cuda:0'):
             cuda_tensor4 = cpu_tensor.cuda()
             self.assertEqual(cuda_tensor4.device.type, 'cuda')
             self.assertEqual(cuda_tensor4.device.index, 0)  # 应该使用上下文指定的设备
@@ -574,15 +574,15 @@ class TestCUDAUnit(unittest.TestCase):
         self.assertTrue(np.allclose(cuda_tensor5.detach().array(), cuda_tensor1.detach().array()))
         
         # 测试6: 复数张量 CPU -> CUDA 迁移
-        cpu_complex = rm.tensor([1+2j, 3+4j, 5+6j], dtype=rm.complex128, requires_grad=True)
+        cpu_complex = adnn.tensor([1+2j, 3+4j, 5+6j], dtype=adnn.complex128, requires_grad=True)
         cuda_complex = cpu_complex.cuda()
         self.assertEqual(cuda_complex.device.type, 'cuda')
-        self.assertEqual(cuda_complex.dtype, rm.complex128)
+        self.assertEqual(cuda_complex.dtype, adnn.complex128)
         self.assertTrue(np.allclose(cuda_complex.detach().array(), cpu_complex.detach().array()))
         
         # 测试7: 带有梯度的运算测试
-        with rm.cuda.Device('cuda:0'):
-            x = rm.tensor([1.0, 2.0, 3.0], requires_grad=True).cuda()
+        with adnn.cuda.Device('cuda:0'):
+            x = adnn.tensor([1.0, 2.0, 3.0], requires_grad=True).cuda()
             y = x * 2.
             z = y.sum()
             z.backward()
@@ -592,9 +592,9 @@ class TestCUDAUnit(unittest.TestCase):
             self.assertTrue(np.allclose(grad_data, [2.0, 2.0, 2.0]))
         
         # 测试8: 多设备情况下的行为（如果有多个GPU可用）
-        if rm.cuda.device_count() > 1:
+        if adnn.cuda.device_count() > 1:
             # 测试设备1
-            with rm.cuda.Device('cuda:1'):
+            with adnn.cuda.Device('cuda:1'):
                 cuda_tensor6 = cpu_tensor.cuda()
                 self.assertEqual(cuda_tensor6.device.type, 'cuda')
                 self.assertEqual(cuda_tensor6.device.index, 1)
@@ -609,7 +609,7 @@ class TestCUDAUnit(unittest.TestCase):
     def _test_tensor_to_non_blocking(self):
         """测试 TN 张量 to() 函数 non_blocking 参数的各种取值（子用例）"""
         # 创建CPU张量
-        cpu_tensor = rm.tensor([1.0, 2.0, 3.0], requires_grad=True)
+        cpu_tensor = adnn.tensor([1.0, 2.0, 3.0], requires_grad=True)
         
         # 测试1: non_blocking=False (默认，同步传输)
         cuda_tensor1 = cpu_tensor.to('cuda', non_blocking=False)
@@ -621,26 +621,26 @@ class TestCUDAUnit(unittest.TestCase):
         cuda_tensor2 = cpu_tensor.to('cuda', non_blocking=True)
         self.assertEqual(cuda_tensor2.device.type, 'cuda')
         # 异步传输后立即同步确保数据就绪
-        rm.cuda.Device('cuda:0').synchronize()
+        adnn.cuda.Device('cuda:0').synchronize()
         self.assertTrue(np.allclose(cuda_tensor2.detach().array(), cpu_tensor.detach().array()))
         
         # 测试3: 异步传输 + 数据类型转换
-        cpu_tensor_float32 = rm.tensor([1.0, 2.0, 3.0], dtype=rm.float32)
-        cuda_tensor3 = cpu_tensor_float32.to('cuda', dtype=rm.float64, non_blocking=True)
+        cpu_tensor_float32 = adnn.tensor([1.0, 2.0, 3.0], dtype=adnn.float32)
+        cuda_tensor3 = cpu_tensor_float32.to('cuda', dtype=adnn.float64, non_blocking=True)
         self.assertEqual(cuda_tensor3.device.type, 'cuda')
-        self.assertEqual(cuda_tensor3.dtype, rm.float64)
-        rm.cuda.Device('cuda:0').synchronize()
+        self.assertEqual(cuda_tensor3.dtype, adnn.float64)
+        adnn.cuda.Device('cuda:0').synchronize()
         self.assertTrue(np.allclose(cuda_tensor3.detach().array(), [1.0, 2.0, 3.0]))
         
         # 测试4: 异步传输功能验证（不严格测试性能，因为小数据量下创建Stream有开销）
         import time
-        large_cpu_tensor = rm.randn(1000, 1000)
+        large_cpu_tensor = adnn.randn(1000, 1000)
         
         # 验证异步传输能正常工作（不抛出异常，数据正确）
         async_result = large_cpu_tensor.to('cuda', non_blocking=True)
         self.assertEqual(async_result.device.type, 'cuda')
         # 同步确保数据就绪后验证数据正确性
-        rm.cuda.Device('cuda:0').synchronize()
+        adnn.cuda.Device('cuda:0').synchronize()
         self.assertTrue(np.allclose(async_result.detach().array(), large_cpu_tensor.detach().array()))
         
         # 验证同步传输也能正常工作
@@ -651,7 +651,7 @@ class TestCUDAUnit(unittest.TestCase):
     def _test_tensor_to_copy(self):
         """测试 TN 张量 to() 函数 copy 参数的各种取值（子用例）"""
         # 创建CPU张量
-        cpu_tensor = rm.tensor([1.0, 2.0, 3.0], requires_grad=True)
+        cpu_tensor = adnn.tensor([1.0, 2.0, 3.0], requires_grad=True)
         original_data_ptr = cpu_tensor.detach().numpy().ctypes.data
         
         # 测试1: copy=False (默认，设备和类型相同时返回原张量)
@@ -667,7 +667,7 @@ class TestCUDAUnit(unittest.TestCase):
         
         # 测试3: 类型转换时 copy=True (应该创建新张量)
         dtype_converted = cpu_tensor.to('float64', copy=True)
-        self.assertEqual(dtype_converted.dtype, rm.float64)
+        self.assertEqual(dtype_converted.dtype, adnn.float64)
         self.assertTrue(np.allclose(dtype_converted.detach().numpy(), cpu_tensor.detach().numpy()))
         
         # 测试4: 设备迁移时 copy 参数的行为
@@ -677,27 +677,27 @@ class TestCUDAUnit(unittest.TestCase):
         self.assertEqual(cuda_tensor.device.type, 'cuda')
         
         # 测试5: 从另一个张量复制 + copy=True
-        other = rm.randn(3, 3, dtype='float64', device='cpu')
+        other = adnn.randn(3, 3, dtype='float64', device='cpu')
         copied_from_other = cpu_tensor.to(other, copy=True)
-        self.assertEqual(copied_from_other.dtype, rm.float64)
+        self.assertEqual(copied_from_other.dtype, adnn.float64)
         self.assertIsNot(copied_from_other, cpu_tensor)
     
     def _test_tensor_to_combined_params(self):
         """测试 TN 张量 to() 函数 non_blocking 和 copy 参数组合使用（子用例）"""
         # 创建CPU张量
-        cpu_tensor = rm.tensor([1.0, 2.0, 3.0], requires_grad=True)
+        cpu_tensor = adnn.tensor([1.0, 2.0, 3.0], requires_grad=True)
         
         # 测试1: non_blocking=True, copy=False (默认copy)
         # 设备迁移，copy参数不影响（总是会创建新张量）
         cuda_tensor1 = cpu_tensor.to('cuda', non_blocking=True, copy=False)
         self.assertEqual(cuda_tensor1.device.type, 'cuda')
-        rm.cuda.Device('cuda:0').synchronize()
+        adnn.cuda.Device('cuda:0').synchronize()
         self.assertTrue(np.allclose(cuda_tensor1.detach().array(), cpu_tensor.detach().array()))
         
         # 测试2: non_blocking=True, copy=True
         cuda_tensor2 = cpu_tensor.to('cuda', non_blocking=True, copy=True)
         self.assertEqual(cuda_tensor2.device.type, 'cuda')
-        rm.cuda.Device('cuda:0').synchronize()
+        adnn.cuda.Device('cuda:0').synchronize()
         self.assertTrue(np.allclose(cuda_tensor2.detach().array(), cpu_tensor.detach().array()))
         
         # 测试3: 同设备 + copy=True + non_blocking (non_blocking在此无实际作用)
@@ -706,15 +706,15 @@ class TestCUDAUnit(unittest.TestCase):
         self.assertTrue(np.allclose(same_device_copy.detach().numpy(), cpu_tensor.detach().numpy()))
         
         # 测试4: 复杂场景 - 类型转换 + 设备迁移 + 异步 + 复制
-        complex_tensor = rm.tensor([1+2j, 3+4j], dtype=rm.complex64)
-        result = complex_tensor.to('cuda', dtype=rm.complex128, non_blocking=True, copy=True)
+        complex_tensor = adnn.tensor([1+2j, 3+4j], dtype=adnn.complex64)
+        result = complex_tensor.to('cuda', dtype=adnn.complex128, non_blocking=True, copy=True)
         self.assertEqual(result.device.type, 'cuda')
-        self.assertEqual(result.dtype, rm.complex128)
-        rm.cuda.Device('cuda:0').synchronize()
+        self.assertEqual(result.dtype, adnn.complex128)
+        adnn.cuda.Device('cuda:0').synchronize()
         self.assertTrue(np.allclose(result.detach().array(), [1+2j, 3+4j]))
         
         # 测试5: 确保梯度跟踪在参数组合下正常工作
-        grad_tensor = rm.tensor([1.0, 2.0, 3.0], requires_grad=True)
+        grad_tensor = adnn.tensor([1.0, 2.0, 3.0], requires_grad=True)
         cuda_grad = grad_tensor.to('cuda', non_blocking=False, copy=False)
         self.assertTrue(cuda_grad.requires_grad)
         # 测试反向传播
@@ -724,7 +724,7 @@ class TestCUDAUnit(unittest.TestCase):
 
     def _test_tensor_to_non_blocking_semantics(self):
         """测试 to() 的阻塞/异步语义及跨设备数据一致性（子用例）"""
-        cpu_tensor = rm.tensor(np.arange(256.0, dtype=np.float32), requires_grad=True)
+        cpu_tensor = adnn.tensor(np.arange(256.0, dtype=np.float32), requires_grad=True)
         expected = cpu_tensor.detach().numpy()
 
         # non_blocking=False（默认）：返回时拷贝已完成，可直接读取
@@ -737,21 +737,21 @@ class TestCUDAUnit(unittest.TestCase):
         self.assertTrue(np.allclose(async_tensor.detach().array(), expected))
 
         # 异步 + dtype 转换 + copy=True
-        async_cast = cpu_tensor.to('cuda:0', dtype=rm.float64, copy=True, non_blocking=True)
+        async_cast = cpu_tensor.to('cuda:0', dtype=adnn.float64, copy=True, non_blocking=True)
         cuda.Device('cuda:0').synchronize()
-        self.assertEqual(async_cast.dtype, rm.float64)
+        self.assertEqual(async_cast.dtype, adnn.float64)
         self.assertTrue(np.allclose(async_cast.detach().array(), expected))
 
         # 同设备 dtype 转换时 non_blocking 不影响结果
-        same_dev = async_cast.to('cuda:0', dtype=rm.float32, non_blocking=True)
+        same_dev = async_cast.to('cuda:0', dtype=adnn.float32, non_blocking=True)
         self.assertEqual(same_dev.device.type, 'cuda')
-        self.assertEqual(same_dev.dtype, rm.float32)
+        self.assertEqual(same_dev.dtype, adnn.float32)
         self.assertTrue(np.allclose(same_dev.detach().array(), expected))
 
         # 复数 -> 实数 + 跨设备（先取实部再传输）
-        cplx = rm.tensor([1+2j, 3+4j], dtype=rm.complex128)
-        cplx_real = cplx.to('cuda:0', dtype=rm.float64, non_blocking=False)
-        self.assertEqual(cplx_real.dtype, rm.float64)
+        cplx = adnn.tensor([1+2j, 3+4j], dtype=adnn.complex128)
+        cplx_real = cplx.to('cuda:0', dtype=adnn.float64, non_blocking=False)
+        self.assertEqual(cplx_real.dtype, adnn.float64)
         self.assertTrue(np.allclose(cplx_real.detach().array(), [1.0, 3.0]))
 
         # GPU -> CPU 恒为同步，non_blocking 不生效
@@ -765,40 +765,40 @@ class TestCUDAUnit(unittest.TestCase):
 
     def _test_tensor_to_argument_edge_cases(self):
         """测试 to() 参数解析的边界情况与错误处理（子用例）"""
-        cpu_tensor = rm.tensor([1.0, 2.0, 3.0], dtype=rm.float32)
+        cpu_tensor = adnn.tensor([1.0, 2.0, 3.0], dtype=adnn.float32)
 
         # 无参数 / None：保持原 dtype 与 device，直接返回自身
         self.assertIs(cpu_tensor.to(), cpu_tensor)
         self.assertIs(cpu_tensor.to(None), cpu_tensor)
 
         # dtype 支持字符串、Python 类型和 NumPy dtype
-        self.assertEqual(cpu_tensor.to('float64').dtype, rm.float64)
-        self.assertEqual(cpu_tensor.to(np.float64).dtype, rm.float64)
-        self.assertEqual(cpu_tensor.to(np.dtype('int32')).dtype, rm.int32)
+        self.assertEqual(cpu_tensor.to('float64').dtype, adnn.float64)
+        self.assertEqual(cpu_tensor.to(np.float64).dtype, adnn.float64)
+        self.assertEqual(cpu_tensor.to(np.dtype('int32')).dtype, adnn.int32)
 
         # device 支持整数索引和 Device 对象
         self.assertEqual(cpu_tensor.to(0).device.index, 0)
-        self.assertEqual(cpu_tensor.to(rm.cuda.Device('cuda:0')).device.index, 0)
+        self.assertEqual(cpu_tensor.to(adnn.cuda.Device('cuda:0')).device.index, 0)
 
         # 位置参数（另一个张量）优先于关键字参数
-        other = rm.tensor([1.0, 2.0], dtype=rm.float64, device='cuda:0')
-        merged = cpu_tensor.to(other, dtype=rm.int32, device='cpu')
-        self.assertEqual(merged.dtype, rm.float64)
+        other = adnn.tensor([1.0, 2.0], dtype=adnn.float64, device='cuda:0')
+        merged = cpu_tensor.to(other, dtype=adnn.int32, device='cpu')
+        self.assertEqual(merged.dtype, adnn.float64)
         self.assertEqual(merged.device.type, 'cuda')
 
         # dtype 与 device 均匹配时返回自身；copy=True 时返回内容相同的副本
-        self.assertIs(cpu_tensor.to('cpu', rm.float32), cpu_tensor)
-        copied = cpu_tensor.to('cpu', rm.float32, copy=True)
+        self.assertIs(cpu_tensor.to('cpu', adnn.float32), cpu_tensor)
+        copied = cpu_tensor.to('cpu', adnn.float32, copy=True)
         self.assertIsNot(copied, cpu_tensor)
         self.assertTrue(np.allclose(copied.detach().numpy(), cpu_tensor.detach().numpy()))
 
         # 超过两个位置参数报 TypeError
         with self.assertRaises(TypeError):
-            cpu_tensor.to('cpu', rm.float64, 'cuda:0')
+            cpu_tensor.to('cpu', adnn.float64, 'cuda:0')
 
         # type() 复用 to() 的 dtype 分支并保持设备
-        typed = cpu_tensor.type(rm.float64)
-        self.assertEqual(typed.dtype, rm.float64)
+        typed = cpu_tensor.type(adnn.float64)
+        self.assertEqual(typed.dtype, adnn.float64)
         self.assertEqual(typed.device, cpu_tensor.device)
     
     def test_tensor_creation_device_resolution(self):
@@ -937,7 +937,7 @@ class TestCUDAUnit(unittest.TestCase):
             self.assertEqual(current_default.type, 'cpu', "默认设备应已设置为 CPU")
             
             # 测试默认设备下创建的张量
-            cpu_tensor = rm.tensor([1, 2, 3])
+            cpu_tensor = adnn.tensor([1, 2, 3])
             self.assertEqual(cpu_tensor.device.type, 'cpu', "张量应创建在 CPU 上")
             
             # 设置为 CUDA
@@ -946,7 +946,7 @@ class TestCUDAUnit(unittest.TestCase):
             self.assertEqual(current_default.type, 'cuda', "默认设备应已设置为 CUDA")
             
             # 测试默认设备下创建的张量
-            cuda_tensor = rm.tensor([1, 2, 3])
+            cuda_tensor = adnn.tensor([1, 2, 3])
             self.assertEqual(cuda_tensor.device.type, 'cuda', "张量应创建在 CUDA 上")
             self.assertEqual(cuda_tensor.device.index, 0, "张量应创建在 CUDA:0 上")
         finally:
@@ -989,12 +989,12 @@ class TestCUDAUnit(unittest.TestCase):
         try:
             with cuda.Device('cuda:0'):
                 # 在 CUDA 上下文中，默认设备应该为 CUDA
-                tensor = rm.tensor([1, 2, 3])
+                tensor = adnn.tensor([1, 2, 3])
                 self.assertEqual(tensor.device.type, 'cuda', "CUDA 上下文中创建的张量应在 CUDA 上")
                 
                 # 测试上下文优先级高于默认设备设置
                 cuda.set_default_device('cpu')
-                tensor2 = rm.tensor([4, 5, 6])
+                tensor2 = adnn.tensor([4, 5, 6])
                 self.assertEqual(tensor2.device.type, 'cuda', "上下文优先级应高于默认设备设置")
         finally:
             # 恢复原始默认设备
@@ -1010,16 +1010,16 @@ class TestCUDAUnit(unittest.TestCase):
             cuda.set_default_device('cpu')
             with cuda.Device('cuda:0'):
                 self.assertEqual(str(cuda.get_default_device()), 'cuda:0')
-                t1 = rm.tensor([1, 2, 3])
+                t1 = adnn.tensor([1, 2, 3])
                 self.assertEqual(t1.device.type, 'cuda', "CUDA上下文应覆盖全局默认CPU")
             
             # 场景2: CPU上下文优先于全局默认CUDA（反向，与torch对齐）
             cuda.set_default_device('cuda:0')
             with cuda.Device('cpu'):
                 self.assertEqual(str(cuda.get_default_device()), 'cpu')
-                t2 = rm.tensor([1, 2, 3])
+                t2 = adnn.tensor([1, 2, 3])
                 self.assertEqual(t2.device.type, 'cpu', "CPU上下文应覆盖全局默认CUDA")
-                t3 = rm.zeros(3)
+                t3 = adnn.zeros(3)
                 self.assertEqual(t3.device.type, 'cpu', "上下文内无源创建函数应使用上下文设备")
             
             # 退出上下文后恢复全局默认
@@ -1069,18 +1069,18 @@ class TestCUDAUnit(unittest.TestCase):
         import cupy as cp
         
         with cuda.Device('cuda:0'):
-            src = rm.tensor([1.0, 2.0], dtype=rm.float32)
+            src = adnn.tensor([1.0, 2.0], dtype=adnn.float32)
         
         # CPU上下文内的GPU张量输入仍沿用源设备（与torch对齐）
         with cuda.Device('cpu'):
-            t1 = rm.tensor(src)
+            t1 = adnn.tensor(src)
             self.assertEqual(t1.device.type, 'cuda', "tensor(TN) 应沿用源设备，不受上下文影响")
-            t2 = rm.as_tensor(src)
+            t2 = adnn.as_tensor(src)
             self.assertEqual(t2.device.type, 'cuda', "as_tensor(TN) 应沿用源设备，不受上下文影响")
             
             # cupy数组同理
             arr = cp.array([3.0, 4.0], dtype=cp.float32)
-            t3 = rm.tensor(arr)
+            t3 = adnn.tensor(arr)
             self.assertEqual(t3.device.type, 'cuda', "tensor(cupy数组) 应沿用其所在设备，不受上下文影响")
     
     def _test_default_device_for_sourceless_data(self):
@@ -1091,16 +1091,16 @@ class TestCUDAUnit(unittest.TestCase):
             cuda.set_default_device('cuda:0')
             
             # 列表、numpy数组等无源数据走默认设备
-            t1 = rm.tensor([1, 2, 3])
+            t1 = adnn.tensor([1, 2, 3])
             self.assertEqual(t1.device.type, 'cuda', "列表数据应创建在默认设备上")
-            t2 = rm.tensor(np.array([1.0, 2.0]))
+            t2 = adnn.tensor(np.array([1.0, 2.0]))
             self.assertEqual(t2.device.type, 'cuda', "numpy数组应迁移到默认设备")
-            t3 = rm.zeros(3)
+            t3 = adnn.zeros(3)
             self.assertEqual(t3.device.type, 'cuda', "zeros应创建在默认设备上")
             
             # 上下文覆盖全局默认
             with cuda.Device('cpu'):
-                t4 = rm.tensor([1, 2, 3])
+                t4 = adnn.tensor([1, 2, 3])
                 self.assertEqual(t4.device.type, 'cpu', "上下文内的无源数据应使用上下文设备")
         finally:
             cuda.set_default_device(original_default)
@@ -1113,17 +1113,17 @@ class TestCUDAUnit(unittest.TestCase):
             cuda.set_default_device('cuda:0')
             
             # 无张量参数：使用默认设备
-            s = rm.sumall(1, 2, 3)
+            s = adnn.sumall(1, 2, 3)
             self.assertEqual(s.device.type, 'cuda', "sumall无张量参数时应使用默认设备")
             
             # 上下文覆盖默认设备
             with cuda.Device('cpu'):
-                s2 = rm.sumall(1.0, 2.0)
+                s2 = adnn.sumall(1.0, 2.0)
                 self.assertEqual(s2.device.type, 'cpu', "上下文内sumall应使用上下文设备")
             
             # 有张量参数：使用第一个张量的设备
-            t = rm.tensor([1.0, 2.0], device='cpu')
-            s3 = rm.sumall(t, 1)
+            t = adnn.tensor([1.0, 2.0], device='cpu')
+            s3 = adnn.sumall(t, 1)
             self.assertEqual(s3.device.type, 'cpu', "sumall有张量参数时应使用张量的设备")
         finally:
             cuda.set_default_device(original_default)

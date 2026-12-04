@@ -1,17 +1,17 @@
-# Riemann
+# adnn
 
-**Language**: [English](README.md) | [中文](README_zh.md)
+**Language**: [English](https://github.com/xiangfei2017/Riemann/blob/master/README.md) | [中文](https://github.com/xiangfei2017/Riemann/blob/master/README_zh.md)
 
-Riemann is a neural network programming framework similar to PyTorch. It supports automatic differentiation in tensor computations, provides components for building neural networks, and is designed for learning, education, and research related to neural networks.
+**adnn** (AD + NN) is a lightweight autodiff and neural network framework supporting forward-mode and backward-mode AD. It provides components for building neural networks, and its API is inspired by PyTorch for a familiar developer experience. The project is designed for learning, education, and research related to neural networks.
 
 
 ## Documentation and Books
 
-Riemann's detailed usage guide is available online:
+adnn's detailed usage guide is available online:
 - **English documentation**: https://riemann-en.readthedocs.io/en/latest/
 - **Chinese documentation**: https://riemann-zh.readthedocs.io/zh-cn/latest/
 
-The `books` directory contains two books, one in Chinese and one in English, that explain Riemann's design ideas and code implementation:
+The `books` directory contains two books, one in Chinese and one in English, that explain adnn's design ideas and code implementation:
 - **English**: Building a PyTorch-Like Deep Learning Framework from Scratch
 - **Chinese**：《从零开始构建一个类似PyTorch的深度学习框架》
 
@@ -47,7 +47,7 @@ The `books` directory contains two books, one in Chinese and one in English, tha
 
 ## PyTorch Interface Compatibility
 
-Riemann library is designed with a focus on compatibility with PyTorch interfaces, with consistent interfaces for functions and classes with the same names, making it easy for PyTorch users to get started:
+adnn library is designed with a focus on compatibility with PyTorch interfaces, with consistent interfaces for functions and classes with the same names, making it easy for PyTorch users to get started:
 
 - **Tensor operations**: Supports tensor operation functions and methods with the same names as PyTorch, such as `tensor()`, `grad()`, `backward()`, etc.
 - **Neural network components**: Layers, activation functions and loss functions in the `nn` module are interface-compatible with PyTorch
@@ -55,9 +55,9 @@ Riemann library is designed with a focus on compatibility with PyTorch interface
 - **Automatic differentiation mechanism**: `requires_grad` and backpropagation are similar to PyTorch; forward-mode directional derivatives (`jvp`) follow the `torch.func` style
 - **torch.func compatibility**: The top-level ``func`` module mirrors `torch.func` API — curried ``grad``, ``jacrev``/``jacfwd``, ``jvp``/``vjp``, ``linearize``, ``hessian``, ``vmap``, ``functional_call``, ``stack_module_state``
 - **Computer vision**: Datasets and transforms in the `vision` module are interface-compatible with torchvision
-- **Cross-framework interoperability**: Riemann tensors can be converted to and from NumPy arrays, CuPy arrays and other tensor frameworks such as PyTorch, or share data with them, through `r.tensor()`, `r.as_tensor()`, `r.from_dlpack()`, `TN.array()` and `TN.numpy()`, built on the `__array__`, `__cuda_array_interface__`, `__dlpack__` and `__buffer__` protocols. Conversion is zero-copy when device and dtype match
+- **Cross-framework interoperability**: adnn tensors can be converted to and from NumPy arrays, CuPy arrays and other tensor frameworks such as PyTorch, or share data with them, through `adnn.tensor()`, `adnn.as_tensor()`, `adnn.from_dlpack()`, `TN.array()` and `TN.numpy()`, built on the `__array__`, `__cuda_array_interface__`, `__dlpack__` and `__buffer__` protocols. Conversion is zero-copy when device and dtype match
 
-This design allows users familiar with PyTorch to easily migrate to the Riemann library for development work.
+This design allows users familiar with PyTorch to easily migrate to the adnn library for development work.
 
 
 ## Project Folder Structure
@@ -65,7 +65,7 @@ This design allows users familiar with PyTorch to easily migrate to the Riemann 
 ```
 Riemann/
 ├── src/
-│   └── riemann/              # Core source code
+│   └── adnn/              # Core source code
 │       ├── autograd/         # Automatic differentiation related modules
 │       ├── core/             # Core tensor subpackage (tensor definition, functional ops, dtype, grad mode, serialization)
 │       │   ├── __init__.py       # Aggregated exports of the core subpackage
@@ -101,7 +101,7 @@ Riemann/
 
 ### Code Directory
 
-The code directory `src/riemann/` is the location of Riemann library's core source code, containing all major functional modules:
+The code directory `src/adnn/` is the location of adnn library's core source code, containing all major functional modules:
 
 - **autograd/**: Implements automatic differentiation functionality, including backpropagation algorithm and gradient calculation
 - **core/**: Core tensor subpackage exposing the tensor API as a whole
@@ -119,7 +119,7 @@ The code directory `src/riemann/` is the location of Riemann library's core sour
 
 ### tests Directory
 
-The `tests/` directory contains a large number of test cases for verifying that various functions of the Riemann library work correctly:
+The `tests/` directory contains a large number of test cases for verifying that various functions of the adnn library work correctly:
 
 - Test cases are classified by module, covering various functional modules such as automatic differentiation, tensor operations, neural networks, etc.
 - Test cases can be run in batches using pytest or run individually as standalone scripts
@@ -132,11 +132,11 @@ The `docs/` directory is used to store project documentation:
 - Contains detailed API documentation
 - Provides usage guides and tutorials
 - Records project architecture and design decisions
-- Helps users and developers better understand and use the Riemann library
+- Helps users and developers better understand and use the adnn library
 
 ### examples Directory
 
-The `examples/` directory contains various example codes that demonstrate how to use different features of the Riemann library:
+The `examples/` directory contains various example codes that demonstrate how to use different features of the adnn library:
 
 - **backward_demo.py**: Backward function usage demonstration
 - **grad_demo.py**: Grad function usage demonstration
@@ -163,15 +163,15 @@ The `examples/` directory contains various example codes that demonstrate how to
 
 ## Installation
 
-Riemann is **not** published on PyPI, so `pip install riemann` will not work. Install it from source.
+adnn is **not** published on PyPI, so `pip install adnn` will not work. Install it from source.
 
-**Python Version**: Riemann requires Python >= 3.9, supports Python 3.9 ~ 3.14.
+**Python Version**: adnn requires Python >= 3.9, supports Python 3.9 ~ 3.14.
 
 ### Dependencies
 
 | Category | Packages | Notes |
 |----------|----------|-------|
-| Core | numpy>=1.20.0, pillow>=8.0.0, tqdm>=4.0.0 | Required to run Riemann |
+| Core | numpy>=1.20.0, pillow>=8.0.0, tqdm>=4.0.0 | Required to run adnn |
 | Tests | pytest>=7.0.0, torch>=2.0.0, torchvision>=0.15.0 | Only needed to run the test suite |
 | CUDA | cupy-cuda12x (default), cupy-cuda13x, cupy-cuda11x, cupy-cuda10x | Only needed for NVIDIA GPU acceleration |
 
@@ -206,9 +206,9 @@ pip install cupy-cuda12x
 
 - On a system-wide environment the OS package manager also works (e.g. `apt install python3-numpy`, `brew install numpy`); **a virtual environment can only use pip**;
 - Install torch separately with the command from the [PyTorch website](https://pytorch.org/get-started/locally/);
-- Conda users can create the env with `conda create -n riemann python=3.10`, but CuPy is still best installed via pip.
+- Conda users can create the env with `conda create -n adnn python=3.10`, but CuPy is still best installed via pip.
 
-Then finish the Riemann install with `pip install -e . --no-deps`.
+Then finish the adnn install with `pip install -e . --no-deps`.
 
 ### CUDA Dependencies and Platform Compatibility
 
@@ -233,9 +233,9 @@ CUDA support is not installed automatically; use `pip install -e .[cuda]` and ma
 After installation, you can run the following code to verify:
 
 ```python
-import riemann as r
-print("CUDA available:", r.cuda.is_available())
-print("Using device:", r.device('cuda' if r.cuda.is_available() else 'cpu'))
+import adnn
+print("CUDA available:", adnn.cuda.is_available())
+print("Using device:", adnn.device('cuda' if adnn.cuda.is_available() else 'cpu'))
 ```
 
 If CUDA is installed successfully, it will display `CUDA available: True`, otherwise it will display `CUDA available: False` and automatically use CPU mode.
@@ -270,10 +270,10 @@ chmod +x make.sh      # first-time only
 ./make.sh clean-all   # clean build artifacts
 ```
 
-### Riemann Package Module Structure
+### adnn Package Module Structure
 
 ```
-riemann                  # Main package
+adnn                  # Main package
 ├── autograd             # Automatic differentiation module
 │   └── functional       # Automatic differentiation functional interface
 ├── func                 # torch.func-style functional autodiff API
@@ -292,16 +292,16 @@ riemann                  # Main package
 
 ### Module Import Examples
 
-**Import the entire riemann module:**
+**Import the entire adnn module:**
 
 ```python
-import riemann as r
+import adnn
 
 # Use tensor creation function
-t = r.tensor([1.0, 2.0, 3.0])
+t = adnn.tensor([1.0, 2.0, 3.0])
 
 # Use automatic differentiation functionality
-x = r.tensor([1.0, 2.0], requires_grad=True)
+x = adnn.tensor([1.0, 2.0], requires_grad=True)
 y = x ** 2
 y.sum().backward()
 print(x.grad)  # Output: [2. 4.]
@@ -311,34 +311,34 @@ print(x.grad)  # Output: [2. 4.]
 
 ```python
 # Import tensor-related functionality
-from riemann import tensor, zeros, ones, randn
+from adnn import tensor, zeros, ones, randn
 
 # Import automatic differentiation functionality
-from riemann.autograd import grad, backward
-from riemann.autograd.functional import jacobian, hessian
+from adnn.autograd import grad, backward
+from adnn.autograd.functional import jacobian, hessian
 
 # Import functional autodiff API (torch.func-style, curried, supports higher-order)
-from riemann import func
-from riemann.func import grad as fgrad, jvp, vjp, linearize, jacrev, jacfwd, hessian, vmap, functional_call, stack_module_state
+from adnn import func
+from adnn.func import grad as fgrad, jvp, vjp, linearize, jacrev, jacfwd, hessian, vmap, functional_call, stack_module_state
 
 # Import linear algebra functionality
-from riemann import linalg
-from riemann.linalg import svd, det, inv
+from adnn import linalg
+from adnn.linalg import svd, det, inv
 
 # Import neural network components
-from riemann.nn import Linear, Conv2d, ReLU, CrossEntropyLoss
-from riemann.nn.functional import relu, cross_entropy
+from adnn.nn import Linear, Conv2d, ReLU, CrossEntropyLoss
+from adnn.nn.functional import relu, cross_entropy
 
 # Import optimizers
-from riemann.optim import SGD, Adam, Adagrad
+from adnn.optim import SGD, Adam, Adagrad
 
 # Import computer vision functionality
-from riemann.vision.datasets import MNIST, CIFAR10
-from riemann.vision.transforms import Compose, ToTensor, Normalize, RandomHorizontalFlip
+from adnn.vision.datasets import MNIST, CIFAR10
+from adnn.vision.transforms import Compose, ToTensor, Normalize, RandomHorizontalFlip
 
 # Import CUDA support
-from riemann import cuda
-from riemann.cuda import is_available, Device
+from adnn import cuda
+from adnn.cuda import is_available, Device
 ```
 
 ### Example 1: Derivative (Gradient) Calculation Example
@@ -349,9 +349,9 @@ from riemann.cuda import is_available, Device
 # 1. Using the grad function to directly calculate the gradient of a function with respect to input
 # 2. Using the backward method to calculate gradients through backpropagation
 
-# Import riemann library
-from riemann import tensor
-from riemann.autograd import grad
+# Import adnn library
+from adnn import tensor
+from adnn.autograd import grad
 
 # Create tensor
 t = tensor([1.0, 2.0, 3.0], requires_grad=True)
@@ -381,8 +381,8 @@ print("y's gradient:", y.grad)  # Output: y's gradient: [1. 2.]
 # This example demonstrates how to use the jacobian function to calculate the Jacobian matrix of a function with respect to input
 # The Jacobian matrix is a matrix of partial derivatives of function outputs with respect to inputs, which is very important for multi-input multi-output functions
 
-from riemann import tensor
-from riemann.autograd.functional import jacobian
+from adnn import tensor
+from adnn.autograd.functional import jacobian
 
 # Define function
 def f(x):
@@ -404,9 +404,9 @@ print("Jacobian matrix:", jacob)
 # Including model creation, loss function definition, optimizer configuration, training loop, and prediction process
 
 # Neural network training example: training a network for summing two numbers, this network model is essentially a linear regression
-from riemann import tensor
-from riemann.nn import Linear, MSELoss
-from riemann.optim import SGD
+from adnn import tensor
+from adnn.nn import Linear, MSELoss
+from adnn.optim import SGD
 
 # Create model
 model = Linear(2, 1)
@@ -444,11 +444,11 @@ print(f'Prediction result: {prediction.item()}')
 # This example demonstrates how to use a convolutional neural network (CNN) to train a CIFAR10 image classification model
 # Including model definition, data loading and preprocessing, training loop, model evaluation, and single sample inference
 
-import riemann as r
-from riemann.vision.datasets import CIFAR10
-from riemann.vision.transforms import *
-from riemann.nn import *
-from riemann.optim import SGD
+import adnn
+from adnn.vision.datasets import CIFAR10
+from adnn.vision.transforms import *
+from adnn.nn import *
+from adnn.optim import SGD
 from tqdm import tqdm
 
 # Load data
@@ -468,8 +468,8 @@ train_dataset = CIFAR10(root='data', train=True, transform=train_transform, down
 test_dataset = CIFAR10(root='data', train=False, transform=test_transform, download=True)
 
 # Reduce batch size and data volume to speed up testing
-train_loader = r.utils.DataLoader(train_dataset, batch_size=100, shuffle=True)
-test_loader = r.utils.DataLoader(test_dataset, batch_size=1, shuffle=False)
+train_loader = adnn.utils.DataLoader(train_dataset, batch_size=100, shuffle=True)
+test_loader = adnn.utils.DataLoader(test_dataset, batch_size=1, shuffle=False)
 
 # Create model, loss function, and optimizer
 model = Sequential(
@@ -514,7 +514,7 @@ total = 0
 # Use tqdm to display test progress
 test_progress_bar = tqdm(test_loader, desc="Testing")
 
-with r.no_grad():  # Disable gradient calculation
+with adnn.no_grad():  # Disable gradient calculation
     for data, target in test_progress_bar:
         # Forward propagation
         outputs = model(data)
@@ -545,18 +545,18 @@ print("CNN training and inference test completed!")
 
 ```python
 # Example 5: GPU Acceleration Example
-# This example demonstrates how to use GPU acceleration for neural network training in Riemann
+# This example demonstrates how to use GPU acceleration for neural network training in adnn
 # Including device detection and setup, model and data device migration, training and evaluation process on GPU
 
-import riemann as r
-from riemann.nn import Linear, Flatten, ReLU, Sequential, CrossEntropyLoss
-from riemann.optim import Adam
-from riemann.vision.datasets import MNIST
-from riemann.vision.transforms import Compose, ToTensor, Normalize
+import adnn
+from adnn.nn import Linear, Flatten, ReLU, Sequential, CrossEntropyLoss
+from adnn.optim import Adam
+from adnn.vision.datasets import MNIST
+from adnn.vision.transforms import Compose, ToTensor, Normalize
 from tqdm import tqdm
 
 # Check if CUDA is available
-device = r.device('cuda' if r.cuda.is_available() else 'cpu')
+device = adnn.device('cuda' if adnn.cuda.is_available() else 'cpu')
 print(f"Using device: {device}")
 
 # Load MNIST dataset
@@ -568,8 +568,8 @@ transform = Compose([
 train_dataset = MNIST(root='data', train=True, transform=transform, download=True)
 test_dataset = MNIST(root='data', train=False, transform=transform, download=True)
 
-train_loader = r.utils.DataLoader(train_dataset, batch_size=128, shuffle=True)
-test_loader = r.utils.DataLoader(test_dataset, batch_size=1, shuffle=False)
+train_loader = adnn.utils.DataLoader(train_dataset, batch_size=128, shuffle=True)
+test_loader = adnn.utils.DataLoader(test_dataset, batch_size=1, shuffle=False)
 
 # Create model and move to specified device
 model = Sequential(
@@ -613,7 +613,7 @@ model.eval()
 correct = 0
 total = 0
 
-with r.no_grad():
+with adnn.no_grad():
     test_progress_bar = tqdm(test_loader, desc="Testing")
     for data, target in test_progress_bar:
         # Move data to specified device
@@ -637,7 +637,7 @@ print(f"Test set accuracy: {test_accuracy:.2f}% ({correct}/{total})")
 
 ## Testing Method
 
-The tests directory in the Riemann project folder includes test cases that cover all functionalities, which can be run in batches using pytest or as standalone scripts.
+The tests directory in the adnn project folder includes test cases that cover all functionalities, which can be run in batches using pytest or as standalone scripts.
 
 ### Run Tests in Batches with pytest
 
@@ -654,7 +654,7 @@ pytest tests/test_008_autograd.py
 pytest tests/test_008_autograd.py::TestAutograd::test_jacobian
 
 # Run tests and generate coverage report
-pytest --cov=riemann tests/
+pytest --cov=adnn tests/
 
 # Run vision module tests
 pytest tests/test_052_vision.py

@@ -6,11 +6,11 @@ import sys, os
 # 添加项目根目录到sys.path
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..','src')))
 
-# 导入riemann模块
+# 导入adnn模块
 try:
-    import riemann as rm
+    import adnn
 except ImportError:
-    print("无法导入riemann模块，请确保项目路径设置正确")
+    print("无法导入adnn模块，请确保项目路径设置正确")
     sys.exit(1)
 
 # 尝试导入PyTorch进行比较
@@ -18,7 +18,7 @@ try:
     import torch
     TORCH_AVAILABLE = True
 except ImportError:
-    print("警告: 无法导入PyTorch，将只测试riemann的where函数")
+    print("警告: 无法导入PyTorch，将只测试adnn的where函数")
     TORCH_AVAILABLE = False
 
 # 定义颜色类用于美化输出
@@ -172,25 +172,25 @@ stats = StatisticsCollector()
 IS_RUNNING_AS_SCRIPT = False
 
 # 比较值的函数
-def compare_values(rm_result, torch_result, atol=1e-6, rtol=1e-6):
-    """比较Riemann和PyTorch的值是否接近，同时检查形状是否一致"""
+def compare_values(adnn_result, torch_result, atol=1e-6, rtol=1e-6):
+    """比较adnn和PyTorch的值是否接近，同时检查形状是否一致"""
     # 处理None值的情况
     if not TORCH_AVAILABLE:
-        # 如果没有PyTorch，只检查riemann结果是否存在
-        return rm_result is not None
+        # 如果没有PyTorch，只检查adnn结果是否存在
+        return adnn_result is not None
     
-    if rm_result is None and torch_result is None:
+    if adnn_result is None and torch_result is None:
         return True
-    if rm_result is None or torch_result is None:
+    if adnn_result is None or torch_result is None:
         return False
     
     # 处理嵌套元组/列表的情况（用于返回索引的情况）
-    if isinstance(rm_result, (list, tuple)) and isinstance(torch_result, (list, tuple)):
-        if len(rm_result) != len(torch_result):
+    if isinstance(adnn_result, (list, tuple)) and isinstance(torch_result, (list, tuple)):
+        if len(adnn_result) != len(torch_result):
             return False
         
         all_passed = True
-        for i, (r, t) in enumerate(zip(rm_result, torch_result)):
+        for i, (r, t) in enumerate(zip(adnn_result, torch_result)):
             if not compare_values(r, t, atol, rtol):
                 all_passed = False
                 break
@@ -198,17 +198,17 @@ def compare_values(rm_result, torch_result, atol=1e-6, rtol=1e-6):
         return all_passed
     
     # 检查形状是否一致
-    if rm_result.shape != torch_result.shape:
+    if adnn_result.shape != torch_result.shape:
         return False
     
     # 转换为numpy数组进行比较
-    rm_data = rm_result.numpy()
+    adnn_data = adnn_result.numpy()
     torch_data = torch_result.numpy()
     
     # 处理形状不匹配的情况
     try:
         # 增加容差参数
-        np.testing.assert_allclose(rm_data, torch_data, rtol=rtol, atol=atol)
+        np.testing.assert_allclose(adnn_data, torch_data, rtol=rtol, atol=atol)
         return True
     except AssertionError:
         return False
@@ -244,9 +244,9 @@ class TestWhereFunctions(unittest.TestCase):
             # 创建条件（寻找大于5的元素）
             condition = data > 5
             
-            # 使用riemann
-            rm_condition = rm.tensor(condition)
-            rm_result = rm.where(rm_condition)
+            # 使用adnn
+            adnn_condition = adnn.tensor(condition)
+            adnn_result = adnn.where(adnn_condition)
             
             # 使用PyTorch
             if TORCH_AVAILABLE:
@@ -256,7 +256,7 @@ class TestWhereFunctions(unittest.TestCase):
                 t_result = None
             
             # 比较结果
-            passed = compare_values(rm_result, t_result)
+            passed = compare_values(adnn_result, t_result)
             
             time_taken = time.time() - start_time
             
@@ -287,11 +287,11 @@ class TestWhereFunctions(unittest.TestCase):
             x_data = np.array([[1, 2], [3, 4]])
             y_data = np.array([[5, 6], [7, 8]])
             
-            # 使用riemann
-            rm_cond = rm.tensor(cond_data)
-            rm_x = rm.tensor(x_data)
-            rm_y = rm.tensor(y_data)
-            rm_result = rm.where(rm_cond, rm_x, rm_y)
+            # 使用adnn
+            adnn_cond = adnn.tensor(cond_data)
+            adnn_x = adnn.tensor(x_data)
+            adnn_y = adnn.tensor(y_data)
+            adnn_result = adnn.where(adnn_cond, adnn_x, adnn_y)
             
             # 使用PyTorch
             if TORCH_AVAILABLE:
@@ -303,7 +303,7 @@ class TestWhereFunctions(unittest.TestCase):
                 t_result = None
             
             # 比较结果
-            passed = compare_values(rm_result, t_result)
+            passed = compare_values(adnn_result, t_result)
             
             time_taken = time.time() - start_time
             
@@ -332,11 +332,11 @@ class TestWhereFunctions(unittest.TestCase):
             x_data = np.array([[1, 2, 3], [4, 5, 6]])
             y_data = np.array([[7, 8, 9], [10, 11, 12]])
             
-            # 使用riemann
-            rm_cond = rm.tensor(cond_data)
-            rm_x = rm.tensor(x_data)
-            rm_y = rm.tensor(y_data)
-            rm_result = rm.where(rm_cond, rm_x, rm_y)
+            # 使用adnn
+            adnn_cond = adnn.tensor(cond_data)
+            adnn_x = adnn.tensor(x_data)
+            adnn_y = adnn.tensor(y_data)
+            adnn_result = adnn.where(adnn_cond, adnn_x, adnn_y)
             
             # 使用PyTorch
             if TORCH_AVAILABLE:
@@ -348,7 +348,7 @@ class TestWhereFunctions(unittest.TestCase):
                 t_result = None
             
             # 比较结果
-            passed = compare_values(rm_result, t_result)
+            passed = compare_values(adnn_result, t_result)
             
             time_taken = time.time() - start_time
             
@@ -377,14 +377,14 @@ class TestWhereFunctions(unittest.TestCase):
             # 创建测试数据 - x或y为标量
             cond_data = np.array([[True, False], [False, True]])
             
-            # 使用riemann
-            rm_cond = rm.tensor(cond_data)
+            # 使用adnn
+            adnn_cond = adnn.tensor(cond_data)
             
             # 测试x为标量
-            rm_result_scalar_x = rm.where(rm_cond, 10.0, rm.tensor([[1.0, 2.0], [3.0, 4.0]]))
+            adnn_result_scalar_x = adnn.where(adnn_cond, 10.0, adnn.tensor([[1.0, 2.0], [3.0, 4.0]]))
             
             # 测试y为标量
-            rm_result_scalar_y = rm.where(rm_cond, rm.tensor([[1.0, 2.0], [3.0, 4.0]]), 20.0)
+            adnn_result_scalar_y = adnn.where(adnn_cond, adnn.tensor([[1.0, 2.0], [3.0, 4.0]]), 20.0)
             
             # 使用PyTorch
             if TORCH_AVAILABLE:
@@ -396,18 +396,18 @@ class TestWhereFunctions(unittest.TestCase):
                 t_result_scalar_y = None
             
             # 比较结果
-            passed_x = compare_values(rm_result_scalar_x, t_result_scalar_x)
-            passed_y = compare_values(rm_result_scalar_y, t_result_scalar_y)
+            passed_x = compare_values(adnn_result_scalar_x, t_result_scalar_x)
+            passed_y = compare_values(adnn_result_scalar_y, t_result_scalar_y)
             passed_forward = passed_x and passed_y
             
             # 梯度测试
             passed_grad = True
             if TORCH_AVAILABLE:
                 # 测试x为标量的梯度
-                rm_y_grad_x = rm.tensor([[1.0, 2.0], [3.0, 4.0]], requires_grad=True)
-                rm_result_grad_x = rm.where(rm_cond, 10.0, rm_y_grad_x)
-                rm_sum_x = rm.sum(rm_result_grad_x)
-                rm_sum_x.backward()
+                adnn_y_grad_x = adnn.tensor([[1.0, 2.0], [3.0, 4.0]], requires_grad=True)
+                adnn_result_grad_x = adnn.where(adnn_cond, 10.0, adnn_y_grad_x)
+                adnn_sum_x = adnn.sum(adnn_result_grad_x)
+                adnn_sum_x.backward()
                 
                 t_y_grad_x = torch.tensor([[1.0, 2.0], [3.0, 4.0]], requires_grad=True)
                 t_result_grad_x = torch.where(t_cond, 10.0, t_y_grad_x)
@@ -415,10 +415,10 @@ class TestWhereFunctions(unittest.TestCase):
                 t_sum_x.backward()
                 
                 # 测试y为标量的梯度
-                rm_x_grad_y = rm.tensor([[1.0, 2.0], [3.0, 4.0]], requires_grad=True)
-                rm_result_grad_y = rm.where(rm_cond, rm_x_grad_y, 20.0)
-                rm_sum_y = rm.sum(rm_result_grad_y)
-                rm_sum_y.backward()
+                adnn_x_grad_y = adnn.tensor([[1.0, 2.0], [3.0, 4.0]], requires_grad=True)
+                adnn_result_grad_y = adnn.where(adnn_cond, adnn_x_grad_y, 20.0)
+                adnn_sum_y = adnn.sum(adnn_result_grad_y)
+                adnn_sum_y.backward()
                 
                 t_x_grad_y = torch.tensor([[1.0, 2.0], [3.0, 4.0]], requires_grad=True)
                 t_result_grad_y = torch.where(t_cond, t_x_grad_y, 20.0)
@@ -426,8 +426,8 @@ class TestWhereFunctions(unittest.TestCase):
                 t_sum_y.backward()
                 
                 # 比较梯度
-                passed_y_grad_x = compare_values(rm_y_grad_x.grad, t_y_grad_x.grad)
-                passed_x_grad_y = compare_values(rm_x_grad_y.grad, t_x_grad_y.grad)
+                passed_y_grad_x = compare_values(adnn_y_grad_x.grad, t_y_grad_x.grad)
+                passed_x_grad_y = compare_values(adnn_x_grad_y.grad, t_x_grad_y.grad)
                 passed_grad = passed_y_grad_x and passed_x_grad_y
             
             passed = passed_forward and passed_grad
@@ -461,15 +461,15 @@ class TestWhereFunctions(unittest.TestCase):
             cond_data = np.array([[True, False], [False, True]])
             
             # 基础测试：x和y都是2D张量
-            # 使用riemann
-            rm_cond = rm.tensor(cond_data)
-            rm_x = rm.tensor([[1.0, 2.0], [3.0, 4.0]], requires_grad=True)
-            rm_y = rm.tensor([[5.0, 6.0], [7.0, 8.0]], requires_grad=True)
-            rm_result = rm.where(rm_cond, rm_x, rm_y)
+            # 使用adnn
+            adnn_cond = adnn.tensor(cond_data)
+            adnn_x = adnn.tensor([[1.0, 2.0], [3.0, 4.0]], requires_grad=True)
+            adnn_y = adnn.tensor([[5.0, 6.0], [7.0, 8.0]], requires_grad=True)
+            adnn_result = adnn.where(adnn_cond, adnn_x, adnn_y)
             
             # 计算梯度
-            rm_sum = rm.sum(rm_result)
-            rm_sum.backward()
+            adnn_sum = adnn.sum(adnn_result)
+            adnn_sum.backward()
             
             # 使用PyTorch
             if TORCH_AVAILABLE:
@@ -486,18 +486,18 @@ class TestWhereFunctions(unittest.TestCase):
                 t_y = None
             
             # 比较梯度
-            passed_x_grad = compare_values(rm_x.grad, t_x.grad if t_x is not None else None)
-            passed_y_grad = compare_values(rm_y.grad, t_y.grad if t_y is not None else None)
+            passed_x_grad = compare_values(adnn_x.grad, t_x.grad if t_x is not None else None)
+            passed_y_grad = compare_values(adnn_y.grad, t_y.grad if t_y is not None else None)
             
             # 新增测试：x是0D张量，y是2D张量
             passed_x_0d_grad = True
             if TORCH_AVAILABLE:
-                # Riemann测试
-                rm_x_0d = rm.tensor(10.0, requires_grad=True)  # 0D张量
-                rm_y_2d = rm.tensor([[5.0, 6.0], [7.0, 8.0]], requires_grad=True)
-                rm_result_0d = rm.where(rm_cond, rm_x_0d, rm_y_2d)
-                rm_sum_0d = rm.sum(rm_result_0d)
-                rm_sum_0d.backward()
+                # adnn测试
+                adnn_x_0d = adnn.tensor(10.0, requires_grad=True)  # 0D张量
+                adnn_y_2d = adnn.tensor([[5.0, 6.0], [7.0, 8.0]], requires_grad=True)
+                adnn_result_0d = adnn.where(adnn_cond, adnn_x_0d, adnn_y_2d)
+                adnn_sum_0d = adnn.sum(adnn_result_0d)
+                adnn_sum_0d.backward()
                 
                 # PyTorch测试
                 t_x_0d = torch.tensor(10.0, requires_grad=True)  # 0D张量
@@ -507,19 +507,19 @@ class TestWhereFunctions(unittest.TestCase):
                 t_sum_0d.backward()
                 
                 # 比较梯度
-                passed_x_0d_grad = compare_values(rm_x_0d.grad, t_x_0d.grad)
-                passed_y_2d_grad = compare_values(rm_y_2d.grad, t_y_2d.grad)
+                passed_x_0d_grad = compare_values(adnn_x_0d.grad, t_x_0d.grad)
+                passed_y_2d_grad = compare_values(adnn_y_2d.grad, t_y_2d.grad)
                 passed_x_0d_grad = passed_x_0d_grad and passed_y_2d_grad
             
             # 新增测试：y是0D张量，x是2D张量
             passed_y_0d_grad = True
             if TORCH_AVAILABLE:
-                # Riemann测试
-                rm_x_2d = rm.tensor([[1.0, 2.0], [3.0, 4.0]], requires_grad=True)
-                rm_y_0d = rm.tensor(20.0, requires_grad=True)  # 0D张量
-                rm_result_0d_y = rm.where(rm_cond, rm_x_2d, rm_y_0d)
-                rm_sum_0d_y = rm.sum(rm_result_0d_y)
-                rm_sum_0d_y.backward()
+                # adnn测试
+                adnn_x_2d = adnn.tensor([[1.0, 2.0], [3.0, 4.0]], requires_grad=True)
+                adnn_y_0d = adnn.tensor(20.0, requires_grad=True)  # 0D张量
+                adnn_result_0d_y = adnn.where(adnn_cond, adnn_x_2d, adnn_y_0d)
+                adnn_sum_0d_y = adnn.sum(adnn_result_0d_y)
+                adnn_sum_0d_y.backward()
                 
                 # PyTorch测试
                 t_x_2d = torch.tensor([[1.0, 2.0], [3.0, 4.0]], requires_grad=True)
@@ -529,18 +529,18 @@ class TestWhereFunctions(unittest.TestCase):
                 t_sum_0d_y.backward()
                 
                 # 比较梯度
-                passed_x_2d_grad = compare_values(rm_x_2d.grad, t_x_2d.grad)
-                passed_y_0d_grad = compare_values(rm_y_0d.grad, t_y_0d.grad)
+                passed_x_2d_grad = compare_values(adnn_x_2d.grad, t_x_2d.grad)
+                passed_y_0d_grad = compare_values(adnn_y_0d.grad, t_y_0d.grad)
                 passed_y_0d_grad = passed_x_2d_grad and passed_y_0d_grad
             
             # 新增测试：x是标量，y是2D张量
             passed_x_scalar_grad = True
             if TORCH_AVAILABLE:
-                # Riemann测试
-                rm_y_scalar = rm.tensor([[5.0, 6.0], [7.0, 8.0]], requires_grad=True)
-                rm_result_scalar = rm.where(rm_cond, 10.0, rm_y_scalar)  # 标量
-                rm_sum_scalar = rm.sum(rm_result_scalar)
-                rm_sum_scalar.backward()
+                # adnn测试
+                adnn_y_scalar = adnn.tensor([[5.0, 6.0], [7.0, 8.0]], requires_grad=True)
+                adnn_result_scalar = adnn.where(adnn_cond, 10.0, adnn_y_scalar)  # 标量
+                adnn_sum_scalar = adnn.sum(adnn_result_scalar)
+                adnn_sum_scalar.backward()
                 
                 # PyTorch测试
                 t_y_scalar = torch.tensor([[5.0, 6.0], [7.0, 8.0]], requires_grad=True)
@@ -549,16 +549,16 @@ class TestWhereFunctions(unittest.TestCase):
                 t_sum_scalar.backward()
                 
                 # 比较梯度
-                passed_x_scalar_grad = compare_values(rm_y_scalar.grad, t_y_scalar.grad)
+                passed_x_scalar_grad = compare_values(adnn_y_scalar.grad, t_y_scalar.grad)
             
             # 新增测试：y是标量，x是2D张量
             passed_y_scalar_grad = True
             if TORCH_AVAILABLE:
-                # Riemann测试
-                rm_x_scalar = rm.tensor([[1.0, 2.0], [3.0, 4.0]], requires_grad=True)
-                rm_result_scalar_y = rm.where(rm_cond, rm_x_scalar, 20.0)  # 标量
-                rm_sum_scalar_y = rm.sum(rm_result_scalar_y)
-                rm_sum_scalar_y.backward()
+                # adnn测试
+                adnn_x_scalar = adnn.tensor([[1.0, 2.0], [3.0, 4.0]], requires_grad=True)
+                adnn_result_scalar_y = adnn.where(adnn_cond, adnn_x_scalar, 20.0)  # 标量
+                adnn_sum_scalar_y = adnn.sum(adnn_result_scalar_y)
+                adnn_sum_scalar_y.backward()
                 
                 # PyTorch测试
                 t_x_scalar = torch.tensor([[1.0, 2.0], [3.0, 4.0]], requires_grad=True)
@@ -567,17 +567,17 @@ class TestWhereFunctions(unittest.TestCase):
                 t_sum_scalar_y.backward()
                 
                 # 比较梯度
-                passed_y_scalar_grad = compare_values(rm_x_scalar.grad, t_x_scalar.grad)
+                passed_y_scalar_grad = compare_values(adnn_x_scalar.grad, t_x_scalar.grad)
             
             # 新增测试：x是多维但只有1个元素的张量 (形状为 (1,))
             passed_x_1d_1elem_grad = True
             if TORCH_AVAILABLE:
-                # Riemann测试
-                rm_x_1d_1elem = rm.tensor([10.0], requires_grad=True)  # 形状为 (1,)
-                rm_y_2d = rm.tensor([[5.0, 6.0], [7.0, 8.0]], requires_grad=True)
-                rm_result_1d_1elem = rm.where(rm_cond, rm_x_1d_1elem, rm_y_2d)
-                rm_sum_1d_1elem = rm.sum(rm_result_1d_1elem)
-                rm_sum_1d_1elem.backward()
+                # adnn测试
+                adnn_x_1d_1elem = adnn.tensor([10.0], requires_grad=True)  # 形状为 (1,)
+                adnn_y_2d = adnn.tensor([[5.0, 6.0], [7.0, 8.0]], requires_grad=True)
+                adnn_result_1d_1elem = adnn.where(adnn_cond, adnn_x_1d_1elem, adnn_y_2d)
+                adnn_sum_1d_1elem = adnn.sum(adnn_result_1d_1elem)
+                adnn_sum_1d_1elem.backward()
                 
                 # PyTorch测试
                 t_x_1d_1elem = torch.tensor([10.0], requires_grad=True)  # 形状为 (1,)
@@ -587,19 +587,19 @@ class TestWhereFunctions(unittest.TestCase):
                 t_sum_1d_1elem.backward()
                 
                 # 比较梯度
-                passed_x_1d_1elem_grad = compare_values(rm_x_1d_1elem.grad, t_x_1d_1elem.grad)
-                passed_y_2d_grad = compare_values(rm_y_2d.grad, t_y_2d.grad)
+                passed_x_1d_1elem_grad = compare_values(adnn_x_1d_1elem.grad, t_x_1d_1elem.grad)
+                passed_y_2d_grad = compare_values(adnn_y_2d.grad, t_y_2d.grad)
                 passed_x_1d_1elem_grad = passed_x_1d_1elem_grad and passed_y_2d_grad
             
             # 新增测试：y是多维但只有1个元素的张量 (形状为 (1, 1))
             passed_y_2d_1elem_grad = True
             if TORCH_AVAILABLE:
-                # Riemann测试
-                rm_x_2d = rm.tensor([[1.0, 2.0], [3.0, 4.0]], requires_grad=True)
-                rm_y_2d_1elem = rm.tensor([[20.0]], requires_grad=True)  # 形状为 (1, 1)
-                rm_result_2d_1elem = rm.where(rm_cond, rm_x_2d, rm_y_2d_1elem)
-                rm_sum_2d_1elem = rm.sum(rm_result_2d_1elem)
-                rm_sum_2d_1elem.backward()
+                # adnn测试
+                adnn_x_2d = adnn.tensor([[1.0, 2.0], [3.0, 4.0]], requires_grad=True)
+                adnn_y_2d_1elem = adnn.tensor([[20.0]], requires_grad=True)  # 形状为 (1, 1)
+                adnn_result_2d_1elem = adnn.where(adnn_cond, adnn_x_2d, adnn_y_2d_1elem)
+                adnn_sum_2d_1elem = adnn.sum(adnn_result_2d_1elem)
+                adnn_sum_2d_1elem.backward()
                 
                 # PyTorch测试
                 t_x_2d = torch.tensor([[1.0, 2.0], [3.0, 4.0]], requires_grad=True)
@@ -609,8 +609,8 @@ class TestWhereFunctions(unittest.TestCase):
                 t_sum_2d_1elem.backward()
                 
                 # 比较梯度
-                passed_x_2d_grad = compare_values(rm_x_2d.grad, t_x_2d.grad)
-                passed_y_2d_1elem_grad = compare_values(rm_y_2d_1elem.grad, t_y_2d_1elem.grad)
+                passed_x_2d_grad = compare_values(adnn_x_2d.grad, t_x_2d.grad)
+                passed_y_2d_1elem_grad = compare_values(adnn_y_2d_1elem.grad, t_y_2d_1elem.grad)
                 passed_y_2d_1elem_grad = passed_x_2d_grad and passed_y_2d_1elem_grad
             
             passed = passed_x_grad and passed_y_grad and passed_x_0d_grad and passed_y_0d_grad and passed_x_scalar_grad and passed_y_scalar_grad and passed_x_1d_1elem_grad and passed_y_2d_1elem_grad
@@ -657,11 +657,11 @@ class TestWhereFunctions(unittest.TestCase):
             x_2d = np.ones((3, 4)) * 10.0
             y_2d = np.ones((3, 4)) * 20.0
             
-            # 使用riemann
-            rm_cond_3d = rm.tensor(cond_3d)
-            rm_x_2d = rm.tensor(x_2d)
-            rm_y_2d = rm.tensor(y_2d)
-            rm_result_3d = rm.where(rm_cond_3d, rm_x_2d, rm_y_2d)
+            # 使用adnn
+            adnn_cond_3d = adnn.tensor(cond_3d)
+            adnn_x_2d = adnn.tensor(x_2d)
+            adnn_y_2d = adnn.tensor(y_2d)
+            adnn_result_3d = adnn.where(adnn_cond_3d, adnn_x_2d, adnn_y_2d)
             
             # 使用PyTorch
             if TORCH_AVAILABLE:
@@ -673,7 +673,7 @@ class TestWhereFunctions(unittest.TestCase):
                 t_result_3d = None
             
             # 比较结果
-            passed = compare_values(rm_result_3d, t_result_3d)
+            passed = compare_values(adnn_result_3d, t_result_3d)
             
             time_taken = time.time() - start_time
             
@@ -682,7 +682,7 @@ class TestWhereFunctions(unittest.TestCase):
                 status = "通过" if passed else "失败"
                 print(f"测试用例: {case_name} - {Colors.OKGREEN if passed else Colors.FAIL}{status}{Colors.ENDC} ({time_taken:.4f}秒)")
                 if passed:
-                    print(f"  结果形状: {rm_result_3d.shape}")
+                    print(f"  结果形状: {adnn_result_3d.shape}")
             
             # 断言确保测试通过
             self.assertTrue(passed, f"不同形状输入测试失败: {case_name}")
@@ -709,10 +709,10 @@ class TestWhereFunctions(unittest.TestCase):
             x_empty = np.array([])
             y_empty = np.array([])
             
-            rm_cond_empty = rm.tensor(cond_empty)
-            rm_x_empty = rm.tensor(x_empty)
-            rm_y_empty = rm.tensor(y_empty)
-            rm_result_empty = rm.where(rm_cond_empty, rm_x_empty, rm_y_empty)
+            adnn_cond_empty = adnn.tensor(cond_empty)
+            adnn_x_empty = adnn.tensor(x_empty)
+            adnn_y_empty = adnn.tensor(y_empty)
+            adnn_result_empty = adnn.where(adnn_cond_empty, adnn_x_empty, adnn_y_empty)
             
             if TORCH_AVAILABLE:
                 t_cond_empty = torch.tensor(cond_empty)
@@ -722,18 +722,18 @@ class TestWhereFunctions(unittest.TestCase):
             else:
                 t_result_empty = None
             
-            passed_empty = compare_values(rm_result_empty, t_result_empty)
+            passed_empty = compare_values(adnn_result_empty, t_result_empty)
             passed_cases.append(passed_empty)
             
             # 空张量梯度测试
             grad_passed_empty = True
             if TORCH_AVAILABLE:
                 try:
-                    rm_x_grad_empty = rm.tensor(x_empty, requires_grad=True)
-                    rm_y_grad_empty = rm.tensor(y_empty, requires_grad=True)
-                    rm_result_grad_empty = rm.where(rm_cond_empty, rm_x_grad_empty, rm_y_grad_empty)
-                    rm_sum_empty = rm.sum(rm_result_grad_empty)
-                    rm_sum_empty.backward()
+                    adnn_x_grad_empty = adnn.tensor(x_empty, requires_grad=True)
+                    adnn_y_grad_empty = adnn.tensor(y_empty, requires_grad=True)
+                    adnn_result_grad_empty = adnn.where(adnn_cond_empty, adnn_x_grad_empty, adnn_y_grad_empty)
+                    adnn_sum_empty = adnn.sum(adnn_result_grad_empty)
+                    adnn_sum_empty.backward()
                     
                     t_x_grad_empty = torch.tensor(x_empty, requires_grad=True)
                     t_y_grad_empty = torch.tensor(y_empty, requires_grad=True)
@@ -741,8 +741,8 @@ class TestWhereFunctions(unittest.TestCase):
                     t_sum_empty = torch.sum(t_result_grad_empty)
                     t_sum_empty.backward()
                     
-                    grad_passed_empty = compare_values(rm_x_grad_empty.grad, t_x_grad_empty.grad) and \
-                                      compare_values(rm_y_grad_empty.grad, t_y_grad_empty.grad)
+                    grad_passed_empty = compare_values(adnn_x_grad_empty.grad, t_x_grad_empty.grad) and \
+                                      compare_values(adnn_y_grad_empty.grad, t_y_grad_empty.grad)
                 except Exception:
                     # 空张量可能会有特殊处理，捕获异常
                     grad_passed_empty = True
@@ -753,10 +753,10 @@ class TestWhereFunctions(unittest.TestCase):
             x_all_true = np.ones((2, 2)) * 5.0
             y_all_true = np.ones((2, 2)) * 10.0
             
-            rm_cond_all_true = rm.tensor(cond_all_true)
-            rm_x_all_true = rm.tensor(x_all_true)
-            rm_y_all_true = rm.tensor(y_all_true)
-            rm_result_all_true = rm.where(rm_cond_all_true, rm_x_all_true, rm_y_all_true)
+            adnn_cond_all_true = adnn.tensor(cond_all_true)
+            adnn_x_all_true = adnn.tensor(x_all_true)
+            adnn_y_all_true = adnn.tensor(y_all_true)
+            adnn_result_all_true = adnn.where(adnn_cond_all_true, adnn_x_all_true, adnn_y_all_true)
             
             if TORCH_AVAILABLE:
                 t_cond_all_true = torch.tensor(cond_all_true)
@@ -766,17 +766,17 @@ class TestWhereFunctions(unittest.TestCase):
             else:
                 t_result_all_true = None
             
-            passed_all_true = compare_values(rm_result_all_true, t_result_all_true)
+            passed_all_true = compare_values(adnn_result_all_true, t_result_all_true)
             passed_cases.append(passed_all_true)
             
             # 全True条件梯度测试
             grad_passed_all_true = True
             if TORCH_AVAILABLE:
-                rm_x_grad_all_true = rm.tensor(x_all_true, requires_grad=True)
-                rm_y_grad_all_true = rm.tensor(y_all_true, requires_grad=True)
-                rm_result_grad_all_true = rm.where(rm_cond_all_true, rm_x_grad_all_true, rm_y_grad_all_true)
-                rm_sum_all_true = rm.sum(rm_result_grad_all_true)
-                rm_sum_all_true.backward()
+                adnn_x_grad_all_true = adnn.tensor(x_all_true, requires_grad=True)
+                adnn_y_grad_all_true = adnn.tensor(y_all_true, requires_grad=True)
+                adnn_result_grad_all_true = adnn.where(adnn_cond_all_true, adnn_x_grad_all_true, adnn_y_grad_all_true)
+                adnn_sum_all_true = adnn.sum(adnn_result_grad_all_true)
+                adnn_sum_all_true.backward()
                 
                 t_x_grad_all_true = torch.tensor(x_all_true, requires_grad=True)
                 t_y_grad_all_true = torch.tensor(y_all_true, requires_grad=True)
@@ -784,8 +784,8 @@ class TestWhereFunctions(unittest.TestCase):
                 t_sum_all_true = torch.sum(t_result_grad_all_true)
                 t_sum_all_true.backward()
                 
-                grad_passed_all_true = compare_values(rm_x_grad_all_true.grad, t_x_grad_all_true.grad) and \
-                                      compare_values(rm_y_grad_all_true.grad, t_y_grad_all_true.grad)
+                grad_passed_all_true = compare_values(adnn_x_grad_all_true.grad, t_x_grad_all_true.grad) and \
+                                      compare_values(adnn_y_grad_all_true.grad, t_y_grad_all_true.grad)
             grad_passed_cases.append(grad_passed_all_true)
             
             # 测试全False条件
@@ -793,10 +793,10 @@ class TestWhereFunctions(unittest.TestCase):
             x_all_false = np.ones((2, 2)) * 5.0
             y_all_false = np.ones((2, 2)) * 10.0
             
-            rm_cond_all_false = rm.tensor(cond_all_false)
-            rm_x_all_false = rm.tensor(x_all_false)
-            rm_y_all_false = rm.tensor(y_all_false)
-            rm_result_all_false = rm.where(rm_cond_all_false, rm_x_all_false, rm_y_all_false)
+            adnn_cond_all_false = adnn.tensor(cond_all_false)
+            adnn_x_all_false = adnn.tensor(x_all_false)
+            adnn_y_all_false = adnn.tensor(y_all_false)
+            adnn_result_all_false = adnn.where(adnn_cond_all_false, adnn_x_all_false, adnn_y_all_false)
             
             if TORCH_AVAILABLE:
                 t_cond_all_false = torch.tensor(cond_all_false)
@@ -806,17 +806,17 @@ class TestWhereFunctions(unittest.TestCase):
             else:
                 t_result_all_false = None
             
-            passed_all_false = compare_values(rm_result_all_false, t_result_all_false)
+            passed_all_false = compare_values(adnn_result_all_false, t_result_all_false)
             passed_cases.append(passed_all_false)
             
             # 全False条件梯度测试
             grad_passed_all_false = True
             if TORCH_AVAILABLE:
-                rm_x_grad_all_false = rm.tensor(x_all_false, requires_grad=True)
-                rm_y_grad_all_false = rm.tensor(y_all_false, requires_grad=True)
-                rm_result_grad_all_false = rm.where(rm_cond_all_false, rm_x_grad_all_false, rm_y_grad_all_false)
-                rm_sum_all_false = rm.sum(rm_result_grad_all_false)
-                rm_sum_all_false.backward()
+                adnn_x_grad_all_false = adnn.tensor(x_all_false, requires_grad=True)
+                adnn_y_grad_all_false = adnn.tensor(y_all_false, requires_grad=True)
+                adnn_result_grad_all_false = adnn.where(adnn_cond_all_false, adnn_x_grad_all_false, adnn_y_grad_all_false)
+                adnn_sum_all_false = adnn.sum(adnn_result_grad_all_false)
+                adnn_sum_all_false.backward()
                 
                 t_x_grad_all_false = torch.tensor(x_all_false, requires_grad=True)
                 t_y_grad_all_false = torch.tensor(y_all_false, requires_grad=True)
@@ -824,8 +824,8 @@ class TestWhereFunctions(unittest.TestCase):
                 t_sum_all_false = torch.sum(t_result_grad_all_false)
                 t_sum_all_false.backward()
                 
-                grad_passed_all_false = compare_values(rm_x_grad_all_false.grad, t_x_grad_all_false.grad) and \
-                                       compare_values(rm_y_grad_all_false.grad, t_y_grad_all_false.grad)
+                grad_passed_all_false = compare_values(adnn_x_grad_all_false.grad, t_x_grad_all_false.grad) and \
+                                       compare_values(adnn_y_grad_all_false.grad, t_y_grad_all_false.grad)
             grad_passed_cases.append(grad_passed_all_false)
             
             passed_forward = all(passed_cases)
@@ -866,11 +866,11 @@ class TestWhereFunctions(unittest.TestCase):
             x_data_int = np.array([[1, 2], [3, 4]], dtype=int)
             y_data_float = np.array([[5.5, 6.6], [7.7, 8.8]], dtype=float)
             
-            # 使用riemann
-            rm_cond = rm.tensor(cond_data)
-            rm_x_int = rm.tensor(x_data_int)
-            rm_y_float = rm.tensor(y_data_float)
-            rm_result = rm.where(rm_cond, rm_x_int, rm_y_float)
+            # 使用adnn
+            adnn_cond = adnn.tensor(cond_data)
+            adnn_x_int = adnn.tensor(x_data_int)
+            adnn_y_float = adnn.tensor(y_data_float)
+            adnn_result = adnn.where(adnn_cond, adnn_x_int, adnn_y_float)
             
             # 使用PyTorch
             if TORCH_AVAILABLE:
@@ -882,7 +882,7 @@ class TestWhereFunctions(unittest.TestCase):
                 t_result = None
             
             # 比较结果
-            passed = compare_values(rm_result, t_result)
+            passed = compare_values(adnn_result, t_result)
             passed_forward = passed  # 添加这一行，将passed的值赋给passed_forward
             
             # 梯度测试 - 注意：整数类型通常不支持梯度，转换为浮点型
@@ -892,12 +892,12 @@ class TestWhereFunctions(unittest.TestCase):
                 x_data_float = np.array([[1.0, 2.0], [3.0, 4.0]], dtype=float)
                 y_data_float_grad = np.array([[5.5, 6.6], [7.7, 8.8]], dtype=float)
                 
-                # Riemann梯度计算
-                rm_x_float_grad = rm.tensor(x_data_float, requires_grad=True)
-                rm_y_float_grad = rm.tensor(y_data_float_grad, requires_grad=True)
-                rm_result_grad = rm.where(rm_cond, rm_x_float_grad, rm_y_float_grad)
-                rm_sum = rm.sum(rm_result_grad)
-                rm_sum.backward()
+                # adnn梯度计算
+                adnn_x_float_grad = adnn.tensor(x_data_float, requires_grad=True)
+                adnn_y_float_grad = adnn.tensor(y_data_float_grad, requires_grad=True)
+                adnn_result_grad = adnn.where(adnn_cond, adnn_x_float_grad, adnn_y_float_grad)
+                adnn_sum = adnn.sum(adnn_result_grad)
+                adnn_sum.backward()
                 
                 # PyTorch梯度计算
                 t_x_float_grad = torch.tensor(x_data_float, requires_grad=True)
@@ -907,8 +907,8 @@ class TestWhereFunctions(unittest.TestCase):
                 t_sum.backward()
                 
                 # 比较梯度
-                passed_x_grad = compare_values(rm_x_float_grad.grad, t_x_float_grad.grad)
-                passed_y_grad = compare_values(rm_y_float_grad.grad, t_y_float_grad.grad)
+                passed_x_grad = compare_values(adnn_x_float_grad.grad, t_x_float_grad.grad)
+                passed_y_grad = compare_values(adnn_y_float_grad.grad, t_y_float_grad.grad)
                 passed_grad = passed_x_grad and passed_y_grad
             
             passed = passed_forward and passed_grad
@@ -921,7 +921,7 @@ class TestWhereFunctions(unittest.TestCase):
                 print(f"测试用例: {case_name} - {Colors.OKGREEN if passed_forward else Colors.FAIL}{'通过' if passed_forward else '失败'}{Colors.ENDC}")
                 print(f"测试用例: {grad_case_name} - {Colors.OKGREEN if passed_grad else Colors.FAIL}{'通过' if passed_grad else '失败'}{Colors.ENDC} ({time_taken:.4f}秒)")
                 if passed_forward:
-                    print(f"  结果数据类型: {rm_result.dtype}")
+                    print(f"  结果数据类型: {adnn_result.dtype}")
             
             # 断言确保测试通过
             self.assertTrue(passed_forward, f"混合数据类型测试失败: {case_name}")

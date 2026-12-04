@@ -1,14 +1,14 @@
 优化器
 ======
 
-Riemann 通过 ``riemann.optim`` 包提供了多种优化算法。这些优化器用于在训练过程中更新神经网络的参数。
+adnn 通过 ``adnn.optim`` 包提供了多种优化算法。这些优化器用于在训练过程中更新神经网络的参数。
 
 优化器基础
 ----------
 
-本节介绍了 Riemann 中优化器的基本概念和使用模式。
+本节介绍了 adnn 中优化器的基本概念和使用模式。
 
-Riemann 中的所有优化器都继承自 ``optim.Optimizer`` 类。要使用优化器，您需要：
+adnn 中的所有优化器都继承自 ``optim.Optimizer`` 类。要使用优化器，您需要：
 
 1. 创建一个优化器实例，指定要优化的参数
 2. 定义损失函数
@@ -18,9 +18,9 @@ Riemann 中的所有优化器都继承自 ``optim.Optimizer`` 类。要使用优
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.nn as nn
-    import riemann.optim as optim
+    import adnn
+    import adnn.nn as nn
+    import adnn.optim as optim
     
     # 创建一个简单的模型
     model = nn.Linear(10, 1)
@@ -56,8 +56,8 @@ GD 是最基本的优化算法，它沿着负梯度的方向更新参数。
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.optim as optim
+    import adnn
+    import adnn.optim as optim
     
     # 创建模型
     model = nn.Linear(10, 1)
@@ -80,8 +80,8 @@ GD 是最基本的优化算法，它沿着负梯度的方向更新参数。
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.optim as optim
+    import adnn
+    import adnn.optim as optim
     
     # 创建带权重衰减的 GD 优化器
     optimizer = optim.GD(model.parameters(), lr=0.01, weight_decay=1e-4)
@@ -126,8 +126,8 @@ SGD 是梯度下降的一种变体，它在每次迭代中使用数据子集更�
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.optim as optim
+    import adnn
+    import adnn.optim as optim
     
     # 创建模型
     model = nn.Linear(10, 1)
@@ -150,8 +150,8 @@ SGD 是梯度下降的一种变体，它在每次迭代中使用数据子集更�
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.optim as optim
+    import adnn
+    import adnn.optim as optim
     
     # 创建带动量的 SGD 优化器
     optimizer = optim.SGD(model.parameters(), lr=0.01, momentum=0.9)
@@ -171,8 +171,8 @@ Nesterov 动量是动量的一种变体，通过在动量向量方向上向前�
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.optim as optim
+    import adnn
+    import adnn.optim as optim
     
     # 创建带 Nesterov 动量的 SGD 优化器
     optimizer = optim.SGD(model.parameters(), lr=0.01, momentum=0.9, nesterov=True)
@@ -192,8 +192,8 @@ SGD 优化器支持 ``closure`` 参数，这是一个重新评估模型并返回
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.optim as optim
+    import adnn
+    import adnn.optim as optim
     
     # 创建 SGD 优化器
     optimizer = optim.SGD(model.parameters(), lr=0.01)
@@ -254,8 +254,8 @@ Adam 结合了 AdaGrad 和 RMSProp 算法的最佳特性，提供了一个能够
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.optim as optim
+    import adnn
+    import adnn.optim as optim
     
     # 创建 Adam 优化器
     optimizer = optim.Adam(model.parameters(), lr=0.001)
@@ -275,8 +275,8 @@ Adam 结合了 AdaGrad 和 RMSProp 算法的最佳特性，提供了一个能够
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.optim as optim
+    import adnn
+    import adnn.optim as optim
     
     # 创建带权重衰减的 Adam 优化器
     optimizer = optim.Adam(model.parameters(), lr=0.001, weight_decay=1e-4)
@@ -321,8 +321,8 @@ AdaGrad 根据参数调整学习率，对与频繁出现特征相关的参数执
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.optim as optim
+    import adnn
+    import adnn.optim as optim
     
     # 创建 AdaGrad 优化器
     optimizer = optim.Adagrad(model.parameters(), lr=0.01)
@@ -381,8 +381,8 @@ LBFGS 是一种拟牛顿法，它使用有限的内存来近似 BFGS 算法。�
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.optim as optim
+    import adnn
+    import adnn.optim as optim
     
     # 创建 LBFGS 优化器
     optimizer = optim.LBFGS(model.parameters(), lr=1.0)
@@ -407,8 +407,8 @@ LBFGS 是一种拟牛顿法，它使用有限的内存来近似 BFGS 算法。�
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.optim as optim
+    import adnn
+    import adnn.optim as optim
     
     # 创建带自定义参数的 LBFGS 优化器
     optimizer = optim.LBFGS(
@@ -476,8 +476,8 @@ AdamW 是 Adam 的改进版本，它将权重衰减作为独立的正则化项�
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.optim as optim
+    import adnn
+    import adnn.optim as optim
     
     # 创建 AdamW 优化器
     optimizer = optim.AdamW(model.parameters(), lr=0.001, weight_decay=0.01)
@@ -495,8 +495,8 @@ AdamW 是 Adam 的改进版本，它将权重衰减作为独立的正则化项�
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.optim as optim
+    import adnn
+    import adnn.optim as optim
     
     # 创建带有自定义 betas 的 AdamW 优化器
     optimizer = optim.AdamW(model.parameters(), lr=0.001, betas=(0.9, 0.999), weight_decay=0.01)
@@ -545,8 +545,8 @@ Adamax 是 Adam 的 ∞ 范数变体：把二阶矩的 L2 范数换成"指数加
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.optim as optim
+    import adnn
+    import adnn.optim as optim
 
     # 创建 Adamax 优化器
     optimizer = optim.Adamax(model.parameters(), lr=0.002)
@@ -593,8 +593,8 @@ RMSprop 是一种自适应学习率优化算法，它为每个参数维护一个
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.optim as optim
+    import adnn
+    import adnn.optim as optim
     
     # 创建 RMSprop 优化器
     optimizer = optim.RMSprop(model.parameters(), lr=0.001, alpha=0.99)
@@ -612,8 +612,8 @@ RMSprop 是一种自适应学习率优化算法，它为每个参数维护一个
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.optim as optim
+    import adnn
+    import adnn.optim as optim
     
     # 创建带动量的 RMSprop 优化器
     optimizer = optim.RMSprop(model.parameters(), lr=0.001, alpha=0.99, momentum=0.9)
@@ -631,8 +631,8 @@ RMSprop 是一种自适应学习率优化算法，它为每个参数维护一个
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.optim as optim
+    import adnn
+    import adnn.optim as optim
     
     # 创建带中心化梯度的 RMSprop 优化器
     optimizer = optim.RMSprop(model.parameters(), lr=0.001, alpha=0.99, centered=True)
@@ -688,8 +688,8 @@ Adadelta 是 Adagrad 的改进版本：用指数移动平均把梯度平方的�
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.optim as optim
+    import adnn
+    import adnn.optim as optim
 
     # 创建 Adadelta 优化器
     optimizer = optim.Adadelta(model.parameters(), lr=1.0, rho=0.9, eps=1e-6)
@@ -710,8 +710,8 @@ Adadelta 是 Adagrad 的改进版本：用指数移动平均把梯度平方的�
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.optim as optim
+    import adnn
+    import adnn.optim as optim
     
     optimizer = optim.SGD(model.parameters(), lr=0.01)
     
@@ -726,8 +726,8 @@ Adadelta 是 Adagrad 的改进版本：用指数移动平均把梯度平方的�
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.optim as optim
+    import adnn
+    import adnn.optim as optim
     
     optimizer = optim.SGD(model.parameters(), lr=0.01)
     
@@ -739,8 +739,8 @@ Adadelta 是 Adagrad 的改进版本：用指数移动平均把梯度平方的�
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.optim as optim
+    import adnn
+    import adnn.optim as optim
     
     optimizer = optim.SGD(model.parameters(), lr=0.01)
     
@@ -753,7 +753,7 @@ Adadelta 是 Adagrad 的改进版本：用指数移动平均把梯度平方的�
 参数组
 ------
 
-参数组是 Riemann 优化器的一个强大特性，它允许您为模型中的不同参数集配置不同的超参数。这在许多场景中非常有用，例如：
+参数组是 adnn 优化器的一个强大特性，它允许您为模型中的不同参数集配置不同的超参数。这在许多场景中非常有用，例如：
 
 - 为模型的不同层设置不同的学习率
 - 为权重和偏置参数设置不同的超参数
@@ -772,8 +772,8 @@ Adadelta 是 Adagrad 的改进版本：用指数移动平均把梯度平方的�
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.optim as optim
+    import adnn
+    import adnn.optim as optim
     
     # 创建模型
     model = nn.Sequential(
@@ -806,8 +806,8 @@ Adadelta 是 Adagrad 的改进版本：用指数移动平均把梯度平方的�
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.optim as optim
+    import adnn
+    import adnn.optim as optim
     
     # 创建模型
     model = nn.Linear(10, 1)
@@ -831,8 +831,8 @@ Adadelta 是 Adagrad 的改进版本：用指数移动平均把梯度平方的�
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.optim as optim
+    import adnn
+    import adnn.optim as optim
     
     # 创建预训练模型（简化示例）
     class PretrainedModel(nn.Module):
@@ -915,8 +915,8 @@ Adadelta 是 Adagrad 的改进版本：用指数移动平均把梯度平方的�
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.nn as nn
+    import adnn
+    import adnn.nn as nn
     
     # 按范数裁剪梯度
     nn.utils.clip_grad_norm_(model.parameters(), max_norm=1.0)
@@ -930,9 +930,9 @@ Adadelta 是 Adagrad 的改进版本：用指数移动平均把梯度平方的�
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.nn as nn
-    import riemann.optim as optim
+    import adnn
+    import adnn.nn as nn
+    import adnn.optim as optim
 
     # 创建模型
     model = nn.Sequential(
@@ -974,8 +974,8 @@ Adadelta 是 Adagrad 的改进版本：用指数移动平均把梯度平方的�
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.nn as nn
+    import adnn
+    import adnn.nn as nn
     
     # 按值裁剪梯度
     nn.utils.clip_grad_value_(model.parameters(), clip_value=0.5)
@@ -989,9 +989,9 @@ Adadelta 是 Adagrad 的改进版本：用指数移动平均把梯度平方的�
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.nn as nn
-    import riemann.optim as optim
+    import adnn
+    import adnn.nn as nn
+    import adnn.optim as optim
 
     # 创建模型
     model = nn.Sequential(
@@ -1051,9 +1051,9 @@ Adadelta 是 Adagrad 的改进版本：用指数移动平均把梯度平方的�
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.nn as nn
-    import riemann.optim as optim
+    import adnn
+    import adnn.nn as nn
+    import adnn.optim as optim
     
     # 创建模型
     model = nn.Sequential(
@@ -1092,9 +1092,9 @@ Adadelta 是 Adagrad 的改进版本：用指数移动平均把梯度平方的�
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.nn as nn
-    import riemann.optim as optim
+    import adnn
+    import adnn.nn as nn
+    import adnn.optim as optim
     
     # 创建预训练模型（简化示例）
     class PretrainedModel(nn.Module):
@@ -1136,8 +1136,8 @@ Adadelta 是 Adagrad 的改进版本：用指数移动平均把梯度平方的�
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.optim as optim
+    import adnn
+    import adnn.optim as optim
     
     class CustomSGD(optim.Optimizer):
         def __init__(self, params, lr=0.01, momentum=0.0):
@@ -1188,7 +1188,7 @@ Adadelta 是 Adagrad 的改进版本：用指数移动平均把梯度平方的�
 学习率调度器
 =============
 
-学习率调度器用于在训练过程中动态调整学习率，这对于模型的收敛和性能优化非常重要。Riemann 提供了多种学习率调度器，每种都有其特定的调整策略。
+学习率调度器用于在训练过程中动态调整学习率，这对于模型的收敛和性能优化非常重要。adnn 提供了多种学习率调度器，每种都有其特定的调整策略。
 
 学习率调度器类型
 -----------------
@@ -1290,10 +1290,10 @@ ReduceLROnPlateau
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.nn as nn
-    import riemann.optim as optim
-    from riemann.optim.lr_scheduler import StepLR, MultiStepLR, ExponentialLR, CosineAnnealingLR, ReduceLROnPlateau
+    import adnn
+    import adnn.nn as nn
+    import adnn.optim as optim
+    from adnn.optim.lr_scheduler import StepLR, MultiStepLR, ExponentialLR, CosineAnnealingLR, ReduceLROnPlateau
 
     # 创建模型
     model = nn.Sequential(
@@ -1325,8 +1325,8 @@ ReduceLROnPlateau
     loss_fn = nn.MSELoss()
 
     # 生成示例数据
-    inputs = rm.randn(100, 10)
-    targets = rm.randn(100, 1)
+    inputs = adnn.randn(100, 10)
+    targets = adnn.randn(100, 1)
 
     # 训练循环
     num_epochs = 100

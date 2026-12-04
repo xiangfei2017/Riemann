@@ -1,9 +1,9 @@
-Riemann 文档
+adnn 文档
 =============
 
 **English documentation**: https://riemann-en.readthedocs.io/en/latest/
 
-**Riemann** 是一个轻量级的开源自动求导库与神经网络框架，专为深度学习领域的学习、教学与科研而设计。
+**adnn**（AD + NN）是一个轻量级的开源自动微分与神经网络框架，支持前向模式与反向模式自动微分，API 设计参考 PyTorch，便于开发者快速上手。
 
 .. toctree::
    :maxdepth: 2

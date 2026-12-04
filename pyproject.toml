@@ -3,9 +3,9 @@ requires = ["setuptools>=77", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "riemann"
+name = "adnn"
 version = "0.7.15"
-description = "A framework for tensor computation, automatic differentiation, and neural network development with PyTorch-compatible APIs."
+description = "adnn is a lightweight autodiff and neural network framework supporting forward-mode and backward-mode AD, with a PyTorch-inspired API for a familiar developer experience."
 readme = "README.md"
 authors = [
     { name = "Fei Xiang" }
@@ -28,8 +28,8 @@ classifiers = [
     "Topic :: Software Development :: Libraries",
     "Topic :: Software Development :: Libraries :: Python Modules",
 ]
-keywords = ["automatic differentiation", "deep learning", "gradient", "tensor", 
-            "machine learning", "neural networks", "pytorch-compatible", 
+keywords = ["adnn", "autodiff", "automatic differentiation", "deep learning", "gradient",
+            "tensor", "machine learning", "neural networks", "pytorch-compatible",
             "scientific computing", "optimization"]
 requires-python = ">=3.9"
 dependencies = [
@@ -59,7 +59,7 @@ cuda10 = [
 ]
 # 默认CUDA选项（推荐CUDA 12.x）
 cuda = [
-    "riemann[cuda12]"
+    "adnn[cuda12]"
 ]
 tests = [
     "pytest>=7.0.0",
@@ -81,4 +81,4 @@ include-package-data = true
 
 [tool.setuptools.packages.find]
 where = ["src"]
-include = ["riemann*"]
+include = ["adnn*"]

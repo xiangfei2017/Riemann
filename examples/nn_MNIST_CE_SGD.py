@@ -2,7 +2,7 @@
 """
 MNIST手写数字识别神经网络示例（SGD优化器版）
 
-本文件实现了一个基于Riemann框架的简单神经网络，用于识别MNIST手写数字数据集。
+本文件实现了一个基于adnn框架的简单神经网络，用于识别MNIST手写数字数据集。
 使用MNIST类和transforms模块进行数据加载与预处理，采用单隐藏层全连接网络结构。
 
 网络架构:
@@ -22,22 +22,22 @@ MNIST手写数字识别神经网络示例（SGD优化器版）
 - 在模型中使用nn.Flatten()进行输入展平，而不是在forward方法中
 - 提供详细的训练进度和性能指标
 
-作者: Riemann框架示例
+作者: adnn框架示例
 日期: 2025
 """
 import sys,os,time
 from tqdm import tqdm
 
-# 添加项目根目录到Python路径，确保可以导入riemann模块
+# 添加项目根目录到Python路径，确保可以导入adnn模块
 project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), '..','src'))
 sys.path.append(project_root)
 
-# 导入riemann包中的模块
-import riemann.nn as nn
-import riemann.optim as opt
-from riemann.vision.datasets import MNIST
-from riemann.vision import transforms
-from riemann.utils.data import DataLoader
+# 导入adnn包中的模块
+import adnn.nn as nn
+import adnn.optim as opt
+from adnn.vision.datasets import MNIST
+from adnn.vision import transforms
+from adnn.utils.data import DataLoader
 
 class Classifier(nn.Module):
     """

@@ -6,16 +6,16 @@ import sys, os
 # 添加项目根目录到sys.path
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..','src')))
 
-# 导入riemann模块
+# 导入adnn模块
 try:
-    import riemann as rm
+    import adnn
 except ImportError:
-    print("无法导入riemann模块，请确保项目路径设置正确")
+    print("无法导入adnn模块，请确保项目路径设置正确")
     sys.exit(1)
 
 # 检查CUDA是否可用
 try:
-    CUDA_AVAILABLE = rm.cuda.is_available()
+    CUDA_AVAILABLE = adnn.cuda.is_available()
 except Exception:
     CUDA_AVAILABLE = False
 
@@ -52,13 +52,13 @@ def get_device_name(device):
     return device if device is not None else "默认设备"
 
 # 辅助函数：检查张量是否与期望值匹配
-def check_tensor_match(rm_tensor, expected_array, device, dtype=None):
+def check_tensor_match(adnn_tensor, expected_array, device, dtype=None):
     """检查张量是否与期望值匹配，处理CUDA张量转换"""
     if device and device.startswith("cuda"):
         # CUDA张量需要先转回CPU进行检查
-        tensor_data = rm_tensor.to("cpu").numpy()
+        tensor_data = adnn_tensor.to("cpu").numpy()
     else:
-        tensor_data = rm_tensor.numpy()
+        tensor_data = adnn_tensor.numpy()
     
     # 检查值是否匹配
     if isinstance(expected_array, np.ndarray):
@@ -71,17 +71,17 @@ def check_tensor_match(rm_tensor, expected_array, device, dtype=None):
         match = tensor_data.item() == expected_array
     
     # 检查数据类型
-    dtype_match = dtype is None or rm_tensor.dtype == dtype
+    dtype_match = dtype is None or adnn_tensor.dtype == dtype
     
     return match, dtype_match
 
 # 辅助函数：检查设备是否匹配
-def check_device_match(rm_tensor, expected_device):
+def check_device_match(adnn_tensor, expected_device):
     """检查张量设备是否与期望设备匹配"""
     if not expected_device:
         return True
     
-    actual_device = str(rm_tensor.device)
+    actual_device = str(adnn_tensor.device)
     expected_device_str = expected_device if isinstance(expected_device, str) else str(expected_device)
     
     # 处理cuda和cuda:0的情况
@@ -264,36 +264,36 @@ class TestTensorCreationFunctions(unittest.TestCase):
                 {"name": f"一维张量 - 设备:{device_name}", "shape": (5,), "dtype": None, "device": device},
                 {"name": f"二维张量 - 设备:{device_name}", "shape": (3, 4), "dtype": None, "device": device},
                 {"name": f"三维张量 - 设备:{device_name}", "shape": (2, 3, 4), "dtype": None, "device": device},
-                {"name": f"指定float32类型 - 设备:{device_name}", "shape": (3, 4), "dtype": rm.float32, "device": device},
-                {"name": f"指定int32类型 - 设备:{device_name}", "shape": (3, 4), "dtype": rm.int32, "device": device},
+                {"name": f"指定float32类型 - 设备:{device_name}", "shape": (3, 4), "dtype": adnn.float32, "device": device},
+                {"name": f"指定int32类型 - 设备:{device_name}", "shape": (3, 4), "dtype": adnn.int32, "device": device},
             ])
         
         for case in test_cases:
             case_name = f"{self.test_zeros.__doc__} - {case['name']}"
             start_time = time.time()
             try:
-                # 使用Riemann创建张量
-                rm_tensor = rm.zeros(case["shape"], dtype=case["dtype"], device=case["device"])
+                # 使用adnn创建张量
+                adnn_tensor = adnn.zeros(case["shape"], dtype=case["dtype"], device=case["device"])
                 
                 # 检查形状
-                shape_match = rm_tensor.shape == case["shape"]
+                shape_match = adnn_tensor.shape == case["shape"]
                 if not shape_match:
                     passed = False
-                    error_msg = f"形状不匹配: 期望{case['shape']}, 得到{rm_tensor.shape}"
+                    error_msg = f"形状不匹配: 期望{case['shape']}, 得到{adnn_tensor.shape}"
                 else:
                     # 检查所有元素是否为0
                     expected_array = np.zeros(case["shape"])
-                    value_match, dtype_match = check_tensor_match(rm_tensor, expected_array, case["device"], case["dtype"])
+                    value_match, dtype_match = check_tensor_match(adnn_tensor, expected_array, case["device"], case["dtype"])
                     
                     if not value_match:
                         passed = False
                         error_msg = "不是所有元素都是0"
                     elif not dtype_match:
                         passed = False
-                        error_msg = f"数据类型不匹配: 期望{case['dtype']}, 得到{rm_tensor.dtype}"
-                    elif not check_device_match(rm_tensor, case["device"]):
+                        error_msg = f"数据类型不匹配: 期望{case['dtype']}, 得到{adnn_tensor.dtype}"
+                    elif not check_device_match(adnn_tensor, case["device"]):
                         passed = False
-                        error_msg = f"设备不匹配: 期望{case['device']}, 得到{rm_tensor.device}"
+                        error_msg = f"设备不匹配: 期望{case['device']}, 得到{adnn_tensor.device}"
                     else:
                         passed = True
                         error_msg = ""
@@ -322,7 +322,7 @@ class TestTensorCreationFunctions(unittest.TestCase):
             {"name": "标量输入", "shape": (), "dtype": None},
             {"name": "一维张量输入", "shape": (5,), "dtype": None},
             {"name": "二维张量输入", "shape": (3, 4), "dtype": None},
-            {"name": "float32类型输入", "shape": (3, 4), "dtype": rm.float32},
+            {"name": "float32类型输入", "shape": (3, 4), "dtype": adnn.float32},
         ]
         
         for case in test_cases:
@@ -333,36 +333,36 @@ class TestTensorCreationFunctions(unittest.TestCase):
                 start_time = time.time()
                 try:
                     # 创建输入张量
-                    input_tensor = rm.ones(case["shape"], dtype=case["dtype"], device=device)
+                    input_tensor = adnn.ones(case["shape"], dtype=case["dtype"], device=device)
                     
-                    # 使用Riemann创建zeros_like张量
-                    rm_tensor = rm.zeros_like(input_tensor, device=device)
+                    # 使用adnn创建zeros_like张量
+                    adnn_tensor = adnn.zeros_like(input_tensor, device=device)
                     
                     # 检查形状
-                    shape_match = rm_tensor.shape == case["shape"]
+                    shape_match = adnn_tensor.shape == case["shape"]
                     if not shape_match:
                         passed = False
-                        error_msg = f"形状不匹配: 期望{case['shape']}, 得到{rm_tensor.shape}"
+                        error_msg = f"形状不匹配: 期望{case['shape']}, 得到{adnn_tensor.shape}"
                     else:
                         # 检查所有元素是否为0
                         if device and device.startswith("cuda"):
                             # CUDA张量需要先转回CPU进行检查
-                            all_zeros = np.allclose(rm_tensor.to("cpu").numpy(), np.zeros(case["shape"]))
+                            all_zeros = np.allclose(adnn_tensor.to("cpu").numpy(), np.zeros(case["shape"]))
                         else:
-                            all_zeros = np.allclose(rm_tensor.numpy(), np.zeros(case["shape"]))
+                            all_zeros = np.allclose(adnn_tensor.numpy(), np.zeros(case["shape"]))
                         if not all_zeros:
                             passed = False
                             error_msg = "不是所有元素都是0"
                         else:
                             # 检查数据类型
-                            if case["dtype"] is not None and rm_tensor.dtype != case["dtype"]:
+                            if case["dtype"] is not None and adnn_tensor.dtype != case["dtype"]:
                                 passed = False
-                                error_msg = f"数据类型不匹配: 期望{case['dtype']}, 得到{rm_tensor.dtype}"
+                                error_msg = f"数据类型不匹配: 期望{case['dtype']}, 得到{adnn_tensor.dtype}"
                             else:
                                 # 检查设备
                                 if device:
                                     expected_device = device if isinstance(device, str) else str(device)
-                                    actual_device = str(rm_tensor.device)
+                                    actual_device = str(adnn_tensor.device)
                                     if expected_device == "cuda" and actual_device.startswith("cuda:"):
                                         # 处理cuda和cuda:0的情况
                                         pass
@@ -404,36 +404,36 @@ class TestTensorCreationFunctions(unittest.TestCase):
                 {"name": f"一维张量 - 设备:{device_name}", "shape": (5,), "dtype": None, "device": device},
                 {"name": f"二维张量 - 设备:{device_name}", "shape": (3, 4), "dtype": None, "device": device},
                 {"name": f"三维张量 - 设备:{device_name}", "shape": (2, 3, 4), "dtype": None, "device": device},
-                {"name": f"指定float32类型 - 设备:{device_name}", "shape": (3, 4), "dtype": rm.float32, "device": device},
-                {"name": f"指定int32类型 - 设备:{device_name}", "shape": (3, 4), "dtype": rm.int32, "device": device},
+                {"name": f"指定float32类型 - 设备:{device_name}", "shape": (3, 4), "dtype": adnn.float32, "device": device},
+                {"name": f"指定int32类型 - 设备:{device_name}", "shape": (3, 4), "dtype": adnn.int32, "device": device},
             ])
         
         for case in test_cases:
             case_name = f"{self.test_ones.__doc__} - {case['name']}"
             start_time = time.time()
             try:
-                # 使用Riemann创建张量
-                rm_tensor = rm.ones(case["shape"], dtype=case["dtype"], device=case["device"])
+                # 使用adnn创建张量
+                adnn_tensor = adnn.ones(case["shape"], dtype=case["dtype"], device=case["device"])
                 
                 # 检查形状
-                shape_match = rm_tensor.shape == case["shape"]
+                shape_match = adnn_tensor.shape == case["shape"]
                 if not shape_match:
                     passed = False
-                    error_msg = f"形状不匹配: 期望{case['shape']}, 得到{rm_tensor.shape}"
+                    error_msg = f"形状不匹配: 期望{case['shape']}, 得到{adnn_tensor.shape}"
                 else:
                     # 检查所有元素是否为1
                     expected_array = np.ones(case["shape"])
-                    value_match, dtype_match = check_tensor_match(rm_tensor, expected_array, case["device"], case["dtype"])
+                    value_match, dtype_match = check_tensor_match(adnn_tensor, expected_array, case["device"], case["dtype"])
                     
                     if not value_match:
                         passed = False
                         error_msg = "不是所有元素都是1"
                     elif not dtype_match:
                         passed = False
-                        error_msg = f"数据类型不匹配: 期望{case['dtype']}, 得到{rm_tensor.dtype}"
-                    elif not check_device_match(rm_tensor, case["device"]):
+                        error_msg = f"数据类型不匹配: 期望{case['dtype']}, 得到{adnn_tensor.dtype}"
+                    elif not check_device_match(adnn_tensor, case["device"]):
                         passed = False
-                        error_msg = f"设备不匹配: 期望{case['device']}, 得到{rm_tensor.device}"
+                        error_msg = f"设备不匹配: 期望{case['device']}, 得到{adnn_tensor.device}"
                     else:
                         passed = True
                         error_msg = ""
@@ -462,7 +462,7 @@ class TestTensorCreationFunctions(unittest.TestCase):
             {"name": "标量输入", "shape": (), "dtype": None},
             {"name": "一维张量输入", "shape": (5,), "dtype": None},
             {"name": "二维张量输入", "shape": (3, 4), "dtype": None},
-            {"name": "float32类型输入", "shape": (3, 4), "dtype": rm.float32},
+            {"name": "float32类型输入", "shape": (3, 4), "dtype": adnn.float32},
         ]
         
         for case in test_cases:
@@ -473,36 +473,36 @@ class TestTensorCreationFunctions(unittest.TestCase):
                 start_time = time.time()
                 try:
                     # 创建输入张量
-                    input_tensor = rm.zeros(case["shape"], dtype=case["dtype"], device=device)
+                    input_tensor = adnn.zeros(case["shape"], dtype=case["dtype"], device=device)
                     
-                    # 使用Riemann创建ones_like张量
-                    rm_tensor = rm.ones_like(input_tensor, device=device)
+                    # 使用adnn创建ones_like张量
+                    adnn_tensor = adnn.ones_like(input_tensor, device=device)
                     
                     # 检查形状
-                    shape_match = rm_tensor.shape == case["shape"]
+                    shape_match = adnn_tensor.shape == case["shape"]
                     if not shape_match:
                         passed = False
-                        error_msg = f"形状不匹配: 期望{case['shape']}, 得到{rm_tensor.shape}"
+                        error_msg = f"形状不匹配: 期望{case['shape']}, 得到{adnn_tensor.shape}"
                     else:
                         # 检查所有元素是否为1
                         if device and device.startswith("cuda"):
                             # CUDA张量需要先转回CPU进行检查
-                            all_ones = np.allclose(rm_tensor.to("cpu").numpy(), np.ones(case["shape"]))
+                            all_ones = np.allclose(adnn_tensor.to("cpu").numpy(), np.ones(case["shape"]))
                         else:
-                            all_ones = np.allclose(rm_tensor.numpy(), np.ones(case["shape"]))
+                            all_ones = np.allclose(adnn_tensor.numpy(), np.ones(case["shape"]))
                         if not all_ones:
                             passed = False
                             error_msg = "不是所有元素都是1"
                         else:
                             # 检查数据类型
-                            if case["dtype"] is not None and rm_tensor.dtype != case["dtype"]:
+                            if case["dtype"] is not None and adnn_tensor.dtype != case["dtype"]:
                                 passed = False
-                                error_msg = f"数据类型不匹配: 期望{case['dtype']}, 得到{rm_tensor.dtype}"
+                                error_msg = f"数据类型不匹配: 期望{case['dtype']}, 得到{adnn_tensor.dtype}"
                             else:
                                 # 检查设备
                                 if device:
                                     expected_device = device if isinstance(device, str) else str(device)
-                                    actual_device = str(rm_tensor.device)
+                                    actual_device = str(adnn_tensor.device)
                                     if expected_device == "cuda" and actual_device.startswith("cuda:"):
                                         # 处理cuda和cuda:0的情况
                                         pass
@@ -549,19 +549,19 @@ class TestTensorCreationFunctions(unittest.TestCase):
                 case_name = f"{self.test_empty.__doc__} - {case['name']} - 设备:{device_name}"
                 start_time = time.time()
                 try:
-                    # 使用Riemann创建empty张量
-                    rm_tensor = rm.empty(case["shape"], device=device)
+                    # 使用adnn创建empty张量
+                    adnn_tensor = adnn.empty(case["shape"], device=device)
                     
                     # 检查形状
-                    shape_match = rm_tensor.shape == case["shape"]
+                    shape_match = adnn_tensor.shape == case["shape"]
                     if not shape_match:
                         passed = False
-                        error_msg = f"形状不匹配: 期望{case['shape']}, 得到{rm_tensor.shape}"
+                        error_msg = f"形状不匹配: 期望{case['shape']}, 得到{adnn_tensor.shape}"
                     else:
                         # 检查设备
                         if device:
                             expected_device = device if isinstance(device, str) else str(device)
-                            actual_device = str(rm_tensor.device)
+                            actual_device = str(adnn_tensor.device)
                             if expected_device == "cuda" and actual_device.startswith("cuda:"):
                                 # 处理cuda和cuda:0的情况
                                 pass
@@ -611,21 +611,21 @@ class TestTensorCreationFunctions(unittest.TestCase):
                 start_time = time.time()
                 try:
                     # 创建输入张量
-                    input_tensor = rm.ones(case["shape"], device=device)
+                    input_tensor = adnn.ones(case["shape"], device=device)
                     
-                    # 使用Riemann创建empty_like张量
-                    rm_tensor = rm.empty_like(input_tensor, device=device)
+                    # 使用adnn创建empty_like张量
+                    adnn_tensor = adnn.empty_like(input_tensor, device=device)
                     
                     # 检查形状
-                    shape_match = rm_tensor.shape == case["shape"]
+                    shape_match = adnn_tensor.shape == case["shape"]
                     if not shape_match:
                         passed = False
-                        error_msg = f"形状不匹配: 期望{case['shape']}, 得到{rm_tensor.shape}"
+                        error_msg = f"形状不匹配: 期望{case['shape']}, 得到{adnn_tensor.shape}"
                     else:
                         # 检查设备
                         if device:
                             expected_device = device if isinstance(device, str) else str(device)
-                            actual_device = str(rm_tensor.device)
+                            actual_device = str(adnn_tensor.device)
                             if expected_device == "cuda" and actual_device.startswith("cuda:"):
                                 # 处理cuda和cuda:0的情况
                                 pass
@@ -668,36 +668,36 @@ class TestTensorCreationFunctions(unittest.TestCase):
                 {"name": f"标量形状整数填充 - 设备:{device_name}", "shape": (), "fill_value": 5, "dtype": None, "device": device},
                 {"name": f"一维张量浮点数填充 - 设备:{device_name}", "shape": (5,), "fill_value": 3.14, "dtype": None, "device": device},
                 {"name": f"二维张量整数填充 - 设备:{device_name}", "shape": (3, 4), "fill_value": 7, "dtype": None, "device": device},
-                {"name": f"指定float32类型 - 设备:{device_name}", "shape": (3, 4), "fill_value": 3.14, "dtype": rm.float32, "device": device},
-                {"name": f"指定int32类型 - 设备:{device_name}", "shape": (3, 4), "fill_value": 7, "dtype": rm.int32, "device": device},
+                {"name": f"指定float32类型 - 设备:{device_name}", "shape": (3, 4), "fill_value": 3.14, "dtype": adnn.float32, "device": device},
+                {"name": f"指定int32类型 - 设备:{device_name}", "shape": (3, 4), "fill_value": 7, "dtype": adnn.int32, "device": device},
             ])
         
         for case in test_cases:
             case_name = f"{self.test_full.__doc__} - {case['name']}"
             start_time = time.time()
             try:
-                # 使用Riemann创建张量
-                rm_tensor = rm.full(case["shape"], fill_value=case["fill_value"], dtype=case["dtype"], device=case["device"])
+                # 使用adnn创建张量
+                adnn_tensor = adnn.full(case["shape"], fill_value=case["fill_value"], dtype=case["dtype"], device=case["device"])
                 
                 # 检查形状
-                shape_match = rm_tensor.shape == case["shape"]
+                shape_match = adnn_tensor.shape == case["shape"]
                 if not shape_match:
                     passed = False
-                    error_msg = f"形状不匹配: 期望{case['shape']}, 得到{rm_tensor.shape}"
+                    error_msg = f"形状不匹配: 期望{case['shape']}, 得到{adnn_tensor.shape}"
                 else:
                     # 检查所有元素是否为指定值
                     expected_array = np.full(case["shape"], case["fill_value"])
-                    value_match, dtype_match = check_tensor_match(rm_tensor, expected_array, case["device"], case["dtype"])
+                    value_match, dtype_match = check_tensor_match(adnn_tensor, expected_array, case["device"], case["dtype"])
                     
                     if not value_match:
                         passed = False
                         error_msg = f"值不匹配，期望{case['fill_value']}"
                     elif not dtype_match:
                         passed = False
-                        error_msg = f"数据类型不匹配: 期望{case['dtype']}, 得到{rm_tensor.dtype}"
-                    elif not check_device_match(rm_tensor, case["device"]):
+                        error_msg = f"数据类型不匹配: 期望{case['dtype']}, 得到{adnn_tensor.dtype}"
+                    elif not check_device_match(adnn_tensor, case["device"]):
                         passed = False
-                        error_msg = f"设备不匹配: 期望{case['device']}, 得到{rm_tensor.device}"
+                        error_msg = f"设备不匹配: 期望{case['device']}, 得到{adnn_tensor.device}"
                     else:
                         passed = True
                         error_msg = ""
@@ -729,7 +729,7 @@ class TestTensorCreationFunctions(unittest.TestCase):
                 {"name": f"标量输入整数填充 - 设备:{device_name}", "shape": (), "fill_value": 5, "dtype": None, "device": device},
                 {"name": f"一维张量输入浮点数填充 - 设备:{device_name}", "shape": (5,), "fill_value": 3.14, "dtype": None, "device": device},
                 {"name": f"二维张量输入整数填充 - 设备:{device_name}", "shape": (3, 4), "fill_value": 7, "dtype": None, "device": device},
-                {"name": f"float32类型输入 - 设备:{device_name}", "shape": (3, 4), "fill_value": 3.14, "dtype": rm.float32, "device": device},
+                {"name": f"float32类型输入 - 设备:{device_name}", "shape": (3, 4), "fill_value": 3.14, "dtype": adnn.float32, "device": device},
             ])
         
         for case in test_cases:
@@ -737,30 +737,30 @@ class TestTensorCreationFunctions(unittest.TestCase):
             start_time = time.time()
             try:
                 # 创建输入张量
-                input_tensor = rm.ones(case["shape"], dtype=case["dtype"], device=case["device"])
+                input_tensor = adnn.ones(case["shape"], dtype=case["dtype"], device=case["device"])
                 
-                # 使用Riemann创建full_like张量
-                rm_tensor = rm.full_like(input_tensor, case["fill_value"], device=case["device"])
+                # 使用adnn创建full_like张量
+                adnn_tensor = adnn.full_like(input_tensor, case["fill_value"], device=case["device"])
                 
                 # 检查形状
-                shape_match = rm_tensor.shape == case["shape"]
+                shape_match = adnn_tensor.shape == case["shape"]
                 if not shape_match:
                     passed = False
-                    error_msg = f"形状不匹配: 期望{case['shape']}, 得到{rm_tensor.shape}"
+                    error_msg = f"形状不匹配: 期望{case['shape']}, 得到{adnn_tensor.shape}"
                 else:
                     # 检查所有元素是否为指定值
                     expected_array = np.full(case["shape"], case["fill_value"])
-                    value_match, dtype_match = check_tensor_match(rm_tensor, expected_array, case["device"], case["dtype"])
+                    value_match, dtype_match = check_tensor_match(adnn_tensor, expected_array, case["device"], case["dtype"])
                     
                     if not value_match:
                         passed = False
                         error_msg = f"值不匹配，期望{case['fill_value']}"
                     elif not dtype_match:
                         passed = False
-                        error_msg = f"数据类型不匹配: 期望{case['dtype']}, 得到{rm_tensor.dtype}"
-                    elif not check_device_match(rm_tensor, case["device"]):
+                        error_msg = f"数据类型不匹配: 期望{case['dtype']}, 得到{adnn_tensor.dtype}"
+                    elif not check_device_match(adnn_tensor, case["device"]):
                         passed = False
-                        error_msg = f"设备不匹配: 期望{case['device']}, 得到{rm_tensor.device}"
+                        error_msg = f"设备不匹配: 期望{case['device']}, 得到{adnn_tensor.device}"
                     else:
                         passed = True
                         error_msg = ""
@@ -792,42 +792,42 @@ class TestTensorCreationFunctions(unittest.TestCase):
                 {"name": f"方阵n=3 - 设备:{device_name}", "n": 3, "m": None, "dtype": None, "device": device},
                 {"name": f"矩形矩阵n=2,m=4 - 设备:{device_name}", "n": 2, "m": 4, "dtype": None, "device": device},
                 {"name": f"矩形矩阵n=4,m=2 - 设备:{device_name}", "n": 4, "m": 2, "dtype": None, "device": device},
-                {"name": f"指定float32类型 - 设备:{device_name}", "n": 3, "m": None, "dtype": rm.float32, "device": device},
+                {"name": f"指定float32类型 - 设备:{device_name}", "n": 3, "m": None, "dtype": adnn.float32, "device": device},
             ])
         
         for case in test_cases:
             case_name = f"{self.test_eye.__doc__} - {case['name']}"
             start_time = time.time()
             try:
-                # 使用Riemann创建单位矩阵
+                # 使用adnn创建单位矩阵
                 if case["m"] is None:
-                    rm_tensor = rm.eye(case["n"], dtype=case["dtype"], device=case["device"])
+                    adnn_tensor = adnn.eye(case["n"], dtype=case["dtype"], device=case["device"])
                     expected_shape = (case["n"], case["n"])
                 else:
-                    rm_tensor = rm.eye(case["n"], case["m"], dtype=case["dtype"], device=case["device"])
+                    adnn_tensor = adnn.eye(case["n"], case["m"], dtype=case["dtype"], device=case["device"])
                     expected_shape = (case["n"], case["m"])
                 
                 # 检查形状
-                shape_match = rm_tensor.shape == expected_shape
+                shape_match = adnn_tensor.shape == expected_shape
                 if not shape_match:
                     passed = False
-                    error_msg = f"形状不匹配: 期望{expected_shape}, 得到{rm_tensor.shape}"
+                    error_msg = f"形状不匹配: 期望{expected_shape}, 得到{adnn_tensor.shape}"
                 else:
                     # 创建期望的单位矩阵
                     expected_matrix = np.eye(case["n"], case["m"])
                     
                     # 检查对角线是否为1，其他位置是否为0
-                    value_match, dtype_match = check_tensor_match(rm_tensor, expected_matrix, case["device"], case["dtype"])
+                    value_match, dtype_match = check_tensor_match(adnn_tensor, expected_matrix, case["device"], case["dtype"])
                     
                     if not value_match:
                         passed = False
                         error_msg = "对角线元素不为1或非对角线元素不为0"
                     elif not dtype_match:
                         passed = False
-                        error_msg = f"数据类型不匹配: 期望{case['dtype']}, 得到{rm_tensor.dtype}"
-                    elif not check_device_match(rm_tensor, case["device"]):
+                        error_msg = f"数据类型不匹配: 期望{case['dtype']}, 得到{adnn_tensor.dtype}"
+                    elif not check_device_match(adnn_tensor, case["device"]):
                         passed = False
-                        error_msg = f"设备不匹配: 期望{case['device']}, 得到{rm_tensor.device}"
+                        error_msg = f"设备不匹配: 期望{case['device']}, 得到{adnn_tensor.device}"
                     else:
                         passed = True
                         error_msg = ""
@@ -866,13 +866,13 @@ class TestTensorCreationFunctions(unittest.TestCase):
             case_name = f"{self.test_arange.__doc__} - {case['name']}"
             start_time = time.time()
             try:
-                # 使用Riemann创建arange张量
+                # 使用adnn创建arange张量
                 if case["start"] is None:
-                    rm_tensor = rm.arange(case["end"], device=case["device"])
+                    adnn_tensor = adnn.arange(case["end"], device=case["device"])
                 elif case["step"] is None:
-                    rm_tensor = rm.arange(case["start"], case["end"], device=case["device"])
+                    adnn_tensor = adnn.arange(case["start"], case["end"], device=case["device"])
                 else:
-                    rm_tensor = rm.arange(case["start"], case["end"], case["step"], device=case["device"])
+                    adnn_tensor = adnn.arange(case["start"], case["end"], case["step"], device=case["device"])
                 
                 # 创建期望的数组
                 if case["start"] is None:
@@ -883,20 +883,20 @@ class TestTensorCreationFunctions(unittest.TestCase):
                     expected_array = np.arange(case["start"], case["end"], case["step"])
                 
                 # 检查形状
-                shape_match = rm_tensor.shape == expected_array.shape
+                shape_match = adnn_tensor.shape == expected_array.shape
                 if not shape_match:
                     passed = False
-                    error_msg = f"形状不匹配: 期望{expected_array.shape}, 得到{rm_tensor.shape}"
+                    error_msg = f"形状不匹配: 期望{expected_array.shape}, 得到{adnn_tensor.shape}"
                 else:
                     # 检查值是否匹配
-                    value_match, _ = check_tensor_match(rm_tensor, expected_array, case["device"])
+                    value_match, _ = check_tensor_match(adnn_tensor, expected_array, case["device"])
                     
                     if not value_match:
                         passed = False
                         error_msg = "值不匹配"
-                    elif not check_device_match(rm_tensor, case["device"]):
+                    elif not check_device_match(adnn_tensor, case["device"]):
                         passed = False
-                        error_msg = f"设备不匹配: 期望{case['device']}, 得到{rm_tensor.device}"
+                        error_msg = f"设备不匹配: 期望{case['device']}, 得到{adnn_tensor.device}"
                     else:
                         passed = True
                         error_msg = ""
@@ -935,27 +935,27 @@ class TestTensorCreationFunctions(unittest.TestCase):
             case_name = f"{self.test_linspace.__doc__} - {case['name']}"
             start_time = time.time()
             try:
-                # 使用Riemann创建linspace张量
-                rm_tensor = rm.linspace(case["start"], case["end"], case["num"], device=case["device"])
+                # 使用adnn创建linspace张量
+                adnn_tensor = adnn.linspace(case["start"], case["end"], case["num"], device=case["device"])
                 
                 # 创建期望的数组
                 expected_array = np.linspace(case["start"], case["end"], case["num"])
                 
                 # 检查形状
-                shape_match = rm_tensor.shape == expected_array.shape
+                shape_match = adnn_tensor.shape == expected_array.shape
                 if not shape_match:
                     passed = False
-                    error_msg = f"形状不匹配: 期望{expected_array.shape}, 得到{rm_tensor.shape}"
+                    error_msg = f"形状不匹配: 期望{expected_array.shape}, 得到{adnn_tensor.shape}"
                 else:
                     # 检查值是否匹配
-                    value_match, _ = check_tensor_match(rm_tensor, expected_array, case["device"])
+                    value_match, _ = check_tensor_match(adnn_tensor, expected_array, case["device"])
                     
                     if not value_match:
                         passed = False
                         error_msg = "值不匹配"
-                    elif not check_device_match(rm_tensor, case["device"]):
+                    elif not check_device_match(adnn_tensor, case["device"]):
                         passed = False
-                        error_msg = f"设备不匹配: 期望{case['device']}, 得到{rm_tensor.device}"
+                        error_msg = f"设备不匹配: 期望{case['device']}, 得到{adnn_tensor.device}"
                     else:
                         passed = True
                         error_msg = ""
@@ -995,12 +995,12 @@ class TestTensorCreationFunctions(unittest.TestCase):
         
         # dtype测试用例
         test_cases.extend([
-            {"name": "指定float32类型", "data": [1, 2, 3], "dtype": rm.float32},
-            {"name": "指定float64类型", "data": [1, 2, 3], "dtype": rm.float64},
-            {"name": "指定int32类型", "data": [1, 2, 3], "dtype": rm.int32},
-            {"name": "指定int64类型", "data": [1, 2, 3], "dtype": rm.int64},
-            {"name": "指定bool类型", "data": [True, False, True], "dtype": rm.bool_},
-            {"name": "指定complex64类型", "data": [1+2j, 3+4j], "dtype": rm.complex64},
+            {"name": "指定float32类型", "data": [1, 2, 3], "dtype": adnn.float32},
+            {"name": "指定float64类型", "data": [1, 2, 3], "dtype": adnn.float64},
+            {"name": "指定int32类型", "data": [1, 2, 3], "dtype": adnn.int32},
+            {"name": "指定int64类型", "data": [1, 2, 3], "dtype": adnn.int64},
+            {"name": "指定bool类型", "data": [True, False, True], "dtype": adnn.bool_},
+            {"name": "指定complex64类型", "data": [1+2j, 3+4j], "dtype": adnn.complex64},
         ])
         
         # device测试用例
@@ -1022,10 +1022,10 @@ class TestTensorCreationFunctions(unittest.TestCase):
             })
         
         # 2. data是cupy数组，device是CPU，无dtype参数
-        if rm.cuda.CUPY_AVAILABLE:
+        if adnn.cuda.CUPY_AVAILABLE:
             test_cases.append({
                 "name": "cupy数组转CPU设备", 
-                "data": rm.cuda.cp.array([1, 2, 3, 4, 5]), 
+                "data": adnn.cuda.cp.array([1, 2, 3, 4, 5]), 
                 "device": "cpu"
             })
         
@@ -1035,16 +1035,16 @@ class TestTensorCreationFunctions(unittest.TestCase):
                 "name": "numpy数组转GPU设备并转换dtype", 
                 "data": np.array([1, 2, 3, 4, 5], dtype=np.int32), 
                 "device": "cuda", 
-                "dtype": rm.float32
+                "dtype": adnn.float32
             })
         
         # 4. data是cupy数组，device是CPU，dtype与cupy数组不一致
-        if rm.cuda.CUPY_AVAILABLE:
+        if adnn.cuda.CUPY_AVAILABLE:
             test_cases.append({
                 "name": "cupy数组转CPU设备并转换dtype", 
-                "data": rm.cuda.cp.array([1, 2, 3, 4, 5], dtype=rm.cuda.cp.float64), 
+                "data": adnn.cuda.cp.array([1, 2, 3, 4, 5], dtype=adnn.cuda.cp.float64), 
                 "device": "cpu", 
-                "dtype": rm.int64
+                "dtype": adnn.int64
             })
         
         # requires_grad测试用例
@@ -1063,8 +1063,8 @@ class TestTensorCreationFunctions(unittest.TestCase):
                 device = case.get("device", None)
                 requires_grad = case.get("requires_grad", False)
                 
-                # 使用Riemann创建tensor张量
-                rm_tensor = rm.tensor(data, dtype=dtype, device=device, requires_grad=requires_grad)
+                # 使用adnn创建tensor张量
+                adnn_tensor = adnn.tensor(data, dtype=dtype, device=device, requires_grad=requires_grad)
                 
                 # 检查基本属性
                 passed = True
@@ -1072,8 +1072,8 @@ class TestTensorCreationFunctions(unittest.TestCase):
                 
                 # 检查数据是否正确
                 # 处理cupy数组的转换
-                if rm.cuda.CUPY_AVAILABLE and isinstance(data, rm.cuda.cp.ndarray):
-                    expected_data = rm.cuda.cp.asnumpy(data)
+                if adnn.cuda.CUPY_AVAILABLE and isinstance(data, adnn.cuda.cp.ndarray):
+                    expected_data = adnn.cuda.cp.asnumpy(data)
                 else:
                     expected_data = np.array(data)
                 if dtype is not None:
@@ -1082,23 +1082,23 @@ class TestTensorCreationFunctions(unittest.TestCase):
                 # 根据设备选择正确的比较方式
                 if device and device.startswith("cuda") and CUDA_AVAILABLE:
                     # CUDA张量需要转换回CPU进行比较
-                    rm_data = rm_tensor.to("cpu").detach().numpy()
+                    adnn_data = adnn_tensor.to("cpu").detach().numpy()
                 else:
-                    rm_data = rm_tensor.detach().cpu().numpy()
+                    adnn_data = adnn_tensor.detach().cpu().numpy()
                 
-                if not np.array_equal(rm_data, expected_data):
+                if not np.array_equal(adnn_data, expected_data):
                     passed = False
                     error_msg = "值不匹配"
                 
                 # 检查数据类型
-                if dtype is not None and rm_tensor.dtype != dtype:
+                if dtype is not None and adnn_tensor.dtype != dtype:
                     passed = False
-                    error_msg = f"数据类型不匹配: 期望{dtype}, 得到{rm_tensor.dtype}"
+                    error_msg = f"数据类型不匹配: 期望{dtype}, 得到{adnn_tensor.dtype}"
                 
                 # 检查设备
                 if device:
                     expected_device = device if isinstance(device, str) else str(device)
-                    actual_device = str(rm_tensor.device)
+                    actual_device = str(adnn_tensor.device)
                     
                     # 处理设备名称格式差异："cuda" vs "cuda:0"
                     if expected_device == "cuda" and actual_device.startswith("cuda:"):
@@ -1109,9 +1109,9 @@ class TestTensorCreationFunctions(unittest.TestCase):
                         error_msg = f"设备不匹配: 期望{expected_device}, 得到{actual_device}"
                 
                 # 检查requires_grad
-                if rm_tensor.requires_grad != requires_grad:
+                if adnn_tensor.requires_grad != requires_grad:
                     passed = False
-                    error_msg = f"requires_grad不匹配: 期望{requires_grad}, 得到{rm_tensor.requires_grad}"
+                    error_msg = f"requires_grad不匹配: 期望{requires_grad}, 得到{adnn_tensor.requires_grad}"
                 
                 time_taken = time.time() - start_time
                 
@@ -1134,12 +1134,12 @@ class TestTensorCreationFunctions(unittest.TestCase):
     def test_tensor_source_data(self):
         """测试tensor源数据设备解析"""
         doc = self.test_tensor_source_data.__doc__
-        cp = rm.cuda.cp if rm.cuda.CUPY_AVAILABLE else None
+        cp = adnn.cuda.cp if adnn.cuda.CUPY_AVAILABLE else None
 
         # 1. 张量输入：独立拷贝、沿用源设备
         def _tn_copy():
-            a = rm.tensor([1.0, 2.0], dtype=rm.float32)
-            b = rm.tensor(a)
+            a = adnn.tensor([1.0, 2.0], dtype=adnn.float32)
+            b = adnn.tensor(a)
             self.assertIsNot(b.numpy(), a.numpy(), "tensor(TN)不应共享内存")
             self.assertEqual(b.device, a.device, "tensor(TN)应沿用源设备")
             a.numpy()[0] = 99.0
@@ -1148,22 +1148,22 @@ class TestTensorCreationFunctions(unittest.TestCase):
 
         # 2. 张量输入：不继承requires_grad
         def _tn_no_grad():
-            a = rm.tensor([1.0, 2.0], dtype=rm.float32, requires_grad=True)
-            self.assertFalse(rm.tensor(a).requires_grad, "tensor(TN)不应继承requires_grad")
+            a = adnn.tensor([1.0, 2.0], dtype=adnn.float32, requires_grad=True)
+            self.assertFalse(adnn.tensor(a).requires_grad, "tensor(TN)不应继承requires_grad")
         self._run_subcase(doc, "张量输入-不继承requires_grad", _tn_no_grad)
 
         # 3. 显式device参数覆盖源设备（CPU→CPU路径）
         def _explicit_to_cpu():
-            a = rm.tensor([1.0, 2.0], dtype=rm.float32)
-            b = rm.tensor(a, device='cpu')
+            a = adnn.tensor([1.0, 2.0], dtype=adnn.float32)
+            b = adnn.tensor(a, device='cpu')
             self.assertEqual(b.device.type, 'cpu', "显式device应决定目标设备")
         self._run_subcase(doc, "显式device覆盖源设备-张量到CPU", _explicit_to_cpu)
 
         if CUDA_AVAILABLE:
             # 4. 张量输入：沿用CUDA源设备（不被静默移到CPU，与torch对齐）
             def _tn_cuda_source():
-                c = rm.tensor([3.0, 4.0], dtype=rm.float32, device='cuda:0')
-                d = rm.tensor(c)
+                c = adnn.tensor([3.0, 4.0], dtype=adnn.float32, device='cuda:0')
+                d = adnn.tensor(c)
                 self.assertEqual(d.device.type, 'cuda', "tensor(TN)应沿用CUDA源设备")
                 self.assertEqual(d.device.index, 0)
                 self.assertIsNot(d.array(), c.array(), "tensor(TN)不应共享内存")
@@ -1173,7 +1173,7 @@ class TestTensorCreationFunctions(unittest.TestCase):
             # 5. cupy数组输入：沿用所在设备且独立拷贝
             def _cupy_source():
                 arr = cp.array([1.0, 2.0], dtype=cp.float32)
-                t = rm.tensor(arr)
+                t = adnn.tensor(arr)
                 self.assertEqual(t.device.type, 'cuda', "tensor(cupy数组)应沿用其所在设备")
                 self.assertEqual(t.device.index, 0)
                 self.assertIsNot(t.array(), arr, "tensor(cupy数组)不应共享内存")
@@ -1183,8 +1183,8 @@ class TestTensorCreationFunctions(unittest.TestCase):
 
             # 6. 显式device覆盖源设备（CPU→CUDA）
             def _explicit_to_cuda():
-                a = rm.tensor([1.0, 2.0], dtype=rm.float32)
-                b = rm.tensor(a, device='cuda:0')
+                a = adnn.tensor([1.0, 2.0], dtype=adnn.float32)
+                b = adnn.tensor(a, device='cuda:0')
                 self.assertEqual(b.device.type, 'cuda', "显式device应覆盖源设备")
                 self.assertEqual(b.device.index, 0)
             self._run_subcase(doc, "显式device覆盖源设备-张量到CUDA", _explicit_to_cuda)
@@ -1193,17 +1193,17 @@ class TestTensorCreationFunctions(unittest.TestCase):
             # 7. torch张量输入：经__array__协议独立拷贝、沿用源设备
             def _torch_copy():
                 t = torch.tensor([1.0, 2.0], dtype=torch.float32)
-                b = rm.tensor(t)
+                b = adnn.tensor(t)
                 self.assertEqual(b.device.type, 'cpu', "tensor(torch张量)应沿用源设备")
-                self.assertEqual(b.dtype, rm.float32, "tensor(torch张量)应保留dtype")
+                self.assertEqual(b.dtype, adnn.float32, "tensor(torch张量)应保留dtype")
                 self.assertFalse(np.shares_memory(b.numpy(), t.numpy()), "tensor(torch张量)不应共享内存")
                 t[0] = 99.0
                 self.assertEqual(float(b.numpy()[0]), 1.0, "tensor(torch张量)应为独立拷贝")
                 # 显式传入匹配的dtype：torch.dtype与np.dtype比较恒为False，
                 # 此路径必须仍保证独立拷贝而非共享源内存
-                c = rm.tensor(t, dtype=rm.float32)
+                c = adnn.tensor(t, dtype=adnn.float32)
                 self.assertFalse(np.shares_memory(c.numpy(), t.numpy()), "tensor(torch张量,显式匹配dtype)不应共享内存")
-                self.assertEqual(c.dtype, rm.float32)
+                self.assertEqual(c.dtype, adnn.float32)
             self._run_subcase(doc, "torch张量输入-独立拷贝并沿用源设备", _torch_copy)
 
     def test_as_tensor(self):
@@ -1222,12 +1222,12 @@ class TestTensorCreationFunctions(unittest.TestCase):
 
         # dtype测试用例
         test_cases.extend([
-            {"name": "指定float32类型", "data": [1, 2, 3], "dtype": rm.float32},
-            {"name": "指定float64类型", "data": [1, 2, 3], "dtype": rm.float64},
-            {"name": "指定int32类型", "data": [1, 2, 3], "dtype": rm.int32},
-            {"name": "指定int64类型", "data": [1, 2, 3], "dtype": rm.int64},
-            {"name": "指定bool类型", "data": [True, False, True], "dtype": rm.bool_},
-            {"name": "指定complex64类型", "data": [1+2j, 3+4j], "dtype": rm.complex64},
+            {"name": "指定float32类型", "data": [1, 2, 3], "dtype": adnn.float32},
+            {"name": "指定float64类型", "data": [1, 2, 3], "dtype": adnn.float64},
+            {"name": "指定int32类型", "data": [1, 2, 3], "dtype": adnn.int32},
+            {"name": "指定int64类型", "data": [1, 2, 3], "dtype": adnn.int64},
+            {"name": "指定bool类型", "data": [True, False, True], "dtype": adnn.bool_},
+            {"name": "指定complex64类型", "data": [1+2j, 3+4j], "dtype": adnn.complex64},
         ])
 
         # device测试用例
@@ -1249,9 +1249,9 @@ class TestTensorCreationFunctions(unittest.TestCase):
         # （TN/cupy源的无参共享场景已在test_as_tensor_source_data中覆盖，此处不重复）
         test_cases.extend([
             {"name": "共享内存-numpy数组无参数", "data": np.array([1.0, 2.0, 3.0], dtype=np.float32), "expect_shared": True},
-            {"name": "共享内存-numpy数组dtype显式匹配", "data": np.array([1.0, 2.0], dtype=np.float64), "dtype": rm.float64, "expect_shared": True},
+            {"name": "共享内存-numpy数组dtype显式匹配", "data": np.array([1.0, 2.0], dtype=np.float64), "dtype": adnn.float64, "expect_shared": True},
             {"name": "共享内存-numpy数组显式cpu设备", "data": np.array([1, 2], dtype=np.int64), "device": "cpu", "expect_shared": True},
-            {"name": "拷贝-numpy数组dtype不同", "data": np.array([1.0, 2.0], dtype=np.float32), "dtype": rm.float64, "expect_shared": False},
+            {"name": "拷贝-numpy数组dtype不同", "data": np.array([1.0, 2.0], dtype=np.float32), "dtype": adnn.float64, "expect_shared": False},
             {"name": "拷贝-列表数据", "data": [1.0, 2.0], "expect_shared": False},
             {"name": "拷贝-标量数据", "data": 5, "expect_shared": False},
         ])
@@ -1259,7 +1259,7 @@ class TestTensorCreationFunctions(unittest.TestCase):
         if CUDA_AVAILABLE:
             test_cases.extend([
                 {"name": "拷贝-numpy数组迁移到CUDA", "data": np.array([1.0], dtype=np.float32), "device": "cuda:0", "expect_shared": False},
-                {"name": "共享内存-cupy数组显式同设备", "data": rm.cuda.cp.array([1.0], dtype=rm.cuda.cp.float32), "device": "cuda:0", "expect_shared": True},
+                {"name": "共享内存-cupy数组显式同设备", "data": adnn.cuda.cp.array([1.0], dtype=adnn.cuda.cp.float32), "device": "cuda:0", "expect_shared": True},
             ])
 
         for case in test_cases:
@@ -1272,8 +1272,8 @@ class TestTensorCreationFunctions(unittest.TestCase):
                 device = case.get("device", None)
                 requires_grad = case.get("requires_grad", False)
 
-                # 使用Riemann创建as_tensor张量
-                rm_tensor = rm.as_tensor(data, dtype=dtype, device=device, requires_grad=requires_grad)
+                # 使用adnn创建as_tensor张量
+                adnn_tensor = adnn.as_tensor(data, dtype=dtype, device=device, requires_grad=requires_grad)
 
                 # 检查基本属性
                 passed = True
@@ -1281,8 +1281,8 @@ class TestTensorCreationFunctions(unittest.TestCase):
 
                 # 检查数据是否正确
                 # 处理cupy数组的转换
-                if rm.cuda.CUPY_AVAILABLE and isinstance(data, rm.cuda.cp.ndarray):
-                    expected_data = rm.cuda.cp.asnumpy(data)
+                if adnn.cuda.CUPY_AVAILABLE and isinstance(data, adnn.cuda.cp.ndarray):
+                    expected_data = adnn.cuda.cp.asnumpy(data)
                 else:
                     expected_data = np.array(data)
                 if dtype is not None:
@@ -1291,23 +1291,23 @@ class TestTensorCreationFunctions(unittest.TestCase):
                 # 根据设备选择正确的比较方式
                 if device and device.startswith("cuda") and CUDA_AVAILABLE:
                     # CUDA张量需要转换回CPU进行比较
-                    rm_data = rm_tensor.to("cpu").detach().numpy()
+                    adnn_data = adnn_tensor.to("cpu").detach().numpy()
                 else:
-                    rm_data = rm_tensor.detach().cpu().numpy()
+                    adnn_data = adnn_tensor.detach().cpu().numpy()
 
-                if not np.array_equal(rm_data, expected_data):
+                if not np.array_equal(adnn_data, expected_data):
                     passed = False
                     error_msg = "值不匹配"
 
                 # 检查数据类型
-                if dtype is not None and rm_tensor.dtype != dtype:
+                if dtype is not None and adnn_tensor.dtype != dtype:
                     passed = False
-                    error_msg = f"数据类型不匹配: 期望{dtype}, 得到{rm_tensor.dtype}"
+                    error_msg = f"数据类型不匹配: 期望{dtype}, 得到{adnn_tensor.dtype}"
 
                 # 检查设备
                 if device:
                     expected_device = device if isinstance(device, str) else str(device)
-                    actual_device = str(rm_tensor.device)
+                    actual_device = str(adnn_tensor.device)
 
                     # 处理设备名称格式差异："cuda" vs "cuda:0"
                     if expected_device == "cuda" and actual_device.startswith("cuda:"):
@@ -1318,22 +1318,22 @@ class TestTensorCreationFunctions(unittest.TestCase):
                         error_msg = f"设备不匹配: 期望{expected_device}, 得到{actual_device}"
 
                 # 检查requires_grad
-                if rm_tensor.requires_grad != requires_grad:
+                if adnn_tensor.requires_grad != requires_grad:
                     passed = False
-                    error_msg = f"requires_grad不匹配: 期望{requires_grad}, 得到{rm_tensor.requires_grad}"
+                    error_msg = f"requires_grad不匹配: 期望{requires_grad}, 得到{adnn_tensor.requires_grad}"
 
                 # 检查内存共享语义
                 # 验证内存共享必须基于底层存储对象（.array() 返回设备原生数组，零拷贝），
                 # 不能用 .numpy() ——后者对 CUDA 张量会拉回 CPU 变成新 np.ndarray。
                 if "expect_shared" in case:
                     src = data
-                    t_array = rm_tensor.detach().array()
-                    if isinstance(src, rm.TN):
+                    t_array = adnn_tensor.detach().array()
+                    if isinstance(src, adnn.TN):
                         shared = t_array is src.detach().array()
-                    elif rm.cuda.CUPY_AVAILABLE and isinstance(src, rm.cuda.cp.ndarray):
+                    elif adnn.cuda.CUPY_AVAILABLE and isinstance(src, adnn.cuda.cp.ndarray):
                         shared = t_array is src
                     elif isinstance(src, np.ndarray):
-                        if rm.cuda.CUPY_AVAILABLE and isinstance(t_array, rm.cuda.cp.ndarray):
+                        if adnn.cuda.CUPY_AVAILABLE and isinstance(t_array, adnn.cuda.cp.ndarray):
                             # 张量在CUDA上而源在CPU，必然不共享
                             shared = False
                         else:
@@ -1366,32 +1366,32 @@ class TestTensorCreationFunctions(unittest.TestCase):
     def test_as_tensor_source_data(self):
         """测试as_tensor源数据设备解析"""
         doc = self.test_as_tensor_source_data.__doc__
-        cp = rm.cuda.cp if rm.cuda.CUPY_AVAILABLE else None
+        cp = adnn.cuda.cp if adnn.cuda.CUPY_AVAILABLE else None
 
         # 1. 张量输入：dtype与设备匹配时直接返回原张量对象（对齐torch.as_tensor语义）
         def _tn_shared():
-            a = rm.tensor([1.0, 2.0], dtype=rm.float32, requires_grad=True)
-            b = rm.as_tensor(a)
+            a = adnn.tensor([1.0, 2.0], dtype=adnn.float32, requires_grad=True)
+            b = adnn.as_tensor(a)
             self.assertIs(b, a, "as_tensor(TN)在dtype与设备匹配时应直接返回原张量对象")
-            self.assertIs(rm.as_tensor(a, dtype=rm.float32), a, "显式传入匹配的dtype时也应返回原对象")
-            self.assertIs(rm.as_tensor(a, device='cpu'), a, "显式传入匹配的设备时也应返回原对象")
+            self.assertIs(adnn.as_tensor(a, dtype=adnn.float32), a, "显式传入匹配的dtype时也应返回原对象")
+            self.assertIs(adnn.as_tensor(a, device='cpu'), a, "显式传入匹配的设备时也应返回原对象")
             a.detach().numpy()[0] = 42.0
             self.assertEqual(float(b.detach().numpy()[0]), 42.0, "as_tensor(TN)应与源张量共享内存")
         self._run_subcase(doc, "张量输入-dtype与设备匹配时直接返回原对象", _tn_shared)
 
         # 2. 张量输入：dtype不同则不共享内存
         def _tn_dtype_change():
-            a = rm.tensor([1.0, 2.0], dtype=rm.float32)
-            b = rm.as_tensor(a, dtype=rm.float64)
-            self.assertEqual(b.dtype, rm.float64, "as_tensor指定dtype应生效")
+            a = adnn.tensor([1.0, 2.0], dtype=adnn.float32)
+            b = adnn.as_tensor(a, dtype=adnn.float64)
+            self.assertEqual(b.dtype, adnn.float64, "as_tensor指定dtype应生效")
             self.assertIsNot(b.numpy(), a.numpy(), "dtype不同时as_tensor(TN)不应共享内存")
         self._run_subcase(doc, "张量输入-dtype不同则不共享内存", _tn_dtype_change)
 
         if CUDA_AVAILABLE:
             # 3. 张量输入：显式device迁移到CUDA
             def _tn_to_cuda():
-                a = rm.tensor([1.0, 2.0], dtype=rm.float32)
-                b = rm.as_tensor(a, device='cuda:0')
+                a = adnn.tensor([1.0, 2.0], dtype=adnn.float32)
+                b = adnn.as_tensor(a, device='cuda:0')
                 self.assertEqual(b.device.type, 'cuda', "as_tensor显式device应迁移到目标设备")
                 self.assertEqual(b.device.index, 0)
                 self.assertTrue(np.allclose(b.to('cpu').numpy(), [1.0, 2.0]))
@@ -1400,7 +1400,7 @@ class TestTensorCreationFunctions(unittest.TestCase):
             # 4. cupy数组输入：同设备同dtype共享内存
             def _cupy_shared():
                 arr = cp.array([1.0, 2.0], dtype=cp.float32)
-                t = rm.as_tensor(arr)
+                t = adnn.as_tensor(arr)
                 self.assertEqual(t.device.type, 'cuda', "as_tensor(cupy数组)应沿用其所在设备")
                 self.assertIs(t.array(), arr, "同设备同dtype时as_tensor(cupy数组)应共享内存")
             self._run_subcase(doc, "cupy数组输入-同设备共享内存", _cupy_shared)
@@ -1408,7 +1408,7 @@ class TestTensorCreationFunctions(unittest.TestCase):
             # 5. cupy数组输入：指定device迁移到CPU
             def _cupy_to_cpu():
                 arr = cp.array([3.0, 4.0], dtype=cp.float32)
-                t = rm.as_tensor(arr, device='cpu')
+                t = adnn.as_tensor(arr, device='cpu')
                 self.assertEqual(t.device.type, 'cpu', "as_tensor指定device应迁移到CPU")
                 self.assertTrue(np.allclose(t.numpy(), [3.0, 4.0]))
             self._run_subcase(doc, "cupy数组输入-指定device迁移到CPU", _cupy_to_cpu)
@@ -1417,9 +1417,9 @@ class TestTensorCreationFunctions(unittest.TestCase):
             # 6. torch张量输入：经__array__协议同设备同dtype共享内存
             def _torch_shared():
                 t = torch.tensor([1.0, 2.0], dtype=torch.float32)
-                b = rm.as_tensor(t)
+                b = adnn.as_tensor(t)
                 self.assertEqual(b.device.type, 'cpu', "as_tensor(torch张量)应沿用源设备")
-                self.assertEqual(b.dtype, rm.float32, "as_tensor(torch张量)应保留dtype")
+                self.assertEqual(b.dtype, adnn.float32, "as_tensor(torch张量)应保留dtype")
                 self.assertTrue(np.shares_memory(b.numpy(), t.numpy()), "as_tensor(torch张量)应共享内存")
                 t[0] = 42.0
                 self.assertEqual(float(b.numpy()[0]), 42.0, "as_tensor(torch张量)应与源张量共享内存")
@@ -1428,8 +1428,8 @@ class TestTensorCreationFunctions(unittest.TestCase):
             # 7. torch张量输入：dtype不同则不共享内存
             def _torch_dtype_change():
                 t = torch.tensor([1.0, 2.0], dtype=torch.float32)
-                b = rm.as_tensor(t, dtype=rm.float64)
-                self.assertEqual(b.dtype, rm.float64, "as_tensor指定dtype应生效")
+                b = adnn.as_tensor(t, dtype=adnn.float64)
+                self.assertEqual(b.dtype, adnn.float64, "as_tensor指定dtype应生效")
                 self.assertFalse(np.shares_memory(b.numpy(), t.numpy()), "dtype不同时as_tensor(torch张量)不应共享内存")
             self._run_subcase(doc, "torch张量输入-dtype不同则不共享内存", _torch_dtype_change)
 
@@ -1443,7 +1443,7 @@ if __name__ == '__main__':
     
     print(f"{Colors.HEADER}{Colors.BOLD}===== 开始运行张量创建函数测试 ====={Colors.ENDC}")
     print(f"{Colors.OKBLUE}测试时间: {time.strftime('%Y-%m-%d %H:%M:%S')}{Colors.ENDC}")
-    print(f"{Colors.OKBLUE}测试框架: Riemann vs PyTorch{Colors.ENDC}")
+    print(f"{Colors.OKBLUE}测试框架: adnn vs PyTorch{Colors.ENDC}")
     print()
     
     # 创建测试套件

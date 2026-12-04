@@ -14,20 +14,20 @@ import os
 # 添加项目根目录到sys.path
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..', 'src')))
 
-# 导入riemann模块
+# 导入adnn模块
 try:
-    import riemann as rm
-    from riemann.core import tensor as rm_tensor
-    from riemann.autograd.grad import grad
-    from riemann.autograd.functional import hessian as rm_hessian
+    import adnn
+    from adnn.core import tensor as adnn_tensor
+    from adnn.autograd.grad import grad
+    from adnn.autograd.functional import hessian as adnn_hessian
     # 从rm.cuda获取cupy引用和CUDA可用性
-    CUDA_AVAILABLE = rm.cuda.CUPY_AVAILABLE
-    cp = rm.cuda.cp
-    RIEMANN_AVAILABLE = True
+    CUDA_AVAILABLE = adnn.cuda.CUPY_AVAILABLE
+    cp = adnn.cuda.cp
+    ADNN_AVAILABLE = True
 except ImportError as e:
-    print(f"无法导入riemann模块: {e}")
+    print(f"无法导入adnn模块: {e}")
     print("请确保项目路径设置正确")
-    RIEMANN_AVAILABLE = False
+    ADNN_AVAILABLE = False
     CUDA_AVAILABLE = False
 
 # 尝试导入PyTorch进行比较
@@ -36,7 +36,7 @@ try:
     TORCH_AVAILABLE = True
     TORCH_CUDA_AVAILABLE = torch.cuda.is_available()
 except ImportError:
-    print("警告: 无法导入PyTorch，将只测试riemann的索引操作")
+    print("警告: 无法导入PyTorch，将只测试adnn的索引操作")
     TORCH_AVAILABLE = False
     TORCH_CUDA_AVAILABLE = False
 
@@ -197,25 +197,25 @@ IS_RUNNING_AS_SCRIPT = False
 
 
 # 比较值的函数
-def compare_values(rm_result, torch_result, atol=1e-6, rtol=1e-6):
-    """比较Riemann和PyTorch的值是否接近"""
+def compare_values(adnn_result, torch_result, atol=1e-6, rtol=1e-6):
+    """比较adnn和PyTorch的值是否接近"""
     # 处理None值的情况
     if not TORCH_AVAILABLE:
-        # 如果没有PyTorch，只检查riemann结果是否存在
-        return rm_result is not None
+        # 如果没有PyTorch，只检查adnn结果是否存在
+        return adnn_result is not None
 
-    if rm_result is None and torch_result is None:
+    if adnn_result is None and torch_result is None:
         return True
-    if rm_result is None or torch_result is None:
+    if adnn_result is None or torch_result is None:
         return False
 
     # 处理嵌套元组/列表的情况
-    if isinstance(rm_result, (list, tuple)) and isinstance(torch_result, (list, tuple)):
-        if len(rm_result) != len(torch_result):
+    if isinstance(adnn_result, (list, tuple)) and isinstance(torch_result, (list, tuple)):
+        if len(adnn_result) != len(torch_result):
             return False
 
         all_passed = True
-        for r, t in zip(rm_result, torch_result):
+        for r, t in zip(adnn_result, torch_result):
             if not compare_values(r, t, atol, rtol):
                 all_passed = False
                 break
@@ -224,8 +224,8 @@ def compare_values(rm_result, torch_result, atol=1e-6, rtol=1e-6):
 
     # 转换为numpy数组
     try:
-        # 处理Riemann结果（CUDA张量也通过detach().cpu()统一转换）
-        rm_data = rm_result.detach().cpu().numpy()
+        # 处理adnn结果（CUDA张量也通过detach().cpu()统一转换）
+        adnn_data = adnn_result.detach().cpu().numpy()
 
         # 处理PyTorch结果
         torch_data = torch_result.detach().cpu().numpy()
@@ -236,7 +236,7 @@ def compare_values(rm_result, torch_result, atol=1e-6, rtol=1e-6):
     # 处理形状不匹配的情况
     try:
         # 增加容差参数
-        np.testing.assert_allclose(rm_data, torch_data, rtol=rtol, atol=atol)
+        np.testing.assert_allclose(adnn_data, torch_data, rtol=rtol, atol=atol)
         return True
     except AssertionError:
         return False
@@ -677,8 +677,8 @@ class IndexOperTestBase(unittest.TestCase):
 
     def setUp(self):
         # 导入或依赖缺失时跳过
-        if not RIEMANN_AVAILABLE:
-            self.skipTest("无法导入riemann模块")
+        if not ADNN_AVAILABLE:
+            self.skipTest("无法导入adnn模块")
         if self.requires_torch and not TORCH_AVAILABLE:
             self.skipTest("PyTorch不可用")
 
@@ -708,8 +708,8 @@ class IndexOperTestBase(unittest.TestCase):
     def _devices(self, require_torch=False):
         """返回本用例组需要覆盖的设备列表
 
-        CUDA 场景需同时满足 Riemann(cupy) 与 PyTorch 的 CUDA 可用性；
-        仅当 PyTorch 完全缺失时才允许执行 Riemann 单侧的 CUDA 用例。
+        CUDA 场景需同时满足 adnn(cupy) 与 PyTorch 的 CUDA 可用性；
+        仅当 PyTorch 完全缺失时才允许执行 adnn 单侧的 CUDA 用例。
         """
         if not CUDA_AVAILABLE:
             return ["cpu"]
@@ -734,22 +734,22 @@ class IndexOperTestBase(unittest.TestCase):
     @classmethod
     def _make_rm_float(cls, np_array, device, requires_grad=True):
         return cls._ensure_placement(
-            rm_tensor(np_array, requires_grad=requires_grad, device=device),
-            device, "Riemann张量"
+            adnn_tensor(np_array, requires_grad=requires_grad, device=device),
+            device, "adnn张量"
         )
 
     @classmethod
     def _make_rm_long(cls, np_array, device):
         return cls._ensure_placement(
-            rm_tensor(np_array, device=device),
-            device, "Riemann索引张量"
+            adnn_tensor(np_array, device=device),
+            device, "adnn索引张量"
         )
 
     @classmethod
     def _make_rm_mask(cls, np_array, device):
         return cls._ensure_placement(
-            rm_tensor(np.asarray(np_array, dtype=np.bool_), device=device),
-            device, "Riemann掩码张量"
+            adnn_tensor(np.asarray(np_array, dtype=np.bool_), device=device),
+            device, "adnn掩码张量"
         )
 
     @classmethod
@@ -760,21 +760,21 @@ class IndexOperTestBase(unittest.TestCase):
         )
 
     def _make_input_pair(self, np_input, device, dtype=np.float32, requires_grad=True):
-        """按 dtype 构造 Riemann/PyTorch 输入对；整型/布尔输入不参与梯度"""
+        """按 dtype 构造 adnn/PyTorch 输入对；整型/布尔输入不参与梯度"""
         dtype = np.dtype(dtype)
         data = np.asarray(np_input)
         if dtype == np.float32:
-            rm_input = self._make_rm_float(data.astype(np.float32), device, requires_grad=requires_grad)
+            adnn_input = self._make_rm_float(data.astype(np.float32), device, requires_grad=requires_grad)
             torch_input = (
                 self._make_torch_float(data.astype(np.float32), device, requires_grad=requires_grad)
                 if TORCH_AVAILABLE else None
             )
-            return rm_input, torch_input, bool(requires_grad)
+            return adnn_input, torch_input, bool(requires_grad)
 
         if dtype == np.float64:
-            rm_input = self._ensure_placement(
-                rm_tensor(data.astype(np.float64), requires_grad=bool(requires_grad), device=device),
-                device, "Riemann输入张量"
+            adnn_input = self._ensure_placement(
+                adnn_tensor(data.astype(np.float64), requires_grad=bool(requires_grad), device=device),
+                device, "adnn输入张量"
             )
             torch_input = (
                 torch.tensor(
@@ -782,27 +782,27 @@ class IndexOperTestBase(unittest.TestCase):
                     requires_grad=bool(requires_grad), device=device
                 ) if TORCH_AVAILABLE else None
             )
-            return rm_input, torch_input, bool(requires_grad)
+            return adnn_input, torch_input, bool(requires_grad)
 
         if dtype == np.bool_:
-            rm_input = self._ensure_placement(
-                rm_tensor(data.astype(np.bool_), device=device), device, "Riemann布尔输入张量"
+            adnn_input = self._ensure_placement(
+                adnn_tensor(data.astype(np.bool_), device=device), device, "adnn布尔输入张量"
             )
             torch_input = (
                 torch.tensor(data.astype(np.bool_), dtype=torch.bool, device=device)
                 if TORCH_AVAILABLE else None
             )
-            return rm_input, torch_input, False
+            return adnn_input, torch_input, False
 
         torch_int_dtype = torch.int32 if dtype == np.int32 else torch.long
-        rm_input = self._ensure_placement(
-            rm_tensor(data.astype(dtype), device=device), device, "Riemann输入张量"
+        adnn_input = self._ensure_placement(
+            adnn_tensor(data.astype(dtype), device=device), device, "adnn输入张量"
         )
         torch_input = (
             torch.tensor(data.astype(dtype), dtype=torch_int_dtype, device=device)
             if TORCH_AVAILABLE else None
         )
-        return rm_input, torch_input, False
+        return adnn_input, torch_input, False
 
     @classmethod
     def _make_torch_float(cls, np_array, device, requires_grad=True):
@@ -820,32 +820,32 @@ class IndexOperTestBase(unittest.TestCase):
 
     # ------------------------- 比较与结果记录 -------------------------
 
-    def _check_tensors(self, failures, label, rm_result, torch_result):
-        """比较Riemann与PyTorch结果，失败信息写入 failures"""
+    def _check_tensors(self, failures, label, adnn_result, torch_result):
+        """比较adnn与PyTorch结果，失败信息写入 failures"""
         if not TORCH_AVAILABLE:
             return
-        if not compare_values(rm_result, torch_result):
+        if not compare_values(adnn_result, torch_result):
             failures.append(f"{label}比较失败")
 
-    def _check_backward(self, failures, rm_output, torch_output, grad_pairs):
+    def _check_backward(self, failures, adnn_output, torch_output, grad_pairs):
         """对输出求和后反向传播，并比较指定的梯度对"""
         if not TORCH_AVAILABLE:
             return
-        rm_output.sum().backward()
+        adnn_output.sum().backward()
         torch_output.sum().backward()
-        for label, rm_input, torch_input in grad_pairs:
-            if not compare_values(rm_input.grad, torch_input.grad):
+        for label, adnn_input, torch_input in grad_pairs:
+            if not compare_values(adnn_input.grad, torch_input.grad):
                 failures.append(f"{label}梯度比较失败")
 
-    def _check_both_raise(self, failures, label, rm_call, torch_call):
-        """校验 Riemann 与 PyTorch 在非法输入下均抛出异常"""
-        rm_raised = False
+    def _check_both_raise(self, failures, label, adnn_call, torch_call):
+        """校验 adnn 与 PyTorch 在非法输入下均抛出异常"""
+        adnn_raised = False
         try:
-            rm_call()
+            adnn_call()
         except Exception:
-            rm_raised = True
-        if not rm_raised:
-            failures.append(f"{label}: Riemann未抛出异常")
+            adnn_raised = True
+        if not adnn_raised:
+            failures.append(f"{label}: adnn未抛出异常")
 
         if TORCH_AVAILABLE:
             torch_raised = False
@@ -856,9 +856,9 @@ class IndexOperTestBase(unittest.TestCase):
             if not torch_raised:
                 failures.append(f"{label}: PyTorch未抛出异常")
 
-    def _check_rm_device(self, failures, device, rm_obj, label):
-        """检查Riemann侧计算结果（含梯度）仍位于目标设备"""
-        if device == "cuda" and (rm_obj is None or not rm_obj.is_cuda):
+    def _check_rm_device(self, failures, device, adnn_obj, label):
+        """检查adnn侧计算结果（含梯度）仍位于目标设备"""
+        if device == "cuda" and (adnn_obj is None or not adnn_obj.is_cuda):
             failures.append(f"{label}未在CUDA设备上计算")
 
     def _report(self, name, passed, failures, elapsed):
@@ -948,18 +948,18 @@ class TestGetitemOperations(IndexOperTestBase):
         return failures
 
     def _check_getitem_grad(self, input_np, index, device):
-        """索引操作的一阶梯度：Riemann与PyTorch结果比较"""
+        """索引操作的一阶梯度：adnn与PyTorch结果比较"""
         failures = []
-        rm_x = self._make_rm_float(input_np, device)
-        rm_indexed = rm_x[index]
+        adnn_x = self._make_rm_float(input_np, device)
+        adnn_indexed = adnn_x[index]
         # 确保只对标量调用backward()
-        if rm_indexed.ndim > 0:
-            rm_indexed.sum().backward()
+        if adnn_indexed.ndim > 0:
+            adnn_indexed.sum().backward()
         else:
-            rm_indexed.backward()
+            adnn_indexed.backward()
 
-        self._check_rm_device(failures, device, rm_indexed, "索引结果")
-        self._check_rm_device(failures, device, rm_x.grad, "梯度")
+        self._check_rm_device(failures, device, adnn_indexed, "索引结果")
+        self._check_rm_device(failures, device, adnn_x.grad, "梯度")
 
         if TORCH_AVAILABLE:
             torch_x = self._make_torch_float(input_np, device)
@@ -968,20 +968,20 @@ class TestGetitemOperations(IndexOperTestBase):
                 torch_indexed.sum().backward()
             else:
                 torch_indexed.backward()
-            self._check_tensors(failures, "值", rm_x.grad, torch_x.grad)
+            self._check_tensors(failures, "值", adnn_x.grad, torch_x.grad)
         return failures
 
     def _check_view_indexing(self, input_np, device):
         """3级视图上的索引：梯度经过多层视图回传"""
         failures = []
-        rm_x = self._make_rm_float(input_np, device)
-        rm_view1 = rm_x[:, 1:4, :]
-        rm_view2 = rm_view1[1:3, :, 1:4]
-        rm_view3 = rm_view2[:, 1:3, :]
-        rm_view3[0, 0, 0].backward()
+        adnn_x = self._make_rm_float(input_np, device)
+        adnn_view1 = adnn_x[:, 1:4, :]
+        adnn_view2 = adnn_view1[1:3, :, 1:4]
+        adnn_view3 = adnn_view2[:, 1:3, :]
+        adnn_view3[0, 0, 0].backward()
 
-        self._check_rm_device(failures, device, rm_view3, "视图结果")
-        self._check_rm_device(failures, device, rm_x.grad, "梯度")
+        self._check_rm_device(failures, device, adnn_view3, "视图结果")
+        self._check_rm_device(failures, device, adnn_x.grad, "梯度")
 
         if TORCH_AVAILABLE:
             torch_x = self._make_torch_float(input_np, device)
@@ -989,7 +989,7 @@ class TestGetitemOperations(IndexOperTestBase):
             torch_view2 = torch_view1[1:3, :, 1:4]
             torch_view3 = torch_view2[:, 1:3, :]
             torch_view3[0, 0, 0].backward()
-            self._check_tensors(failures, "值", rm_x.grad, torch_x.grad)
+            self._check_tensors(failures, "值", adnn_x.grad, torch_x.grad)
         return failures
 
     def _check_getitem_hessian(self, input_np, device):
@@ -999,14 +999,14 @@ class TestGetitemOperations(IndexOperTestBase):
         def f(x):
             return x[0] ** 2. + x[1] ** 3.
 
-        rm_x = self._make_rm_float(input_np, device)
-        rm_hessian_result = rm_hessian(f, rm_x)
-        self._check_rm_device(failures, device, rm_hessian_result, "二阶导数结果")
+        adnn_x = self._make_rm_float(input_np, device)
+        adnn_hessian_result = adnn_hessian(f, adnn_x)
+        self._check_rm_device(failures, device, adnn_hessian_result, "二阶导数结果")
 
         if TORCH_AVAILABLE:
             torch_x = self._make_torch_float(input_np, device)
             torch_hessian_result = torch.autograd.functional.hessian(f, torch_x)
-            self._check_tensors(failures, "二阶导数", rm_hessian_result, torch_hessian_result)
+            self._check_tensors(failures, "二阶导数", adnn_hessian_result, torch_hessian_result)
         return failures
 
 
@@ -1081,96 +1081,96 @@ class TestScatterOperations(IndexOperTestBase):
     def _check_scatter_src(self, np_tensor, np_index, np_src, dim, device):
         """scatter(src)：比较函数值与 self/src 梯度"""
         failures = []
-        rm_index = self._make_rm_long(np_index, device)
-        rm_tensor = self._make_rm_float(np_tensor, device)
-        rm_src = self._make_rm_float(np_src, device)
-        rm_result = rm_tensor.scatter(dim, rm_index, rm_src)
-        self._check_rm_device(failures, device, rm_result, "scatter结果")
+        adnn_index = self._make_rm_long(np_index, device)
+        adnn_tensor = self._make_rm_float(np_tensor, device)
+        adnn_src = self._make_rm_float(np_src, device)
+        adnn_result = adnn_tensor.scatter(dim, adnn_index, adnn_src)
+        self._check_rm_device(failures, device, adnn_result, "scatter结果")
 
         if TORCH_AVAILABLE:
             torch_tensor = self._make_torch_float(np_tensor, device)
             torch_index = self._make_torch_long(np_index, device)
             torch_src = self._make_torch_float(np_src, device)
             torch_result = torch_tensor.scatter(dim, torch_index, torch_src)
-            self._check_tensors(failures, "函数值", rm_result, torch_result)
+            self._check_tensors(failures, "函数值", adnn_result, torch_result)
             self._check_backward(
-                failures, rm_result, torch_result,
-                [("self", rm_tensor, torch_tensor), ("src", rm_src, torch_src)]
+                failures, adnn_result, torch_result,
+                [("self", adnn_tensor, torch_tensor), ("src", adnn_src, torch_src)]
             )
         return failures
 
     def _check_scatter_value(self, np_tensor, np_index, dim, value, device):
         """scatter(value)：使用标量值写入，比较函数值与 self 梯度"""
         failures = []
-        rm_index = self._make_rm_long(np_index, device)
-        rm_tensor = self._make_rm_float(np_tensor, device)
-        rm_result = rm_tensor.scatter(dim, rm_index, value=value)
-        self._check_rm_device(failures, device, rm_result, "scatter结果")
+        adnn_index = self._make_rm_long(np_index, device)
+        adnn_tensor = self._make_rm_float(np_tensor, device)
+        adnn_result = adnn_tensor.scatter(dim, adnn_index, value=value)
+        self._check_rm_device(failures, device, adnn_result, "scatter结果")
 
         if TORCH_AVAILABLE:
             torch_tensor = self._make_torch_float(np_tensor, device)
             torch_index = self._make_torch_long(np_index, device)
             torch_result = torch_tensor.scatter(dim, torch_index, value=value)
-            self._check_tensors(failures, "函数值", rm_result, torch_result)
+            self._check_tensors(failures, "函数值", adnn_result, torch_result)
             self._check_backward(
-                failures, rm_result, torch_result,
-                [("self", rm_tensor, torch_tensor)]
+                failures, adnn_result, torch_result,
+                [("self", adnn_tensor, torch_tensor)]
             )
         return failures
 
     def _check_scatter_inplace(self, np_tensor, np_index, np_src, dim, device):
         """scatter_（原地操作）：比较函数值与 src 梯度"""
         failures = []
-        rm_index = self._make_rm_long(np_index, device)
-        rm_tensor = self._make_rm_float(np_tensor, device, requires_grad=False)
-        rm_src = self._make_rm_float(np_src, device)
-        rm_result = rm_tensor.clone().scatter_(dim, rm_index, rm_src)
-        self._check_rm_device(failures, device, rm_result, "scatter_结果")
+        adnn_index = self._make_rm_long(np_index, device)
+        adnn_tensor = self._make_rm_float(np_tensor, device, requires_grad=False)
+        adnn_src = self._make_rm_float(np_src, device)
+        adnn_result = adnn_tensor.clone().scatter_(dim, adnn_index, adnn_src)
+        self._check_rm_device(failures, device, adnn_result, "scatter_结果")
 
         if TORCH_AVAILABLE:
             torch_tensor = self._make_torch_float(np_tensor, device, requires_grad=False)
             torch_index = self._make_torch_long(np_index, device)
             torch_src = self._make_torch_float(np_src, device)
             torch_result = torch_tensor.clone().scatter_(dim, torch_index, torch_src)
-            self._check_tensors(failures, "函数值", rm_result, torch_result)
+            self._check_tensors(failures, "函数值", adnn_result, torch_result)
             self._check_backward(
-                failures, rm_result, torch_result,
-                [("src", rm_src, torch_src)]
+                failures, adnn_result, torch_result,
+                [("src", adnn_src, torch_src)]
             )
         return failures
 
     def _check_scatter_add_inplace(self, np_tensor, np_index, np_src, dim, device):
         """scatter_add_（原地累加）：比较函数值与 self/src 梯度"""
         failures = []
-        rm_index = self._make_rm_long(np_index, device)
-        rm_tensor = self._make_rm_float(np_tensor, device)
-        rm_src = self._make_rm_float(np_src, device)
-        rm_result = rm_tensor.clone().scatter_add_(dim, rm_index, rm_src)
-        self._check_rm_device(failures, device, rm_result, "scatter_add_结果")
+        adnn_index = self._make_rm_long(np_index, device)
+        adnn_tensor = self._make_rm_float(np_tensor, device)
+        adnn_src = self._make_rm_float(np_src, device)
+        adnn_result = adnn_tensor.clone().scatter_add_(dim, adnn_index, adnn_src)
+        self._check_rm_device(failures, device, adnn_result, "scatter_add_结果")
 
         if TORCH_AVAILABLE:
             torch_tensor = self._make_torch_float(np_tensor, device)
             torch_index = self._make_torch_long(np_index, device)
             torch_src = self._make_torch_float(np_src, device)
             torch_result = torch_tensor.clone().scatter_add_(dim, torch_index, torch_src)
-            self._check_tensors(failures, "函数值", rm_result, torch_result)
+            self._check_tensors(failures, "函数值", adnn_result, torch_result)
             self._check_backward(
-                failures, rm_result, torch_result,
-                [("self", rm_tensor, torch_tensor), ("src", rm_src, torch_src)]
+                failures, adnn_result, torch_result,
+                [("self", adnn_tensor, torch_tensor), ("src", adnn_src, torch_src)]
             )
         return failures
 
     def _check_scatter_add(self, np_tensor, np_index, np_src, dim, device):
         """scatter_add（非原地累加）：额外验证原张量未被修改"""
         failures = []
-        rm_index = self._make_rm_long(np_index, device)
-        rm_tensor = self._make_rm_float(np_tensor, device)
-        rm_tensor_original = rm_tensor.clone()
-        rm_src = self._make_rm_float(np_src, device)
-        rm_result = rm_tensor.scatter_add(dim, rm_index, rm_src)
-        self._check_rm_device(failures, device, rm_result, "scatter_add结果")
+        adnn_index = self._make_rm_long(np_index, device)
+        adnn_tensor = self._make_rm_float(np_tensor, device)
+        adnn_tensor_original = adnn_tensor.clone()
+        adnn_src = self._make_rm_float(np_src, device)
+        adnn_result = adnn_tensor.scatter_add(dim, adnn_index, adnn_src)
+        self._check_rm_device(failures, device, adnn_result, "scatter_add结果")
 
-        if not compare_values(rm_tensor, rm_tensor_original):
+        if not compare_values(adnn_tensor, adnn_tensor_original):
             failures.append("非原地操作验证失败")
 
         if TORCH_AVAILABLE:
@@ -1179,23 +1179,23 @@ class TestScatterOperations(IndexOperTestBase):
             torch_src = self._make_torch_float(np_src, device)
             # PyTorch无非原地scatter_add，使用clone()+scatter_add_模拟
             torch_result = torch_tensor.clone().scatter_add_(dim, torch_index, torch_src)
-            self._check_tensors(failures, "函数值", rm_result, torch_result)
+            self._check_tensors(failures, "函数值", adnn_result, torch_result)
             self._check_backward(
-                failures, rm_result, torch_result,
-                [("self", rm_tensor, torch_tensor), ("src", rm_src, torch_src)]
+                failures, adnn_result, torch_result,
+                [("self", adnn_tensor, torch_tensor), ("src", adnn_src, torch_src)]
             )
         return failures
 
     def _check_scatter_add_scalar(self, np_tensor, np_index, dim, value, device):
-        """scatter_add（标量src）：Riemann自动构造src，PyTorch手动构造同形状src"""
+        """scatter_add（标量src）：adnn自动构造src，PyTorch手动构造同形状src"""
         failures = []
-        rm_index = self._make_rm_long(np_index, device)
-        rm_tensor = self._make_rm_float(np_tensor, device)
-        rm_tensor_original = rm_tensor.clone()
-        rm_result = rm_tensor.scatter_add(dim, rm_index, value)
-        self._check_rm_device(failures, device, rm_result, "scatter_add结果")
+        adnn_index = self._make_rm_long(np_index, device)
+        adnn_tensor = self._make_rm_float(np_tensor, device)
+        adnn_tensor_original = adnn_tensor.clone()
+        adnn_result = adnn_tensor.scatter_add(dim, adnn_index, value)
+        self._check_rm_device(failures, device, adnn_result, "scatter_add结果")
 
-        if not compare_values(rm_tensor, rm_tensor_original):
+        if not compare_values(adnn_tensor, adnn_tensor_original):
             failures.append("非原地操作验证失败")
 
         if TORCH_AVAILABLE:
@@ -1203,10 +1203,10 @@ class TestScatterOperations(IndexOperTestBase):
             torch_index = self._make_torch_long(np_index, device)
             torch_src = torch.full(np_tensor.shape, value, dtype=torch.float32, device=device)
             torch_result = torch_tensor.clone().scatter_add_(dim, torch_index, torch_src)
-            self._check_tensors(failures, "函数值", rm_result, torch_result)
+            self._check_tensors(failures, "函数值", adnn_result, torch_result)
             self._check_backward(
-                failures, rm_result, torch_result,
-                [("self", rm_tensor, torch_tensor)]
+                failures, adnn_result, torch_result,
+                [("self", adnn_tensor, torch_tensor)]
             )
         return failures
 
@@ -1218,19 +1218,19 @@ class TestScatterOperations(IndexOperTestBase):
         scatter(src) 等用例覆盖，且重复索引下的梯度语义并不确定。
         """
         failures = []
-        rm_index = self._make_rm_long(np_index, device)
-        rm_tensor = self._make_rm_float(np_tensor, device, requires_grad=False)
-        rm_src = self._make_rm_float(np_src, device, requires_grad=False)
-        rm_result = rm_tensor.scatter(dim, rm_index, rm_src)
-        self._check_rm_device(failures, device, rm_result, "scatter结果")
+        adnn_index = self._make_rm_long(np_index, device)
+        adnn_tensor = self._make_rm_float(np_tensor, device, requires_grad=False)
+        adnn_src = self._make_rm_float(np_src, device, requires_grad=False)
+        adnn_result = adnn_tensor.scatter(dim, adnn_index, adnn_src)
+        self._check_rm_device(failures, device, adnn_result, "scatter结果")
 
         expected_shape = tuple(case["shape"])
-        if tuple(rm_result.shape) != expected_shape:
-            failures.append(f"形状不匹配: 期望{expected_shape}, 得到{tuple(rm_result.shape)}")
+        if tuple(adnn_result.shape) != expected_shape:
+            failures.append(f"形状不匹配: 期望{expected_shape}, 得到{tuple(adnn_result.shape)}")
 
         if "expected" in case:
-            rm_data = rm_result.detach().cpu().numpy()
-            if not np.allclose(rm_data, case["expected"]):
+            adnn_data = adnn_result.detach().cpu().numpy()
+            if not np.allclose(adnn_data, case["expected"]):
                 failures.append("结果验证失败")
         return failures
 
@@ -1266,18 +1266,18 @@ class TestGatherOperations(IndexOperTestBase):
         normalized = dtype_str.replace('torch.', '').replace('numpy.', '')
         return cls._DTYPE_ALIASES.get(normalized, normalized)
 
-    def _check_gather_tensors(self, failures, label, rm_result, torch_result):
+    def _check_gather_tensors(self, failures, label, adnn_result, torch_result):
         """比较形状、数据类型与数值"""
-        if tuple(rm_result.shape) != tuple(torch_result.shape):
+        if tuple(adnn_result.shape) != tuple(torch_result.shape):
             failures.append(
-                f"{label}形状不匹配: rm={tuple(rm_result.shape)}, torch={tuple(torch_result.shape)}"
+                f"{label}形状不匹配: adnn={tuple(adnn_result.shape)}, torch={tuple(torch_result.shape)}"
             )
             return
-        rm_dtype = self._normalize_dtype(str(rm_result.dtype))
+        adnn_dtype = self._normalize_dtype(str(adnn_result.dtype))
         torch_dtype = self._normalize_dtype(str(torch_result.dtype))
-        if rm_dtype != torch_dtype:
-            failures.append(f"{label}数据类型不匹配: rm={rm_dtype}, torch={torch_dtype}")
-        if not compare_values(rm_result, torch_result):
+        if adnn_dtype != torch_dtype:
+            failures.append(f"{label}数据类型不匹配: adnn={adnn_dtype}, torch={torch_dtype}")
+        if not compare_values(adnn_result, torch_result):
             failures.append(f"{label}值不匹配")
 
     def _execute_gather_case(self, case, payload, device):
@@ -1288,41 +1288,41 @@ class TestGatherOperations(IndexOperTestBase):
     def _check_gather(self, case, device):
         failures = []
         need_grad = bool(case.get("grad"))
-        rm_input = self._ensure_placement(
-            rm_tensor(case["input"], requires_grad=need_grad, device=device),
+        adnn_input = self._ensure_placement(
+            adnn_tensor(case["input"], requires_grad=need_grad, device=device),
             device, "gather输入张量"
         )
-        rm_index = self._make_rm_long(case["index"], device)
-        rm_output = rm_input.gather(dim=case["dim"], index=rm_index)
-        self._check_rm_device(failures, device, rm_output, "gather结果")
+        adnn_index = self._make_rm_long(case["index"], device)
+        adnn_output = adnn_input.gather(dim=case["dim"], index=adnn_index)
+        self._check_rm_device(failures, device, adnn_output, "gather结果")
 
         if TORCH_AVAILABLE:
             torch_input = torch.tensor(case["input"], requires_grad=need_grad, device=device)
             torch_index = self._make_torch_long(case["index"], device)
             torch_output = torch_input.gather(dim=case["dim"], index=torch_index)
-            self._check_gather_tensors(failures, "函数值", rm_output, torch_output)
+            self._check_gather_tensors(failures, "函数值", adnn_output, torch_output)
 
             if need_grad:
-                rm_grad = grad(rm_output.sum(), rm_input)[0]
-                self._check_rm_device(failures, device, rm_grad, "gather梯度")
+                adnn_grad = grad(adnn_output.sum(), adnn_input)[0]
+                self._check_rm_device(failures, device, adnn_grad, "gather梯度")
                 torch_output.sum().backward()
-                self._check_gather_tensors(failures, "一阶梯度", rm_grad, torch_input.grad)
+                self._check_gather_tensors(failures, "一阶梯度", adnn_grad, torch_input.grad)
         return failures
 
     def _check_complex_graph(self, case, device):
         failures = []
-        rm_index0 = self._make_rm_long(case["indices"][0], device)
-        rm_index1 = self._make_rm_long(case["indices"][1], device)
-        rm_input = self._ensure_placement(
-            rm_tensor(case["input"], requires_grad=True, device=device),
+        adnn_index0 = self._make_rm_long(case["indices"][0], device)
+        adnn_index1 = self._make_rm_long(case["indices"][1], device)
+        adnn_input = self._ensure_placement(
+            adnn_tensor(case["input"], requires_grad=True, device=device),
             device, "gather输入张量"
         )
 
-        rm_temp = rm_input.gather(dim=case["dims"][0], index=rm_index0)
-        rm_loss = rm_temp.gather(dim=case["dims"][1], index=rm_index1).sum()
-        rm_grad = grad(rm_loss, rm_input)[0]
-        self._check_rm_device(failures, device, rm_temp, "gather中间结果")
-        self._check_rm_device(failures, device, rm_grad, "复杂计算图梯度")
+        adnn_temp = adnn_input.gather(dim=case["dims"][0], index=adnn_index0)
+        adnn_loss = adnn_temp.gather(dim=case["dims"][1], index=adnn_index1).sum()
+        adnn_grad = grad(adnn_loss, adnn_input)[0]
+        self._check_rm_device(failures, device, adnn_temp, "gather中间结果")
+        self._check_rm_device(failures, device, adnn_grad, "复杂计算图梯度")
 
         if TORCH_AVAILABLE:
             torch_index0 = self._make_torch_long(case["indices"][0], device)
@@ -1332,7 +1332,7 @@ class TestGatherOperations(IndexOperTestBase):
             torch_temp = torch_input.gather(dim=case["dims"][0], index=torch_index0)
             torch_loss = torch_temp.gather(dim=case["dims"][1], index=torch_index1).sum()
             torch_loss.backward()
-            self._check_gather_tensors(failures, "复杂计算图梯度", rm_grad, torch_input.grad)
+            self._check_gather_tensors(failures, "复杂计算图梯度", adnn_grad, torch_input.grad)
         return failures
 
 
@@ -1357,21 +1357,21 @@ class TestIndexSelectOperations(IndexOperTestBase):
 
     def _execute_index_select_case(self, case, payload, device):
         failures = []
-        rm_input, torch_input, need_grad = self._make_input_pair(
+        adnn_input, torch_input, need_grad = self._make_input_pair(
             case["input"], device, case.get("dtype", np.float32), case.get("grad", False)
         )
-        rm_index = self._make_rm_long(np.asarray(case["index"], dtype=np.int64), device)
-        rm_output = rm.index_select(rm_input, case["dim"], rm_index)
-        self._check_rm_device(failures, device, rm_output, "index_select结果")
+        adnn_index = self._make_rm_long(np.asarray(case["index"], dtype=np.int64), device)
+        adnn_output = adnn.index_select(adnn_input, case["dim"], adnn_index)
+        self._check_rm_device(failures, device, adnn_output, "index_select结果")
 
         if TORCH_AVAILABLE:
             torch_index = self._make_torch_long(np.asarray(case["index"], dtype=np.int64), device)
             torch_output = torch.index_select(torch_input, case["dim"], torch_index)
-            self._check_tensors(failures, "函数值", rm_output, torch_output)
+            self._check_tensors(failures, "函数值", adnn_output, torch_output)
             if need_grad:
                 self._check_backward(
-                    failures, rm_output, torch_output,
-                    [("input", rm_input, torch_input)]
+                    failures, adnn_output, torch_output,
+                    [("input", adnn_input, torch_input)]
                 )
         return failures
 
@@ -1395,37 +1395,37 @@ class TestIndexSelectOperations(IndexOperTestBase):
         out_shape[dim_norm] = len(index_np)
 
         if kind == "non_contiguous":
-            rm_base = self._make_rm_float(np_input, device)
-            rm_input = rm_base.transpose(0, 1)
-            rm_index = self._make_rm_long(index_np, device)
-            rm_output = rm.index_select(rm_input, dim, rm_index)
-            self._check_rm_device(failures, device, rm_output, "index_select结果")
+            adnn_base = self._make_rm_float(np_input, device)
+            adnn_input = adnn_base.transpose(0, 1)
+            adnn_index = self._make_rm_long(index_np, device)
+            adnn_output = adnn.index_select(adnn_input, dim, adnn_index)
+            self._check_rm_device(failures, device, adnn_output, "index_select结果")
 
             if TORCH_AVAILABLE:
                 torch_base = self._make_torch_float(np_input, device)
                 torch_input = torch_base.transpose(0, 1)
                 torch_index = self._make_torch_long(index_np, device)
                 torch_output = torch.index_select(torch_input, dim, torch_index)
-                self._check_tensors(failures, "函数值", rm_output, torch_output)
+                self._check_tensors(failures, "函数值", adnn_output, torch_output)
                 self._check_backward(
-                    failures, rm_output, torch_output,
-                    [("base", rm_base, torch_base)]
+                    failures, adnn_output, torch_output,
+                    [("base", adnn_base, torch_base)]
                 )
             return failures
 
         need_grad = kind == "out_grad_error"
-        rm_input, torch_input, _ = self._make_input_pair(
+        adnn_input, torch_input, _ = self._make_input_pair(
             np_input, device, requires_grad=need_grad
         )
-        rm_index = self._make_rm_long(index_np, device)
+        adnn_index = self._make_rm_long(index_np, device)
 
         if kind == "out":
-            rm_out = self._ensure_placement(
-                rm_tensor(np.zeros(out_shape, dtype=np.float32), device=device),
+            adnn_out = self._ensure_placement(
+                adnn_tensor(np.zeros(out_shape, dtype=np.float32), device=device),
                 device, "index_select输出张量"
             )
-            rm_output = rm.index_select(rm_input, dim, rm_index, out=rm_out)
-            if rm_output is not rm_out:
+            adnn_output = adnn.index_select(adnn_input, dim, adnn_index, out=adnn_out)
+            if adnn_output is not adnn_out:
                 failures.append("index_select未返回传入的out张量")
 
             if TORCH_AVAILABLE:
@@ -1435,13 +1435,13 @@ class TestIndexSelectOperations(IndexOperTestBase):
                     device, "PyTorch输出张量"
                 )
                 torch_output = torch.index_select(torch_input, dim, torch_index, out=torch_out)
-                self._check_tensors(failures, "out函数值", rm_output, torch_output)
+                self._check_tensors(failures, "out函数值", adnn_output, torch_output)
             return failures
 
         if kind in ("range_error", "index_ndim_error"):
             self._check_both_raise(
                 failures, "index_select非法索引",
-                lambda: rm.index_select(rm_input, dim, rm_index),
+                lambda: adnn.index_select(adnn_input, dim, adnn_index),
                 lambda: torch.index_select(
                     torch_input, dim, self._make_torch_long(index_np, device)
                 ) if TORCH_AVAILABLE else None
@@ -1449,13 +1449,13 @@ class TestIndexSelectOperations(IndexOperTestBase):
             return failures
 
         # out_grad_error：输入需要梯度时 out= 形式应被拒绝
-        rm_out = self._ensure_placement(
-            rm_tensor(np.zeros(out_shape, dtype=np.float32), device=device),
+        adnn_out = self._ensure_placement(
+            adnn_tensor(np.zeros(out_shape, dtype=np.float32), device=device),
             device, "index_select输出张量"
         )
         self._check_both_raise(
             failures, "requires_grad输入与out",
-            lambda: rm.index_select(rm_input, dim, rm_index, out=rm_out),
+            lambda: adnn.index_select(adnn_input, dim, adnn_index, out=adnn_out),
             lambda: torch.index_select(
                 torch_input, dim, self._make_torch_long(index_np, device),
                 out=torch.zeros(out_shape, dtype=torch.float32, device=device)
@@ -1477,33 +1477,33 @@ class TestIndexSelectOperations(IndexOperTestBase):
         if case.get("kind") == "range_error":
             np_input = np.asarray(case["input"], dtype=np.float32)
             index_np = np.asarray(case["index"], dtype=np.int64)
-            rm_input, torch_input, _ = self._make_input_pair(np_input, device)
-            rm_index = self._make_rm_long(index_np, device)
+            adnn_input, torch_input, _ = self._make_input_pair(np_input, device)
+            adnn_index = self._make_rm_long(index_np, device)
             if TORCH_AVAILABLE:
                 torch_index = self._make_torch_long(index_np, device)
                 self._check_both_raise(
                     failures, "index_select空维度非法索引",
-                    lambda: rm.index_select(rm_input, case["dim"], rm_index),
+                    lambda: adnn.index_select(adnn_input, case["dim"], adnn_index),
                     lambda: torch.index_select(torch_input, case["dim"], torch_index)
                 )
             else:
                 try:
-                    rm.index_select(rm_input, case["dim"], rm_index)
+                    adnn.index_select(adnn_input, case["dim"], adnn_index)
                 except Exception:
                     pass
                 else:
-                    failures.append("index_select空维度非法索引: Riemann未抛出异常")
+                    failures.append("index_select空维度非法索引: adnn未抛出异常")
             return failures
 
         dtype = case.get("dtype", np.float32)
         index_dtype = case.get("index_dtype", np.int64)
-        rm_input, torch_input, need_grad = self._make_input_pair(
+        adnn_input, torch_input, need_grad = self._make_input_pair(
             case["input"], device, dtype, case.get("grad", False)
         )
         index_np = np.asarray(case["index"], dtype=index_dtype)
-        rm_index = self._make_rm_long(index_np, device)
-        rm_output = rm.index_select(rm_input, case["dim"], rm_index)
-        self._check_rm_device(failures, device, rm_output, "index_select结果")
+        adnn_index = self._make_rm_long(index_np, device)
+        adnn_output = adnn.index_select(adnn_input, case["dim"], adnn_index)
+        self._check_rm_device(failures, device, adnn_output, "index_select结果")
 
         if TORCH_AVAILABLE:
             torch_index = self._ensure_placement(
@@ -1515,11 +1515,11 @@ class TestIndexSelectOperations(IndexOperTestBase):
                 device, "PyTorch索引张量"
             )
             torch_output = torch.index_select(torch_input, case["dim"], torch_index)
-            self._check_tensors(failures, "函数值", rm_output, torch_output)
+            self._check_tensors(failures, "函数值", adnn_output, torch_output)
             if need_grad:
                 self._check_backward(
-                    failures, rm_output, torch_output,
-                    [("input", rm_input, torch_input)]
+                    failures, adnn_output, torch_output,
+                    [("input", adnn_input, torch_input)]
                 )
         return failures
 
@@ -1545,21 +1545,21 @@ class TestMaskedSelectOperations(IndexOperTestBase):
 
     def _execute_masked_select_case(self, case, payload, device):
         failures = []
-        rm_input, torch_input, need_grad = self._make_input_pair(
+        adnn_input, torch_input, need_grad = self._make_input_pair(
             case["input"], device, case.get("dtype", np.float32), case.get("grad", False)
         )
-        rm_mask = self._make_rm_mask(case["mask"], device)
-        rm_output = rm.masked_select(rm_input, rm_mask)
-        self._check_rm_device(failures, device, rm_output, "masked_select结果")
+        adnn_mask = self._make_rm_mask(case["mask"], device)
+        adnn_output = adnn.masked_select(adnn_input, adnn_mask)
+        self._check_rm_device(failures, device, adnn_output, "masked_select结果")
 
         if TORCH_AVAILABLE:
             torch_mask = self._make_torch_bool(case["mask"], device)
             torch_output = torch.masked_select(torch_input, torch_mask)
-            self._check_tensors(failures, "函数值", rm_output, torch_output)
+            self._check_tensors(failures, "函数值", adnn_output, torch_output)
             if need_grad:
                 self._check_backward(
-                    failures, rm_output, torch_output,
-                    [("input", rm_input, torch_input)]
+                    failures, adnn_output, torch_output,
+                    [("input", adnn_input, torch_input)]
                 )
         return failures
 
@@ -1579,35 +1579,35 @@ class TestMaskedSelectOperations(IndexOperTestBase):
         np_mask = np.asarray(case["mask"])
 
         if kind == "non_contiguous":
-            rm_base = self._make_rm_float(np_input, device)
-            rm_input = rm_base.transpose(0, 1)
-            rm_mask = self._make_rm_mask(np_mask.T, device)
-            rm_output = rm.masked_select(rm_input, rm_mask)
-            self._check_rm_device(failures, device, rm_output, "masked_select结果")
+            adnn_base = self._make_rm_float(np_input, device)
+            adnn_input = adnn_base.transpose(0, 1)
+            adnn_mask = self._make_rm_mask(np_mask.T, device)
+            adnn_output = adnn.masked_select(adnn_input, adnn_mask)
+            self._check_rm_device(failures, device, adnn_output, "masked_select结果")
 
             if TORCH_AVAILABLE:
                 torch_base = self._make_torch_float(np_input, device)
                 torch_input = torch_base.transpose(0, 1)
                 torch_mask = self._make_torch_bool(np_mask.T, device)
                 torch_output = torch.masked_select(torch_input, torch_mask)
-                self._check_tensors(failures, "函数值", rm_output, torch_output)
+                self._check_tensors(failures, "函数值", adnn_output, torch_output)
                 self._check_backward(
-                    failures, rm_output, torch_output,
-                    [("base", rm_base, torch_base)]
+                    failures, adnn_output, torch_output,
+                    [("base", adnn_base, torch_base)]
                 )
             return failures
 
         need_grad = kind == "out_grad_error"
-        rm_input, torch_input, _ = self._make_input_pair(
+        adnn_input, torch_input, _ = self._make_input_pair(
             np_input, device, requires_grad=need_grad
         )
 
         if np_mask.dtype == np.bool_:
-            rm_mask = self._make_rm_mask(np_mask, device)
+            adnn_mask = self._make_rm_mask(np_mask, device)
             torch_mask = self._make_torch_bool(np_mask, device) if TORCH_AVAILABLE else None
         else:
-            rm_mask = self._ensure_placement(
-                rm_tensor(np_mask, device=device), device, "非布尔掩码张量"
+            adnn_mask = self._ensure_placement(
+                adnn_tensor(np_mask, device=device), device, "非布尔掩码张量"
             )
             torch_mask = (
                 torch.tensor(np_mask, device=device) if TORCH_AVAILABLE else None
@@ -1616,12 +1616,12 @@ class TestMaskedSelectOperations(IndexOperTestBase):
         n_selected = int(np.count_nonzero(np_mask))
 
         if kind == "out":
-            rm_out = self._ensure_placement(
-                rm_tensor(np.zeros((n_selected,), dtype=np.float32), device=device),
+            adnn_out = self._ensure_placement(
+                adnn_tensor(np.zeros((n_selected,), dtype=np.float32), device=device),
                 device, "masked_select输出张量"
             )
-            rm_output = rm.masked_select(rm_input, rm_mask, out=rm_out)
-            if rm_output is not rm_out:
+            adnn_output = adnn.masked_select(adnn_input, adnn_mask, out=adnn_out)
+            if adnn_output is not adnn_out:
                 failures.append("masked_select未返回传入的out张量")
 
             if TORCH_AVAILABLE:
@@ -1630,26 +1630,26 @@ class TestMaskedSelectOperations(IndexOperTestBase):
                     device, "PyTorch输出张量"
                 )
                 torch_output = torch.masked_select(torch_input, torch_mask, out=torch_out)
-                self._check_tensors(failures, "out函数值", rm_output, torch_output)
+                self._check_tensors(failures, "out函数值", adnn_output, torch_output)
             return failures
 
         if kind in ("mask_dtype_error", "mask_broadcast_error"):
             self._check_both_raise(
                 failures, "masked_select非法掩码",
-                lambda: rm.masked_select(rm_input, rm_mask),
+                lambda: adnn.masked_select(adnn_input, adnn_mask),
                 lambda: torch.masked_select(torch_input, torch_mask)
                 if TORCH_AVAILABLE else None
             )
             return failures
 
         # out_grad_error：输入需要梯度时 out= 形式应被拒绝
-        rm_out = self._ensure_placement(
-            rm_tensor(np.zeros((n_selected,), dtype=np.float32), device=device),
+        adnn_out = self._ensure_placement(
+            adnn_tensor(np.zeros((n_selected,), dtype=np.float32), device=device),
             device, "masked_select输出张量"
         )
         self._check_both_raise(
             failures, "requires_grad输入与out",
-            lambda: rm.masked_select(rm_input, rm_mask, out=rm_out),
+            lambda: adnn.masked_select(adnn_input, adnn_mask, out=adnn_out),
             lambda: torch.masked_select(
                 torch_input, torch_mask,
                 out=torch.zeros((n_selected,), dtype=torch.float32, device=device)
@@ -1669,21 +1669,21 @@ class TestMaskedSelectOperations(IndexOperTestBase):
     def _execute_masked_select_medium_case(self, case, payload, device):
         failures = []
         dtype = case.get("dtype", np.float32)
-        rm_input, torch_input, need_grad = self._make_input_pair(
+        adnn_input, torch_input, need_grad = self._make_input_pair(
             case["input"], device, dtype, case.get("grad", False)
         )
-        rm_mask = self._make_rm_mask(case["mask"], device)
-        rm_output = rm.masked_select(rm_input, rm_mask)
-        self._check_rm_device(failures, device, rm_output, "masked_select结果")
+        adnn_mask = self._make_rm_mask(case["mask"], device)
+        adnn_output = adnn.masked_select(adnn_input, adnn_mask)
+        self._check_rm_device(failures, device, adnn_output, "masked_select结果")
 
         if TORCH_AVAILABLE:
             torch_mask = self._make_torch_bool(case["mask"], device)
             torch_output = torch.masked_select(torch_input, torch_mask)
-            self._check_tensors(failures, "函数值", rm_output, torch_output)
+            self._check_tensors(failures, "函数值", adnn_output, torch_output)
             if need_grad:
                 self._check_backward(
-                    failures, rm_output, torch_output,
-                    [("input", rm_input, torch_input)]
+                    failures, adnn_output, torch_output,
+                    [("input", adnn_input, torch_input)]
                 )
         return failures
 
@@ -1709,21 +1709,21 @@ class TestTakeOperations(IndexOperTestBase):
 
     def _execute_take_case(self, case, payload, device):
         failures = []
-        rm_input, torch_input, need_grad = self._make_input_pair(
+        adnn_input, torch_input, need_grad = self._make_input_pair(
             case["input"], device, case.get("dtype", np.float32), case.get("grad", False)
         )
-        rm_index = self._make_rm_long(np.asarray(case["index"], dtype=np.int64), device)
-        rm_output = rm.take(rm_input, rm_index)
-        self._check_rm_device(failures, device, rm_output, "take结果")
+        adnn_index = self._make_rm_long(np.asarray(case["index"], dtype=np.int64), device)
+        adnn_output = adnn.take(adnn_input, adnn_index)
+        self._check_rm_device(failures, device, adnn_output, "take结果")
 
         if TORCH_AVAILABLE:
             torch_index = self._make_torch_long(np.asarray(case["index"], dtype=np.int64), device)
             torch_output = torch.take(torch_input, torch_index)
-            self._check_tensors(failures, "函数值", rm_output, torch_output)
+            self._check_tensors(failures, "函数值", adnn_output, torch_output)
             if need_grad:
                 self._check_backward(
-                    failures, rm_output, torch_output,
-                    [("input", rm_input, torch_input)]
+                    failures, adnn_output, torch_output,
+                    [("input", adnn_input, torch_input)]
                 )
         return failures
 
@@ -1743,46 +1743,46 @@ class TestTakeOperations(IndexOperTestBase):
         index_np = np.asarray(case["index"], dtype=np.int64)
 
         if kind == "non_contiguous":
-            rm_base = self._make_rm_float(np_input, device)
-            rm_input = rm_base.transpose(0, 1)
-            rm_index = self._make_rm_long(index_np, device)
-            rm_output = rm.take(rm_input, rm_index)
-            self._check_rm_device(failures, device, rm_output, "take结果")
+            adnn_base = self._make_rm_float(np_input, device)
+            adnn_input = adnn_base.transpose(0, 1)
+            adnn_index = self._make_rm_long(index_np, device)
+            adnn_output = adnn.take(adnn_input, adnn_index)
+            self._check_rm_device(failures, device, adnn_output, "take结果")
 
             if TORCH_AVAILABLE:
                 torch_base = self._make_torch_float(np_input, device)
                 torch_input = torch_base.transpose(0, 1)
                 torch_index = self._make_torch_long(index_np, device)
                 torch_output = torch.take(torch_input, torch_index)
-                self._check_tensors(failures, "函数值", rm_output, torch_output)
+                self._check_tensors(failures, "函数值", adnn_output, torch_output)
                 self._check_backward(
-                    failures, rm_output, torch_output,
-                    [("base", rm_base, torch_base)]
+                    failures, adnn_output, torch_output,
+                    [("base", adnn_base, torch_base)]
                 )
             return failures
 
-        rm_input, torch_input, need_grad = self._make_input_pair(np_input, device)
-        rm_index = self._make_rm_long(index_np, device)
+        adnn_input, torch_input, need_grad = self._make_input_pair(np_input, device)
+        adnn_index = self._make_rm_long(index_np, device)
 
         if kind == "range_error":
             self._check_both_raise(
                 failures, "take非法索引",
-                lambda: rm.take(rm_input, rm_index),
+                lambda: adnn.take(adnn_input, adnn_index),
                 lambda: torch.take(
                     torch_input, self._make_torch_long(index_np, device)
                 ) if TORCH_AVAILABLE else None
             )
             return failures
 
-        rm_output = rm.take(rm_input, rm_index)
-        self._check_rm_device(failures, device, rm_output, "take结果")
+        adnn_output = adnn.take(adnn_input, adnn_index)
+        self._check_rm_device(failures, device, adnn_output, "take结果")
         if TORCH_AVAILABLE:
             torch_index = self._make_torch_long(index_np, device)
             torch_output = torch.take(torch_input, torch_index)
-            self._check_tensors(failures, "函数值", rm_output, torch_output)
+            self._check_tensors(failures, "函数值", adnn_output, torch_output)
             self._check_backward(
-                failures, rm_output, torch_output,
-                [("input", rm_input, torch_input)]
+                failures, adnn_output, torch_output,
+                [("input", adnn_input, torch_input)]
             )
         return failures
 
@@ -1798,22 +1798,22 @@ class TestTakeOperations(IndexOperTestBase):
     def _execute_take_medium_case(self, case, payload, device):
         failures = []
         dtype = case.get("dtype", np.float32)
-        rm_input, torch_input, need_grad = self._make_input_pair(
+        adnn_input, torch_input, need_grad = self._make_input_pair(
             case["input"], device, dtype, case.get("grad", False)
         )
         index_np = np.asarray(case["index"], dtype=np.int64)
-        rm_index = self._make_rm_long(index_np, device)
-        rm_output = rm.take(rm_input, rm_index)
-        self._check_rm_device(failures, device, rm_output, "take结果")
+        adnn_index = self._make_rm_long(index_np, device)
+        adnn_output = adnn.take(adnn_input, adnn_index)
+        self._check_rm_device(failures, device, adnn_output, "take结果")
 
         if TORCH_AVAILABLE:
             torch_index = self._make_torch_long(index_np, device)
             torch_output = torch.take(torch_input, torch_index)
-            self._check_tensors(failures, "函数值", rm_output, torch_output)
+            self._check_tensors(failures, "函数值", adnn_output, torch_output)
             if need_grad:
                 self._check_backward(
-                    failures, rm_output, torch_output,
-                    [("input", rm_input, torch_input)]
+                    failures, adnn_output, torch_output,
+                    [("input", adnn_input, torch_input)]
                 )
         return failures
 
@@ -1841,18 +1841,18 @@ class TestIndexPutOperations(IndexOperTestBase):
         failures = []
         dtype = np.dtype(case.get("dtype", np.float32))
         need_grad = bool(case.get("grad")) and np.issubdtype(dtype, np.floating)
-        rm_input, torch_input, _ = self._make_input_pair(
+        adnn_input, torch_input, _ = self._make_input_pair(
             case["input"], device, dtype, requires_grad=False
         )
-        rm_values, torch_values, _ = self._make_input_pair(
+        adnn_values, torch_values, _ = self._make_input_pair(
             case["values"], device, dtype, requires_grad=need_grad
         )
 
         if case.get("mask_indices"):
-            rm_indices = (self._make_rm_mask(case["indices"][0], device),)
+            adnn_indices = (self._make_rm_mask(case["indices"][0], device),)
             torch_indices = (self._make_torch_bool(case["indices"][0], device),)
         else:
-            rm_indices = tuple(
+            adnn_indices = tuple(
                 self._make_rm_long(np.asarray(idx, dtype=np.int64), device)
                 for idx in case["indices"]
             )
@@ -1861,20 +1861,20 @@ class TestIndexPutOperations(IndexOperTestBase):
                 for idx in case["indices"]
             )
 
-        rm_output = rm_input.clone().index_put_(
-            rm_indices, rm_values, accumulate=case["accumulate"]
+        adnn_output = adnn_input.clone().index_put_(
+            adnn_indices, adnn_values, accumulate=case["accumulate"]
         )
-        self._check_rm_device(failures, device, rm_output, "index_put_结果")
+        self._check_rm_device(failures, device, adnn_output, "index_put_结果")
 
         if TORCH_AVAILABLE:
             torch_output = torch_input.clone().index_put_(
                 torch_indices, torch_values, accumulate=case["accumulate"]
             )
-            self._check_tensors(failures, "函数值", rm_output, torch_output)
+            self._check_tensors(failures, "函数值", adnn_output, torch_output)
             if need_grad:
                 self._check_backward(
-                    failures, rm_output, torch_output,
-                    [("values", rm_values, torch_values)]
+                    failures, adnn_output, torch_output,
+                    [("values", adnn_values, torch_values)]
                 )
         return failures
 
@@ -1892,22 +1892,22 @@ class TestIndexPutOperations(IndexOperTestBase):
         kind = case["kind"]
         np_input = np.asarray(case["input"], dtype=np.float32)
         np_values = np.asarray(case["values"], dtype=np.float32)
-        rm_indices = tuple(
+        adnn_indices = tuple(
             self._make_rm_long(np.asarray(idx, dtype=np.int64), device)
             for idx in case["indices"]
         )
         accumulate = case["accumulate"]
 
         if kind == "leaf_error":
-            rm_base = self._make_rm_float(np_input, device, requires_grad=True)
-            rm_values = self._make_rm_float(np_values, device)
-            rm_raised = False
+            adnn_base = self._make_rm_float(np_input, device, requires_grad=True)
+            adnn_values = self._make_rm_float(np_values, device)
+            adnn_raised = False
             try:
-                rm_base.index_put_(rm_indices, rm_values, accumulate=accumulate)
+                adnn_base.index_put_(adnn_indices, adnn_values, accumulate=accumulate)
             except Exception:
-                rm_raised = True
-            if not rm_raised:
-                failures.append("叶子张量原地写入: Riemann未抛出异常")
+                adnn_raised = True
+            if not adnn_raised:
+                failures.append("叶子张量原地写入: adnn未抛出异常")
 
             if TORCH_AVAILABLE:
                 torch_base = self._make_torch_float(np_input, device, requires_grad=True)
@@ -1918,17 +1918,17 @@ class TestIndexPutOperations(IndexOperTestBase):
                 )
                 self._check_both_raise(
                     failures, "叶子张量原地写入",
-                    lambda: rm_base.index_put_(rm_indices, rm_values, accumulate=accumulate),
+                    lambda: adnn_base.index_put_(adnn_indices, adnn_values, accumulate=accumulate),
                     lambda: torch_base.index_put_(torch_indices, torch_values, accumulate=accumulate)
                 )
             return failures
 
         need_grad = kind in ("base_grad", "broadcast_indices", "negative")
-        rm_base = self._make_rm_float(np_input, device, requires_grad=need_grad)
-        rm_values = self._make_rm_float(np_values, device, requires_grad=need_grad)
+        adnn_base = self._make_rm_float(np_input, device, requires_grad=need_grad)
+        adnn_values = self._make_rm_float(np_values, device, requires_grad=need_grad)
 
         if kind in ("index_range_error", "values_shape_error"):
-            rm_target = rm_base.clone()
+            adnn_target = adnn_base.clone()
             if TORCH_AVAILABLE:
                 torch_base = self._make_torch_float(np_input, device)
                 torch_values = self._make_torch_float(np_values, device)
@@ -1938,22 +1938,22 @@ class TestIndexPutOperations(IndexOperTestBase):
                 )
                 self._check_both_raise(
                     failures, "index_put_非法写入",
-                    lambda: rm_target.index_put_(rm_indices, rm_values, accumulate=accumulate),
+                    lambda: adnn_target.index_put_(adnn_indices, adnn_values, accumulate=accumulate),
                     lambda: torch_base.clone().index_put_(
                         torch_indices, torch_values, accumulate=accumulate
                     )
                 )
             else:
                 try:
-                    rm_target.index_put_(rm_indices, rm_values, accumulate=accumulate)
+                    adnn_target.index_put_(adnn_indices, adnn_values, accumulate=accumulate)
                 except Exception:
                     pass
                 else:
-                    failures.append("index_put_非法写入: Riemann未抛出异常")
+                    failures.append("index_put_非法写入: adnn未抛出异常")
             return failures
 
-        rm_output = rm_base.clone().index_put_(rm_indices, rm_values, accumulate=accumulate)
-        self._check_rm_device(failures, device, rm_output, "index_put_结果")
+        adnn_output = adnn_base.clone().index_put_(adnn_indices, adnn_values, accumulate=accumulate)
+        self._check_rm_device(failures, device, adnn_output, "index_put_结果")
 
         if TORCH_AVAILABLE:
             torch_base = self._make_torch_float(np_input, device, requires_grad=need_grad)
@@ -1965,16 +1965,16 @@ class TestIndexPutOperations(IndexOperTestBase):
             torch_output = torch_base.clone().index_put_(
                 torch_indices, torch_values, accumulate=accumulate
             )
-            self._check_tensors(failures, "函数值", rm_output, torch_output)
+            self._check_tensors(failures, "函数值", adnn_output, torch_output)
             if kind == "base_grad":
                 self._check_backward(
-                    failures, rm_output, torch_output,
-                    [("base", rm_base, torch_base), ("values", rm_values, torch_values)]
+                    failures, adnn_output, torch_output,
+                    [("base", adnn_base, torch_base), ("values", adnn_values, torch_values)]
                 )
             elif need_grad:
                 self._check_backward(
-                    failures, rm_output, torch_output,
-                    [("values", rm_values, torch_values)]
+                    failures, adnn_output, torch_output,
+                    [("values", adnn_values, torch_values)]
                 )
         return failures
 
@@ -1993,13 +1993,13 @@ class TestIndexPutOperations(IndexOperTestBase):
         values_dtype = np.dtype(case.get("values_dtype", dtype))
         need_grad = bool(case.get("grad")) and np.issubdtype(dtype, np.floating)
 
-        rm_input, torch_input, _ = self._make_input_pair(
+        adnn_input, torch_input, _ = self._make_input_pair(
             case["input"], device, dtype, requires_grad=False
         )
-        rm_values, torch_values, _ = self._make_input_pair(
+        adnn_values, torch_values, _ = self._make_input_pair(
             case["values"], device, values_dtype, requires_grad=need_grad
         )
-        rm_indices = tuple(
+        adnn_indices = tuple(
             self._make_rm_long(np.asarray(idx, dtype=np.int64), device)
             for idx in case["indices"]
         )
@@ -2012,8 +2012,8 @@ class TestIndexPutOperations(IndexOperTestBase):
                 )
                 self._check_both_raise(
                     failures, "index_put_dtype不匹配",
-                    lambda: rm_input.clone().index_put_(
-                        rm_indices, rm_values, accumulate=case["accumulate"]
+                    lambda: adnn_input.clone().index_put_(
+                        adnn_indices, adnn_values, accumulate=case["accumulate"]
                     ),
                     lambda: torch_input.clone().index_put_(
                         torch_indices, torch_values, accumulate=case["accumulate"]
@@ -2021,19 +2021,19 @@ class TestIndexPutOperations(IndexOperTestBase):
                 )
             else:
                 try:
-                    rm_input.clone().index_put_(
-                        rm_indices, rm_values, accumulate=case["accumulate"]
+                    adnn_input.clone().index_put_(
+                        adnn_indices, adnn_values, accumulate=case["accumulate"]
                     )
                 except Exception:
                     pass
                 else:
-                    failures.append("index_put_dtype不匹配: Riemann未抛出异常")
+                    failures.append("index_put_dtype不匹配: adnn未抛出异常")
             return failures
 
-        rm_output = rm_input.clone().index_put_(
-            rm_indices, rm_values, accumulate=case["accumulate"]
+        adnn_output = adnn_input.clone().index_put_(
+            adnn_indices, adnn_values, accumulate=case["accumulate"]
         )
-        self._check_rm_device(failures, device, rm_output, "index_put_结果")
+        self._check_rm_device(failures, device, adnn_output, "index_put_结果")
 
         if TORCH_AVAILABLE:
             torch_indices = tuple(
@@ -2043,11 +2043,11 @@ class TestIndexPutOperations(IndexOperTestBase):
             torch_output = torch_input.clone().index_put_(
                 torch_indices, torch_values, accumulate=case["accumulate"]
             )
-            self._check_tensors(failures, "函数值", rm_output, torch_output)
+            self._check_tensors(failures, "函数值", adnn_output, torch_output)
             if need_grad:
                 self._check_backward(
-                    failures, rm_output, torch_output,
-                    [("values", rm_values, torch_values)]
+                    failures, adnn_output, torch_output,
+                    [("values", adnn_values, torch_values)]
                 )
         return failures
 
@@ -2062,9 +2062,9 @@ if __name__ == '__main__':
 
     print(f"{Colors.HEADER}{Colors.BOLD}===== 开始运行索引操作测试（getitem / scatter / gather / index_select / masked_select / take / index_put_） ====={Colors.ENDC}")
     print(f"{Colors.OKBLUE}测试时间: {time.strftime('%Y-%m-%d %H:%M:%S')}{Colors.ENDC}")
-    print(f"{Colors.OKBLUE}测试框架: Riemann vs PyTorch{Colors.ENDC}")
-    print(f"{Colors.OKBLUE}Riemann 可用: {RIEMANN_AVAILABLE} | PyTorch 可用: {TORCH_AVAILABLE} | "
-          f"Riemann CUDA 可用: {CUDA_AVAILABLE} | PyTorch CUDA 可用: {TORCH_CUDA_AVAILABLE}{Colors.ENDC}")
+    print(f"{Colors.OKBLUE}测试框架: adnn vs PyTorch{Colors.ENDC}")
+    print(f"{Colors.OKBLUE}adnn 可用: {ADNN_AVAILABLE} | PyTorch 可用: {TORCH_AVAILABLE} | "
+          f"adnn CUDA 可用: {CUDA_AVAILABLE} | PyTorch CUDA 可用: {TORCH_CUDA_AVAILABLE}{Colors.ENDC}")
     print()
 
     # 创建测试套件（七个用例组）

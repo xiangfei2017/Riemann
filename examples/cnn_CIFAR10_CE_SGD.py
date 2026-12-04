@@ -1,7 +1,7 @@
 """
 CIFAR-10图像识别卷积神经网络示例（简化LeNet版）
 
-本示例展示了如何使用Riemann深度学习框架构建一个简化版LeNet卷积神经网络，
+本示例展示了如何使用adnn深度学习框架构建一个简化版LeNet卷积神经网络，
 用于CIFAR-10图像分类任务。
 
 主要组件：
@@ -25,11 +25,11 @@ CIFAR-10图像识别卷积神经网络示例（简化LeNet版）
 import os
 import time
 from tqdm import tqdm
-from riemann import nn, optim
-from riemann.vision import datasets, transforms
-from riemann.utils.data import DataLoader
-from riemann import tensor, get_default_dtype
-from riemann import cuda
+from adnn import nn, optim
+from adnn.vision import datasets, transforms
+from adnn.utils.data import DataLoader
+from adnn import tensor, get_default_dtype
+from adnn import cuda
 
 
 def clear_screen():

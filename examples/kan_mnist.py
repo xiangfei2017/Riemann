@@ -2,7 +2,7 @@
 """
 MNIST手写数字识别KAN网络示例
 
-本文件实现了一个基于Riemann框架的Kolmogorov-Arnold网络(KAN)，
+本文件实现了一个基于adnn框架的Kolmogorov-Arnold网络(KAN)，
 用于识别MNIST手写数字数据集。KAN使用可学习的B样条激活函数
 替代传统的固定激活函数。
 
@@ -25,7 +25,7 @@ MNIST手写数字识别KAN网络示例
 - 提供详细的训练进度和性能指标
 - 包含完整的训练和验证评估流程
 
-作者: Riemann框架示例
+作者: adnn框架示例
 日期: 2025
 """
 import sys
@@ -33,17 +33,17 @@ import os
 import time
 from tqdm import tqdm
 
-# 添加项目根目录到Python路径，确保可以导入riemann模块
+# 添加项目根目录到Python路径，确保可以导入adnn模块
 project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', 'src'))
 sys.path.append(project_root)
 
-# 导入riemann包中的模块
-import riemann.nn as nn
-import riemann.optim as optim
-from riemann.vision import datasets, transforms
-from riemann.utils.data import DataLoader
-from riemann import cuda
-from riemann import no_grad
+# 导入adnn包中的模块
+import adnn.nn as nn
+import adnn.optim as optim
+from adnn.vision import datasets, transforms
+from adnn.utils.data import DataLoader
+from adnn import cuda
+from adnn import no_grad
 
 
 def clear_screen():

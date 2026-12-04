@@ -1,15 +1,15 @@
 Introduction
 ============
 
-What is Riemann?
+What is adnn?
 ----------------
 
-**Riemann** is a lightweight, open-source automatic differentiation library and neural network framework designed for learning, teaching, and research in deep learning. The project is open source on GitHub and Gitee:
+**adnn** (AD + NN) is a lightweight, open-source automatic differentiation and neural network framework supporting forward-mode and backward-mode AD, with a PyTorch-inspired API for a familiar developer experience. It is designed for learning, teaching, and research in deep learning. The project is open source on GitHub and Gitee:
 
 - `GitHub repository <https://github.com/xiangfei2017/Riemann>`_
 - `Gitee repository <https://gitee.com/xfcode2021/Riemann>`_
 
-What Can Riemann Do?
+What Can adnn Do?
 ~~~~~~~~~~~~~~~~~~~~
 
 - **Tensor Computation**: Support mathematical operations for 0 to multi-dimensional tensors, complex tensors, and CPU/GPU heterogeneous computing
@@ -18,7 +18,7 @@ What Can Riemann Do?
 - **Computer Vision**: Image dataset loading and image transformation functions
 - **Linear Algebra**: Matrix decomposition, eigenvalue computation, linear equation solving, etc.
 
-Riemann's core value lies in its **simplicity** and **learnability** — clear code structure makes it easy to understand the internal workings of deep learning frameworks, making it an ideal tool for learning and researching automatic differentiation and neural network implementations.
+adnn's core value lies in its **simplicity** and **learnability** — clear code structure makes it easy to understand the internal workings of deep learning frameworks, making it an ideal tool for learning and researching automatic differentiation and neural network implementations.
 
 Key Features
 ------------
@@ -41,9 +41,9 @@ Automatic Differentiation
 - **backward method**: Triggers backpropagation to compute gradients
 - **grad function**: Computes gradients of functions with respect to inputs
 - **func module**: torch.func-style functional autodiff API — curried ``grad``, ``jvp``, ``vjp``, ``linearize``, ``jacrev``, ``jacfwd``, ``hessian``, ``vmap``, ``functional_call``, ``stack_module_state``, suitable for chained higher-order derivatives; ``jvp`` is driven by direct forward rules
-- **register_grad_rule decorator**: Use ``@register_grad_rule`` decorator to customize gradient tracking functions (Riemann-specific)
-- **register_jvp_rule decorator**: Use ``@register_jvp_rule`` to register direct forward (JVP) rules; usable alone or together with ``register_grad_rule`` (Riemann-specific)
-- **Function class**: Customize forward and backward propagation, plus optional forward-mode (``jvp``) rules, with ``setup_context`` and ``save_for_forward`` support (Riemann-specific)
+- **register_grad_rule decorator**: Use ``@register_grad_rule`` decorator to customize gradient tracking functions (adnn-specific)
+- **register_jvp_rule decorator**: Use ``@register_jvp_rule`` to register direct forward (JVP) rules; usable alone or together with ``register_grad_rule`` (adnn-specific)
+- **Function class**: Customize forward and backward propagation, plus optional forward-mode (``jvp``) rules, with ``setup_context`` and ``save_for_forward`` support (adnn-specific)
 
 Linear Algebra Module
 ~~~~~~~~~~~~~~~~~~~~~
@@ -92,12 +92,12 @@ CUDA/GPU Support
 - Optimized GPU computing performance
 - Support for Windows and Linux platforms (macOS CPU-only mode)
 
-Riemann Package Module Structure
+adnn Package Module Structure
 --------------------------------
 
 .. code-block:: text
 
-    riemann                  # Main package; tensor APIs (TN, tensor, zeros, ...) exposed directly at the top level
+    adnn                  # Main package; tensor APIs (TN, tensor, zeros, ...) exposed directly at the top level
     ├── autograd             # Automatic differentiation module
     │   └── functional       # Automatic differentiation functional interface
     ├── func                 # torch.func-style functional autodiff API
@@ -116,17 +116,17 @@ Riemann Package Module Structure
 Module Import Examples
 ----------------------
 
-**Import the entire riemann module:**
+**Import the entire adnn module:**
 
 .. code-block:: python
 
-    import riemann as r
+    import adnn
 
     # Use tensor creation functions
-    t = r.tensor([1.0, 2.0, 3.0])
+    t = adnn.tensor([1.0, 2.0, 3.0])
 
     # Use automatic differentiation functionality
-    x = r.tensor([1.0, 2.0], requires_grad=True)
+    x = adnn.tensor([1.0, 2.0], requires_grad=True)
     y = x ** 2
     y.sum().backward()
     print(x.grad)  # Output: [2. 4.]
@@ -136,34 +136,34 @@ Module Import Examples
 .. code-block:: python
 
     # Import tensor-related functionality
-    from riemann import tensor, zeros, ones, randn
+    from adnn import tensor, zeros, ones, randn
 
     # Import automatic differentiation functionality
-    from riemann.autograd import grad, backward
-    from riemann.autograd.functional import jacobian, hessian
+    from adnn.autograd import grad, backward
+    from adnn.autograd.functional import jacobian, hessian
 
     # Import functional autodiff API (torch.func-style, curried, supports higher-order)
-    from riemann import func
-    from riemann.func import grad as fgrad, jvp, vjp, jacrev, jacfwd, hessian, vmap, functional_call
+    from adnn import func
+    from adnn.func import grad as fgrad, jvp, vjp, jacrev, jacfwd, hessian, vmap, functional_call
 
     # Import linear algebra functionality
-    from riemann import linalg
-    from riemann.linalg import svd, det, inv
+    from adnn import linalg
+    from adnn.linalg import svd, det, inv
 
     # Import neural network components
-    from riemann.nn import Linear, Conv2d, ReLU, CrossEntropyLoss
-    from riemann.nn.functional import relu, cross_entropy
+    from adnn.nn import Linear, Conv2d, ReLU, CrossEntropyLoss
+    from adnn.nn.functional import relu, cross_entropy
 
     # Import optimizers
-    from riemann.optim import SGD, Adam, Adagrad
+    from adnn.optim import SGD, Adam, Adagrad
 
     # Import computer vision functionality
-    from riemann.vision.datasets import MNIST, CIFAR10, ImageFolder
-    from riemann.vision.transforms import Compose, ToTensor, Normalize, RandomHorizontalFlip
+    from adnn.vision.datasets import MNIST, CIFAR10, ImageFolder
+    from adnn.vision.transforms import Compose, ToTensor, Normalize, RandomHorizontalFlip
 
     # Import CUDA support
-    from riemann import cuda
-    from riemann.cuda import is_available, Device
+    from adnn import cuda
+    from adnn.cuda import is_available, Device
 
 Application Scenarios
 ---------------------
@@ -175,7 +175,7 @@ Application Scenarios
 PyTorch Compatibility
 ---------------------
 
-Riemann is designed with PyTorch interface compatibility in mind. Functions and classes with the same name maintain consistent interfaces, making it easy for PyTorch users to get started quickly.
+adnn is designed with PyTorch interface compatibility in mind. Functions and classes with the same name maintain consistent interfaces, making it easy for PyTorch users to get started quickly.
 
 Compatible Features
 ~~~~~~~~~~~~~~~~~~~
@@ -186,12 +186,12 @@ Compatible Features
 - **Automatic Differentiation Mechanism**: ``requires_grad`` and backpropagation mechanisms are similar to PyTorch
 - **torch.func Compatibility**: Top-level ``func`` module mirrors ``torch.func`` API — curried ``grad``, ``jacrev``/``jacfwd``, ``jvp``/``vjp``, ``linearize``, ``hessian``, ``vmap``, ``functional_call``, ``stack_module_state``
 - **Computer Vision**: Datasets and transforms in the ``vision`` module maintain interface compatibility with torchvision
-- **Cross-framework interoperability**: Riemann tensors can be converted to and from NumPy arrays, CuPy arrays and other tensor frameworks such as PyTorch, or share data with them, through ``r.tensor()``, ``r.as_tensor()``, ``r.from_dlpack()``, ``TN.array()`` and ``TN.numpy()``, built on the ``__array__``, ``__cuda_array_interface__``, ``__dlpack__`` and ``__buffer__`` protocols (``__buffer__`` requires Python 3.12+). Conversion is zero-copy when device and dtype match
+- **Cross-framework interoperability**: adnn tensors can be converted to and from NumPy arrays, CuPy arrays and other tensor frameworks such as PyTorch, or share data with them, through ``adnn.tensor()``, ``adnn.as_tensor()``, ``adnn.from_dlpack()``, ``TN.array()`` and ``TN.numpy()``, built on the ``__array__``, ``__cuda_array_interface__``, ``__dlpack__`` and ``__buffer__`` protocols (``__buffer__`` requires Python 3.12+). Conversion is zero-copy when device and dtype match
 
-PyTorch Features Not Supported by Riemann
+PyTorch Features Not Supported by adnn
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-As a lightweight framework, Riemann **does not support** the following advanced PyTorch features:
+As a lightweight framework, adnn **does not support** the following advanced PyTorch features:
 
 - **Distributed Training**: Does not support DataParallel, DistributedDataParallel, and other multi-GPU distributed training
 - **JIT Compilation**: Does not support TorchScript compilation and optimization
@@ -201,16 +201,16 @@ As a lightweight framework, Riemann **does not support** the following advanced 
 - **Advanced Optimizers**: Some optimizers are not implemented yet (e.g. SparseAdam, NAdam, RAdam, Rprop, ASGD, Adafactor, Muon)
 - **Advanced Dynamic Graph Features**: Such as certain complex control flows and dynamic shape operations
 
-Riemann-Specific Features
+adnn-Specific Features
 ~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Riemann provides some features that PyTorch does not have:
+adnn provides some features that PyTorch does not have:
 
 - **KAN Network Support**: Kolmogorov-Arnold Networks (KAN) implementation, including KAN, KANLinear modules
 - **Custom Gradient and JVP Rule Decorators** (``@register_grad_rule`` / ``@register_jvp_rule``): Quickly add automatic differentiation support to functions using decorators, without defining a complete Function class
-- **New functions**: The Riemann-specific interfaces are listed in the table below.
+- **New functions**: The adnn-specific interfaces are listed in the table below.
 
-.. list-table:: Riemann-Specific Functions
+.. list-table:: adnn-Specific Functions
    :widths: 30 50 20
    :header-rows: 1
 
@@ -272,9 +272,9 @@ Riemann provides some features that PyTorch does not have:
 Installation Guide
 ------------------
 
-Riemann has **not** been published on PyPI, so ``pip install riemann`` does **not** work. Please install from source.
+adnn has **not** been published on PyPI, so ``pip install adnn`` does **not** work. Please install from source.
 
-**Python version**: Riemann requires Python >= 3.9 and supports Python 3.9 ~ 3.14.
+**Python version**: adnn requires Python >= 3.9 and supports Python 3.9 ~ 3.14.
 
 Dependencies
 ~~~~~~~~~~~~
@@ -288,7 +288,7 @@ Dependencies
      - Notes
    * - Base
      - numpy>=1.20.0, pillow>=8.0.0, tqdm>=4.0.0
-     - Required to run Riemann
+     - Required to run adnn
    * - Test
      - pytest>=7.0.0, torch>=2.0.0, torchvision>=0.15.0
      - Only needed to run the test suite
@@ -329,9 +329,9 @@ If pip/conda fails due to network or dependency resolution issues, install packa
 
 - On a system-wide environment the OS package manager also works (e.g. ``apt install python3-numpy``, ``brew install numpy``); **a virtual environment can only use pip**;
 - Install torch separately with the command from the `PyTorch website <https://pytorch.org/get-started/locally/>`_;
-- Conda users can create the env with ``conda create -n riemann python=3.10``, but CuPy is still best installed via pip.
+- Conda users can create the env with ``conda create -n adnn python=3.10``, but CuPy is still best installed via pip.
 
-Then finish the Riemann install with ``pip install -e . --no-deps``.
+Then finish the adnn install with ``pip install -e . --no-deps``.
 
 CUDA Dependencies and Platform Compatibility
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -381,8 +381,8 @@ After installation, you can verify with the following code:
 
 .. code-block:: python
 
-    import riemann as r
-    print("CUDA Available:", r.cuda.is_available())
-    print("Using Device:", r.device('cuda' if r.cuda.is_available() else 'cpu'))
+    import adnn
+    print("CUDA Available:", adnn.cuda.is_available())
+    print("Using Device:", adnn.device('cuda' if adnn.cuda.is_available() else 'cpu'))
 
 If CUDA is installed successfully, it will display ``CUDA Available: True``, otherwise it will display ``CUDA Available: False`` and automatically use CPU mode.

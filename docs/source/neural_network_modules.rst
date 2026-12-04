@@ -1,14 +1,14 @@
 How to Build a Neural Network
 ===============================
 
-Riemann provides a comprehensive set of neural network modules through the ``riemann.nn`` package. These modules are building blocks for creating and training neural networks.
+adnn provides a comprehensive set of neural network modules through the ``adnn.nn`` package. These modules are building blocks for creating and training neural networks.
 
-This section provides a step-by-step guide on how to build, train, and evaluate a complete neural network using Riemann. We will use **MNIST handwritten digit recognition** as an example to demonstrate the entire process from data preparation to model evaluation.
+This section provides a step-by-step guide on how to build, train, and evaluate a complete neural network using adnn. We will use **MNIST handwritten digit recognition** as an example to demonstrate the entire process from data preparation to model evaluation.
 
 Step 1: Data Preparation
 ------------------------
 
-Before building a neural network, you need to prepare your dataset. Riemann provides the ``Dataset`` and ``DataLoader`` interfaces for data loading and processing.
+Before building a neural network, you need to prepare your dataset. adnn provides the ``Dataset`` and ``DataLoader`` interfaces for data loading and processing.
 
 Understanding Dataset
 ~~~~~~~~~~~~~~~~~~~~~
@@ -24,29 +24,29 @@ The Dataset abstraction provides a unified interface for accessing data, allowin
 
 **Using Built-in Datasets vs. Custom Datasets**
 
-Riemann provides built-in datasets for common tasks. For computer vision tasks, you can use datasets from ``riemann.vision.datasets``:
+adnn provides built-in datasets for common tasks. For computer vision tasks, you can use datasets from ``adnn.vision.datasets``:
 
 .. code-block:: python
 
-    from riemann.vision.datasets import MNIST
+    from adnn.vision.datasets import MNIST
 
-    # Use Riemann's built-in MNIST dataset
+    # Use adnn's built-in MNIST dataset
     train_dataset = MNIST(root='./data', train=True, transform=transform)
 
 If you need to use your own data, you can create a custom dataset by inheriting from ``Dataset``:
 
 .. code-block:: python
 
-    from riemann.utils.data import Dataset
-    import riemann as rm
+    from adnn.utils.data import Dataset
+    import adnn
 
     class MyCustomDataset(Dataset):
         """Example of a custom dataset for structured data"""
         
         def __init__(self, data_path):
             # Load your data here
-            self.data = rm.load(data_path)  # Example: load from file
-            self.labels = rm.load_labels(data_path)
+            self.data = adnn.load(data_path)  # Example: load from file
+            self.labels = adnn.load_labels(data_path)
         
         def __len__(self):
             """Return the total number of samples"""
@@ -56,7 +56,7 @@ If you need to use your own data, you can create a custom dataset by inheriting 
             """Return a single sample (data, label)"""
             return self.data[idx], self.labels[idx]
 
-**In this tutorial**, we use Riemann's built-in MNIST dataset, which automatically downloads and manages the data for us.
+**In this tutorial**, we use adnn's built-in MNIST dataset, which automatically downloads and manages the data for us.
 
 Data Transformation with Transforms
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -65,7 +65,7 @@ Data Transformation with Transforms
 
 .. code-block:: python
 
-    from riemann.vision import transforms
+    from adnn.vision import transforms
 
     # Define data transformations
     transform = transforms.Compose([
@@ -84,16 +84,16 @@ Loading MNIST Dataset
 
 **Data Root Directory Management**
 
-To simplify data storage location management, Riemann provides the ``get_data_root()`` utility function to get the project's data root directory:
+To simplify data storage location management, adnn provides the ``get_data_root()`` utility function to get the project's data root directory:
 
 .. code-block:: python
 
-    from riemann.utils import get_data_root
+    from adnn.utils import get_data_root
     
     # Get the data root directory path
     data_root = get_data_root()
     print(f"Data root: {data_root}")
-    # Example output: D:\\code\\Riemann\\data
+    # Example output: D:\\code\\adnn\\data
 
 This function automatically locates the ``data`` folder under the project root directory, avoiding the need to manually specify paths in different environments.
 
@@ -101,7 +101,7 @@ This function automatically locates the ``data`` folder under the project root d
 
 .. code-block:: python
 
-    from riemann.utils import get_data_root
+    from adnn.utils import get_data_root
     
     # Load training and test datasets
     train_dataset = MNIST(
@@ -126,7 +126,7 @@ Using DataLoader for Batch Processing
 
 .. code-block:: python
 
-    from riemann.utils.data import DataLoader
+    from adnn.utils.data import DataLoader
 
     # Create DataLoader for training
     train_loader = DataLoader(
@@ -163,7 +163,7 @@ Training on batches (mini-batches) instead of single samples offers several adva
 Step 2: Building the Neural Network
 -----------------------------------
 
-Neural networks in Riemann are built by inheriting from ``nn.Module`` and implementing the ``forward`` method.
+Neural networks in adnn are built by inheriting from ``nn.Module`` and implementing the ``forward`` method.
 
 Understanding nn.Module
 ~~~~~~~~~~~~~~~~~~~~~~~
@@ -182,8 +182,8 @@ For MNIST classification, we'll build a simple feedforward neural network:
 
 .. code-block:: python
 
-    import riemann.nn as nn
-    import riemann.optim as opt
+    import adnn.nn as nn
+    import adnn.optim as opt
 
     class Classifier(nn.Module):
         """
@@ -470,12 +470,12 @@ Here is the complete runnable code for MNIST handwritten digit recognition:
     import os
     import time
     
-    # Import Riemann modules
-    import riemann.nn as nn
-    import riemann.optim as opt
-    from riemann.vision.datasets import MNIST
-    from riemann.vision import transforms
-    from riemann.utils.data import DataLoader
+    # Import adnn modules
+    import adnn.nn as nn
+    import adnn.optim as opt
+    from adnn.vision.datasets import MNIST
+    from adnn.vision import transforms
+    from adnn.utils.data import DataLoader
 
 
     class Classifier(nn.Module):
@@ -677,7 +677,7 @@ Evaluation
 Module Class and Containers
 ===========================
 
-All neural network modules in Riemann inherit from the ``nn.Module`` class, which is the foundation for building neural networks. This section details the core functionality, parameter management, and usage methods of various container classes.
+All neural network modules in adnn inherit from the ``nn.Module`` class, which is the foundation for building neural networks. This section details the core functionality, parameter management, and usage methods of various container classes.
 
 Module Class Core Functionality
 -------------------------------
@@ -760,10 +760,10 @@ Module Class Main Methods
      - ``model.load_state_dict(state)``
    * - ``register_parameter(name, param)``
      - Register parameter to module
-     - ``self.register_parameter('weight', nn.Parameter(rm.randn(10, 5)))``
+     - ``self.register_parameter('weight', nn.Parameter(adnn.randn(10, 5)))``
    * - ``register_buffer(name, tensor)``
      - Register buffer to module
-     - ``self.register_buffer('running_mean', rm.zeros(10))``
+     - ``self.register_buffer('running_mean', adnn.zeros(10))``
    * - ``add_module(name, module)``
      - Explicitly add submodule
      - ``self.add_module('linear', nn.Linear(10, 5))``
@@ -821,8 +821,8 @@ Creating Custom Modules
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.nn as nn
+    import adnn
+    import adnn.nn as nn
     
     class MyNetwork(nn.Module):
         def __init__(self):
@@ -846,7 +846,7 @@ Creating Custom Modules
 Container Classes
 -----------------
 
-Riemann provides several container classes to organize and manage modules:
+adnn provides several container classes to organize and manage modules:
 
 Sequential
 ~~~~~~~~~~
@@ -861,8 +861,8 @@ The ``Sequential`` container executes modules in sequence, suitable for simple l
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.nn as nn
+    import adnn
+    import adnn.nn as nn
     
     # Method 1: Using module list
     model = nn.Sequential(
@@ -879,7 +879,7 @@ The ``Sequential`` container executes modules in sequence, suitable for simple l
     )
     
     # Forward pass
-    x = rm.randn(32, 10)
+    x = adnn.randn(32, 10)
     output = model(x)
     print(output.shape)  # [32, 5]
 
@@ -902,8 +902,8 @@ The ``ModuleList`` container stores module lists, allowing access by index, suit
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.nn as nn
+    import adnn
+    import adnn.nn as nn
     
     # Create module list
     layers = nn.ModuleList([
@@ -917,7 +917,7 @@ The ``ModuleList`` container stores module lists, allowing access by index, suit
     layers.append(nn.Linear(10, 5))
     
     # Forward pass
-    x = rm.randn(32, 10)
+    x = adnn.randn(32, 10)
     for i, layer in enumerate(layers):
         x = layer(x)
         print(f"After layer {i}: {x.shape}")
@@ -942,8 +942,8 @@ The ``ModuleDict`` container uses a dictionary to store modules, allowing access
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.nn as nn
+    import adnn
+    import adnn.nn as nn
     
     # Create module dictionary
     layers = nn.ModuleDict({
@@ -956,7 +956,7 @@ The ``ModuleDict`` container uses a dictionary to store modules, allowing access
     layers.update({'dropout': nn.Dropout(p=0.5)})
     
     # Forward pass
-    x = rm.randn(32, 10)
+    x = adnn.randn(32, 10)
     x = layers['linear1'](x)
     x = layers['relu'](x)
     x = layers['dropout'](x)
@@ -973,17 +973,17 @@ The ``ParameterList`` container is specifically designed for storing parameter l
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.nn as nn
+    import adnn
+    import adnn.nn as nn
     
     # Create parameter list
     params = nn.ParameterList([
-        nn.Parameter(rm.randn(10, 20)),
-        nn.Parameter(rm.randn(20))
+        nn.Parameter(adnn.randn(10, 20)),
+        nn.Parameter(adnn.randn(20))
     ])
     
     # Add more parameters
-    params.append(nn.Parameter(rm.randn(20, 5)))
+    params.append(nn.Parameter(adnn.randn(20, 5)))
     
     # Index access
     weight = params[0]
@@ -998,15 +998,15 @@ The ``ParameterDict`` container is specifically designed for storing parameter d
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.nn as nn
+    import adnn
+    import adnn.nn as nn
     
     # Create parameter dictionary
     params = nn.ParameterDict({
-        'w1': nn.Parameter(rm.randn(10, 20)),
-        'b1': nn.Parameter(rm.randn(20)),
-        'w2': nn.Parameter(rm.randn(20, 5)),
-        'b2': nn.Parameter(rm.randn(5))
+        'w1': nn.Parameter(adnn.randn(10, 20)),
+        'b1': nn.Parameter(adnn.randn(20)),
+        'w2': nn.Parameter(adnn.randn(20, 5)),
+        'b2': nn.Parameter(adnn.randn(5))
     })
     
     # Access by key
@@ -1021,7 +1021,7 @@ Activation functions are important components in neural networks, introducing no
 Activation Function List
 ------------------------
 
-.. list-table:: Activation Functions Supported by Riemann
+.. list-table:: Activation Functions Supported by adnn
    :widths: 15 20 25 25 15
    :header-rows: 1
 
@@ -1119,7 +1119,7 @@ Loss functions are used to measure the difference between model predictions and 
 Loss Function List
 ------------------
 
-.. list-table:: Loss Functions Supported by Riemann
+.. list-table:: Loss Functions Supported by adnn
    :widths: 15 20 25 25 15
    :header-rows: 1
 
@@ -1174,7 +1174,7 @@ Loss Function List
 Initialization Module
 =====================
 
-Riemann's initialization module (``riemann.nn.init``) provides a series of utility functions for initializing neural network parameters, maintaining interface consistency with PyTorch's ``nn.init`` module. Proper parameter initialization is crucial for neural network training, helping models converge faster and achieve better performance.
+adnn's initialization module (``adnn.nn.init``) provides a series of utility functions for initializing neural network parameters, maintaining interface consistency with PyTorch's ``nn.init`` module. Proper parameter initialization is crucial for neural network training, helping models converge faster and achieve better performance.
 
 **Main Features**:
 
@@ -1186,11 +1186,11 @@ Riemann's initialization module (``riemann.nn.init``) provides a series of utili
 
 .. code-block:: python
 
-    import riemann as rm
-    from riemann import nn
+    import adnn
+    from adnn import nn
     
     # Create a tensor
-    w = rm.empty(3, 5)
+    w = adnn.empty(3, 5)
     
     # Use Xavier uniform initialization
     nn.init.xavier_uniform_(w)
@@ -1201,7 +1201,7 @@ Riemann's initialization module (``riemann.nn.init``) provides a series of utili
 Initialization Functions List
 -----------------------------
 
-.. list-table:: Initialization Functions Supported by Riemann
+.. list-table:: Initialization Functions Supported by adnn
    :widths: 18 25 30 27
    :header-rows: 1
 
@@ -1320,8 +1320,8 @@ Usage Examples
 
 .. code-block:: python
 
-    import riemann as rm
-    from riemann import nn
+    import adnn
+    from adnn import nn
     
     # Create linear layer
     linear = nn.Linear(784, 256)
@@ -1334,8 +1334,8 @@ Usage Examples
 
 .. code-block:: python
 
-    import riemann as rm
-    from riemann import nn
+    import adnn
+    from adnn import nn
     
     # Create convolutional layer
     conv = nn.Conv2d(3, 64, kernel_size=3)
@@ -1348,12 +1348,12 @@ Usage Examples
 
 .. code-block:: python
 
-    import riemann as rm
-    from riemann import nn
+    import adnn
+    from adnn import nn
     import math
     
     # Create tensor
-    w = rm.empty(256, 128)
+    w = adnn.empty(256, 128)
     
     # Calculate gain value
     gain = nn.init.calculate_gain('leaky_relu', 0.2)
@@ -1385,14 +1385,14 @@ Linear layer (also known as fully connected layer) performs affine transformatio
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.nn as nn
+    import adnn
+    import adnn.nn as nn
     
     # Create linear layer
     linear = nn.Linear(in_features=20, out_features=10)
     
     # Forward pass
-    x = rm.randn(32, 20)
+    x = adnn.randn(32, 20)
     output = linear(x)
     print(output.shape)  # [32, 10]
 
@@ -1415,14 +1415,14 @@ Dropout layer prevents overfitting by randomly deactivating neurons. It is a com
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.nn as nn
+    import adnn
+    import adnn.nn as nn
     
     # Create dropout layer
     dropout = nn.Dropout(p=0.5)
     
     # Forward pass (training mode)
-    x = rm.randn(4, 16)
+    x = adnn.randn(4, 16)
     dropout.train()
     output_train = dropout(x)
     
@@ -1449,14 +1449,14 @@ Dropout2d layer randomly drops entire feature maps at the channel level, suitabl
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.nn as nn
+    import adnn
+    import adnn.nn as nn
     
     # Create Dropout2d layer
     dropout2d = nn.Dropout2d(p=0.5)
     
     # Forward pass (input shape [N, C, H, W])
-    x = rm.randn(4, 16, 32, 32)
+    x = adnn.randn(4, 16, 32, 32)
     dropout2d.train()
     output = dropout2d(x)
     print(output.shape)  # [4, 16, 32, 32]
@@ -1480,14 +1480,14 @@ Dropout3d layer randomly drops entire 3D feature maps at the channel level, suit
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.nn as nn
+    import adnn
+    import adnn.nn as nn
     
     # Create Dropout3d layer
     dropout3d = nn.Dropout3d(p=0.5)
     
     # Forward pass (input shape [N, C, D, H, W])
-    x = rm.randn(4, 16, 8, 32, 32)
+    x = adnn.randn(4, 16, 8, 32, 32)
     dropout3d.train()
     output = dropout3d(x)
     print(output.shape)  # [4, 16, 8, 32, 32]
@@ -1512,13 +1512,13 @@ Flatten layer flattens the input tensor within a specified dimension range.
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.nn as nn
+    import adnn
+    import adnn.nn as nn
     
     flatten = nn.Flatten()
     
     # Flatten (batch, 1, 28, 28) to (batch, 784)
-    x = rm.randn(32, 1, 28, 28)
+    x = adnn.randn(32, 1, 28, 28)
     output = flatten(x)
     print(output.shape)  # [32, 784]
 
@@ -1546,19 +1546,19 @@ BatchNorm1d Layer
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.nn as nn
+    import adnn
+    import adnn.nn as nn
     
     # Create BatchNorm1d layer
     bn = nn.BatchNorm1d(num_features=100)
     
     # 2D input (N, C)
-    x = rm.randn(20, 100)
+    x = adnn.randn(20, 100)
     output = bn(x)
     print(output.shape)  # [20, 100]
     
     # 3D input (N, C, L)
-    x = rm.randn(20, 100, 35)
+    x = adnn.randn(20, 100, 35)
     output = bn(x)
     print(output.shape)  # [20, 100, 35]
 
@@ -1586,14 +1586,14 @@ BatchNorm2d Layer
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.nn as nn
+    import adnn
+    import adnn.nn as nn
     
     # Create BatchNorm2d layer
     bn = nn.BatchNorm2d(num_features=64)
     
     # 4D input (N, C, H, W)
-    x = rm.randn(16, 64, 32, 32)
+    x = adnn.randn(16, 64, 32, 32)
     output = bn(x)
     print(output.shape)  # [16, 64, 32, 32]
 
@@ -1620,14 +1620,14 @@ BatchNorm3d Layer
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.nn as nn
+    import adnn
+    import adnn.nn as nn
     
     # Create BatchNorm3d layer
     bn = nn.BatchNorm3d(num_features=32)
     
     # 5D input (N, C, D, H, W)
-    x = rm.randn(8, 32, 4, 16, 16)
+    x = adnn.randn(8, 32, 4, 16, 16)
     output = bn(x)
     print(output.shape)  # [8, 32, 4, 16, 16]
 
@@ -1653,19 +1653,19 @@ Layer normalization layer, normalizes all features of a single sample.
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.nn as nn
+    import adnn
+    import adnn.nn as nn
     
     # Create LayerNorm layer
     ln = nn.LayerNorm(normalized_shape=128)
     
     # Input can be any shape, last dimension must match normalized_shape
-    x = rm.randn(20, 128)
+    x = adnn.randn(20, 128)
     output = ln(x)
     print(output.shape)  # [20, 128]
     
     # Multi-dimensional input
-    x = rm.randn(20, 10, 128)
+    x = adnn.randn(20, 10, 128)
     output = ln(x)
     print(output.shape)  # [20, 10, 128]
 
@@ -1695,20 +1695,20 @@ in LLaMA-family models.
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.nn as nn
+    import adnn
+    import adnn.nn as nn
     
     # Create RMSNorm layer
     rms = nn.RMSNorm(normalized_shape=128)
     
     # Normalizes over the last dimension (128)
-    x = rm.randn(20, 128)
+    x = adnn.randn(20, 128)
     output = rms(x)
     print(output.shape)  # [20, 128]
     
     # Normalizes over the last two dimensions together
     rms2 = nn.RMSNorm(normalized_shape=(10, 128))
-    x = rm.randn(20, 10, 128)
+    x = adnn.randn(20, 10, 128)
     output = rms2(x)
     print(output.shape)  # [20, 10, 128]
 
@@ -1737,31 +1737,31 @@ Embedding layer, converts integer indices to fixed-size dense vector representat
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.nn as nn
+    import adnn
+    import adnn.nn as nn
     
     # Create Embedding layer, vocabulary size 10000, embedding dimension 128
     embedding = nn.Embedding(num_embeddings=10000, embedding_dim=128)
     
     # Input is integer indices
-    input_indices = rm.tensor([1, 5, 10, 100])
+    input_indices = adnn.tensor([1, 5, 10, 100])
     output = embedding(input_indices)
     print(output.shape)  # [4, 128]
     
     # Using padding_idx
     embedding_with_pad = nn.Embedding(10000, 128, padding_idx=0)
-    input_with_pad = rm.tensor([0, 1, 2, 0])  # 0 is the padding index
+    input_with_pad = adnn.tensor([0, 1, 2, 0])  # 0 is the padding index
     output = embedding_with_pad(input_with_pad)
 
 Module Hook Management
 ======================
 
-Riemann provides a powerful module hook mechanism that allows users to insert custom logic during the forward and backward propagation of modules. The hook mechanism is a powerful tool for debugging, monitoring, and modifying network behavior.
+adnn provides a powerful module hook mechanism that allows users to insert custom logic during the forward and backward propagation of modules. The hook mechanism is a powerful tool for debugging, monitoring, and modifying network behavior.
 
 Hook Types Overview
 -------------------
 
-Riemann supports four types of module hooks, executed at different stages of forward and backward propagation:
+adnn supports four types of module hooks, executed at different stages of forward and backward propagation:
 
 .. list-table::
    :header-rows: 1
@@ -1832,8 +1832,8 @@ Forward Pre-Hook (register_forward_pre_hook)
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.nn as nn
+    import adnn
+    import adnn.nn as nn
 
     # Define forward pre-hook: print input information
     def print_input_hook(module, input):
@@ -1851,7 +1851,7 @@ Forward Pre-Hook (register_forward_pre_hook)
     handle2 = linear.register_forward_pre_hook(double_input_hook)
 
     # Forward propagation
-    x = rm.ones(2, 10)
+    x = adnn.ones(2, 10)
     output = linear(x)  # Actually uses x * 2
 
     # Remove hooks
@@ -1899,8 +1899,8 @@ Forward Hook (register_forward_hook)
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.nn as nn
+    import adnn
+    import adnn.nn as nn
 
     # Define forward hook: feature extractor
     class FeatureExtractor:
@@ -1922,7 +1922,7 @@ Forward Hook (register_forward_hook)
     handle = model[0].register_forward_hook(extractor.hook)
 
     # Forward propagation
-    x = rm.randn(4, 784)
+    x = adnn.randn(4, 784)
     output = model(x)
 
     # View extracted features
@@ -1966,8 +1966,8 @@ Full Backward Pre-Hook (register_full_backward_pre_hook)
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.nn as nn
+    import adnn
+    import adnn.nn as nn
 
     # Define backward pre-hook: gradient clipping
     def clip_grad_hook(module, grad_output):
@@ -1989,7 +1989,7 @@ Full Backward Pre-Hook (register_full_backward_pre_hook)
     handle = linear.register_full_backward_pre_hook(clip_grad_hook)
 
     # Forward and backward propagation
-    x = rm.randn(2, 10)
+    x = adnn.randn(2, 10)
     x.requires_grad = True
     output = linear(x)
     output.sum().backward()  # Gradients will be clipped to [-1, 1] range
@@ -2034,7 +2034,7 @@ Full Backward Hook (register_full_backward_hook)
   
   .. note::
      This behavior differs from PyTorch. In PyTorch, returning ``None`` for a position keeps the gradient as ``None``.
-     Riemann chooses to zero out the gradient for the following reasons:
+     adnn chooses to zero out the gradient for the following reasons:
      
      1. **Semantic Consistency**: Consistent with backward pre-hook behavior (returning ``None`` means zeroing)
      2. **Practicality**: Zeroing is an intuitive way to block gradient propagation, while ``None`` requires extra handling
@@ -2044,8 +2044,8 @@ Full Backward Hook (register_full_backward_hook)
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.nn as nn
+    import adnn
+    import adnn.nn as nn
 
     # Define backward hook: gradient monitor
     class GradientMonitor:
@@ -2072,7 +2072,7 @@ Full Backward Hook (register_full_backward_hook)
         layer.register_full_backward_hook(monitor.hook)
 
     # Forward and backward propagation
-    x = rm.randn(4, 784)
+    x = adnn.randn(4, 784)
     x.requires_grad = True
     output = model(x)
     output.sum().backward()
@@ -2144,9 +2144,9 @@ Feature visualization is a common technique in deep learning to understand what 
 
 .. code-block:: python
 
-    import riemann.nn as nn
-    from riemann.vision.datasets import EasyMNIST
-    from riemann.utils import get_data_root
+    import adnn.nn as nn
+    from adnn.vision.datasets import EasyMNIST
+    from adnn.utils import get_data_root
     import matplotlib.pyplot as plt
 
     # Load MNIST dataset
@@ -2225,8 +2225,8 @@ Gradient checking is essential for debugging training issues. Invalid gradients 
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.nn as nn
+    import adnn
+    import adnn.nn as nn
 
     class GradientChecker:
         """A comprehensive gradient checker that monitors for various issues"""
@@ -2242,10 +2242,10 @@ Gradient checking is essential for debugging training issues. Invalid gradients 
             # Check for NaN or Inf in grad_output
             for i, g in enumerate(grad_output):
                 if g is not None:
-                    if rm.isnan(g).any():
+                    if adnn.isnan(g).any():
                         print(f"ERROR: NaN detected in {module_name} grad_output[{i}]")
                         self.has_nan_inf = True
-                    if rm.isinf(g).any():
+                    if adnn.isinf(g).any():
                         print(f"ERROR: Inf detected in {module_name} grad_output[{i}]")
                         self.has_nan_inf = True
                     
@@ -2257,7 +2257,7 @@ Gradient checking is essential for debugging training issues. Invalid gradients 
             # Check grad_input as well
             for i, g in enumerate(grad_input):
                 if g is not None:
-                    if rm.isnan(g).any() or rm.isinf(g).any():
+                    if adnn.isnan(g).any() or adnn.isinf(g).any():
                         print(f"ERROR: Invalid gradient in {module_name} grad_input[{i}]")
                         self.has_nan_inf = True
             
@@ -2310,8 +2310,8 @@ Monitoring weight statistics during training helps understand how the network is
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.nn as nn
+    import adnn
+    import adnn.nn as nn
 
     class TrainingMonitor:
         """Monitor weights, biases, and activations during training"""
@@ -2522,12 +2522,12 @@ Important Notes
 Convolutional Networks
 ======================
 
-Convolutional Neural Networks (CNNs) are one of the most important and widely used architectures in deep learning, particularly suitable for processing grid-structured data such as images, videos, and sequential data. Riemann provides a complete set of convolutional network components, including 1D, 2D, and 3D convolution layers and pooling layers.
+Convolutional Neural Networks (CNNs) are one of the most important and widely used architectures in deep learning, particularly suitable for processing grid-structured data such as images, videos, and sequential data. adnn provides a complete set of convolutional network components, including 1D, 2D, and 3D convolution layers and pooling layers.
 
 Convolution Layers
 ------------------
 
-Convolution layers extract local feature patterns by sliding learnable convolutional kernels over input data. Riemann supports three dimensions of convolution operations:
+Convolution layers extract local feature patterns by sliding learnable convolutional kernels over input data. adnn supports three dimensions of convolution operations:
 
 .. list-table:: Convolution Layer Types
    :header-rows: 1
@@ -2570,12 +2570,12 @@ Conv1d Layer
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.nn as nn
+    import adnn
+    import adnn.nn as nn
 
     # Audio signal processing
     conv1d = nn.Conv1d(in_channels=1, out_channels=16, kernel_size=3, stride=1, padding=1)
-    audio = rm.randn(8, 1, 1000)  # batch=8, channels=1, samples=1000
+    audio = adnn.randn(8, 1, 1000)  # batch=8, channels=1, samples=1000
     output = conv1d(audio)
     print(output.shape)  # [8, 16, 1000]
 
@@ -2603,12 +2603,12 @@ Conv2d Layer
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.nn as nn
+    import adnn
+    import adnn.nn as nn
 
     # Standard image convolution
     conv2d = nn.Conv2d(in_channels=3, out_channels=64, kernel_size=3, stride=1, padding=1)
-    image = rm.randn(4, 3, 224, 224)  # batch=4, RGB, height=224, width=224
+    image = adnn.randn(4, 3, 224, 224)  # batch=4, RGB, height=224, width=224
     output = conv2d(image)
     print(output.shape)  # [4, 64, 224, 224]
 
@@ -2636,19 +2636,19 @@ Conv3d Layer
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.nn as nn
+    import adnn
+    import adnn.nn as nn
 
     # Video data processing
     conv3d = nn.Conv3d(in_channels=3, out_channels=16, kernel_size=3, stride=1, padding=1)
-    video = rm.randn(2, 3, 10, 64, 64)  # batch=2, RGB, frames=10, height=64, width=64
+    video = adnn.randn(2, 3, 10, 64, 64)  # batch=2, RGB, frames=10, height=64, width=64
     output = conv3d(video)
     print(output.shape)  # [2, 16, 10, 64, 64]
 
 Pooling Layers
 --------------
 
-Pooling layers are used to reduce the spatial dimensions of feature maps, decrease computational cost, and provide translation invariance. Riemann provides three types of pooling operations: max pooling, average pooling, and adaptive pooling.
+Pooling layers are used to reduce the spatial dimensions of feature maps, decrease computational cost, and provide translation invariance. adnn provides three types of pooling operations: max pooling, average pooling, and adaptive pooling.
 
 .. list-table:: Pooling Layer Types
    :header-rows: 1
@@ -2673,7 +2673,7 @@ Pooling layers are used to reduce the spatial dimensions of feature maps, decrea
 Max Pooling Layers
 ~~~~~~~~~~~~~~~~~~
 
-Max pooling layers select the maximum value within the pooling window, preserving the most salient features and providing robustness to noise. Riemann provides both standard max pooling and adaptive max pooling.
+Max pooling layers select the maximum value within the pooling window, preserving the most salient features and providing robustness to noise. adnn provides both standard max pooling and adaptive max pooling.
 
 Standard Max Pooling
 ^^^^^^^^^^^^^^^^^^^^
@@ -2700,12 +2700,12 @@ MaxPool1d Layer
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.nn as nn
+    import adnn
+    import adnn.nn as nn
 
     # Sequence data downsampling
     maxpool = nn.MaxPool1d(kernel_size=3, stride=2, padding=1)
-    features = rm.randn(4, 16, 100)  # batch=4, channels=16, length=100
+    features = adnn.randn(4, 16, 100)  # batch=4, channels=16, length=100
     output = maxpool(features)
     print(output.shape)  # [4, 16, 50]
 
@@ -2731,12 +2731,12 @@ MaxPool2d Layer
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.nn as nn
+    import adnn
+    import adnn.nn as nn
 
     # Standard image downsampling
     maxpool = nn.MaxPool2d(kernel_size=2, stride=2)
-    features = rm.randn(4, 64, 224, 224)
+    features = adnn.randn(4, 64, 224, 224)
     output = maxpool(features)
     print(output.shape)  # [4, 64, 112, 112]
 
@@ -2762,12 +2762,12 @@ MaxPool3d Layer
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.nn as nn
+    import adnn
+    import adnn.nn as nn
 
     # Video data downsampling
     maxpool = nn.MaxPool3d(kernel_size=2, stride=2)
-    features = rm.randn(4, 3, 16, 64, 64)  # batch=4, channels=3, frames=16, height=64, width=64
+    features = adnn.randn(4, 3, 16, 64, 64)  # batch=4, channels=3, frames=16, height=64, width=64
     output = maxpool(features)
     print(output.shape)  # [4, 3, 8, 32, 32]
 
@@ -2794,12 +2794,12 @@ AdaptiveMaxPool1d Layer
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.nn as nn
+    import adnn
+    import adnn.nn as nn
 
     # Adaptive max pooling
     adaptive_pool = nn.AdaptiveMaxPool1d(output_size=10)
-    features = rm.randn(4, 16, 50)
+    features = adnn.randn(4, 16, 50)
     output = adaptive_pool(features)
     print(output.shape)  # [4, 16, 10]
 
@@ -2821,12 +2821,12 @@ AdaptiveMaxPool2d Layer
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.nn as nn
+    import adnn
+    import adnn.nn as nn
 
     # Adaptive max pooling
     adaptive_pool = nn.AdaptiveMaxPool2d(output_size=(7, 7))
-    features = rm.randn(4, 64, 224, 224)
+    features = adnn.randn(4, 64, 224, 224)
     output = adaptive_pool(features)
     print(output.shape)  # [4, 64, 7, 7]
 
@@ -2848,19 +2848,19 @@ AdaptiveMaxPool3d Layer
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.nn as nn
+    import adnn
+    import adnn.nn as nn
 
     # 3D adaptive max pooling
     adaptive_pool = nn.AdaptiveMaxPool3d(output_size=(4, 7, 7))
-    features = rm.randn(4, 32, 16, 64, 64)
+    features = adnn.randn(4, 32, 16, 64, 64)
     output = adaptive_pool(features)
     print(output.shape)  # [4, 32, 4, 7, 7]
 
 Average Pooling Layers
 ~~~~~~~~~~~~~~~~~~~~~~
 
-Average pooling layers compute the average value within the pooling window, providing smooth downsampling and preserving overall statistical information. Riemann provides both standard average pooling and adaptive average pooling.
+Average pooling layers compute the average value within the pooling window, providing smooth downsampling and preserving overall statistical information. adnn provides both standard average pooling and adaptive average pooling.
 
 Standard Average Pooling
 ^^^^^^^^^^^^^^^^^^^^^^^^
@@ -2887,12 +2887,12 @@ AvgPool1d Layer
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.nn as nn
+    import adnn
+    import adnn.nn as nn
 
     # Smooth sequence downsampling
     avgpool = nn.AvgPool1d(kernel_size=3, stride=2, padding=1)
-    features = rm.randn(4, 16, 100)  # batch=4, channels=16, length=100
+    features = adnn.randn(4, 16, 100)  # batch=4, channels=16, length=100
     output = avgpool(features)
     print(output.shape)  # [4, 16, 50]
 
@@ -2917,12 +2917,12 @@ AvgPool2d Layer
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.nn as nn
+    import adnn
+    import adnn.nn as nn
 
     # Smooth downsampling
     avgpool = nn.AvgPool2d(kernel_size=2, stride=2)
-    features = rm.randn(4, 64, 224, 224)
+    features = adnn.randn(4, 64, 224, 224)
     output = avgpool(features)
     print(output.shape)  # [4, 64, 112, 112]
 
@@ -2948,12 +2948,12 @@ AvgPool3d Layer
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.nn as nn
+    import adnn
+    import adnn.nn as nn
 
     # 3D data smooth downsampling
     avgpool = nn.AvgPool3d(kernel_size=2, stride=2)
-    features = rm.randn(4, 32, 16, 64, 64)  # batch=4, channels=32, depth=16, height=64, width=64
+    features = adnn.randn(4, 32, 16, 64, 64)  # batch=4, channels=32, depth=16, height=64, width=64
     output = avgpool(features)
     print(output.shape)  # [4, 32, 8, 32, 32]
 
@@ -2979,19 +2979,19 @@ AdaptiveAvgPool1d Layer
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.nn as nn
+    import adnn
+    import adnn.nn as nn
 
     # Map sequences of different lengths to fixed length 10
     adaptive_pool = nn.AdaptiveAvgPool1d(output_size=10)
     
     # Input sequence length 50
-    features = rm.randn(4, 16, 50)  # batch=4, channels=16, length=50
+    features = adnn.randn(4, 16, 50)  # batch=4, channels=16, length=50
     output = adaptive_pool(features)
     print(output.shape)  # [4, 16, 10]
     
     # Input sequence length 100, output still 10
-    features = rm.randn(4, 16, 100)
+    features = adnn.randn(4, 16, 100)
     output = adaptive_pool(features)
     print(output.shape)  # [4, 16, 10]
 
@@ -3017,13 +3017,13 @@ Below is a complete CNN model example for MNIST handwritten digit recognition, i
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.nn as nn
-    import riemann.optim as opt
-    from riemann.vision.datasets import MNIST
-    from riemann.vision import transforms
-    from riemann.utils.data import DataLoader
-    from riemann import cuda
+    import adnn
+    import adnn.nn as nn
+    import adnn.optim as opt
+    from adnn.vision.datasets import MNIST
+    from adnn.vision import transforms
+    from adnn.utils.data import DataLoader
+    from adnn import cuda
 
     class MNISTNet(nn.Module):
         """MNIST Handwritten Digit Recognition Network"""
@@ -3170,7 +3170,7 @@ Below is a complete CNN model example for MNIST handwritten digit recognition, i
         test_labels = test_labels.to(device)
         
         # Forward propagation
-        with rm.no_grad():
+        with adnn.no_grad():
             outputs = model(test_images[:5])
             predictions = outputs.argmax(dim=1)
         
@@ -3188,13 +3188,13 @@ Below is a complete CNN model example for CIFAR-10 image classification, includi
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.nn as nn
-    import riemann.optim as opt
-    from riemann.vision.datasets import CIFAR10
-    from riemann.vision import transforms
-    from riemann.utils.data import DataLoader
-    from riemann import cuda
+    import adnn
+    import adnn.nn as nn
+    import adnn.optim as opt
+    from adnn.vision.datasets import CIFAR10
+    from adnn.vision import transforms
+    from adnn.utils.data import DataLoader
+    from adnn import cuda
 
     class CIFAR10Net(nn.Module):
         """CIFAR-10 Image Classification Network (Simplified)"""
@@ -3365,7 +3365,7 @@ Below is a complete CNN model example for CIFAR-10 image classification, includi
                    'dog', 'frog', 'horse', 'ship', 'truck']
         
         # Forward propagation
-        with rm.no_grad():
+        with adnn.no_grad():
             outputs = model(test_images[:5])
             predictions = outputs.argmax(dim=1)
         
@@ -3402,7 +3402,7 @@ CNN Design Guidelines
 Transformer
 ===========
 
-Transformer is a deep learning architecture based on attention mechanisms, originally designed for natural language processing tasks but now widely applied in computer vision, speech recognition, and other fields. Riemann provides complete Transformer components compatible with PyTorch interfaces.
+Transformer is a deep learning architecture based on attention mechanisms, originally designed for natural language processing tasks but now widely applied in computer vision, speech recognition, and other fields. adnn provides complete Transformer components compatible with PyTorch interfaces.
 
 Transformer Architecture Overview
 ---------------------------------
@@ -3465,17 +3465,17 @@ Multi-head attention projects Query, Key, and Value inputs into multiple subspac
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.nn as nn
+    import adnn
+    import adnn.nn as nn
 
     # Create multi-head attention layer
     mha = nn.MultiheadAttention(embed_dim=512, num_heads=8, batch_first=True)
 
     # Input tensors
     batch_size, seq_len, embed_dim = 2, 10, 512
-    query = rm.randn(batch_size, seq_len, embed_dim)
-    key = rm.randn(batch_size, seq_len, embed_dim)
-    value = rm.randn(batch_size, seq_len, embed_dim)
+    query = adnn.randn(batch_size, seq_len, embed_dim)
+    key = adnn.randn(batch_size, seq_len, embed_dim)
+    value = adnn.randn(batch_size, seq_len, embed_dim)
 
     # Forward propagation
     output, attn_weights = mha(query, key, value)
@@ -3486,26 +3486,26 @@ Multi-head attention projects Query, Key, and Value inputs into multiple subspac
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.nn as nn
+    import adnn
+    import adnn.nn as nn
 
     mha = nn.MultiheadAttention(embed_dim=512, num_heads=8, batch_first=True)
 
     batch_size, seq_len, embed_dim = 2, 10, 512
-    query = rm.randn(batch_size, seq_len, embed_dim)
-    key = rm.randn(batch_size, seq_len, embed_dim)
-    value = rm.randn(batch_size, seq_len, embed_dim)
+    query = adnn.randn(batch_size, seq_len, embed_dim)
+    key = adnn.randn(batch_size, seq_len, embed_dim)
+    value = adnn.randn(batch_size, seq_len, embed_dim)
 
     # Causal mask (for autoregressive models)
     output, attn_weights = mha(query, key, value, is_causal=True)
 
     # Custom attention mask (2D)
-    attn_mask = rm.zeros(seq_len, seq_len)
+    attn_mask = adnn.zeros(seq_len, seq_len)
     attn_mask[0, 5:] = float('-inf')  # Position 0 cannot attend to positions 5 and beyond
     output, _ = mha(query, key, value, attn_mask=attn_mask)
 
     # Key padding mask (ignore padding positions)
-    key_padding_mask = rm.zeros(batch_size, seq_len)
+    key_padding_mask = adnn.zeros(batch_size, seq_len)
     key_padding_mask[0, 8:] = float('-inf')  # Positions 8+ in sample 0 are padding
     output, _ = mha(query, key, value, key_padding_mask=key_padding_mask)
 
@@ -3532,8 +3532,8 @@ The encoder consists of multiple identical encoder layers stacked together. Each
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.nn as nn
+    import adnn
+    import adnn.nn as nn
 
     # Create encoder layer
     encoder_layer = nn.TransformerEncoderLayer(
@@ -3545,7 +3545,7 @@ The encoder consists of multiple identical encoder layers stacked together. Each
     encoder = nn.TransformerEncoder(encoder_layer, num_layers=6)
 
     # Input sequence (batch=2, seq_len=10, d_model=512)
-    src = rm.randn(2, 10, 512)
+    src = adnn.randn(2, 10, 512)
     
     # Forward propagation
     output = encoder(src)
@@ -3570,8 +3570,8 @@ The decoder consists of multiple identical decoder layers stacked together. Each
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.nn as nn
+    import adnn
+    import adnn.nn as nn
 
     # Create decoder layer
     decoder_layer = nn.TransformerDecoderLayer(
@@ -3583,10 +3583,10 @@ The decoder consists of multiple identical decoder layers stacked together. Each
     decoder = nn.TransformerDecoder(decoder_layer, num_layers=6)
 
     # Target sequence (batch=2, tgt_len=20, d_model=512)
-    tgt = rm.randn(2, 20, 512)
+    tgt = adnn.randn(2, 20, 512)
     
     # Encoder output (batch=2, src_len=10, d_model=512)
-    memory = rm.randn(2, 10, 512)
+    memory = adnn.randn(2, 10, 512)
     
     # Forward propagation
     output = decoder(tgt, memory)
@@ -3595,7 +3595,7 @@ The decoder consists of multiple identical decoder layers stacked together. Each
 Complete Transformer Model
 --------------------------
 
-Riemann provides a complete Transformer model containing both encoder and decoder.
+adnn provides a complete Transformer model containing both encoder and decoder.
 
 **Parameters**:
 
@@ -3612,8 +3612,8 @@ Riemann provides a complete Transformer model containing both encoder and decode
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.nn as nn
+    import adnn
+    import adnn.nn as nn
 
     # Create Transformer model
     transformer = nn.Transformer(
@@ -3622,10 +3622,10 @@ Riemann provides a complete Transformer model containing both encoder and decode
     )
 
     # Source sequence (batch=2, src_len=10, d_model=512)
-    src = rm.randn(2, 10, 512)
+    src = adnn.randn(2, 10, 512)
     
     # Target sequence (batch=2, tgt_len=20, d_model=512)
-    tgt = rm.randn(2, 20, 512)
+    tgt = adnn.randn(2, 20, 512)
     
     # Forward propagation
     output = transformer(src, tgt)
@@ -3638,8 +3638,8 @@ Below is a complete machine translation model example demonstrating the use of T
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.nn as nn
+    import adnn
+    import adnn.nn as nn
 
     class TransformerTranslationModel(nn.Module):
         """Transformer Machine Translation Model"""
@@ -3671,8 +3671,8 @@ Below is a complete machine translation model example demonstrating the use of T
         def forward(self, src, tgt, src_mask=None, tgt_mask=None):
             """Training forward propagation"""
             # Add positional encoding
-            src_pos = rm.arange(src.shape[1]).expand(src.shape[0], -1)
-            tgt_pos = rm.arange(tgt.shape[1]).expand(tgt.shape[0], -1)
+            src_pos = adnn.arange(src.shape[1]).expand(src.shape[0], -1)
+            tgt_pos = adnn.arange(tgt.shape[1]).expand(tgt.shape[0], -1)
             
             src_emb = self.src_embedding(src) + self.pos_encoding(src_pos)
             tgt_emb = self.tgt_embedding(tgt) + self.pos_encoding(tgt_pos)
@@ -3689,20 +3689,20 @@ Below is a complete machine translation model example demonstrating the use of T
             self.eval()
             
             # Encode source sequence
-            src_pos = rm.arange(src.shape[1]).expand(src.shape[0], -1)
+            src_pos = adnn.arange(src.shape[1]).expand(src.shape[0], -1)
             src_emb = self.src_embedding(src) + self.pos_encoding(src_pos)
             memory = self.transformer.encoder(src_emb)
             
             # Autoregressive generation
-            tgt = rm.full(src.shape[0], 1, fill_value=start_token, dtype=rm.int64)
+            tgt = adnn.full(src.shape[0], 1, fill_value=start_token, dtype=adnn.int64)
             
             for _ in range(max_len):
                 # Generate causal mask (upper triangle is True, prevent attending to future positions)
-                tgt_mask = rm.full(tgt.shape[1], tgt.shape[1], fill_value=float('-inf'))
+                tgt_mask = adnn.full(tgt.shape[1], tgt.shape[1], fill_value=float('-inf'))
                 tgt_mask = tgt_mask.triu(diagonal=1)  # Upper triangle (excluding diagonal) set to -inf
                 
                 # Decode
-                tgt_pos = rm.arange(tgt.shape[1]).expand(tgt.shape[0], -1)
+                tgt_pos = adnn.arange(tgt.shape[1]).expand(tgt.shape[0], -1)
                 tgt_emb = self.tgt_embedding(tgt) + self.pos_encoding(tgt_pos)
                 output = self.transformer.decoder(tgt_emb, memory, tgt_mask=tgt_mask)
                 
@@ -3711,7 +3711,7 @@ Below is a complete machine translation model example demonstrating the use of T
                 next_token = logits.argmax(dim=-1, keepdim=True)
                 
                 # Add to sequence
-                tgt = rm.concatenate([tgt, next_token], dim=1)
+                tgt = adnn.concatenate([tgt, next_token], dim=1)
                 
                 # Check if end token is generated
                 if (next_token == end_token).all():
@@ -3726,8 +3726,8 @@ Below is a complete machine translation model example demonstrating the use of T
     )
 
     # Simulate training data
-    src = rm.randint(0, 10000, (2, 20))  # Source sequence
-    tgt = rm.randint(0, 10000, (2, 25))  # Target sequence
+    src = adnn.randint(0, 10000, (2, 20))  # Source sequence
+    tgt = adnn.randint(0, 10000, (2, 25))  # Target sequence
 
     # Training forward propagation
     logits = model(src, tgt)
@@ -3927,7 +3927,7 @@ Fixed grids have problems with non-uniform data distributions:
 
 **Adaptive Grid Algorithm**
 
-Riemann's KAN implementation uses the following adaptive strategy:
+adnn's KAN implementation uses the following adaptive strategy:
 
 **Step 1: Compute Current Spline Output**
 
@@ -4031,10 +4031,10 @@ KAN networks are particularly suitable for the following scenarios:
 | Use Cases            | General        | Scientific, XAI        |
 +----------------------+----------------+------------------------+
 
-Riemann's KAN Module
+adnn's KAN Module
 --------------------
 
-Riemann provides a complete KAN implementation in the ``riemann.nn.kan`` module:
+adnn provides a complete KAN implementation in the ``adnn.nn.kan`` module:
 
 **Main Components**:
 
@@ -4046,7 +4046,7 @@ Riemann provides a complete KAN implementation in the ``riemann.nn.kan`` module:
 - Efficient matrix multiplication implementation
 - Support for adaptive grid updates
 - L1 regularization and entropy regularization
-- Full compatibility with Riemann autograd
+- Full compatibility with adnn autograd
 
 KANLinear Module
 ----------------
@@ -4082,8 +4082,8 @@ Basic usage example:
 
 .. code-block:: python
 
-    import riemann as rm
-    from riemann.nn import KANLinear
+    import adnn
+    from adnn.nn import KANLinear
 
     # Create KAN linear layer
     layer = KANLinear(
@@ -4094,7 +4094,7 @@ Basic usage example:
     )
 
     # Input data
-    x = rm.randn(4, 10)  # (batch_size, in_features)
+    x = adnn.randn(4, 10)  # (batch_size, in_features)
 
     # Forward pass
     output = layer(x)
@@ -4157,7 +4157,7 @@ Create multi-layer KAN network:
 
 .. code-block:: python
 
-    from riemann.nn import KAN
+    from adnn.nn import KAN
 
     # Create multi-layer KAN network
     model = KAN(
@@ -4167,7 +4167,7 @@ Create multi-layer KAN network:
     )
 
     # Input data
-    x = rm.randn(4, 784)
+    x = adnn.randn(4, 784)
 
     # Forward pass
     output = model(x)
@@ -4184,14 +4184,14 @@ Complete training example:
 
 .. code-block:: python
 
-    import riemann as rm
-    from riemann.nn import KAN
-    from riemann.optim import Adam
+    import adnn
+    from adnn.nn import KAN
+    from adnn.optim import Adam
 
     # Create model
     model = KAN([784, 64, 10], grid_size=5, spline_order=3)
     optimizer = Adam(model.parameters(), lr=0.001)
-    criterion = rm.nn.CrossEntropyLoss()
+    criterion = adnn.nn.CrossEntropyLoss()
 
     # Training loop
     for epoch in range(100):

@@ -7,17 +7,17 @@ import warnings
 # 添加项目根目录到sys.path
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..','src')))
 
-# 导入riemann模块
+# 导入adnn模块
 try:
-    import riemann as rm
-    from riemann import TN
-    from riemann.autograd import gradcheck
-    from riemann.core import register_grad_rule, register_jvp_rule, TangentPair
-    from riemann.core import set_grad_enabled
-    from riemann.func import jvp
-    from riemann.autograd.grad import Function  # 正确导入Function类
+    import adnn
+    from adnn import TN
+    from adnn.autograd import gradcheck
+    from adnn.core import register_grad_rule, register_jvp_rule, TangentPair
+    from adnn.core import set_grad_enabled
+    from adnn.func import jvp
+    from adnn.autograd.grad import Function  # 正确导入Function类
 except ImportError:
-    print("无法导入riemann模块，请确保项目路径设置正确")
+    print("无法导入adnn模块，请确保项目路径设置正确")
     sys.exit(1)
 
 # 可选依赖：PyTorch 用于梯度对比；CUDA 可用性用于扩展设备覆盖
@@ -26,7 +26,7 @@ try:
     TORCH_AVAILABLE = True
 except ImportError:
     TORCH_AVAILABLE = False
-CUDA_AVAILABLE = getattr(getattr(rm, "cuda", None), "CUPY_AVAILABLE", False)
+CUDA_AVAILABLE = getattr(getattr(adnn, "cuda", None), "CUPY_AVAILABLE", False)
 
 
 def _devices():
@@ -41,7 +41,7 @@ def _arr(t):
 
 def _mk(value, device=None, requires_grad=True):
     """构造 gradcheck 用的双精度输入张量"""
-    return rm.tensor(value, dtype=rm.float64, device=device, requires_grad=requires_grad)
+    return adnn.tensor(value, dtype=adnn.float64, device=device, requires_grad=requires_grad)
 
 
 def _raises_runtime_error(call):
@@ -254,7 +254,7 @@ class TestDefineGradFunc(unittest.TestCase):
 
         @register_grad_rule(_sin_derivative)
         def mysin(x):
-            return rm.tensor(np.sin(x.detach().array()), device=x.device)
+            return adnn.tensor(np.sin(x.detach().array()), device=x.device)
 
         # 2. 多输入：加法
         def _add_derivative(result, x, y):
@@ -262,7 +262,7 @@ class TestDefineGradFunc(unittest.TestCase):
 
         @register_grad_rule(_add_derivative)
         def myadd(x, y):
-            return rm.tensor(x.detach().array() + y.detach().array(), device=x.device)
+            return adnn.tensor(x.detach().array() + y.detach().array(), device=x.device)
 
         # 3. 除法：两个输入的梯度值不同，可校验参数与梯度的对应关系
         def _divide_derivative(result, x, y):
@@ -278,7 +278,7 @@ class TestDefineGradFunc(unittest.TestCase):
 
         @register_grad_rule(_scale_derivative)
         def myscale(scale, x):
-            return rm.tensor(scale * x.detach().array(), device=x.device)
+            return adnn.tensor(scale * x.detach().array(), device=x.device)
 
         # 5. TN 与非 TN 参数交替
         def _weighted_sum_derivative(result, a, weight1, b, weight2):
@@ -286,16 +286,16 @@ class TestDefineGradFunc(unittest.TestCase):
 
         @register_grad_rule(_weighted_sum_derivative)
         def weighted_sum(a, weight1, b, weight2):
-            return rm.tensor(weight1 * a.detach().array() + weight2 * b.detach().array(), device=a.device)
+            return adnn.tensor(weight1 * a.detach().array() + weight2 * b.detach().array(), device=a.device)
 
         # 6. 带默认参数
         def _pow_derivative(result, x, exponent=2.0):
             local = exponent * (x.detach().array() ** (exponent - 1))
-            return (result._grad_value * rm.tensor(local, device=x.device),)
+            return (result._grad_value * adnn.tensor(local, device=x.device),)
 
         @register_grad_rule(_pow_derivative)
         def mypow(x, exponent=2.0):
-            return rm.tensor(x.detach().array() ** exponent, device=x.device)
+            return adnn.tensor(x.detach().array() ** exponent, device=x.device)
 
         # 7. grad_func 使用 *args
         def _sum_derivative(result, *args):
@@ -303,7 +303,7 @@ class TestDefineGradFunc(unittest.TestCase):
 
         @register_grad_rule(_sum_derivative)
         def mysum(*xs):
-            return rm.tensor(sum(x.detach().array() for x in xs), device=xs[0].device)
+            return adnn.tensor(sum(x.detach().array() for x in xs), device=xs[0].device)
 
         # 8. grad_func 使用 **kwargs
         def _sum_kwargs_derivative(result, **kwargs):
@@ -312,7 +312,7 @@ class TestDefineGradFunc(unittest.TestCase):
         @register_grad_rule(_sum_kwargs_derivative)
         def mysum_kwargs(**kwargs):
             vals = list(kwargs.values())
-            return rm.tensor(sum(v.detach().array() for v in vals), device=vals[0].device)
+            return adnn.tensor(sum(v.detach().array() for v in vals), device=vals[0].device)
 
         # 9. 矩阵乘法：反向需要矩阵乘 @ 与转置
         def _matmul_derivative(result, x, y):
@@ -321,7 +321,7 @@ class TestDefineGradFunc(unittest.TestCase):
 
         @register_grad_rule(_matmul_derivative)
         def mymatmul(x, y):
-            return rm.matmul(x, y)
+            return adnn.matmul(x, y)
 
         # 10. 前向返回非 TN（numpy 数组），由修饰器自动转换为 TN
         def _double_derivative(result, x):
@@ -338,7 +338,7 @@ class TestDefineGradFunc(unittest.TestCase):
 
         @register_grad_rule(_sum_bare_args_derivative)
         def mysum_bare(*xs):
-            return rm.tensor(sum(x.detach().array() for x in xs), device=xs[0].device)
+            return adnn.tensor(sum(x.detach().array() for x in xs), device=xs[0].device)
 
         # 12. 仅关键字形参（KEYWORD_ONLY）：非 TN 的 scale 只能按关键字传入
         def _scale_kw_derivative(result, x, *, scale=1.0):
@@ -346,7 +346,7 @@ class TestDefineGradFunc(unittest.TestCase):
 
         @register_grad_rule(_scale_kw_derivative)
         def myscale_kw(x, *, scale=1.0):
-            return rm.tensor(scale * x.detach().array(), device=x.device)
+            return adnn.tensor(scale * x.detach().array(), device=x.device)
 
         # 13. 位置限定形参（POSITIONAL_ONLY）
         def _divpos_derivative(result, x, y, /):
@@ -361,7 +361,7 @@ class TestDefineGradFunc(unittest.TestCase):
             return t.detach().cpu().numpy()
 
         def make(data, device, requires_grad=True):
-            return rm.tensor(np.array(data, dtype=np.float32), requires_grad=requires_grad, device=device)
+            return adnn.tensor(np.array(data, dtype=np.float32), requires_grad=requires_grad, device=device)
 
         # ==================== 各场景用例 ====================
         def case_single_input(device):
@@ -431,8 +431,8 @@ class TestDefineGradFunc(unittest.TestCase):
                 and np.allclose(to_np(b.grad), np.ones_like(np_b))
 
         def case_divide(device):
-            x = rm.tensor(5.0, requires_grad=True, device=device)
-            y = rm.tensor(2.0, requires_grad=True, device=device)
+            x = adnn.tensor(5.0, requires_grad=True, device=device)
+            y = adnn.tensor(2.0, requires_grad=True, device=device)
             z = mydivide(x, y)
             forward_ok = np.allclose(to_np(z), 2.5)
             z.backward()
@@ -529,7 +529,7 @@ class TestDefineGradFunc(unittest.TestCase):
 
         def case_non_tn_return(device):
             # 前向返回 numpy 而不是 TN，修饰器应自动转换并建立计算图
-            x = rm.tensor(2.0, requires_grad=True, device=device)
+            x = adnn.tensor(2.0, requires_grad=True, device=device)
             y = mydouble(x)
             forward_ok = np.allclose(to_np(y), 4.0)
             y.backward()
@@ -537,12 +537,12 @@ class TestDefineGradFunc(unittest.TestCase):
 
         def case_repeat_backward(device):
             # grad_func 依赖 result.grad_value，第二次反向必须重新计算而非复用缓存
-            x = rm.tensor(2.0, requires_grad=True, device=device)
+            x = adnn.tensor(2.0, requires_grad=True, device=device)
             y = mypow(x)               # y = x^2
             y.backward()               # 上游梯度 1 → dx = 2x = 4
             first_ok = np.allclose(to_np(x.grad), 4.0)
             x.grad = None
-            y.backward(gradient=rm.tensor(3.0, device=device), retain_graph=True)
+            y.backward(gradient=adnn.tensor(3.0, device=device), retain_graph=True)
             second_ok = np.allclose(to_np(x.grad), 12.0)   # 3 * 2x = 12
             return first_ok and second_ok
 
@@ -586,8 +586,8 @@ class TestDefineGradFunc(unittest.TestCase):
                 and np.allclose(to_np(x2.grad), np.ones_like(np_x))
 
         def case_positional_only(device):
-            x = rm.tensor(6.0, requires_grad=True, device=device)
-            y = rm.tensor(3.0, requires_grad=True, device=device)
+            x = adnn.tensor(6.0, requires_grad=True, device=device)
+            y = adnn.tensor(3.0, requires_grad=True, device=device)
             z = mydivpos(x, y)
             forward_ok = np.allclose(to_np(z), 2.0)
             z.backward()
@@ -628,7 +628,7 @@ class TestDefineGradFunc(unittest.TestCase):
 
             @register_grad_rule(_none_derivative)
             def f(x):
-                return rm.tensor(x.detach().array() * 2.0, device=x.device)
+                return adnn.tensor(x.detach().array() * 2.0, device=x.device)
 
             x = make(np.array([1.0, 2.0], dtype=np.float32), device)
             try:
@@ -643,7 +643,7 @@ class TestDefineGradFunc(unittest.TestCase):
 
             @register_grad_rule(_short_derivative)
             def f(x, y):
-                return rm.tensor(x.detach().array() + y.detach().array(), device=x.device)
+                return adnn.tensor(x.detach().array() + y.detach().array(), device=x.device)
 
             x = make(np.array([1.0, 2.0], dtype=np.float32), device)
             y = make(np.array([3.0, 4.0], dtype=np.float32), device)
@@ -775,28 +775,28 @@ class TestDefineGradFunc(unittest.TestCase):
         @register_grad_rule(_square_grad)
         @register_jvp_rule(_square_jvp)
         def sq_both_grad_outer(x):
-            return rm.tensor(x.detach().array() ** 2, device=x.device)
+            return adnn.tensor(x.detach().array() ** 2, device=x.device)
 
         @register_jvp_rule(_square_jvp)
         @register_grad_rule(_square_grad)
         def sq_both_jvp_outer(x):
-            return rm.tensor(x.detach().array() ** 2, device=x.device)
+            return adnn.tensor(x.detach().array() ** 2, device=x.device)
 
         # 4. 多输入：反向过滤 fromvars，jvp 规则需看到完整实参
         @register_grad_rule(_mul_grad)
         @register_jvp_rule(_mul_jvp)
         def myprod(x, y):
-            return rm.tensor(x.detach().array() * y.detach().array(), device=x.device)
+            return adnn.tensor(x.detach().array() * y.detach().array(), device=x.device)
 
         # 5. *args / **kwargs
         @register_jvp_rule(_sum_jvp)
         def mysum_jvp(*xs):
-            return rm.tensor(sum(v.detach().array() for v in xs), device=xs[0].device)
+            return adnn.tensor(sum(v.detach().array() for v in xs), device=xs[0].device)
 
         @register_jvp_rule(_sum_jvp)
         def mysum_kw_jvp(**xs):
             vals = list(xs.values())
-            return rm.tensor(sum(v.detach().array() for v in vals), device=vals[0].device)
+            return adnn.tensor(sum(v.detach().array() for v in vals), device=vals[0].device)
 
         # 6. 前向返回非 TN，由修饰器转换
         @register_jvp_rule(_double_jvp)
@@ -812,7 +812,7 @@ class TestDefineGradFunc(unittest.TestCase):
 
         @register_jvp_rule(_mean_dim_jvp)
         def mymean_dim(x, dim=None):
-            return rm.tensor(x.detach().array().mean(axis=dim), device=x.device)
+            return adnn.tensor(x.detach().array().mean(axis=dim), device=x.device)
 
         def _sum_mixed_jvp(result, *args):
             total = None
@@ -852,7 +852,7 @@ class TestDefineGradFunc(unittest.TestCase):
 
         @register_jvp_rule(_scale_kw_jvp)
         def myscale_kw_jvp(x, *, scale=1.0):
-            return rm.tensor(scale * x.detach().array(), device=x.device)
+            return adnn.tensor(scale * x.detach().array(), device=x.device)
 
         def _divpos_jvp(result, x, y, /):
             x, x_t = x
@@ -867,13 +867,13 @@ class TestDefineGradFunc(unittest.TestCase):
 
         @register_jvp_rule(_divpos_jvp)
         def mydivpos_jvp(x, y, /):
-            return rm.tensor(x.detach().array() / y.detach().array(), device=x.device)
+            return adnn.tensor(x.detach().array() / y.detach().array(), device=x.device)
 
         # 10. 两个装饰器同时使用（jvp 在外层）+ 多输入关键字反序
         @register_jvp_rule(_mul_jvp)
         @register_grad_rule(_mul_grad)
         def myprod_jvp_outer(x, y):
-            return rm.tensor(x.detach().array() * y.detach().array(), device=x.device)
+            return adnn.tensor(x.detach().array() * y.detach().array(), device=x.device)
 
         # ==================== 各场景用例 ====================
         def _check_square(fn):
@@ -1380,7 +1380,7 @@ class TestDefineGradFunc(unittest.TestCase):
         @register_jvp_rule(_affine_jvp)
         @register_grad_rule(_affine_grad)
         def mydouble(x):
-            return rm.tensor(2.0 * x.detach().array(), device=x.device)
+            return adnn.tensor(2.0 * x.detach().array(), device=x.device)
 
         a = np.array([[1.0, -2.0], [3.0, 0.5]])
         b = np.array([[0.5, 2.0], [-1.0, 4.0]])
@@ -1748,7 +1748,7 @@ class TestDefineGradFunc(unittest.TestCase):
             @staticmethod
             def backward(ctx, grad_output):
                 x, = ctx.saved_tensors
-                factor = rm.tensor([1.0, 2.0], dtype=rm.float64, device=x.device)
+                factor = adnn.tensor([1.0, 2.0], dtype=adnn.float64, device=x.device)
                 return (grad_output * 2.0 * x * factor,)
 
         cases.append(("fast_mode-正确函数通过", lambda: gradcheck(
@@ -1785,7 +1785,7 @@ class TestDefineGradFunc(unittest.TestCase):
 
         cases.append(("边界-输入不被修改", _input_unchanged))
         cases.append(("边界-空张量输入", lambda: gradcheck(
-            lambda a: a.sum(), (rm.tensor([], dtype=rm.float64, device=d, requires_grad=True),))))
+            lambda a: a.sum(), (adnn.tensor([], dtype=adnn.float64, device=d, requires_grad=True),))))
         cases.append(("边界-未使用输入零梯度", lambda: gradcheck(
             lambda p, q: (p * p).sum(), (_mk([1.0, 2.0], d), _mk([3.0, 4.0], d)))))
 
@@ -1802,7 +1802,7 @@ class TestDefineGradFunc(unittest.TestCase):
                 ctx.save_for_backward(x)
                 arrlib = x._get_array_lib()
                 w = arrlib.ones((2, 2))
-                return rm.tensor(x.detach().array() @ w, device=x.device, dtype=x.dtype)
+                return adnn.tensor(x.detach().array() @ w, device=x.device, dtype=x.dtype)
 
             @staticmethod
             def backward(ctx, g):
@@ -1811,7 +1811,7 @@ class TestDefineGradFunc(unittest.TestCase):
                 # 每行行和 1.5+0.5 == 1+1，求和校验无法察觉
                 arrlib = x._get_array_lib()
                 w_wrong = arrlib.array([[1.5, 0.5], [0.5, 1.5]])
-                return rm.tensor(g.detach().array() @ w_wrong.T,
+                return adnn.tensor(g.detach().array() @ w_wrong.T,
                                  device=x.device, dtype=x.dtype)
 
         cases.append(("Jacobian-检出输出元素间抵消的错误", lambda: gradcheck(
@@ -1862,7 +1862,7 @@ class TestDefineGradFunc(unittest.TestCase):
             lambda: gradcheck(lambda a: a.sum(), (_mk([1.0, 2.0], d, requires_grad=False),)))))
         cases.append(("校验-输入float32", lambda: _expect_value_error(
             lambda: gradcheck(lambda a: a.sum(),
-                              (rm.tensor([1.0, 2.0], dtype=rm.float32, device=d, requires_grad=True),)))))
+                              (adnn.tensor([1.0, 2.0], dtype=adnn.float32, device=d, requires_grad=True),)))))
         cases.append(("校验-func不可调用", lambda: _expect_value_error(
             lambda: gradcheck(1.0, (x,)))))
         cases.append(("校验-func返回空tuple", lambda: _expect_value_error(
@@ -1895,7 +1895,7 @@ class TestDefineGradFunc(unittest.TestCase):
         cases.append(("校验-eps必须关键字传入", _positional_rejected))
 
         try:
-            xc = rm.tensor([1.0 + 0j, 2.0 + 0j], dtype=rm.complex128, device=d, requires_grad=True)
+            xc = adnn.tensor([1.0 + 0j, 2.0 + 0j], dtype=adnn.complex128, device=d, requires_grad=True)
             cases.append(("校验-输入complex128", lambda: _expect_value_error(
                 lambda: gradcheck(lambda a: a.sum(), (xc,)))))
         except Exception:
@@ -1906,13 +1906,13 @@ class TestDefineGradFunc(unittest.TestCase):
             # 非连续（转置）输入：扰动写回需要正确处理非 C 连续内存
             cases.append(("设备-非连续(转置)输入", lambda: gradcheck(
                 lambda a: (a.exp() * a.sin()).sum(),
-                (rm.tensor(np.array([[1.0, 2.0], [3.0, 4.0]]).T, dtype=rm.float64,
+                (adnn.tensor(np.array([[1.0, 2.0], [3.0, 4.0]]).T, dtype=adnn.float64,
                            device=d, requires_grad=True),))))
 
             # 较大张量走完全部元素的数值梯度循环
             def _large_tensor():
-                big = rm.tensor(np.arange(36.0).reshape(6, 6) / 10 + 0.5,
-                                dtype=rm.float64, device=d, requires_grad=True)
+                big = adnn.tensor(np.arange(36.0).reshape(6, 6) / 10 + 0.5,
+                                dtype=adnn.float64, device=d, requires_grad=True)
                 return gradcheck(lambda a: (a.sin() * a).sum(), (big,))
 
             cases.append(("设备-大张量全元素检查", _large_tensor))
@@ -1929,7 +1929,7 @@ class TestDefineGradFunc(unittest.TestCase):
             # 解析梯度必须与输入同设备，不能隐式回落到 CPU
             def _grad_stays_on_device():
                 t = _mk([1.0, 2.0], d)
-                g, = rm.autograd.grad((t * t).sum(), [t])
+                g, = adnn.autograd.grad((t * t).sum(), [t])
                 return d in str(g.device) and np.allclose(_arr(g), np.array([2.0, 4.0]))
 
             cases.append(("设备-梯度保持cuda设备", _grad_stays_on_device))
@@ -1978,13 +1978,13 @@ class TestDefineGradFunc(unittest.TestCase):
             @staticmethod
             def forward(ctx, x):
                 ctx.save_for_backward(x)
-                return rm.maximum(x, rm.tensor(0.0, device=x.device))
+                return adnn.maximum(x, adnn.tensor(0.0, device=x.device))
 
             @staticmethod
             def backward(ctx, grad_output):
                 x, = ctx.saved_tensors
                 arr = x.detach().array()
-                return grad_output * rm.tensor((arr > 0).astype(arr.dtype), device=x.device)
+                return grad_output * adnn.tensor((arr > 0).astype(arr.dtype), device=x.device)
 
         class ScaleFn(Function):
             """非张量参数：needs_input_grad 逐位置对应，backward 该位置返回 None"""
@@ -2125,7 +2125,7 @@ class TestDefineGradFunc(unittest.TestCase):
                         and np.allclose(to_np(y.grad), 2.0))
             x.grad = None
             y.grad = None
-            o.backward(gradient=rm.tensor(2.0, device=device), retain_graph=True)
+            o.backward(gradient=adnn.tensor(2.0, device=device), retain_graph=True)
             return (first_ok
                     and np.allclose(to_np(x.grad), 6.0)
                     and np.allclose(to_np(y.grad), 4.0))
@@ -2155,7 +2155,7 @@ if __name__ == "__main__":
     clear_screen()
     
     print("\n" + "="*60)
-    print(f"{Colors.BOLD}Riemann 自定义梯度功能测试{Colors.ENDC}")
+    print(f"{Colors.BOLD}adnn 自定义梯度功能测试{Colors.ENDC}")
     print("="*60)
     print("测试目标: register_grad_rule / register_jvp_rule 修饰器、Function类（含 jvp）")
     print("\n开始执行所有测试...\n")

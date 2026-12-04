@@ -7,8 +7,8 @@ import unittest
 # 添加项目根目录到Python路径
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..', 'src')))
 
-import riemann as rm
-from riemann import optim
+import adnn
+from adnn import optim
 
 # 设置随机种子以确保结果可复现
 def set_seed(seed=42):
@@ -19,8 +19,8 @@ def clear_screen():
     os.system('cls' if os.name == 'nt' else 'clear')
 
 # 定义各种优化测试函数
-PI = rm.tensor(np.pi,dtype=rm.get_default_dtype())
-E = rm.tensor(np.e,dtype=rm.get_default_dtype())
+PI = adnn.tensor(np.pi,dtype=adnn.get_default_dtype())
+E = adnn.tensor(np.e,dtype=adnn.get_default_dtype())
 
 # 1. Rosenbrock函数（香蕉函数）
 def rosenbrock_2d(x, y):
@@ -36,7 +36,7 @@ def himmelblau(x, y):
 def rastrigin_2d(x, y):
     """Rastrigin函数（二维版本），极小值在(0, 0)处，值为0"""
     A = 10.
-    return A * 2. + (x**2. - A * rm.cos(2. * PI * x)) + (y**2. - A * rm.cos(2. * PI * y))
+    return A * 2. + (x**2. - A * adnn.cos(2. * PI * x)) + (y**2. - A * adnn.cos(2. * PI * y))
 
 # 4. Sphere函数（二维版本）
 def sphere_2d(x, y):
@@ -50,11 +50,11 @@ def ackley_2d(x, y):
     b = 0.2
     c = 2. * PI
     # 计算第一部分：-a * exp(-b * sqrt(0.5 * (x² + y²)))
-    sqrt_term = rm.sqrt(0.5 * (x**2. + y**2.))
-    term1 = -a * rm.exp(-b * sqrt_term)
+    sqrt_term = adnn.sqrt(0.5 * (x**2. + y**2.))
+    term1 = -a * adnn.exp(-b * sqrt_term)
     # 计算第二部分：-exp(0.5 * (cos(c*x) + cos(c*y)))
-    cos_term = 0.5 * (rm.cos(c * x) + rm.cos(c * y))
-    term2 = -rm.exp(cos_term)
+    cos_term = 0.5 * (adnn.cos(c * x) + adnn.cos(c * y))
+    term2 = -adnn.exp(cos_term)
     # 最终结果：term1 + term2 + a + e
     return term1 + term2 + a + E
 
@@ -237,8 +237,8 @@ class OptimizerTestBase:
         start_y = test_func_config['start_y']
         
         # 初始化参数
-        x = rm.tensor(start_x, requires_grad=True)
-        y = rm.tensor(start_y, requires_grad=True)
+        x = adnn.tensor(start_x, requires_grad=True)
+        y = adnn.tensor(start_y, requires_grad=True)
         params = [x, y]
         # print(f'x.dtype={x.dtype},y.dtype={y.dtype}')
         
@@ -550,7 +550,7 @@ def run_all_tests():
     """运行所有测试并显示综合结果"""
     clear_screen()
     print("=" * 80)
-    print("Riemann优化器性能测试")
+    print("adnn优化器性能测试")
     print("=" * 80)
     
     # 打印测试函数信息
@@ -580,6 +580,6 @@ def run_all_tests():
     return result.wasSuccessful()
 
 if __name__ == "__main__":
-    # rm.set_default_dtype(rm.float64)
+    # adnn.set_default_dtype(adnn.float64)
     success = run_all_tests()
     sys.exit(0 if success else 1)

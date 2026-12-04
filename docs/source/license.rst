@@ -1,7 +1,7 @@
 License
 =======
 
-Riemann is licensed under the BSD-3-Clause License.
+adnn is licensed under the BSD-3-Clause License.
 
 Copyright (c) 2025, Fei Xiang
 All rights reserved.

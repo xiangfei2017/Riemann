@@ -6,14 +6,14 @@ import sys, os
 # 添加项目根目录到sys.path
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..','src')))
 
-# 导入riemann模块
+# 导入adnn模块
 try:
-    import riemann as rm
+    import adnn
     # 从rm.cuda获取cupy引用和CUDA可用性
-    CUDA_AVAILABLE = rm.cuda.CUPY_AVAILABLE
-    cp = rm.cuda.cp
+    CUDA_AVAILABLE = adnn.cuda.CUPY_AVAILABLE
+    cp = adnn.cuda.cp
 except ImportError as e:
-    print(f"无法导入riemann模块: {e}")
+    print(f"无法导入adnn模块: {e}")
     print("请确保项目路径设置正确")
     sys.exit(1)
 
@@ -22,7 +22,7 @@ try:
     import torch
     TORCH_AVAILABLE = True
 except ImportError:
-    print("警告: 无法导入PyTorch，将只测试riemann的堆叠、连接、分裂类函数")
+    print("警告: 无法导入PyTorch，将只测试adnn的堆叠、连接、分裂类函数")
     TORCH_AVAILABLE = False
 
 # 定义颜色类用于美化输出
@@ -176,25 +176,25 @@ stats = StatisticsCollector()
 IS_RUNNING_AS_SCRIPT = False
 
 # 比较值的函数
-def compare_values(rm_result, torch_result, atol=1e-6, rtol=1e-6):
-    """比较Riemann和PyTorch的值是否接近"""
+def compare_values(adnn_result, torch_result, atol=1e-6, rtol=1e-6):
+    """比较adnn和PyTorch的值是否接近"""
     # 处理None值的情况
     if not TORCH_AVAILABLE:
-        # 如果没有PyTorch，只检查riemann结果是否存在
-        return rm_result is not None
+        # 如果没有PyTorch，只检查adnn结果是否存在
+        return adnn_result is not None
     
-    if rm_result is None and torch_result is None:
+    if adnn_result is None and torch_result is None:
         return True
-    if rm_result is None or torch_result is None:
+    if adnn_result is None or torch_result is None:
         return False
     
     # 处理嵌套元组/列表的情况
-    if isinstance(rm_result, (list, tuple)) and isinstance(torch_result, (list, tuple)):
-        if len(rm_result) != len(torch_result):
+    if isinstance(adnn_result, (list, tuple)) and isinstance(torch_result, (list, tuple)):
+        if len(adnn_result) != len(torch_result):
             return False
         
         all_passed = True
-        for i, (r, t) in enumerate(zip(rm_result, torch_result)):
+        for i, (r, t) in enumerate(zip(adnn_result, torch_result)):
             if not compare_values(r, t, atol, rtol):
                 all_passed = False
                 break
@@ -203,8 +203,8 @@ def compare_values(rm_result, torch_result, atol=1e-6, rtol=1e-6):
     
     # 转换为numpy数组
     try:
-        # 处理Riemann结果
-        rm_data = rm_result.detach().cpu().numpy()
+        # 处理adnn结果
+        adnn_data = adnn_result.detach().cpu().numpy()
         
         # 处理PyTorch结果
         torch_data = torch_result.detach().cpu().numpy()
@@ -215,67 +215,67 @@ def compare_values(rm_result, torch_result, atol=1e-6, rtol=1e-6):
     # 处理形状不匹配的情况
     try:
         # 增加容差参数
-        np.testing.assert_allclose(rm_data, torch_data, rtol=rtol, atol=atol)
+        np.testing.assert_allclose(adnn_data, torch_data, rtol=rtol, atol=atol)
         return True
     except AssertionError:
         return False
 
 # 比较形状的函数
-def compare_shapes(rm_result, torch_result):
-    """比较Riemann和PyTorch的形状是否相同"""
+def compare_shapes(adnn_result, torch_result):
+    """比较adnn和PyTorch的形状是否相同"""
     if not TORCH_AVAILABLE:
         return True
     
-    if rm_result is None or torch_result is None:
-        return rm_result is torch_result
+    if adnn_result is None or torch_result is None:
+        return adnn_result is torch_result
     
     # 处理 list/tuple 的情况（如 split 返回多个张量）
-    if isinstance(rm_result, (list, tuple)) and isinstance(torch_result, (list, tuple)):
-        if len(rm_result) != len(torch_result):
+    if isinstance(adnn_result, (list, tuple)) and isinstance(torch_result, (list, tuple)):
+        if len(adnn_result) != len(torch_result):
             return False
-        return all(compare_shapes(r, t) for r, t in zip(rm_result, torch_result))
+        return all(compare_shapes(r, t) for r, t in zip(adnn_result, torch_result))
     
-    rm_shape = rm_result.shape
+    adnn_shape = adnn_result.shape
     torch_shape = torch_result.shape
     
-    return rm_shape == torch_shape
+    return adnn_shape == torch_shape
 
 # 比较数据类型的函数
-def compare_dtypes(rm_result, torch_result):
-    """比较Riemann和PyTorch的数据类型是否兼容"""
+def compare_dtypes(adnn_result, torch_result):
+    """比较adnn和PyTorch的数据类型是否兼容"""
     if not TORCH_AVAILABLE:
         return True
     
-    if rm_result is None or torch_result is None:
-        return rm_result is torch_result
+    if adnn_result is None or torch_result is None:
+        return adnn_result is torch_result
     
     # 处理 list/tuple 的情况（如 split 返回多个张量）
-    if isinstance(rm_result, (list, tuple)) and isinstance(torch_result, (list, tuple)):
-        if len(rm_result) != len(torch_result):
+    if isinstance(adnn_result, (list, tuple)) and isinstance(torch_result, (list, tuple)):
+        if len(adnn_result) != len(torch_result):
             return False
-        return all(compare_dtypes(r, t) for r, t in zip(rm_result, torch_result))
+        return all(compare_dtypes(r, t) for r, t in zip(adnn_result, torch_result))
     
     # 获取数据类型
-    rm_dtype = getattr(rm_result, 'dtype', None)
+    adnn_dtype = getattr(adnn_result, 'dtype', None)
     torch_dtype = getattr(torch_result, 'dtype', None)
     
-    if rm_dtype is None or torch_dtype is None:
+    if adnn_dtype is None or torch_dtype is None:
         return True  # 如果任一类型不可用，跳过类型检查
     
     # 更灵活的类型兼容性检查
     # 1. 直接相等比较
-    if str(rm_dtype) == str(torch_dtype):
+    if str(adnn_dtype) == str(torch_dtype):
         return True
     
     # 2. 处理数值类型兼容性
     # 检查是否都是浮点类型
-    is_rm_float = 'float' in str(rm_dtype).lower()
+    is_rm_float = 'float' in str(adnn_dtype).lower()
     is_torch_float = 'float' in str(torch_dtype).lower()
     if is_rm_float and is_torch_float:
         return True
     
     # 检查是否都是整数类型
-    is_rm_int = 'int' in str(rm_dtype).lower()
+    is_rm_int = 'int' in str(adnn_dtype).lower()
     is_torch_int = 'int' in str(torch_dtype).lower()
     if is_rm_int and is_torch_int:
         return True
@@ -289,10 +289,10 @@ def compare_dtypes(rm_result, torch_result):
         'bool': 'bool'
     }
     
-    rm_dtype_name = str(rm_dtype).split('.')[-1].lower()
+    adnn_dtype_name = str(adnn_dtype).split('.')[-1].lower()
     torch_dtype_name = str(torch_dtype).split('.')[-1].lower()
     
-    mapped_type = dtype_name_mapping.get(rm_dtype_name, None)
+    mapped_type = dtype_name_mapping.get(adnn_dtype_name, None)
     if mapped_type and mapped_type in torch_dtype_name:
         return True
     
@@ -337,18 +337,18 @@ class TestStackConcatenateOperations(unittest.TestCase):
             start_time = time.time()
             try:
                 # 创建测试数据
-                rm_tensors = []
+                adnn_tensors = []
                 torch_tensors = []
                 for shape in case["tensor_shapes"]:
                     np_data = np.random.randn(*shape)
-                    rm_tensor = rm.tensor(np_data, requires_grad=True)
-                    rm_tensors.append(rm_tensor)
+                    adnn_tensor = adnn.tensor(np_data, requires_grad=True)
+                    adnn_tensors.append(adnn_tensor)
                     if TORCH_AVAILABLE:
                         torch_tensor = torch.tensor(np_data, requires_grad=True)
                         torch_tensors.append(torch_tensor)
                 
                 # 前向传播测试
-                rm_result = rm.stack(rm_tensors, dim=case["dim"])
+                adnn_result = adnn.stack(adnn_tensors, dim=case["dim"])
                 torch_result = None
                 if TORCH_AVAILABLE:
                     try:
@@ -357,9 +357,9 @@ class TestStackConcatenateOperations(unittest.TestCase):
                         self.fail(f"PyTorch stack失败: {str(e)}")
                 
                 # 比较前向传播结果
-                value_passed = compare_values(rm_result, torch_result)
-                shape_passed = compare_shapes(rm_result, torch_result)
-                dtype_passed = compare_dtypes(rm_result, torch_result)
+                value_passed = compare_values(adnn_result, torch_result)
+                shape_passed = compare_shapes(adnn_result, torch_result)
+                dtype_passed = compare_dtypes(adnn_result, torch_result)
                 forward_passed = value_passed and shape_passed and dtype_passed
                 
                 # 反向传播测试
@@ -370,18 +370,18 @@ class TestStackConcatenateOperations(unittest.TestCase):
                 
                 if TORCH_AVAILABLE:
                     # 计算损失
-                    rm_loss = rm_result.sum()
+                    adnn_loss = adnn_result.sum()
                     torch_loss = torch_result.sum()
                     
                     # 反向传播
-                    rm_loss.backward()
+                    adnn_loss.backward()
                     torch_loss.backward()
                     
                     # 比较每个输入张量的梯度
-                    for i, (rm_tensor, torch_tensor) in enumerate(zip(rm_tensors, torch_tensors)):
-                        grad_value_passed = grad_value_passed and compare_values(rm_tensor.grad, torch_tensor.grad)
-                        grad_shape_passed = grad_shape_passed and compare_shapes(rm_tensor.grad, torch_tensor.grad)
-                        grad_dtype_passed = grad_dtype_passed and compare_dtypes(rm_tensor.grad, torch_tensor.grad)
+                    for i, (adnn_tensor, torch_tensor) in enumerate(zip(adnn_tensors, torch_tensors)):
+                        grad_value_passed = grad_value_passed and compare_values(adnn_tensor.grad, torch_tensor.grad)
+                        grad_shape_passed = grad_shape_passed and compare_shapes(adnn_tensor.grad, torch_tensor.grad)
+                        grad_dtype_passed = grad_dtype_passed and compare_dtypes(adnn_tensor.grad, torch_tensor.grad)
                     
                     backward_passed = grad_value_passed and grad_shape_passed and grad_dtype_passed
                 
@@ -396,7 +396,7 @@ class TestStackConcatenateOperations(unittest.TestCase):
                     if not passed and TORCH_AVAILABLE:
                         print(f"  前向传播比较: {'通过' if forward_passed else '失败'}")
                         print(f"    值比较: {'通过' if value_passed else '失败'}")
-                        print(f"    形状比较: {'通过' if shape_passed else '失败'} - Riemann: {rm_result.shape}, PyTorch: {torch_result.shape}")
+                        print(f"    形状比较: {'通过' if shape_passed else '失败'} - adnn: {adnn_result.shape}, PyTorch: {torch_result.shape}")
                         print(f"    数据类型比较: {'通过' if dtype_passed else '失败'}")
                         print(f"  反向传播比较: {'通过' if backward_passed else '失败'}")
                         print(f"    梯度值比较: {'通过' if grad_value_passed else '失败'}")
@@ -434,15 +434,15 @@ class TestStackConcatenateOperations(unittest.TestCase):
                 start_time = time.time()
                 try:
                     # 创建测试数据
-                    rm_tensors = []
+                    adnn_tensors = []
                     torch_tensors = []
                     for shape in case["tensor_shapes"]:
                         np_data = np.random.randn(*shape)
                         if device == "cpu":
-                            rm_tensor = rm.tensor(np_data, requires_grad=True)
+                            adnn_tensor = adnn.tensor(np_data, requires_grad=True)
                         else:  # cuda
-                            rm_tensor = rm.tensor(np_data, requires_grad=True, device=device)
-                        rm_tensors.append(rm_tensor)
+                            adnn_tensor = adnn.tensor(np_data, requires_grad=True, device=device)
+                        adnn_tensors.append(adnn_tensor)
                         if TORCH_AVAILABLE:
                             if device == "cpu":
                                 torch_tensor = torch.tensor(np_data, requires_grad=True)
@@ -451,7 +451,7 @@ class TestStackConcatenateOperations(unittest.TestCase):
                             torch_tensors.append(torch_tensor)
                     
                     # 前向传播测试
-                    rm_result = rm.concatenate(rm_tensors, dim=case["dim"])
+                    adnn_result = adnn.concatenate(adnn_tensors, dim=case["dim"])
                     torch_result = None
                     if TORCH_AVAILABLE:
                         try:
@@ -460,9 +460,9 @@ class TestStackConcatenateOperations(unittest.TestCase):
                             self.fail(f"PyTorch concatenate失败: {str(e)}")
                     
                     # 比较前向传播结果
-                    value_passed = compare_values(rm_result, torch_result)
-                    shape_passed = compare_shapes(rm_result, torch_result)
-                    dtype_passed = compare_dtypes(rm_result, torch_result)
+                    value_passed = compare_values(adnn_result, torch_result)
+                    shape_passed = compare_shapes(adnn_result, torch_result)
+                    dtype_passed = compare_dtypes(adnn_result, torch_result)
                     forward_passed = value_passed and shape_passed and dtype_passed
                     
                     # 反向传播测试
@@ -473,18 +473,18 @@ class TestStackConcatenateOperations(unittest.TestCase):
                     
                     if TORCH_AVAILABLE:
                         # 计算损失
-                        rm_loss = rm_result.sum()
+                        adnn_loss = adnn_result.sum()
                         torch_loss = torch_result.sum()
                         
                         # 反向传播
-                        rm_loss.backward()
+                        adnn_loss.backward()
                         torch_loss.backward()
                         
                         # 比较每个输入张量的梯度
-                        for i, (rm_tensor, torch_tensor) in enumerate(zip(rm_tensors, torch_tensors)):
-                            grad_value_passed = grad_value_passed and compare_values(rm_tensor.grad, torch_tensor.grad)
-                            grad_shape_passed = grad_shape_passed and compare_shapes(rm_tensor.grad, torch_tensor.grad)
-                            grad_dtype_passed = grad_dtype_passed and compare_dtypes(rm_tensor.grad, torch_tensor.grad)
+                        for i, (adnn_tensor, torch_tensor) in enumerate(zip(adnn_tensors, torch_tensors)):
+                            grad_value_passed = grad_value_passed and compare_values(adnn_tensor.grad, torch_tensor.grad)
+                            grad_shape_passed = grad_shape_passed and compare_shapes(adnn_tensor.grad, torch_tensor.grad)
+                            grad_dtype_passed = grad_dtype_passed and compare_dtypes(adnn_tensor.grad, torch_tensor.grad)
                         
                         backward_passed = grad_value_passed and grad_shape_passed and grad_dtype_passed
                     
@@ -499,7 +499,7 @@ class TestStackConcatenateOperations(unittest.TestCase):
                         if not passed and TORCH_AVAILABLE:
                             print(f"  前向传播比较: {'通过' if forward_passed else '失败'}")
                             print(f"    值比较: {'通过' if value_passed else '失败'}")
-                            print(f"    形状比较: {'通过' if shape_passed else '失败'} - Riemann: {rm_result.shape}, PyTorch: {torch_result.shape}")
+                            print(f"    形状比较: {'通过' if shape_passed else '失败'} - adnn: {adnn_result.shape}, PyTorch: {torch_result.shape}")
                             print(f"    数据类型比较: {'通过' if dtype_passed else '失败'}")
                             print(f"  反向传播比较: {'通过' if backward_passed else '失败'}")
                             print(f"    梯度值比较: {'通过' if grad_value_passed else '失败'}")
@@ -536,15 +536,15 @@ class TestStackConcatenateOperations(unittest.TestCase):
                 start_time = time.time()
                 try:
                     # 创建测试数据
-                    rm_tensors = []
+                    adnn_tensors = []
                     torch_tensors = []
                     for shape in case["tensor_shapes"]:
                         np_data = np.random.randn(*shape)
                         if device == "cpu":
-                            rm_tensor = rm.tensor(np_data, requires_grad=True)
+                            adnn_tensor = adnn.tensor(np_data, requires_grad=True)
                         else:  # cuda
-                            rm_tensor = rm.tensor(np_data, requires_grad=True, device=device)
-                        rm_tensors.append(rm_tensor)
+                            adnn_tensor = adnn.tensor(np_data, requires_grad=True, device=device)
+                        adnn_tensors.append(adnn_tensor)
                         if TORCH_AVAILABLE:
                             if device == "cpu":
                                 torch_tensor = torch.tensor(np_data, requires_grad=True)
@@ -553,7 +553,7 @@ class TestStackConcatenateOperations(unittest.TestCase):
                             torch_tensors.append(torch_tensor)
                     
                     # 前向传播测试
-                    rm_result = rm.vstack(rm_tensors)
+                    adnn_result = adnn.vstack(adnn_tensors)
                     torch_result = None
                     if TORCH_AVAILABLE:
                         try:
@@ -562,9 +562,9 @@ class TestStackConcatenateOperations(unittest.TestCase):
                             self.fail(f"PyTorch vstack失败: {str(e)}")
                     
                     # 比较前向传播结果
-                    value_passed = compare_values(rm_result, torch_result)
-                    shape_passed = compare_shapes(rm_result, torch_result)
-                    dtype_passed = compare_dtypes(rm_result, torch_result)
+                    value_passed = compare_values(adnn_result, torch_result)
+                    shape_passed = compare_shapes(adnn_result, torch_result)
+                    dtype_passed = compare_dtypes(adnn_result, torch_result)
                     forward_passed = value_passed and shape_passed and dtype_passed
                     
                     # 反向传播测试
@@ -575,18 +575,18 @@ class TestStackConcatenateOperations(unittest.TestCase):
                     
                     if TORCH_AVAILABLE:
                         # 计算损失
-                        rm_loss = rm_result.sum()
+                        adnn_loss = adnn_result.sum()
                         torch_loss = torch_result.sum()
                         
                         # 反向传播
-                        rm_loss.backward()
+                        adnn_loss.backward()
                         torch_loss.backward()
                         
                         # 比较每个输入张量的梯度
-                        for i, (rm_tensor, torch_tensor) in enumerate(zip(rm_tensors, torch_tensors)):
-                            grad_value_passed = grad_value_passed and compare_values(rm_tensor.grad, torch_tensor.grad)
-                            grad_shape_passed = grad_shape_passed and compare_shapes(rm_tensor.grad, torch_tensor.grad)
-                            grad_dtype_passed = grad_dtype_passed and compare_dtypes(rm_tensor.grad, torch_tensor.grad)
+                        for i, (adnn_tensor, torch_tensor) in enumerate(zip(adnn_tensors, torch_tensors)):
+                            grad_value_passed = grad_value_passed and compare_values(adnn_tensor.grad, torch_tensor.grad)
+                            grad_shape_passed = grad_shape_passed and compare_shapes(adnn_tensor.grad, torch_tensor.grad)
+                            grad_dtype_passed = grad_dtype_passed and compare_dtypes(adnn_tensor.grad, torch_tensor.grad)
                         
                         backward_passed = grad_value_passed and grad_shape_passed and grad_dtype_passed
                     
@@ -601,7 +601,7 @@ class TestStackConcatenateOperations(unittest.TestCase):
                         if not passed and TORCH_AVAILABLE:
                             print(f"  前向传播比较: {'通过' if forward_passed else '失败'}")
                             print(f"    值比较: {'通过' if value_passed else '失败'}")
-                            print(f"    形状比较: {'通过' if shape_passed else '失败'} - Riemann: {rm_result.shape}, PyTorch: {torch_result.shape}")
+                            print(f"    形状比较: {'通过' if shape_passed else '失败'} - adnn: {adnn_result.shape}, PyTorch: {torch_result.shape}")
                             print(f"    数据类型比较: {'通过' if dtype_passed else '失败'}")
                             print(f"  反向传播比较: {'通过' if backward_passed else '失败'}")
                             print(f"    梯度值比较: {'通过' if grad_value_passed else '失败'}")
@@ -638,15 +638,15 @@ class TestStackConcatenateOperations(unittest.TestCase):
                 start_time = time.time()
                 try:
                     # 创建测试数据
-                    rm_tensors = []
+                    adnn_tensors = []
                     torch_tensors = []
                     for shape in case["tensor_shapes"]:
                         np_data = np.random.randn(*shape)
                         if device == "cpu":
-                            rm_tensor = rm.tensor(np_data, requires_grad=True)
+                            adnn_tensor = adnn.tensor(np_data, requires_grad=True)
                         else:  # cuda
-                            rm_tensor = rm.tensor(np_data, requires_grad=True, device=device)
-                        rm_tensors.append(rm_tensor)
+                            adnn_tensor = adnn.tensor(np_data, requires_grad=True, device=device)
+                        adnn_tensors.append(adnn_tensor)
                         if TORCH_AVAILABLE:
                             if device == "cpu":
                                 torch_tensor = torch.tensor(np_data, requires_grad=True)
@@ -655,7 +655,7 @@ class TestStackConcatenateOperations(unittest.TestCase):
                             torch_tensors.append(torch_tensor)
                     
                     # 前向传播测试
-                    rm_result = rm.hstack(rm_tensors)
+                    adnn_result = adnn.hstack(adnn_tensors)
                     torch_result = None
                     if TORCH_AVAILABLE:
                         try:
@@ -664,9 +664,9 @@ class TestStackConcatenateOperations(unittest.TestCase):
                             self.fail(f"PyTorch hstack失败: {str(e)}")
                     
                     # 比较前向传播结果
-                    value_passed = compare_values(rm_result, torch_result)
-                    shape_passed = compare_shapes(rm_result, torch_result)
-                    dtype_passed = compare_dtypes(rm_result, torch_result)
+                    value_passed = compare_values(adnn_result, torch_result)
+                    shape_passed = compare_shapes(adnn_result, torch_result)
+                    dtype_passed = compare_dtypes(adnn_result, torch_result)
                     forward_passed = value_passed and shape_passed and dtype_passed
                     
                     # 反向传播测试
@@ -677,18 +677,18 @@ class TestStackConcatenateOperations(unittest.TestCase):
                     
                     if TORCH_AVAILABLE:
                         # 计算损失
-                        rm_loss = rm_result.sum()
+                        adnn_loss = adnn_result.sum()
                         torch_loss = torch_result.sum()
                         
                         # 反向传播
-                        rm_loss.backward()
+                        adnn_loss.backward()
                         torch_loss.backward()
                         
                         # 比较每个输入张量的梯度
-                        for i, (rm_tensor, torch_tensor) in enumerate(zip(rm_tensors, torch_tensors)):
-                            grad_value_passed = grad_value_passed and compare_values(rm_tensor.grad, torch_tensor.grad)
-                            grad_shape_passed = grad_shape_passed and compare_shapes(rm_tensor.grad, torch_tensor.grad)
-                            grad_dtype_passed = grad_dtype_passed and compare_dtypes(rm_tensor.grad, torch_tensor.grad)
+                        for i, (adnn_tensor, torch_tensor) in enumerate(zip(adnn_tensors, torch_tensors)):
+                            grad_value_passed = grad_value_passed and compare_values(adnn_tensor.grad, torch_tensor.grad)
+                            grad_shape_passed = grad_shape_passed and compare_shapes(adnn_tensor.grad, torch_tensor.grad)
+                            grad_dtype_passed = grad_dtype_passed and compare_dtypes(adnn_tensor.grad, torch_tensor.grad)
                         
                         backward_passed = grad_value_passed and grad_shape_passed and grad_dtype_passed
                     
@@ -703,7 +703,7 @@ class TestStackConcatenateOperations(unittest.TestCase):
                         if not passed and TORCH_AVAILABLE:
                             print(f"  前向传播比较: {'通过' if forward_passed else '失败'}")
                             print(f"    值比较: {'通过' if value_passed else '失败'}")
-                            print(f"    形状比较: {'通过' if shape_passed else '失败'} - Riemann: {rm_result.shape}, PyTorch: {torch_result.shape}")
+                            print(f"    形状比较: {'通过' if shape_passed else '失败'} - adnn: {adnn_result.shape}, PyTorch: {torch_result.shape}")
                             print(f"    数据类型比较: {'通过' if dtype_passed else '失败'}")
                             print(f"  反向传播比较: {'通过' if backward_passed else '失败'}")
                             print(f"    梯度值比较: {'通过' if grad_value_passed else '失败'}")
@@ -733,18 +733,18 @@ class TestStackConcatenateOperations(unittest.TestCase):
             start_time = time.time()
             try:
                 # 创建测试数据
-                rm_tensors = []
+                adnn_tensors = []
                 torch_tensors = []
                 for shape in case["tensor_shapes"]:
                     np_data = np.random.randn(*shape)
-                    rm_tensor = rm.tensor(np_data, requires_grad=True)
-                    rm_tensors.append(rm_tensor)
+                    adnn_tensor = adnn.tensor(np_data, requires_grad=True)
+                    adnn_tensors.append(adnn_tensor)
                     if TORCH_AVAILABLE:
                         torch_tensor = torch.tensor(np_data, requires_grad=True)
                         torch_tensors.append(torch_tensor)
                 
                 # 前向传播测试
-                rm_result = rm.dstack(rm_tensors)
+                adnn_result = adnn.dstack(adnn_tensors)
                 torch_result = None
                 if TORCH_AVAILABLE:
                     try:
@@ -753,9 +753,9 @@ class TestStackConcatenateOperations(unittest.TestCase):
                         self.fail(f"PyTorch dstack失败: {str(e)}")
                 
                 # 比较前向传播结果
-                value_passed = compare_values(rm_result, torch_result)
-                shape_passed = compare_shapes(rm_result, torch_result)
-                dtype_passed = compare_dtypes(rm_result, torch_result)
+                value_passed = compare_values(adnn_result, torch_result)
+                shape_passed = compare_shapes(adnn_result, torch_result)
+                dtype_passed = compare_dtypes(adnn_result, torch_result)
                 forward_passed = value_passed and shape_passed and dtype_passed
                 
                 # 反向传播测试
@@ -766,18 +766,18 @@ class TestStackConcatenateOperations(unittest.TestCase):
                 
                 if TORCH_AVAILABLE:
                     # 计算损失
-                    rm_loss = rm_result.sum()
+                    adnn_loss = adnn_result.sum()
                     torch_loss = torch_result.sum()
                     
                     # 反向传播
-                    rm_loss.backward()
+                    adnn_loss.backward()
                     torch_loss.backward()
                     
                     # 比较每个输入张量的梯度
-                    for i, (rm_tensor, torch_tensor) in enumerate(zip(rm_tensors, torch_tensors)):
-                        grad_value_passed = grad_value_passed and compare_values(rm_tensor.grad, torch_tensor.grad)
-                        grad_shape_passed = grad_shape_passed and compare_shapes(rm_tensor.grad, torch_tensor.grad)
-                        grad_dtype_passed = grad_dtype_passed and compare_dtypes(rm_tensor.grad, torch_tensor.grad)
+                    for i, (adnn_tensor, torch_tensor) in enumerate(zip(adnn_tensors, torch_tensors)):
+                        grad_value_passed = grad_value_passed and compare_values(adnn_tensor.grad, torch_tensor.grad)
+                        grad_shape_passed = grad_shape_passed and compare_shapes(adnn_tensor.grad, torch_tensor.grad)
+                        grad_dtype_passed = grad_dtype_passed and compare_dtypes(adnn_tensor.grad, torch_tensor.grad)
                     
                     backward_passed = grad_value_passed and grad_shape_passed and grad_dtype_passed
                 
@@ -792,7 +792,7 @@ class TestStackConcatenateOperations(unittest.TestCase):
                     if not passed and TORCH_AVAILABLE:
                         print(f"  前向传播比较: {'通过' if forward_passed else '失败'}")
                         print(f"    值比较: {'通过' if value_passed else '失败'}")
-                        print(f"    形状比较: {'通过' if shape_passed else '失败'} - Riemann: {rm_result.shape}, PyTorch: {torch_result.shape}")
+                        print(f"    形状比较: {'通过' if shape_passed else '失败'} - adnn: {adnn_result.shape}, PyTorch: {torch_result.shape}")
                         print(f"    数据类型比较: {'通过' if dtype_passed else '失败'}")
                         print(f"  反向传播比较: {'通过' if backward_passed else '失败'}")
                         print(f"    梯度值比较: {'通过' if grad_value_passed else '失败'}")
@@ -825,12 +825,12 @@ class TestStackConcatenateOperations(unittest.TestCase):
             try:
                 # 创建测试数据
                 np_data = np.random.randn(*case["shape"])
-                rm_tensor = rm.tensor(np_data, requires_grad=True)
+                adnn_tensor = adnn.tensor(np_data, requires_grad=True)
                 if TORCH_AVAILABLE:
                     torch_tensor = torch.tensor(np_data, requires_grad=True)
                 
                 # 前向传播测试
-                rm_result = rm.split(rm_tensor, case["split_indices"], dim=case["dim"])
+                adnn_result = adnn.split(adnn_tensor, case["split_indices"], dim=case["dim"])
                 torch_result = None
                 if TORCH_AVAILABLE:
                     try:
@@ -839,9 +839,9 @@ class TestStackConcatenateOperations(unittest.TestCase):
                         self.fail(f"PyTorch split失败: {str(e)}")
                 
                 # 比较前向传播结果
-                value_passed = compare_values(rm_result, torch_result)
-                shape_passed = compare_shapes(rm_result, torch_result)
-                dtype_passed = compare_dtypes(rm_result, torch_result)
+                value_passed = compare_values(adnn_result, torch_result)
+                shape_passed = compare_shapes(adnn_result, torch_result)
+                dtype_passed = compare_dtypes(adnn_result, torch_result)
                 forward_passed = value_passed and shape_passed and dtype_passed
                 
                 # 反向传播测试
@@ -852,17 +852,17 @@ class TestStackConcatenateOperations(unittest.TestCase):
                 
                 if TORCH_AVAILABLE:
                     # 计算损失 - 对所有分割结果求和
-                    rm_loss = sum([r.sum() for r in rm_result])
+                    adnn_loss = sum([r.sum() for r in adnn_result])
                     torch_loss = sum([t.sum() for t in torch_result])
                     
                     # 反向传播
-                    rm_loss.backward()
+                    adnn_loss.backward()
                     torch_loss.backward()
                     
                     # 比较梯度
-                    grad_value_passed = compare_values(rm_tensor.grad, torch_tensor.grad)
-                    grad_shape_passed = compare_shapes(rm_tensor.grad, torch_tensor.grad)
-                    grad_dtype_passed = compare_dtypes(rm_tensor.grad, torch_tensor.grad)
+                    grad_value_passed = compare_values(adnn_tensor.grad, torch_tensor.grad)
+                    grad_shape_passed = compare_shapes(adnn_tensor.grad, torch_tensor.grad)
+                    grad_dtype_passed = compare_dtypes(adnn_tensor.grad, torch_tensor.grad)
                     
                     backward_passed = grad_value_passed and grad_shape_passed and grad_dtype_passed
                 
@@ -908,12 +908,12 @@ class TestStackConcatenateOperations(unittest.TestCase):
             try:
                 # 创建测试数据
                 np_data = np.random.randn(*case["shape"])
-                rm_tensor = rm.tensor(np_data, requires_grad=True)
+                adnn_tensor = adnn.tensor(np_data, requires_grad=True)
                 if TORCH_AVAILABLE:
                     torch_tensor = torch.tensor(np_data, requires_grad=True)
                 
                 # 前向传播测试
-                rm_result = rm.vsplit(rm_tensor, case["split_indices"])
+                adnn_result = adnn.vsplit(adnn_tensor, case["split_indices"])
                 torch_result = None
                 if TORCH_AVAILABLE:
                     try:
@@ -922,9 +922,9 @@ class TestStackConcatenateOperations(unittest.TestCase):
                         self.fail(f"PyTorch vsplit失败: {str(e)}")
                 
                 # 比较前向传播结果
-                value_passed = compare_values(rm_result, torch_result)
-                shape_passed = compare_shapes(rm_result, torch_result)
-                dtype_passed = compare_dtypes(rm_result, torch_result)
+                value_passed = compare_values(adnn_result, torch_result)
+                shape_passed = compare_shapes(adnn_result, torch_result)
+                dtype_passed = compare_dtypes(adnn_result, torch_result)
                 forward_passed = value_passed and shape_passed and dtype_passed
                 
                 # 反向传播测试
@@ -935,17 +935,17 @@ class TestStackConcatenateOperations(unittest.TestCase):
                 
                 if TORCH_AVAILABLE:
                     # 计算损失
-                    rm_loss = sum([r.sum() for r in rm_result])
+                    adnn_loss = sum([r.sum() for r in adnn_result])
                     torch_loss = sum([t.sum() for t in torch_result])
                     
                     # 反向传播
-                    rm_loss.backward()
+                    adnn_loss.backward()
                     torch_loss.backward()
                     
                     # 比较梯度
-                    grad_value_passed = compare_values(rm_tensor.grad, torch_tensor.grad)
-                    grad_shape_passed = compare_shapes(rm_tensor.grad, torch_tensor.grad)
-                    grad_dtype_passed = compare_dtypes(rm_tensor.grad, torch_tensor.grad)
+                    grad_value_passed = compare_values(adnn_tensor.grad, torch_tensor.grad)
+                    grad_shape_passed = compare_shapes(adnn_tensor.grad, torch_tensor.grad)
+                    grad_dtype_passed = compare_dtypes(adnn_tensor.grad, torch_tensor.grad)
                     
                     backward_passed = grad_value_passed and grad_shape_passed and grad_dtype_passed
                 
@@ -991,12 +991,12 @@ class TestStackConcatenateOperations(unittest.TestCase):
             try:
                 # 创建测试数据
                 np_data = np.random.randn(*case["shape"])
-                rm_tensor = rm.tensor(np_data, requires_grad=True)
+                adnn_tensor = adnn.tensor(np_data, requires_grad=True)
                 if TORCH_AVAILABLE:
                     torch_tensor = torch.tensor(np_data, requires_grad=True)
                 
                 # 前向传播测试
-                rm_result = rm.hsplit(rm_tensor, case["split_indices"])
+                adnn_result = adnn.hsplit(adnn_tensor, case["split_indices"])
                 torch_result = None
                 if TORCH_AVAILABLE:
                     try:
@@ -1005,9 +1005,9 @@ class TestStackConcatenateOperations(unittest.TestCase):
                         self.fail(f"PyTorch hsplit失败: {str(e)}")
                 
                 # 比较前向传播结果
-                value_passed = compare_values(rm_result, torch_result)
-                shape_passed = compare_shapes(rm_result, torch_result)
-                dtype_passed = compare_dtypes(rm_result, torch_result)
+                value_passed = compare_values(adnn_result, torch_result)
+                shape_passed = compare_shapes(adnn_result, torch_result)
+                dtype_passed = compare_dtypes(adnn_result, torch_result)
                 forward_passed = value_passed and shape_passed and dtype_passed
                 
                 # 反向传播测试
@@ -1018,17 +1018,17 @@ class TestStackConcatenateOperations(unittest.TestCase):
                 
                 if TORCH_AVAILABLE:
                     # 计算损失
-                    rm_loss = sum([r.sum() for r in rm_result])
+                    adnn_loss = sum([r.sum() for r in adnn_result])
                     torch_loss = sum([t.sum() for t in torch_result])
                     
                     # 反向传播
-                    rm_loss.backward()
+                    adnn_loss.backward()
                     torch_loss.backward()
                     
                     # 比较梯度
-                    grad_value_passed = compare_values(rm_tensor.grad, torch_tensor.grad)
-                    grad_shape_passed = compare_shapes(rm_tensor.grad, torch_tensor.grad)
-                    grad_dtype_passed = compare_dtypes(rm_tensor.grad, torch_tensor.grad)
+                    grad_value_passed = compare_values(adnn_tensor.grad, torch_tensor.grad)
+                    grad_shape_passed = compare_shapes(adnn_tensor.grad, torch_tensor.grad)
+                    grad_dtype_passed = compare_dtypes(adnn_tensor.grad, torch_tensor.grad)
                     
                     backward_passed = grad_value_passed and grad_dtype_passed
                 
@@ -1074,12 +1074,12 @@ class TestStackConcatenateOperations(unittest.TestCase):
             try:
                 # 创建测试数据
                 np_data = np.random.randn(*case["shape"])
-                rm_tensor = rm.tensor(np_data, requires_grad=True)
+                adnn_tensor = adnn.tensor(np_data, requires_grad=True)
                 if TORCH_AVAILABLE:
                     torch_tensor = torch.tensor(np_data, requires_grad=True)
                 
                 # 前向传播测试
-                rm_result = rm.dsplit(rm_tensor, case["split_indices"])
+                adnn_result = adnn.dsplit(adnn_tensor, case["split_indices"])
                 torch_result = None
                 if TORCH_AVAILABLE:
                     try:
@@ -1088,9 +1088,9 @@ class TestStackConcatenateOperations(unittest.TestCase):
                         self.fail(f"PyTorch dsplit失败: {str(e)}")
                 
                 # 比较前向传播结果
-                value_passed = compare_values(rm_result, torch_result)
-                shape_passed = compare_shapes(rm_result, torch_result)
-                dtype_passed = compare_dtypes(rm_result, torch_result)
+                value_passed = compare_values(adnn_result, torch_result)
+                shape_passed = compare_shapes(adnn_result, torch_result)
+                dtype_passed = compare_dtypes(adnn_result, torch_result)
                 forward_passed = value_passed and shape_passed and dtype_passed
                 
                 # 反向传播测试
@@ -1101,17 +1101,17 @@ class TestStackConcatenateOperations(unittest.TestCase):
                 
                 if TORCH_AVAILABLE:
                     # 计算损失
-                    rm_loss = sum([r.sum() for r in rm_result])
+                    adnn_loss = sum([r.sum() for r in adnn_result])
                     torch_loss = sum([t.sum() for t in torch_result])
                     
                     # 反向传播
-                    rm_loss.backward()
+                    adnn_loss.backward()
                     torch_loss.backward()
                     
                     # 比较梯度
-                    grad_value_passed = compare_values(rm_tensor.grad, torch_tensor.grad)
-                    grad_shape_passed = compare_shapes(rm_tensor.grad, torch_tensor.grad)
-                    grad_dtype_passed = compare_dtypes(rm_tensor.grad, torch_tensor.grad)
+                    grad_value_passed = compare_values(adnn_tensor.grad, torch_tensor.grad)
+                    grad_shape_passed = compare_shapes(adnn_tensor.grad, torch_tensor.grad)
+                    grad_dtype_passed = compare_dtypes(adnn_tensor.grad, torch_tensor.grad)
                     
                     backward_passed = grad_value_passed and grad_shape_passed and grad_dtype_passed
                 
@@ -1167,9 +1167,9 @@ class TestStackConcatenateOperations(unittest.TestCase):
                     # 创建测试数据
                     np_data = np.random.randn(*case["shape"])
                     if device == "cpu":
-                        rm_tensor = rm.tensor(np_data, requires_grad=True)
+                        adnn_tensor = adnn.tensor(np_data, requires_grad=True)
                     else:  # cuda
-                        rm_tensor = rm.tensor(np_data, requires_grad=True, device=device)
+                        adnn_tensor = adnn.tensor(np_data, requires_grad=True, device=device)
 
                     if TORCH_AVAILABLE:
                         if device == "cpu":
@@ -1178,7 +1178,7 @@ class TestStackConcatenateOperations(unittest.TestCase):
                             torch_tensor = torch.tensor(np_data, requires_grad=True, device=device)
 
                     # 前向传播测试
-                    rm_result = rm.tensor_split(rm_tensor, case["indices_or_sections"], dim=case["dim"])
+                    adnn_result = adnn.tensor_split(adnn_tensor, case["indices_or_sections"], dim=case["dim"])
                     torch_result = None
                     if TORCH_AVAILABLE:
                         try:
@@ -1187,9 +1187,9 @@ class TestStackConcatenateOperations(unittest.TestCase):
                             self.fail(f"PyTorch tensor_split失败: {str(e)}")
 
                     # 比较前向传播结果
-                    value_passed = compare_values(rm_result, torch_result)
-                    shape_passed = compare_shapes(rm_result, torch_result)
-                    dtype_passed = compare_dtypes(rm_result, torch_result)
+                    value_passed = compare_values(adnn_result, torch_result)
+                    shape_passed = compare_shapes(adnn_result, torch_result)
+                    dtype_passed = compare_dtypes(adnn_result, torch_result)
                     forward_passed = value_passed and shape_passed and dtype_passed
 
                     # 反向传播测试
@@ -1200,17 +1200,17 @@ class TestStackConcatenateOperations(unittest.TestCase):
 
                     if TORCH_AVAILABLE:
                         # 计算损失
-                        rm_loss = sum([r.sum() for r in rm_result])
+                        adnn_loss = sum([r.sum() for r in adnn_result])
                         torch_loss = sum([t.sum() for t in torch_result])
 
                         # 反向传播
-                        rm_loss.backward()
+                        adnn_loss.backward()
                         torch_loss.backward()
 
                         # 比较梯度
-                        grad_value_passed = compare_values(rm_tensor.grad, torch_tensor.grad)
-                        grad_shape_passed = compare_shapes(rm_tensor.grad, torch_tensor.grad)
-                        grad_dtype_passed = compare_dtypes(rm_tensor.grad, torch_tensor.grad)
+                        grad_value_passed = compare_values(adnn_tensor.grad, torch_tensor.grad)
+                        grad_shape_passed = compare_shapes(adnn_tensor.grad, torch_tensor.grad)
+                        grad_dtype_passed = compare_dtypes(adnn_tensor.grad, torch_tensor.grad)
 
                         backward_passed = grad_value_passed and grad_shape_passed and grad_dtype_passed
 

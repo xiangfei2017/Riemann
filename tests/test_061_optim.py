@@ -24,24 +24,24 @@ import time
 project_root = Path(__file__).parent.parent
 sys.path.insert(0, str(project_root / "src"))
 
-# 导入riemann模块
+# 导入adnn模块
 try:
-    from riemann import tensor, Parameter
-    from riemann.optim import SGD, Adam, Adagrad, LBFGS, AdamW, RMSprop, Adamax, Adadelta
-    from riemann.optim.lr_scheduler import (
+    from adnn import tensor, Parameter
+    from adnn.optim import SGD, Adam, Adagrad, LBFGS, AdamW, RMSprop, Adamax, Adadelta
+    from adnn.optim.lr_scheduler import (
         StepLR, MultiStepLR, ExponentialLR, CosineAnnealingLR, ReduceLROnPlateau
     )
-    from riemann.nn import Module
+    from adnn.nn import Module
     import unittest
     # 从rm.cuda获取cupy引用和CUDA可用性
     try:
-        import riemann as rm
-        CUDA_AVAILABLE = rm.cuda.CUPY_AVAILABLE
-        cp = rm.cuda.cp
+        import adnn
+        CUDA_AVAILABLE = adnn.cuda.CUPY_AVAILABLE
+        cp = adnn.cuda.cp
     except Exception:
         CUDA_AVAILABLE = False
 except ImportError as e:
-    print(f"无法导入riemann模块: {e}")
+    print(f"无法导入adnn模块: {e}")
     print("请确保项目路径设置正确")
     sys.exit(1)
 
@@ -66,7 +66,7 @@ try:
     print(f"PyTorch预热完成，耗时: {time.time() - warmup_start:.4f}秒")
     
 except ImportError:
-    print("警告: 无法导入PyTorch，将只测试riemann的优化器")
+    print("警告: 无法导入PyTorch，将只测试adnn的优化器")
     TORCH_AVAILABLE = False
 
 # 定义颜色类用于美化输出
@@ -220,22 +220,22 @@ stats = StatisticsCollector()
 IS_RUNNING_AS_SCRIPT = False
 
 # 比较值的函数
-def compare_values(rm_result, torch_result, atol=1e-6, rtol=1e-6):
-    """比较Riemann和PyTorch的值是否接近"""
+def compare_values(adnn_result, torch_result, atol=1e-6, rtol=1e-6):
+    """比较adnn和PyTorch的值是否接近"""
     # 处理None值的情况
     if not TORCH_AVAILABLE:
-        # 如果没有PyTorch，只检查riemann结果是否存在
-        return rm_result is not None
+        # 如果没有PyTorch，只检查adnn结果是否存在
+        return adnn_result is not None
     
-    if rm_result is None and torch_result is None:
+    if adnn_result is None and torch_result is None:
         return True
-    if rm_result is None or torch_result is None:
+    if adnn_result is None or torch_result is None:
         return False
     
     # 转换为numpy数组
     try:
-        # 处理Riemann结果
-        rm_data = rm_result.detach().cpu().numpy()
+        # 处理adnn结果
+        adnn_data = adnn_result.detach().cpu().numpy()
         
         # 处理PyTorch结果
         torch_data = torch_result.detach().cpu().numpy()
@@ -246,7 +246,7 @@ def compare_values(rm_result, torch_result, atol=1e-6, rtol=1e-6):
     # 处理形状不匹配的情况
     try:
         # 增加容差参数
-        np.testing.assert_allclose(rm_data, torch_data, rtol=rtol, atol=atol)
+        np.testing.assert_allclose(adnn_data, torch_data, rtol=rtol, atol=atol)
         return True
     except AssertionError:
         return False
@@ -720,7 +720,7 @@ class TestOptimizedOptimizer(unittest.TestCase):
             num_epochs = case["num_epochs"]
             scheduler_params = case["params"]
             
-            # 创建 Riemann 模型和优化器
+            # 创建 adnn 模型和优化器
             class SimpleModel(Module):
                 def __init__(self):
                     super().__init__()
@@ -730,43 +730,43 @@ class TestOptimizedOptimizer(unittest.TestCase):
                 def forward(self, x):
                     return x @ self.linear + self.bias
             
-            rm_model = SimpleModel()
-            rm_optimizer = SGD(rm_model.parameters(), lr=initial_lr)
+            adnn_model = SimpleModel()
+            adnn_optimizer = SGD(adnn_model.parameters(), lr=initial_lr)
             
-            # 创建 Riemann 调度器
+            # 创建 adnn 调度器
             if scheduler_name == "StepLR":
-                rm_scheduler = StepLR(rm_optimizer, **scheduler_params)
+                adnn_scheduler = StepLR(adnn_optimizer, **scheduler_params)
             elif scheduler_name == "MultiStepLR":
-                rm_scheduler = MultiStepLR(rm_optimizer, **scheduler_params)
+                adnn_scheduler = MultiStepLR(adnn_optimizer, **scheduler_params)
             elif scheduler_name == "ExponentialLR":
-                rm_scheduler = ExponentialLR(rm_optimizer, **scheduler_params)
+                adnn_scheduler = ExponentialLR(adnn_optimizer, **scheduler_params)
             elif scheduler_name == "CosineAnnealingLR":
-                rm_scheduler = CosineAnnealingLR(rm_optimizer, **scheduler_params)
+                adnn_scheduler = CosineAnnealingLR(adnn_optimizer, **scheduler_params)
             elif scheduler_name == "ReduceLROnPlateau":
-                rm_scheduler = ReduceLROnPlateau(rm_optimizer, **scheduler_params)
+                adnn_scheduler = ReduceLROnPlateau(adnn_optimizer, **scheduler_params)
             
-            # 记录 Riemann 学习率
-            rm_lrs = []
+            # 记录 adnn 学习率
+            adnn_lrs = []
             
             # 记录初始学习率
-            rm_lrs.append(rm_optimizer.param_groups[0]['lr'])
+            adnn_lrs.append(adnn_optimizer.param_groups[0]['lr'])
             
             # 测试 ReduceLROnPlateau
             if scheduler_name == "ReduceLROnPlateau":
                 losses = case.get("losses", [])
                 
                 for epoch in range(num_epochs):
-                    rm_optimizer.step()
-                    rm_scheduler.step(losses[epoch])
+                    adnn_optimizer.step()
+                    adnn_scheduler.step(losses[epoch])
                     if epoch < num_epochs - 1:
-                        rm_lrs.append(rm_optimizer.param_groups[0]['lr'])
+                        adnn_lrs.append(adnn_optimizer.param_groups[0]['lr'])
             else:
                 # 其他调度器
                 for epoch in range(num_epochs):
-                    rm_optimizer.step()
-                    rm_scheduler.step()
+                    adnn_optimizer.step()
+                    adnn_scheduler.step()
                     if epoch < num_epochs - 1:
-                        rm_lrs.append(rm_optimizer.param_groups[0]['lr'])
+                        adnn_lrs.append(adnn_optimizer.param_groups[0]['lr'])
             
             # 如果 PyTorch 可用，创建 PyTorch 模型和优化器并比较
             if TORCH_AVAILABLE:
@@ -817,11 +817,11 @@ class TestOptimizedOptimizer(unittest.TestCase):
                             torch_lrs.append(torch_optimizer.param_groups[0]['lr']) 
                 
                 # 比较学习率
-                print(f"  Riemann 学习率: {[round(lr, 6) for lr in rm_lrs]}")
+                print(f"  adnn 学习率: {[round(lr, 6) for lr in adnn_lrs]}")
                 print(f"  PyTorch 学习率: {[round(lr, 6) for lr in torch_lrs]}")
                 
                 # 检查是否一致
-                all_match = all(np.isclose(rm_lr, torch_lr) for rm_lr, torch_lr in zip(rm_lrs, torch_lrs))
+                all_match = all(np.isclose(adnn_lr, torch_lr) for adnn_lr, torch_lr in zip(adnn_lrs, torch_lrs))
                 status = "通过" if all_match else "失败"
                 print(f"  测试结果: {Colors.OKGREEN if all_match else Colors.FAIL}{status}{Colors.ENDC}")
                 
@@ -832,7 +832,7 @@ class TestOptimizedOptimizer(unittest.TestCase):
                 # 断言确保测试通过
                 self.assertTrue(all_match, f"{scheduler_name} 调度器测试失败")
             else:
-                print(f"  Riemann 学习率: {[round(lr, 6) for lr in rm_lrs]}")
+                print(f"  adnn 学习率: {[round(lr, 6) for lr in adnn_lrs]}")
                 print("  PyTorch 不可用，跳过比较")
                 
                 # 记录测试结果
@@ -840,7 +840,7 @@ class TestOptimizedOptimizer(unittest.TestCase):
                     stats.add_result(f"{scheduler_name} 调度器", True)
                 
                 # 即使没有 PyTorch，也要确保学习率列表不为空
-                self.assertTrue(len(rm_lrs) > 0, f"{scheduler_name} 调度器测试失败")
+                self.assertTrue(len(adnn_lrs) > 0, f"{scheduler_name} 调度器测试失败")
 
     def test_adam_optimizer(self):
         """测试Adam优化器的所有功能"""
@@ -1112,8 +1112,8 @@ class TestOptimizedOptimizer(unittest.TestCase):
             initial_weight = self.model.weight.copy().numpy()
             initial_bias = self.model.bias.copy().numpy()
             
-            # 创建Riemann Adam优化器
-            rm_optimizer = Adam(
+            # 创建adnn Adam优化器
+            adnn_optimizer = Adam(
                 self.model.parameters(),
                 lr=1e-3,
                 betas=(0.9, 0.999),
@@ -1149,13 +1149,13 @@ class TestOptimizedOptimizer(unittest.TestCase):
             
             # 执行几步优化并比较结果
             for step in range(3):
-                # Riemann优化
+                # adnn优化
                 output = self.model(self.x)
                 diff = output - self.y
                 loss = (diff * diff).mean()
                 loss.backward()
-                rm_optimizer.step()
-                rm_optimizer.zero_grad()
+                adnn_optimizer.step()
+                adnn_optimizer.zero_grad()
                 
                 # PyTorch优化
                 torch_output = torch_model(torch_x)
@@ -1166,13 +1166,13 @@ class TestOptimizedOptimizer(unittest.TestCase):
                 torch_optimizer.zero_grad()
                 
                 # 比较参数
-                rm_weight = self.model.weight.detach().numpy()
-                rm_bias = self.model.bias.detach().numpy()
+                adnn_weight = self.model.weight.detach().numpy()
+                adnn_bias = self.model.bias.detach().numpy()
                 torch_weight = torch_model.weight.detach().numpy()
                 torch_bias = torch_model.bias.detach().numpy()
                 
-                weight_match = np.allclose(rm_weight, torch_weight, atol=1e-6, rtol=1e-6)
-                bias_match = np.allclose(rm_bias, torch_bias, atol=1e-6, rtol=1e-6)
+                weight_match = np.allclose(adnn_weight, torch_weight, atol=1e-6, rtol=1e-6)
+                bias_match = np.allclose(adnn_bias, torch_bias, atol=1e-6, rtol=1e-6)
                 
                 print(f"  Step {step+1}: 权重匹配={weight_match}, 偏置匹配={bias_match}")
                 
@@ -1445,8 +1445,8 @@ class TestOptimizedOptimizer(unittest.TestCase):
             initial_weight = self.model.weight.detach().numpy()
             initial_bias = self.model.bias.detach().numpy()
             
-            # 创建Riemann AdamW优化器
-            rm_optimizer = AdamW(
+            # 创建adnn AdamW优化器
+            adnn_optimizer = AdamW(
                 self.model.parameters(),
                 lr=0.001,
                 betas=(0.9, 0.999),
@@ -1484,13 +1484,13 @@ class TestOptimizedOptimizer(unittest.TestCase):
             
             # 执行多步优化并比较结果
             for step in range(3):
-                # Riemann优化
+                # adnn优化
                 output = self.model(self.x)
                 diff = output - self.y
                 loss = (diff * diff).mean()
                 loss.backward()
-                rm_optimizer.step()
-                rm_optimizer.zero_grad()
+                adnn_optimizer.step()
+                adnn_optimizer.zero_grad()
                 
                 # PyTorch优化
                 torch_output = torch_model(torch_x)
@@ -1501,13 +1501,13 @@ class TestOptimizedOptimizer(unittest.TestCase):
                 torch_optimizer.zero_grad()
                 
                 # 比较参数
-                rm_weight = self.model.weight.detach().numpy()
-                rm_bias = self.model.bias.detach().numpy()
+                adnn_weight = self.model.weight.detach().numpy()
+                adnn_bias = self.model.bias.detach().numpy()
                 torch_weight = torch_model.weight.detach().numpy()
                 torch_bias = torch_model.bias.detach().numpy()
                 
-                weight_match = np.allclose(rm_weight, torch_weight, atol=1e-4, rtol=1e-4)
-                bias_match = np.allclose(rm_bias, torch_bias, atol=1e-4, rtol=1e-4)
+                weight_match = np.allclose(adnn_weight, torch_weight, atol=1e-4, rtol=1e-4)
+                bias_match = np.allclose(adnn_bias, torch_bias, atol=1e-4, rtol=1e-4)
                 
                 print(f"  Step {step+1}: 权重匹配={weight_match}, 偏置匹配={bias_match}")
             
@@ -1741,7 +1741,7 @@ class TestOptimizedOptimizer(unittest.TestCase):
             initial_weight = self.model.weight.copy().numpy()
             initial_bias = self.model.bias.copy().numpy()
             
-            rm_optimizer = Adamax(self.model.parameters(), lr=2e-3)
+            adnn_optimizer = Adamax(self.model.parameters(), lr=2e-3)
             
             import torch.nn as torch_nn
             
@@ -1765,8 +1765,8 @@ class TestOptimizedOptimizer(unittest.TestCase):
                 diff = output - self.y
                 loss = (diff * diff).mean()
                 loss.backward()
-                rm_optimizer.step()
-                rm_optimizer.zero_grad()
+                adnn_optimizer.step()
+                adnn_optimizer.zero_grad()
                 
                 torch_output = torch_model(torch_x)
                 torch_diff = torch_output - torch_y
@@ -2058,8 +2058,8 @@ class TestOptimizedOptimizer(unittest.TestCase):
             initial_weight = self.model.weight.copy().numpy()
             initial_bias = self.model.bias.copy().numpy()
             
-            # 创建Riemann RMSprop优化器
-            rm_optimizer = RMSprop(
+            # 创建adnn RMSprop优化器
+            adnn_optimizer = RMSprop(
                 self.model.parameters(),
                 lr=0.01,
                 alpha=0.99,
@@ -2099,13 +2099,13 @@ class TestOptimizedOptimizer(unittest.TestCase):
             
             # 执行多步优化并比较结果
             for step in range(3):
-                # Riemann优化
+                # adnn优化
                 output = self.model(self.x)
                 diff = output - self.y
                 loss = (diff * diff).mean()
                 loss.backward()
-                rm_optimizer.step()
-                rm_optimizer.zero_grad()
+                adnn_optimizer.step()
+                adnn_optimizer.zero_grad()
                 
                 # PyTorch优化
                 torch_output = torch_model(torch_x)
@@ -2116,13 +2116,13 @@ class TestOptimizedOptimizer(unittest.TestCase):
                 torch_optimizer.zero_grad()
                 
                 # 比较参数
-                rm_weight = self.model.weight.detach().numpy()
-                rm_bias = self.model.bias.detach().numpy()
+                adnn_weight = self.model.weight.detach().numpy()
+                adnn_bias = self.model.bias.detach().numpy()
                 torch_weight = torch_model.weight.detach().numpy()
                 torch_bias = torch_model.bias.detach().numpy()
                 
-                weight_match = np.allclose(rm_weight, torch_weight, atol=1e-4, rtol=1e-4)
-                bias_match = np.allclose(rm_bias, torch_bias, atol=1e-4, rtol=1e-4)
+                weight_match = np.allclose(adnn_weight, torch_weight, atol=1e-4, rtol=1e-4)
+                bias_match = np.allclose(adnn_bias, torch_bias, atol=1e-4, rtol=1e-4)
                 
                 print(f"  Step {step+1}: 权重匹配={weight_match}, 偏置匹配={bias_match}")
             
@@ -2397,8 +2397,8 @@ class TestOptimizedOptimizer(unittest.TestCase):
             initial_weight = self.model.weight.copy().numpy()
             initial_bias = self.model.bias.copy().numpy()
             
-            # 创建Riemann Adagrad优化器
-            rm_optimizer = Adagrad(
+            # 创建adnn Adagrad优化器
+            adnn_optimizer = Adagrad(
                 self.model.parameters(),
                 lr=0.01,
                 lr_decay=0.0,
@@ -2436,13 +2436,13 @@ class TestOptimizedOptimizer(unittest.TestCase):
             
             # 执行几步优化并比较结果
             for step in range(3):
-                # Riemann优化
+                # adnn优化
                 output = self.model(self.x)
                 diff = output - self.y
                 loss = (diff * diff).mean()
                 loss.backward()
-                rm_optimizer.step()
-                rm_optimizer.zero_grad()
+                adnn_optimizer.step()
+                adnn_optimizer.zero_grad()
                 
                 # PyTorch优化
                 torch_output = torch_model(torch_x)
@@ -2453,13 +2453,13 @@ class TestOptimizedOptimizer(unittest.TestCase):
                 torch_optimizer.zero_grad()
                 
                 # 比较参数
-                rm_weight = self.model.weight.copy().numpy()
-                rm_bias = self.model.bias.copy().numpy()
+                adnn_weight = self.model.weight.copy().numpy()
+                adnn_bias = self.model.bias.copy().numpy()
                 torch_weight = torch_model.weight.detach().numpy()
                 torch_bias = torch_model.bias.detach().numpy()
                 
-                weight_match = np.allclose(rm_weight, torch_weight, atol=1e-6, rtol=1e-6)
-                bias_match = np.allclose(rm_bias, torch_bias, atol=1e-6, rtol=1e-6)
+                weight_match = np.allclose(adnn_weight, torch_weight, atol=1e-6, rtol=1e-6)
+                bias_match = np.allclose(adnn_bias, torch_bias, atol=1e-6, rtol=1e-6)
                 
                 print(f"  Step {step+1}: 权重匹配={weight_match}, 偏置匹配={bias_match}")
                 
@@ -2705,7 +2705,7 @@ class TestOptimizedOptimizer(unittest.TestCase):
             initial_weight = self.model.weight.copy().numpy()
             initial_bias = self.model.bias.copy().numpy()
             
-            rm_optimizer = Adadelta(self.model.parameters(), lr=1.0)
+            adnn_optimizer = Adadelta(self.model.parameters(), lr=1.0)
             
             import torch.nn as torch_nn
             
@@ -2729,8 +2729,8 @@ class TestOptimizedOptimizer(unittest.TestCase):
                 diff = output - self.y
                 loss = (diff * diff).mean()
                 loss.backward()
-                rm_optimizer.step()
-                rm_optimizer.zero_grad()
+                adnn_optimizer.step()
+                adnn_optimizer.zero_grad()
                 
                 torch_output = torch_model(torch_x)
                 torch_diff = torch_output - torch_y
@@ -3098,8 +3098,8 @@ class TestOptimizedOptimizer(unittest.TestCase):
                 initial_weight = self.model.weight.copy().numpy()
                 initial_bias = self.model.bias.copy().numpy()
                 
-                # 创建Riemann LBFGS优化器
-                rm_optimizer = LBFGS(
+                # 创建adnn LBFGS优化器
+                adnn_optimizer = LBFGS(
                     self.model.parameters(),
                     lr=1.0,
                     max_iter=10,
@@ -3132,8 +3132,8 @@ class TestOptimizedOptimizer(unittest.TestCase):
                 torch_y = torch.tensor(self.y.detach().numpy())
                 
                 # 执行优化并比较结果
-                def rm_closure():
-                    rm_optimizer.zero_grad()
+                def adnn_closure():
+                    adnn_optimizer.zero_grad()
                     output = self.model(self.x)
                     diff = output - self.y
                     loss = (diff * diff).mean()
@@ -3149,20 +3149,20 @@ class TestOptimizedOptimizer(unittest.TestCase):
                     return loss.detach()
                 
                 # 执行优化
-                rm_loss = rm_optimizer.step(rm_closure)
+                adnn_loss = adnn_optimizer.step(adnn_closure)
                 torch_loss = torch_optimizer.step(torch_closure)
                 
                 # 比较参数
-                rm_weight = self.model.weight.detach().numpy()
-                rm_bias = self.model.bias.detach().numpy()
+                adnn_weight = self.model.weight.detach().numpy()
+                adnn_bias = self.model.bias.detach().numpy()
                 torch_weight = torch_model.weight.detach().numpy()
                 torch_bias = torch_model.bias.detach().numpy()
                 
-                weight_match = np.allclose(rm_weight, torch_weight, atol=1e-4, rtol=1e-4)
-                bias_match = np.allclose(rm_bias, torch_bias, atol=1e-4, rtol=1e-4)
+                weight_match = np.allclose(adnn_weight, torch_weight, atol=1e-4, rtol=1e-4)
+                bias_match = np.allclose(adnn_bias, torch_bias, atol=1e-4, rtol=1e-4)
                 
                 print(f"  权重匹配={weight_match}, 偏置匹配={bias_match}")
-                print(f"  Riemann损失: {rm_loss:.6f}, PyTorch损失: {torch_loss.item():.6f}")
+                print(f"  adnn损失: {adnn_loss:.6f}, PyTorch损失: {torch_loss.item():.6f}")
                 
                 # 由于LBFGS实现细节可能不同，不做严格的数值断言，只要求本段不抛异常
                 passed = True
@@ -3652,29 +3652,29 @@ class TestOptimizedOptimizer(unittest.TestCase):
                 print(f"测试用例: {name} - {Colors.OKGREEN if passed else Colors.FAIL}{status}{Colors.ENDC} ({time_taken:.4f}秒)")
             results.append((name, passed))
 
-        def torch_parity(name, rm_cls, torch_cls, lrs, steps, **kwargs):
+        def torch_parity(name, adnn_cls, torch_cls, lrs, steps, **kwargs):
             """同一初始参数/梯度逐步更新，要求与 torch 逐元素一致。"""
             rand_state = np.random.RandomState(0)
             x0 = rand_state.randn(4).astype(np.float64)
             g0 = np.random.RandomState(1).randn(4).astype(np.float64)
             rp = tensor(x0.copy(), requires_grad=True)
             tp = torch.tensor(x0.copy(), dtype=torch.float64, requires_grad=True)
-            rm_opt = rm_cls([rp], **kwargs)
+            adnn_opt = adnn_cls([rp], **kwargs)
             torch_opt = torch_cls([tp], **kwargs)
 
             for i in range(steps):
                 lr = lrs[i] if isinstance(lrs, (list, tuple)) else lrs
-                rm_opt.param_groups[0]['lr'] = lr
+                adnn_opt.param_groups[0]['lr'] = lr
                 torch_opt.param_groups[0]['lr'] = lr
                 rp.grad = tensor(g0.copy())
                 tp.grad = torch.tensor(g0.copy(), dtype=torch.float64)
-                rm_opt.step()
+                adnn_opt.step()
                 torch_opt.step()
 
             np.testing.assert_allclose(
                 rp.detach().numpy(), tp.detach().numpy(),
                 rtol=1e-10, atol=1e-10,
-                err_msg=f"{name}: riemann 与 torch 参数不一致")
+                err_msg=f"{name}: adnn 与 torch 参数不一致")
 
         # 1. SGD Nesterov（含权重衰减）
         run_case("与torch一致 - SGD Nesterov", lambda: torch_parity(

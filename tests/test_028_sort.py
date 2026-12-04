@@ -6,11 +6,11 @@ import sys, os
 # 添加项目根目录到sys.path
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..','src')))
 
-# 导入riemann模块
+# 导入adnn模块
 try:
-    import riemann as rm
+    import adnn
 except ImportError:
-    print("无法导入riemann模块，请确保项目路径设置正确")
+    print("无法导入adnn模块，请确保项目路径设置正确")
     sys.exit(1)
 
 # 尝试导入PyTorch进行比较
@@ -18,7 +18,7 @@ try:
     import torch
     TORCH_AVAILABLE = True
 except ImportError:
-    print("警告: 无法导入PyTorch，将只测试riemann的排序函数")
+    print("警告: 无法导入PyTorch，将只测试adnn的排序函数")
     TORCH_AVAILABLE = False
 
 # 定义颜色类用于美化输出
@@ -178,25 +178,25 @@ stats = StatisticsCollector()
 IS_RUNNING_AS_SCRIPT = False
 
 # 比较值的函数
-def compare_values(rm_result, torch_result, atol=1e-6, rtol=1e-6):
-    """比较Riemann和PyTorch的值是否接近"""
+def compare_values(adnn_result, torch_result, atol=1e-6, rtol=1e-6):
+    """比较adnn和PyTorch的值是否接近"""
     # 处理None值的情况
     if not TORCH_AVAILABLE:
-        # 如果没有PyTorch，只检查riemann结果是否存在
-        return rm_result is not None
+        # 如果没有PyTorch，只检查adnn结果是否存在
+        return adnn_result is not None
     
-    if rm_result is None and torch_result is None:
+    if adnn_result is None and torch_result is None:
         return True
-    if rm_result is None or torch_result is None:
+    if adnn_result is None or torch_result is None:
         return False
     
     # 处理嵌套元组/列表的情况
-    if isinstance(rm_result, (list, tuple)) and isinstance(torch_result, (list, tuple)):
-        if len(rm_result) != len(torch_result):
+    if isinstance(adnn_result, (list, tuple)) and isinstance(torch_result, (list, tuple)):
+        if len(adnn_result) != len(torch_result):
             return False
         
         all_passed = True
-        for i, (r, t) in enumerate(zip(rm_result, torch_result)):
+        for i, (r, t) in enumerate(zip(adnn_result, torch_result)):
             if not compare_values(r, t, atol, rtol):
                 all_passed = False
                 break
@@ -204,14 +204,14 @@ def compare_values(rm_result, torch_result, atol=1e-6, rtol=1e-6):
         return all_passed
     
     # 转换为numpy数组
-    if isinstance(rm_result, rm.TN):
-        rm_np = rm_result.detach().cpu().numpy()
-    elif isinstance(rm_result, np.ndarray):
-        rm_np = rm_result
+    if isinstance(adnn_result, adnn.TN):
+        adnn_np = adnn_result.detach().cpu().numpy()
+    elif isinstance(adnn_result, np.ndarray):
+        adnn_np = adnn_result
     else:
-        rm_np = np.array(rm_result)
+        adnn_np = np.array(adnn_result)
     
-    # 智能处理torch_result，可以是PyTorch张量或Riemann张量或numpy数组
+    # 智能处理torch_result，可以是PyTorch张量或adnn张量或numpy数组
     if isinstance(torch_result, torch.Tensor):  # PyTorch张量
         torch_np = torch_result.detach().cpu().numpy()
     elif isinstance(torch_result, np.ndarray):
@@ -220,11 +220,11 @@ def compare_values(rm_result, torch_result, atol=1e-6, rtol=1e-6):
         torch_np = np.array(torch_result)
     
     # 检查形状是否相同
-    if rm_np.shape != torch_np.shape:
+    if adnn_np.shape != torch_np.shape:
         return False
     
     # 比较值
-    return np.allclose(rm_np, torch_np, atol=atol, rtol=rtol)
+    return np.allclose(adnn_np, torch_np, atol=atol, rtol=rtol)
 
 # 测试类
 class TestSortFunction(unittest.TestCase):
@@ -250,15 +250,15 @@ class TestSortFunction(unittest.TestCase):
         stats.start_function("test_sort_basic_1d")
         
         # 1D升序排序测试
-        rm_x = rm.tensor(self.data_1d, requires_grad=False)
-        rm_sorted, rm_indices = rm.sort(rm_x)
+        adnn_x = adnn.tensor(self.data_1d, requires_grad=False)
+        adnn_sorted, adnn_indices = adnn.sort(adnn_x)
         
         if TORCH_AVAILABLE:
             torch_x = torch.tensor(self.data_1d)
             torch_sorted, torch_indices = torch.sort(torch_x)
             
-            values_match = compare_values(rm_sorted, torch_sorted)
-            indices_match = compare_values(rm_indices, torch_indices)
+            values_match = compare_values(adnn_sorted, torch_sorted)
+            indices_match = compare_values(adnn_indices, torch_indices)
             
             stats.add_result("sort - 1D升序排序值比较", values_match)
             stats.add_result("sort - 1D升序排序索引比较", indices_match)
@@ -270,8 +270,8 @@ class TestSortFunction(unittest.TestCase):
             expected_sorted = np.sort(self.data_1d)
             expected_indices = np.argsort(self.data_1d)
             
-            values_match = compare_values(rm_sorted, expected_sorted)
-            indices_match = compare_values(rm_indices, expected_indices)
+            values_match = compare_values(adnn_sorted, expected_sorted)
+            indices_match = compare_values(adnn_indices, expected_indices)
             
             stats.add_result("sort - 1D升序排序值验证", values_match)
             stats.add_result("sort - 1D升序排序索引验证", indices_match)
@@ -286,15 +286,15 @@ class TestSortFunction(unittest.TestCase):
         stats.start_function("test_sort_descending")
         
         # 2D降序排序测试（沿最后一个维度）
-        rm_x = rm.tensor(self.data_2d, requires_grad=False)
-        rm_sorted, rm_indices = rm.sort(rm_x, descending=True)
+        adnn_x = adnn.tensor(self.data_2d, requires_grad=False)
+        adnn_sorted, adnn_indices = adnn.sort(adnn_x, descending=True)
         
         if TORCH_AVAILABLE:
             torch_x = torch.tensor(self.data_2d)
             torch_sorted, torch_indices = torch.sort(torch_x, descending=True)
             
-            values_match = compare_values(rm_sorted, torch_sorted)
-            indices_match = compare_values(rm_indices, torch_indices)
+            values_match = compare_values(adnn_sorted, torch_sorted)
+            indices_match = compare_values(adnn_indices, torch_indices)
             
             stats.add_result("sort - 2D降序排序值比较", values_match)
             stats.add_result("sort - 2D降序排序索引比较", indices_match)
@@ -305,8 +305,8 @@ class TestSortFunction(unittest.TestCase):
             expected_sorted = np.sort(self.data_2d, axis=-1)[..., ::-1]
             expected_indices = np.argsort(self.data_2d, axis=-1)[..., ::-1]
             
-            values_match = compare_values(rm_sorted, expected_sorted)
-            indices_match = compare_values(rm_indices, expected_indices)
+            values_match = compare_values(adnn_sorted, expected_sorted)
+            indices_match = compare_values(adnn_indices, expected_indices)
             
             stats.add_result("sort - 2D降序排序值验证", values_match)
             stats.add_result("sort - 2D降序排序索引验证", indices_match)
@@ -322,15 +322,15 @@ class TestSortFunction(unittest.TestCase):
         
         # 沿不同维度测试
         for dim in [0, 1]:
-            rm_x = rm.tensor(self.data_2d, requires_grad=False)
-            rm_sorted, rm_indices = rm.sort(rm_x, dim=dim)
+            adnn_x = adnn.tensor(self.data_2d, requires_grad=False)
+            adnn_sorted, adnn_indices = adnn.sort(adnn_x, dim=dim)
             
             if TORCH_AVAILABLE:
                 torch_x = torch.tensor(self.data_2d)
                 torch_sorted, torch_indices = torch.sort(torch_x, dim=dim)
                 
-                values_match = compare_values(rm_sorted, torch_sorted)
-                indices_match = compare_values(rm_indices, torch_indices)
+                values_match = compare_values(adnn_sorted, torch_sorted)
+                indices_match = compare_values(adnn_indices, torch_indices)
                 
                 stats.add_result(f"sort - 2D张量沿dim={dim}排序值比较", values_match)
                 stats.add_result(f"sort - 2D张量沿dim={dim}排序索引比较", indices_match)
@@ -341,8 +341,8 @@ class TestSortFunction(unittest.TestCase):
                 expected_sorted = np.sort(self.data_2d, axis=dim)
                 expected_indices = np.argsort(self.data_2d, axis=dim)
                 
-                values_match = compare_values(rm_sorted, expected_sorted)
-                indices_match = compare_values(rm_indices, expected_indices)
+                values_match = compare_values(adnn_sorted, expected_sorted)
+                indices_match = compare_values(adnn_indices, expected_indices)
                 
                 stats.add_result(f"sort - 2D张量沿dim={dim}排序值验证", values_match)
                 stats.add_result(f"sort - 2D张量沿dim={dim}排序索引验证", indices_match)
@@ -357,17 +357,17 @@ class TestSortFunction(unittest.TestCase):
         stats.start_function("test_sort_3d_tensor")
         
         # 3D张量排序测试
-        rm_x = rm.tensor(self.data_3d, requires_grad=False)
+        adnn_x = adnn.tensor(self.data_3d, requires_grad=False)
         
         for dim in range(3):
-            rm_sorted, rm_indices = rm.sort(rm_x, dim=dim)
+            adnn_sorted, adnn_indices = adnn.sort(adnn_x, dim=dim)
             
             if TORCH_AVAILABLE:
                 torch_x = torch.tensor(self.data_3d)
                 torch_sorted, torch_indices = torch.sort(torch_x, dim=dim)
                 
-                values_match = compare_values(rm_sorted, torch_sorted)
-                indices_match = compare_values(rm_indices, torch_indices)
+                values_match = compare_values(adnn_sorted, torch_sorted)
+                indices_match = compare_values(adnn_indices, torch_indices)
                 
                 stats.add_result(f"sort - 3D张量沿dim={dim}排序值比较", values_match)
                 stats.add_result(f"sort - 3D张量沿dim={dim}排序索引比较", indices_match)
@@ -378,8 +378,8 @@ class TestSortFunction(unittest.TestCase):
                 expected_sorted = np.sort(self.data_3d, axis=dim)
                 expected_indices = np.argsort(self.data_3d, axis=dim)
                 
-                values_match = compare_values(rm_sorted, expected_sorted)
-                indices_match = compare_values(rm_indices, expected_indices)
+                values_match = compare_values(adnn_sorted, expected_sorted)
+                indices_match = compare_values(adnn_indices, expected_indices)
                 
                 stats.add_result(f"sort - 3D张量沿dim={dim}排序值验证", values_match)
                 stats.add_result(f"sort - 3D张量沿dim={dim}排序索引验证", indices_match)
@@ -393,12 +393,12 @@ class TestSortFunction(unittest.TestCase):
         """sort - 测试带梯度的排序操作"""
         stats.start_function("test_sort_with_grad")
         
-        rm_x = rm.tensor(self.data_1d, requires_grad=True)
-        rm_sorted, rm_indices = rm.sort(rm_x)
+        adnn_x = adnn.tensor(self.data_1d, requires_grad=True)
+        adnn_sorted, adnn_indices = adnn.sort(adnn_x)
         
         # 计算梯度
-        rm_sum = rm_sorted.sum()
-        rm_sum.backward()
+        adnn_sum = adnn_sorted.sum()
+        adnn_sum.backward()
         
         if TORCH_AVAILABLE:
             torch_x = torch.tensor(self.data_1d, requires_grad=True)
@@ -406,10 +406,10 @@ class TestSortFunction(unittest.TestCase):
             torch_sum = torch_sorted.sum()
             torch_sum.backward()
             
-            grad_match = compare_values(rm_x.grad, torch_x.grad)
+            grad_match = compare_values(adnn_x.grad, torch_x.grad)
             
             stats.add_result("sort - 带梯度排序的梯度比较", grad_match)
-            stats.add_result("sort - 带梯度排序后的张量比较", compare_values(rm_sorted, torch_sorted))
+            stats.add_result("sort - 带梯度排序后的张量比较", compare_values(adnn_sorted, torch_sorted))
             
             self.assertTrue(grad_match, "排序操作的梯度与PyTorch不匹配")
         else:
@@ -422,26 +422,26 @@ class TestSortFunction(unittest.TestCase):
         stats.start_function("test_sort_with_out_parameter")
         
         # 测试out参数
-        rm_x = rm.tensor(self.data_1d, requires_grad=False)
-        rm_out_values = rm.zeros_like(rm_x)
-        rm_out_indices = rm.zeros_like(rm_x, dtype='int64')
+        adnn_x = adnn.tensor(self.data_1d, requires_grad=False)
+        adnn_out_values = adnn.zeros_like(adnn_x)
+        adnn_out_indices = adnn.zeros_like(adnn_x, dtype='int64')
         
-        rm_sorted, rm_indices = rm.sort(rm_x, out=(rm_out_values, rm_out_indices))
+        adnn_sorted, adnn_indices = adnn.sort(adnn_x, out=(adnn_out_values, adnn_out_indices))
         
         # 检查返回结果是否与out参数一致
-        self.assertIs(rm_sorted, rm_out_values, "返回的排序值不是out参数的同一个对象")
-        self.assertIs(rm_indices, rm_out_indices, "返回的索引不是out参数的同一个对象")
+        self.assertIs(adnn_sorted, adnn_out_values, "返回的排序值不是out参数的同一个对象")
+        self.assertIs(adnn_indices, adnn_out_indices, "返回的索引不是out参数的同一个对象")
         
         # 验证排序结果
         expected_sorted = np.sort(self.data_1d)
         expected_indices = np.argsort(self.data_1d)
         
-        values_match = compare_values(rm_sorted, expected_sorted)
-        indices_match = compare_values(rm_indices, expected_indices)
+        values_match = compare_values(adnn_sorted, expected_sorted)
+        indices_match = compare_values(adnn_indices, expected_indices)
         
         stats.add_result("sort - out参数排序值正确性验证", values_match)
         stats.add_result("sort - out参数排序索引正确性验证", indices_match)
-        stats.add_result("sort - out参数对象一致性验证", rm_sorted is rm_out_values and rm_indices is rm_out_indices)
+        stats.add_result("sort - out参数对象一致性验证", adnn_sorted is adnn_out_values and adnn_indices is adnn_out_indices)
         
         self.assertTrue(values_match, "使用out参数的排序值不正确")
         self.assertTrue(indices_match, "使用out参数的排序索引不正确")
@@ -452,12 +452,12 @@ class TestSortFunction(unittest.TestCase):
         """sort - 测试out参数和requires_grad的冲突情况"""
         stats.start_function("test_sort_out_requires_grad_conflict")
         
-        rm_x = rm.tensor(self.data_1d, requires_grad=True)
-        rm_out = rm.zeros_like(rm_x)
-        rm_out_indices = rm.zeros_like(rm_x, dtype='int64')
+        adnn_x = adnn.tensor(self.data_1d, requires_grad=True)
+        adnn_out = adnn.zeros_like(adnn_x)
+        adnn_out_indices = adnn.zeros_like(adnn_x, dtype='int64')
         
         with self.assertRaises(RuntimeError, msg="out参数与requires_grad=True同时使用时应抛出RuntimeError"):
-            rm.sort(rm_x, out=(rm_out, rm_out_indices))
+            adnn.sort(adnn_x, out=(adnn_out, adnn_out_indices))
         
         stats.add_result("sort - out参数与requires_grad冲突测试", True)
         
@@ -467,15 +467,15 @@ class TestSortFunction(unittest.TestCase):
         """sort - 测试无效维度参数"""
         stats.start_function("test_sort_invalid_dim")
         
-        rm_x = rm.tensor(self.data_2d, requires_grad=False)
+        adnn_x = adnn.tensor(self.data_2d, requires_grad=False)
         
         # 测试无效的维度
         with self.assertRaises(IndexError, msg="无效维度参数应抛出IndexError异常"):
-            rm.sort(rm_x, dim=10)
+            adnn.sort(adnn_x, dim=10)
         
         # 测试负维度
         with self.assertRaises(IndexError, msg="无效负维度参数应抛出IndexError异常"):
-            rm.sort(rm_x, dim=-10)
+            adnn.sort(adnn_x, dim=-10)
         
         stats.add_result("sort - 无效维度测试", True)
         stats.add_result("sort - 无效负维度测试", True)
@@ -486,17 +486,17 @@ class TestSortFunction(unittest.TestCase):
         """sort - 测试无效的out参数"""
         stats.start_function("test_sort_invalid_out_parameter")
         
-        rm_x = rm.tensor(self.data_2d, requires_grad=False)
+        adnn_x = adnn.tensor(self.data_2d, requires_grad=False)
         
         with self.assertRaises(TypeError, msg="错误类型的out参数应抛出TypeError"):
-            rm.sort(rm_x, out="invalid")
+            adnn.sort(adnn_x, out="invalid")
         
         with self.assertRaises(TypeError, msg="out参数长度不足应抛出TypeError"):
-            rm.sort(rm_x, out=(rm.zeros_like(rm_x), ))
+            adnn.sort(adnn_x, out=(adnn.zeros_like(adnn_x), ))
         
-        invalid_shape_out = rm.zeros((3, 3))
+        invalid_shape_out = adnn.zeros((3, 3))
         with self.assertRaises(RuntimeError, msg="形状不匹配的out参数应抛出RuntimeError"):
-            rm.sort(rm_x, out=(invalid_shape_out, invalid_shape_out))
+            adnn.sort(adnn_x, out=(invalid_shape_out, invalid_shape_out))
         
         stats.add_result("sort - 无效out参数类型测试", True)
         stats.add_result("sort - 无效out参数长度测试", True)
@@ -508,15 +508,15 @@ class TestSortFunction(unittest.TestCase):
         """sort - 测试stable参数（虽然当前实现忽略此参数）"""
         stats.start_function("test_sort_stable_parameter")
         
-        rm_x = rm.tensor(self.data_1d, requires_grad=False)
+        adnn_x = adnn.tensor(self.data_1d, requires_grad=False)
         
         # 测试使用stable=True和stable=False
-        rm_sorted_true, rm_indices_true = rm.sort(rm_x, stable=True)
-        rm_sorted_false, rm_indices_false = rm.sort(rm_x, stable=False)
+        adnn_sorted_true, adnn_indices_true = adnn.sort(adnn_x, stable=True)
+        adnn_sorted_false, adnn_indices_false = adnn.sort(adnn_x, stable=False)
         
         # 验证排序结果是否正确（由于当前实现忽略stable参数，结果应相同）
-        values_same = compare_values(rm_sorted_true, rm_sorted_false)
-        indices_same = compare_values(rm_indices_true, rm_indices_false)
+        values_same = compare_values(adnn_sorted_true, adnn_sorted_false)
+        indices_same = compare_values(adnn_indices_true, adnn_indices_false)
         
         stats.add_result("sort - stable参数设置为True的排序结果", values_same)
         stats.add_result("sort - stable参数设置为False的排序结果", indices_same)
@@ -531,8 +531,8 @@ class TestSortFunction(unittest.TestCase):
         stats.start_function("test_argsort_basic_1d")
         
         # 1D升序测试
-        rm_x = rm.tensor(self.data_1d, requires_grad=False)
-        result = rm.argsort(rm_x)
+        adnn_x = adnn.tensor(self.data_1d, requires_grad=False)
+        result = adnn.argsort(adnn_x)
         
         if TORCH_AVAILABLE:
             torch_x = torch.tensor(self.data_1d)
@@ -554,8 +554,8 @@ class TestSortFunction(unittest.TestCase):
         """argsort - 测试argsort的降序排序功能"""
         stats.start_function("test_argsort_descending")
         
-        rm_x = rm.tensor(self.data_2d, requires_grad=False)
-        result = rm.argsort(rm_x, descending=True)
+        adnn_x = adnn.tensor(self.data_2d, requires_grad=False)
+        result = adnn.argsort(adnn_x, descending=True)
         
         if TORCH_AVAILABLE:
             torch_x = torch.tensor(self.data_2d)
@@ -578,8 +578,8 @@ class TestSortFunction(unittest.TestCase):
         stats.start_function("test_argsort_different_dims")
         
         for dim in [0, 1]:
-            rm_x = rm.tensor(self.data_2d, requires_grad=False)
-            result = rm.argsort(rm_x, dim=dim)
+            adnn_x = adnn.tensor(self.data_2d, requires_grad=False)
+            result = adnn.argsort(adnn_x, dim=dim)
             
             if TORCH_AVAILABLE:
                 torch_x = torch.tensor(self.data_2d)
@@ -601,8 +601,8 @@ class TestSortFunction(unittest.TestCase):
         """argsort - 测试3D张量的argsort功能"""
         stats.start_function("test_argsort_3d_tensor")
         
-        rm_x = rm.tensor(self.data_3d, requires_grad=False)
-        result = rm.argsort(rm_x, dim=1)
+        adnn_x = adnn.tensor(self.data_3d, requires_grad=False)
+        result = adnn.argsort(adnn_x, dim=1)
         
         if TORCH_AVAILABLE:
             torch_x = torch.tensor(self.data_3d)
@@ -624,15 +624,15 @@ class TestSortFunction(unittest.TestCase):
         """argsort - 测试带梯度的argsort"""
         stats.start_function("test_argsort_with_grad")
         
-        rm_x = rm.tensor(self.data_1d, requires_grad=True)
-        result = rm.argsort(rm_x)
+        adnn_x = adnn.tensor(self.data_1d, requires_grad=True)
+        result = adnn.argsort(adnn_x)
         
         # 计算梯度
         # 注意：argsort 的结果是索引，不能直接计算梯度
         # 所以我们需要将索引用于索引原始张量后再计算梯度
-        rm_subset = rm_x[result[:3]]
-        rm_sum = rm_subset.sum()
-        rm_sum.backward()
+        adnn_subset = adnn_x[result[:3]]
+        adnn_sum = adnn_subset.sum()
+        adnn_sum.backward()
         
         if TORCH_AVAILABLE:
             torch_x = torch.tensor(self.data_1d, requires_grad=True)
@@ -641,7 +641,7 @@ class TestSortFunction(unittest.TestCase):
             torch_sum = torch_subset.sum()
             torch_sum.backward()
             
-            grad_match = compare_values(rm_x.grad, torch_x.grad)
+            grad_match = compare_values(adnn_x.grad, torch_x.grad)
             
             stats.add_result("argsort - 梯度与 PyTorch 比较", grad_match)
             stats.add_result("argsort - 带梯度功能验证", True)
@@ -656,10 +656,10 @@ class TestSortFunction(unittest.TestCase):
         """argsort - 测试argsort的out参数"""
         stats.start_function("test_argsort_with_out_parameter")
         
-        rm_x = rm.tensor(self.data_1d, requires_grad=False)
-        out_tensor = rm.zeros_like(rm_x, dtype='int64')
+        adnn_x = adnn.tensor(self.data_1d, requires_grad=False)
+        out_tensor = adnn.zeros_like(adnn_x, dtype='int64')
         
-        result = rm.argsort(rm_x, out=out_tensor)
+        result = adnn.argsort(adnn_x, out=out_tensor)
         
         # 验证结果对象是否是同一个
         self.assertIs(result, out_tensor, "argsort 的 out 参数返回值不是同一对象")
@@ -679,13 +679,13 @@ class TestSortFunction(unittest.TestCase):
         """argsort - 测试无效维度的argsort"""
         stats.start_function("test_argsort_invalid_dim")
         
-        rm_x = rm.tensor(self.data_2d, requires_grad=False)
+        adnn_x = adnn.tensor(self.data_2d, requires_grad=False)
         
         with self.assertRaises(IndexError, msg="无效维度应抛出 IndexError"):
-            rm.argsort(rm_x, dim=10)
+            adnn.argsort(adnn_x, dim=10)
         
         with self.assertRaises(IndexError, msg="无效负维度应抛出 IndexError"):
-            rm.argsort(rm_x, dim=-10)
+            adnn.argsort(adnn_x, dim=-10)
         
         stats.add_result("argsort - 无效正维度测试", True)
         stats.add_result("argsort - 无效负维度测试", True)
@@ -696,9 +696,9 @@ class TestSortFunction(unittest.TestCase):
         """argsort - 测试stable参数（虽然当前实现忽略此参数）"""
         stats.start_function("test_argsort_stable_parameter")
         
-        rm_x = rm.tensor(self.data_1d, requires_grad=False)
-        result_true = rm.argsort(rm_x, stable=True)
-        result_false = rm.argsort(rm_x, stable=False)
+        adnn_x = adnn.tensor(self.data_1d, requires_grad=False)
+        result_true = adnn.argsort(adnn_x, stable=True)
+        result_false = adnn.argsort(adnn_x, stable=False)
         
         # 由于当前实现忽略stable参数，结果应相同
         indices_same = compare_values(result_true, result_false)

@@ -1,15 +1,15 @@
 """
 tests/test_008_autograd.py
 ==========================
-riemann 自动微分接口统一测试（由 test_010 ~ test_014 合并而来）。
+adnn 自动微分接口统一测试（由 test_010 ~ test_014 合并而来）。
 
 用例组（每个 test_xxx 方法 = 一个用例组）:
-    grad        riemann.autograd.grad
-    backward    riemann.autograd.backward
+    grad        adnn.autograd.grad
+    backward    adnn.autograd.backward
     d           Tensor.d（标量张量的高阶 / 混合偏导）
-    derivative  riemann.autograd.functional.derivative
-    jacobian    riemann.autograd.functional.jacobian
-    hessian     riemann.autograd.functional.hessian
+    derivative  adnn.autograd.functional.derivative
+    jacobian    adnn.autograd.functional.jacobian
+    hessian     adnn.autograd.functional.hessian
     jvp         Jacobian-vector product
     vjp         vector-Jacobian product
     hvp         Hessian-vector product
@@ -30,14 +30,14 @@ import os
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..', 'src')))
 
 try:
-    import riemann as rm
-    from riemann import tensor
-    from riemann.autograd.grad import backward as rm_backward, grad as rm_grad
-    from riemann.autograd.functional import (
+    import adnn
+    from adnn import tensor
+    from adnn.autograd.grad import backward as adnn_backward, grad as adnn_grad
+    from adnn.autograd.functional import (
         derivative, jacobian, hessian, jvp, vjp, hvp, vhp,
     )
 except ImportError as e:
-    print(f"无法导入 riemann 模块: {e}")
+    print(f"无法导入 adnn 模块: {e}")
     sys.exit(1)
 
 
@@ -289,7 +289,7 @@ def _dependent_roots(x):
 def _err_grad_none_non_scalar():
     """非标量根使用 None 余切时应报错。"""
     x = _t([1.0, 2.0])
-    rm_grad([x.sum(), x ** 2], x,
+    adnn_grad([x.sum(), x ** 2], x,
             grad_outputs=[_t(1.0, requires_grad=False), None])
 
 
@@ -310,7 +310,7 @@ GRAD_CASES = [
     dict(name='dependent_roots', roots=_dependent_roots,
          inputs=[[1.0, 2.0]], expected=([8.0, 8.0],)),
     # 三角函数参与（验证非多项式算子）
-    dict(name='trig_mixed', func=lambda x, y: x * y + rm.sin(x),
+    dict(name='trig_mixed', func=lambda x, y: x * y + adnn.sin(x),
          inputs=[np.pi, 2.0], expected=(2.0 + np.cos(np.pi), np.pi)),
     # allow_unused：第三个输入不参与计算
     dict(name='allow_unused', func=lambda x, y, z: 2 * x + y ** 2,
@@ -335,12 +335,12 @@ GRAD_CASES = [
     dict(name='third_order', func=lambda x: x ** 4, inputs=[2.0], order=3, expected=(48.0,)),
     # 异常场景
     dict(name='err_input_not_requires_grad', expect_error=True, match='requires grad',
-         action=lambda: rm_grad((_t([1.0, 2.0]) ** 2).sum(),
+         action=lambda: adnn_grad((_t([1.0, 2.0]) ** 2).sum(),
                                 [_t([1.0, 2.0], requires_grad=False)])),
     dict(name='err_output_not_scalar', expect_error=True, match='Only a scalar',
-         action=lambda: rm_grad(_t([1.0, 2.0]), [_t([1.0, 2.0])])),
+         action=lambda: adnn_grad(_t([1.0, 2.0]), [_t([1.0, 2.0])])),
     dict(name='err_grad_outputs_shape', expect_error=True, match='shape of grad_outputs',
-         action=lambda: rm_grad(_t([1.0, 2.0]) ** 2, [_t([1.0, 2.0])],
+         action=lambda: adnn_grad(_t([1.0, 2.0]) ** 2, [_t([1.0, 2.0])],
                                 grad_outputs=_t([1.0]))),
 ]
 
@@ -358,14 +358,14 @@ def _backward_single_root():
 
 def _backward_multi_root():
     x = _t([1.0, 2.0])
-    rm_backward([x.sum(), (x ** 2).sum()])
+    adnn_backward([x.sum(), (x ** 2).sum()])
     _assert_tree(x.grad, [3.0, 5.0], 'backward.multi_root')
 
 
 def _backward_duplicate_root():
     x = _t([1.0, 2.0])
     y = x.sum()
-    rm_backward([y, y])
+    adnn_backward([y, y])
     _assert_tree(x.grad, [2.0, 2.0], 'backward.duplicate_root')
 
 
@@ -373,21 +373,21 @@ def _backward_dependent_roots():
     x = _t([1.0, 2.0])
     a = (2 * x).sum()
     b = 3 * a
-    rm_backward([a, b])
+    adnn_backward([a, b])
     _assert_tree(x.grad, [8.0, 8.0], 'backward.dependent_roots')
 
 
 def _backward_multi_root_same_leaf():
     """两个根各自连到同一个叶子张量，梯度应累加到该叶子。"""
     x = _t([1.0, 2.0])
-    rm_backward([(2 * x).sum(), (3 * x).sum()])
+    adnn_backward([(2 * x).sum(), (3 * x).sum()])
     _assert_tree(x.grad, [5.0, 5.0], 'backward.multi_root_same_leaf')
 
 
 def _backward_none_mixed_scalar():
     """序列中的 None 只省略标量根的余切，非标量根显式给出余切。"""
     x = _t([1.0, 2.0])
-    rm_backward([x.sum(), x ** 2],
+    adnn_backward([x.sum(), x ** 2],
                 grad_tensors=[None, _t([1.0, 1.0], requires_grad=False)])
     _assert_tree(x.grad, [3.0, 5.0], 'backward.none_mixed_scalar')
 
@@ -395,14 +395,14 @@ def _backward_none_mixed_scalar():
 def _backward_none_all_scalar():
     """多个标量根的余切可以全部省略。"""
     x = _t([1.0, 2.0])
-    rm_backward([x.sum(), (2 * x).sum()], grad_tensors=[None, None])
+    adnn_backward([x.sum(), (2 * x).sum()], grad_tensors=[None, None])
     _assert_tree(x.grad, [3.0, 3.0], 'backward.none_all_scalar')
 
 
 def _err_backward_none_non_scalar():
     """非标量根使用 None 余切时应报错。"""
     x = _t([1.0, 2.0])
-    rm_backward([x.sum(), x ** 2],
+    adnn_backward([x.sum(), x ** 2],
                 grad_tensors=[_t(1.0, requires_grad=False), None])
 
 
@@ -511,7 +511,7 @@ JACOBIAN_CASES = [
     dict(name='multi_input_scalar', func=lambda x, y: x * y + y ** 2,
          inputs=[2.0, 3.0], expected=(np.array(3.0), np.array(8.0))),
     # 单输入多输出
-    dict(name='single_input_multi_output', func=lambda x: (x ** 2, rm.sin(x)),
+    dict(name='single_input_multi_output', func=lambda x: (x ** 2, adnn.sin(x)),
          inputs=[[1.0, 2.0]],
          expected=(np.diag([2.0, 4.0]), np.diag([np.cos(1.0), np.cos(2.0)]))),
     # 多输入多输出（外层按输出、内层按输入）
@@ -758,7 +758,7 @@ HVP_CASES = [
          expected=(np.array(31.0), (np.array(2.0), np.array(18.0)))),
     # 非平凡计算图：sin + sum + 内积
     dict(name='nonlinear_graph',
-         func=lambda x, y: rm.sin(x).sum() + (x * y).sum(),
+         func=lambda x, y: adnn.sin(x).sum() + (x * y).sum(),
          inputs=[[0.5, 1.0], [1.0, 2.0]], v=([1.0, 1.0], [1.0, 1.0]),
          expected=(np.array(_HVP_OUT3),
                    (1.0 - _HVP_X3, np.ones(2)))),
@@ -826,11 +826,11 @@ def _grad_case(case):
             y = case['func'](*ts)
         targets = ts[0] if len(ts) == 1 else ts
         if order == 1:
-            result = rm_grad(y, targets, **kwargs)
+            result = adnn_grad(y, targets, **kwargs)
         else:
-            g = rm_grad(y, targets, create_graph=True, **kwargs)[0]
+            g = adnn_grad(y, targets, create_graph=True, **kwargs)[0]
             for k in range(order - 1):
-                g = rm_grad(g, ts[0], create_graph=(k < order - 2))[0]
+                g = adnn_grad(g, ts[0], create_graph=(k < order - 2))[0]
             result = (g,)
         _assert_tree(result, case['expected'], case['name'])
 

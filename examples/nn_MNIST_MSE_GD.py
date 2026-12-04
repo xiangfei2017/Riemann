@@ -1,7 +1,7 @@
 """
 使用均方误差损失和梯度下降优化器在MNIST数据集上进行手写数字识别
 
-本示例展示了如何使用Riemann深度学习框架构建一个简单的神经网络分类器，
+本示例展示了如何使用adnn深度学习框架构建一个简单的神经网络分类器，
 用于MNIST手写数字识别任务。该示例使用均方误差损失函数和标准梯度下降(GD)优化器。
 
 主要功能：
@@ -27,14 +27,14 @@
 import sys,os,time
 from tqdm import tqdm
 
-# 添加项目根目录到Python路径，确保可以导入riemann模块
+# 添加项目根目录到Python路径，确保可以导入adnn模块
 project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), '..','src'))
 sys.path.append(project_root)
 
-# 导入riemann包中的模块
-import riemann.nn as nn
-import riemann.optim as opt
-from riemann.vision.datasets import *
+# 导入adnn包中的模块
+import adnn.nn as nn
+import adnn.optim as opt
+from adnn.vision.datasets import *
 
 class Classifier(nn.Module):
     """

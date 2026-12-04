@@ -17,12 +17,12 @@ sys.path.insert(0, os.path.abspath('../../src'))
 
 # -- Project information -----------------------------------------------------
 
-project = 'Riemann'
+project = 'adnn'
 copyright = '2025, Fei Xiang'
 author = 'Fei Xiang'
 
 # The full version, including alpha/beta/rc tags
-release = '0.7.10'
+release = '0.7.15'
 
 # -- General configuration ---------------------------------------------------
 

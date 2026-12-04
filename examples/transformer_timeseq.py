@@ -1,10 +1,10 @@
 # This example demonstrates how to use a Transformer model for time series prediction
 # Including data preparation, model construction, training and prediction
 
-import riemann as rm
-import riemann.nn as nn
-from riemann.optim import Adam
-from riemann.utils.data import Dataset, DataLoader
+import adnn
+import adnn.nn as nn
+from adnn.optim import Adam
+from adnn.utils.data import Dataset, DataLoader
 import numpy as np
 
 # Generate time series data
@@ -36,9 +36,9 @@ class TimeSeriesDataset(Dataset):
         self.inputs, self.targets = generate_time_series_data(
             num_samples, seq_length, pred_length
         )
-        # Convert to Riemann tensors
-        self.inputs = rm.tensor(self.inputs, dtype=rm.float32)
-        self.targets = rm.tensor(self.targets, dtype=rm.float32)
+        # Convert to adnn tensors
+        self.inputs = adnn.tensor(self.inputs, dtype=adnn.float32)
+        self.targets = adnn.tensor(self.targets, dtype=adnn.float32)
         
     def __len__(self):
         return len(self.inputs)
@@ -72,7 +72,7 @@ class TransformerTimeSeriesModel(nn.Module):
         
         # Positional encoding parameter (learnable positional encoding)
         self.max_seq_len = 1000  # Increased maximum sequence length
-        self.pos_encoding = nn.Parameter(rm.randn(self.max_seq_len, d_model) * 0.01)
+        self.pos_encoding = nn.Parameter(adnn.randn(self.max_seq_len, d_model) * 0.01)
         
         # Transformer encoder
         encoder_layer = nn.TransformerEncoderLayer(
@@ -170,7 +170,7 @@ for epoch in range(num_epochs):
 
 # Prediction example
 model.eval()
-with rm.no_grad():
+with adnn.no_grad():
     # Get a test sample
     test_input, test_target = train_dataset[0]
     test_input = test_input.unsqueeze(0).unsqueeze(-1)  # [1, seq_len, 1]
@@ -184,7 +184,7 @@ with rm.no_grad():
     
     # Calculate prediction error
     test_target = test_target.unsqueeze(-1)
-    error = rm.mean((prediction - test_target) ** 2).item()
+    error = adnn.mean((prediction - test_target) ** 2).item()
     print(f"Prediction MSE: {error:.6f}")
     
     # Print target and prediction values

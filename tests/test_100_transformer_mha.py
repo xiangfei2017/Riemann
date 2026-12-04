@@ -6,12 +6,12 @@ import sys, os
 # 添加项目根目录到sys.path
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..', 'src')))
 
-# 导入riemann模块
+# 导入adnn模块
 try:
-    import riemann as rm
-    import riemann.nn as rm_nn
+    import adnn
+    import adnn.nn as adnn_nn
 except ImportError:
-    print("无法导入riemann模块，请确保项目路径设置正确")
+    print("无法导入adnn模块，请确保项目路径设置正确")
     sys.exit(1)
 
 # 尝试导入PyTorch进行比较
@@ -20,7 +20,7 @@ try:
     import torch.nn as torch_nn
     TORCH_AVAILABLE = True
 except ImportError:
-    print("警告: 无法导入PyTorch，将只测试riemann的MultiheadAttention")
+    print("警告: 无法导入PyTorch，将只测试adnn的MultiheadAttention")
     TORCH_AVAILABLE = False
 
 # 定义颜色类用于美化输出
@@ -163,78 +163,78 @@ stats = StatisticsCollector()
 IS_RUNNING_AS_SCRIPT = False
 
 # 比较值的函数
-def compare_values(rm_result, torch_result, atol=1e-4, rtol=1e-4):
-    """比较Riemann和PyTorch的值是否接近，同时检查形状是否一致"""
+def compare_values(adnn_result, torch_result, atol=1e-4, rtol=1e-4):
+    """比较adnn和PyTorch的值是否接近，同时检查形状是否一致"""
     if not TORCH_AVAILABLE:
-        return rm_result is not None
+        return adnn_result is not None
     
-    if rm_result is None and torch_result is None:
+    if adnn_result is None and torch_result is None:
         return True
-    if rm_result is None or torch_result is None:
+    if adnn_result is None or torch_result is None:
         return False
     
-    if isinstance(rm_result, (list, tuple)) and isinstance(torch_result, (list, tuple)):
-        if len(rm_result) != len(torch_result):
+    if isinstance(adnn_result, (list, tuple)) and isinstance(torch_result, (list, tuple)):
+        if len(adnn_result) != len(torch_result):
             return False
         
         all_passed = True
-        for r, t in zip(rm_result, torch_result):
+        for r, t in zip(adnn_result, torch_result):
             if not compare_values(r, t, atol, rtol):
                 all_passed = False
                 break
         
         return all_passed
     
-    if rm_result.shape != torch_result.shape:
+    if adnn_result.shape != torch_result.shape:
         return False
     
     # 处理需要梯度的张量
-    rm_data = rm_result.detach().cpu().numpy()
+    adnn_data = adnn_result.detach().cpu().numpy()
     
     torch_data = torch_result.detach().cpu().numpy()
     
     try:
-        np.testing.assert_allclose(rm_data, torch_data, rtol=rtol, atol=atol)
+        np.testing.assert_allclose(adnn_data, torch_data, rtol=rtol, atol=atol)
         return True
     except AssertionError:
         return False
 
-def sync_parameters(rm_attn, torch_attn, embed_dim, kdim=None):
-    """同步Riemann和PyTorch的参数"""
-    if rm_attn._qkv_same_embed_dim:
-        rm_attn.in_proj_weight.detach().copy_(torch_attn.in_proj_weight.detach().numpy())
+def sync_parameters(adnn_attn, torch_attn, embed_dim, kdim=None):
+    """同步adnn和PyTorch的参数"""
+    if adnn_attn._qkv_same_embed_dim:
+        adnn_attn.in_proj_weight.detach().copy_(torch_attn.in_proj_weight.detach().numpy())
         if torch_attn.in_proj_bias is not None:
-            rm_attn.in_proj_bias.detach().copy_(torch_attn.in_proj_bias.detach().numpy())
+            adnn_attn.in_proj_bias.detach().copy_(torch_attn.in_proj_bias.detach().numpy())
     else:
-        rm_attn.q_proj_weight.detach().copy_(torch_attn.q_proj_weight.detach().numpy())
-        rm_attn.k_proj_weight.detach().copy_(torch_attn.k_proj_weight.detach().numpy())
-        rm_attn.v_proj_weight.detach().copy_(torch_attn.v_proj_weight.detach().numpy())
+        adnn_attn.q_proj_weight.detach().copy_(torch_attn.q_proj_weight.detach().numpy())
+        adnn_attn.k_proj_weight.detach().copy_(torch_attn.k_proj_weight.detach().numpy())
+        adnn_attn.v_proj_weight.detach().copy_(torch_attn.v_proj_weight.detach().numpy())
         if torch_attn.in_proj_bias is not None:
             torch_bias = torch_attn.in_proj_bias.detach().numpy()
-            rm_attn.q_proj_bias.detach().copy_(torch_bias[:embed_dim])
-            rm_attn.k_proj_bias.detach().copy_(torch_bias[embed_dim:embed_dim+embed_dim])
-            rm_attn.v_proj_bias.detach().copy_(torch_bias[embed_dim+embed_dim:])
+            adnn_attn.q_proj_bias.detach().copy_(torch_bias[:embed_dim])
+            adnn_attn.k_proj_bias.detach().copy_(torch_bias[embed_dim:embed_dim+embed_dim])
+            adnn_attn.v_proj_bias.detach().copy_(torch_bias[embed_dim+embed_dim:])
     
-    rm_attn.out_proj.weight.detach().copy_(torch_attn.out_proj.weight.detach().numpy())
+    adnn_attn.out_proj.weight.detach().copy_(torch_attn.out_proj.weight.detach().numpy())
     if torch_attn.out_proj.bias is not None:
-        rm_attn.out_proj.bias.detach().copy_(torch_attn.out_proj.bias.detach().numpy())
+        adnn_attn.out_proj.bias.detach().copy_(torch_attn.out_proj.bias.detach().numpy())
     
     if hasattr(torch_attn, 'bias_k') and torch_attn.bias_k is not None:
-        rm_attn.bias_k.detach().copy_(torch_attn.bias_k.detach().numpy())
-        rm_attn.bias_v.detach().copy_(torch_attn.bias_v.detach().numpy())
+        adnn_attn.bias_k.detach().copy_(torch_attn.bias_k.detach().numpy())
+        adnn_attn.bias_v.detach().copy_(torch_attn.bias_v.detach().numpy())
 
 
-def check_forward_backward(rm_tensors, torch_tensors, rm_attn, torch_attn, rm_output, torch_output,
+def check_forward_backward(adnn_tensors, torch_tensors, adnn_attn, torch_attn, adnn_output, torch_output,
                           test_name, check_params=True):
     """
     测试前向和反向传播的一致性
     
     Args:
-        rm_tensors: Riemann输入张量列表 [rm_q, rm_k, rm_v]
+        adnn_tensors: adnn输入张量列表 [adnn_q, adnn_k, adnn_v]
         torch_tensors: PyTorch输入张量列表 [torch_q, torch_k, torch_v]
-        rm_attn: Riemann MultiheadAttention模块
+        adnn_attn: adnn MultiheadAttention模块
         torch_attn: PyTorch MultiheadAttention模块
-        rm_output: Riemann前向输出
+        adnn_output: adnn前向输出
         torch_output: PyTorch前向输出
         test_name: 测试名称
         check_params: 是否检查参数梯度
@@ -242,49 +242,49 @@ def check_forward_backward(rm_tensors, torch_tensors, rm_attn, torch_attn, rm_ou
     Returns:
         tuple: (forward_passed, backward_passed, input_grad_passed, param_grad_passed)
     """
-    rm_q, rm_k, rm_v = rm_tensors
+    adnn_q, adnn_k, adnn_v = adnn_tensors
     torch_q, torch_k, torch_v = torch_tensors
     
     # 测试前向输出
-    forward_passed = compare_values(rm_output, torch_output)
+    forward_passed = compare_values(adnn_output, torch_output)
     
     if not forward_passed:
         return False, False, False, False
     
     # 反向传播测试
-    rm_loss = rm_output.sum()
+    adnn_loss = adnn_output.sum()
     torch_loss = torch_output.sum()
     
-    rm_loss.backward()
+    adnn_loss.backward()
     torch_loss.backward()
     
     # 测试输入梯度
     input_grad_passed = True
-    if rm_q.grad is not None and torch_q.grad is not None:
-        input_grad_passed = input_grad_passed and compare_values(rm_q.grad, torch_q.grad)
-    if rm_k.grad is not None and torch_k.grad is not None:
-        input_grad_passed = input_grad_passed and compare_values(rm_k.grad, torch_k.grad)
-    if rm_v.grad is not None and torch_v.grad is not None:
-        input_grad_passed = input_grad_passed and compare_values(rm_v.grad, torch_v.grad)
+    if adnn_q.grad is not None and torch_q.grad is not None:
+        input_grad_passed = input_grad_passed and compare_values(adnn_q.grad, torch_q.grad)
+    if adnn_k.grad is not None and torch_k.grad is not None:
+        input_grad_passed = input_grad_passed and compare_values(adnn_k.grad, torch_k.grad)
+    if adnn_v.grad is not None and torch_v.grad is not None:
+        input_grad_passed = input_grad_passed and compare_values(adnn_v.grad, torch_v.grad)
     
     # 测试参数梯度
     param_grad_passed = True
     if check_params:
-        if rm_attn._qkv_same_embed_dim:
-            if rm_attn.in_proj_weight.grad is not None:
+        if adnn_attn._qkv_same_embed_dim:
+            if adnn_attn.in_proj_weight.grad is not None:
                 param_grad_passed = param_grad_passed and compare_values(
-                    rm_attn.in_proj_weight.grad, torch_attn.in_proj_weight.grad)
+                    adnn_attn.in_proj_weight.grad, torch_attn.in_proj_weight.grad)
         else:
-            if rm_attn.q_proj_weight.grad is not None:
+            if adnn_attn.q_proj_weight.grad is not None:
                 param_grad_passed = param_grad_passed and compare_values(
-                    rm_attn.q_proj_weight.grad, torch_attn.q_proj_weight.grad)
+                    adnn_attn.q_proj_weight.grad, torch_attn.q_proj_weight.grad)
                 param_grad_passed = param_grad_passed and compare_values(
-                    rm_attn.k_proj_weight.grad, torch_attn.k_proj_weight.grad)
+                    adnn_attn.k_proj_weight.grad, torch_attn.k_proj_weight.grad)
                 param_grad_passed = param_grad_passed and compare_values(
-                    rm_attn.v_proj_weight.grad, torch_attn.v_proj_weight.grad)
-        if rm_attn.out_proj.weight.grad is not None:
+                    adnn_attn.v_proj_weight.grad, torch_attn.v_proj_weight.grad)
+        if adnn_attn.out_proj.weight.grad is not None:
             param_grad_passed = param_grad_passed and compare_values(
-                rm_attn.out_proj.weight.grad, torch_attn.out_proj.weight.grad)
+                adnn_attn.out_proj.weight.grad, torch_attn.out_proj.weight.grad)
     
     backward_passed = input_grad_passed and param_grad_passed
     
@@ -349,9 +349,9 @@ class TestTransformerMHA(unittest.TestCase):
                 # q/k/v 是同一对象
                 numpy_x = np.random.randn(*input_shape_q).astype(np.float32)
                 
-                # Riemann 张量
-                rm_x = rm.tensor(numpy_x, requires_grad=True)
-                rm_q = rm_k = rm_v = rm_x
+                # adnn 张量
+                adnn_x = adnn.tensor(numpy_x, requires_grad=True)
+                adnn_q = adnn_k = adnn_v = adnn_x
                 
                 # PyTorch 张量
                 torch_x = torch.tensor(numpy_x, requires_grad=True)
@@ -361,10 +361,10 @@ class TestTransformerMHA(unittest.TestCase):
                 numpy_k = np.random.randn(*input_shape_kv).astype(np.float32)
                 numpy_v = np.random.randn(*input_shape_kv).astype(np.float32)
                 
-                # Riemann 张量
-                rm_q = rm.tensor(numpy_q, requires_grad=True)
-                rm_k = rm.tensor(numpy_k, requires_grad=True)
-                rm_v = rm.tensor(numpy_v, requires_grad=True)
+                # adnn 张量
+                adnn_q = adnn.tensor(numpy_q, requires_grad=True)
+                adnn_k = adnn.tensor(numpy_k, requires_grad=True)
+                adnn_v = adnn.tensor(numpy_v, requires_grad=True)
                 
                 # PyTorch 张量
                 torch_q = torch.tensor(numpy_q, requires_grad=True)
@@ -372,25 +372,25 @@ class TestTransformerMHA(unittest.TestCase):
                 torch_v = torch.tensor(numpy_v, requires_grad=True)
             
             # 创建掩码
-            rm_key_padding_mask = None
+            adnn_key_padding_mask = None
             torch_key_padding_mask = None
             if use_key_padding_mask:
                 mask_shape = (batch_size, seq_len)
                 # 使用float类型与attn_mask保持一致，避免PyTorch警告
                 mask_data = np.random.choice([0.0, float('-inf')], size=mask_shape, p=[0.8, 0.2]).astype(np.float32)
-                rm_key_padding_mask = rm.tensor(mask_data)
+                adnn_key_padding_mask = adnn.tensor(mask_data)
                 torch_key_padding_mask = torch.tensor(mask_data)
             
-            rm_attn_mask = None
+            adnn_attn_mask = None
             torch_attn_mask = None
             if use_attn_mask_2d:
                 mask_shape = (seq_len, seq_len)
                 mask_data = np.random.choice([0.0, -1e4], size=mask_shape, p=[0.8, 0.2]).astype(np.float32)
-                rm_attn_mask = rm.tensor(mask_data)
+                adnn_attn_mask = adnn.tensor(mask_data)
                 torch_attn_mask = torch.tensor(mask_data)
             
             # 创建注意力模块
-            rm_attn = rm_nn.MultiheadAttention(
+            adnn_attn = adnn_nn.MultiheadAttention(
                 embed_dim=embed_dim,
                 num_heads=num_heads,
                 dropout=dropout,
@@ -415,7 +415,7 @@ class TestTransformerMHA(unittest.TestCase):
             )
             
             # 同步参数
-            sync_parameters(rm_attn, torch_attn, embed_dim, kdim)
+            sync_parameters(adnn_attn, torch_attn, embed_dim, kdim)
             
             # PyTorch 要求 is_causal 时需要同时提供 attn_mask
             if is_causal:
@@ -427,19 +427,19 @@ class TestTransformerMHA(unittest.TestCase):
                     # 叠加到现有的 attn_mask
                     np_causal_mask = np_causal_mask + torch_attn_mask.numpy()
                 torch_attn_mask = torch.tensor(np_causal_mask)
-                rm_attn_mask_actual = rm.tensor(np_causal_mask)
+                adnn_attn_mask_actual = adnn.tensor(np_causal_mask)
                 # 两者都使用显式掩码，不使用 is_causal
                 is_causal_actual = False
             else:
-                rm_attn_mask_actual = rm_attn_mask
+                adnn_attn_mask_actual = adnn_attn_mask
                 is_causal_actual = False
             
             # 前向传播
-            rm_output, rm_attn_weights = rm_attn(
-                rm_q, rm_k, rm_v,
-                key_padding_mask=rm_key_padding_mask,
+            adnn_output, adnn_attn_weights = adnn_attn(
+                adnn_q, adnn_k, adnn_v,
+                key_padding_mask=adnn_key_padding_mask,
                 need_weights=need_weights,
-                attn_mask=rm_attn_mask_actual,
+                attn_mask=adnn_attn_mask_actual,
                 average_attn_weights=average_attn_weights,
                 is_causal=is_causal_actual
             )
@@ -454,32 +454,32 @@ class TestTransformerMHA(unittest.TestCase):
             )
             
             # 比较前向输出
-            passed_output = compare_values(rm_output, torch_output)
+            passed_output = compare_values(adnn_output, torch_output)
             passed_weights = True
             if need_weights:
-                passed_weights = compare_values(rm_attn_weights, torch_attn_weights)
+                passed_weights = compare_values(adnn_attn_weights, torch_attn_weights)
             
             # 反向传播
-            rm_loss = rm_output.sum()
-            rm_loss.backward()
+            adnn_loss = adnn_output.sum()
+            adnn_loss.backward()
             
             torch_loss = torch_output.sum()
             torch_loss.backward()
             
             # 比较梯度
-            passed_q_grad = compare_values(rm_q.grad, torch_q.grad)
-            passed_k_grad = compare_values(rm_k.grad, torch_k.grad)
-            passed_v_grad = compare_values(rm_v.grad, torch_v.grad)
+            passed_q_grad = compare_values(adnn_q.grad, torch_q.grad)
+            passed_k_grad = compare_values(adnn_k.grad, torch_k.grad)
+            passed_v_grad = compare_values(adnn_v.grad, torch_v.grad)
             
             # 比较参数梯度
             passed_param_grad = True
-            if rm_attn._qkv_same_embed_dim:
-                passed_param_grad = passed_param_grad and compare_values(rm_attn.in_proj_weight.grad, torch_attn.in_proj_weight.grad)
+            if adnn_attn._qkv_same_embed_dim:
+                passed_param_grad = passed_param_grad and compare_values(adnn_attn.in_proj_weight.grad, torch_attn.in_proj_weight.grad)
             else:
-                passed_param_grad = passed_param_grad and compare_values(rm_attn.q_proj_weight.grad, torch_attn.q_proj_weight.grad)
-                passed_param_grad = passed_param_grad and compare_values(rm_attn.k_proj_weight.grad, torch_attn.k_proj_weight.grad)
-                passed_param_grad = passed_param_grad and compare_values(rm_attn.v_proj_weight.grad, torch_attn.v_proj_weight.grad)
-            passed_param_grad = passed_param_grad and compare_values(rm_attn.out_proj.weight.grad, torch_attn.out_proj.weight.grad)
+                passed_param_grad = passed_param_grad and compare_values(adnn_attn.q_proj_weight.grad, torch_attn.q_proj_weight.grad)
+                passed_param_grad = passed_param_grad and compare_values(adnn_attn.k_proj_weight.grad, torch_attn.k_proj_weight.grad)
+                passed_param_grad = passed_param_grad and compare_values(adnn_attn.v_proj_weight.grad, torch_attn.v_proj_weight.grad)
+            passed_param_grad = passed_param_grad and compare_values(adnn_attn.out_proj.weight.grad, torch_attn.out_proj.weight.grad)
             
             passed = passed_output and passed_weights and passed_q_grad and passed_k_grad and passed_v_grad and passed_param_grad
             
@@ -496,9 +496,9 @@ class TestTransformerMHA(unittest.TestCase):
                 status_color = Colors.OKGREEN if passed else Colors.FAIL
                 print(f"测试用例: {case_name} - {status_color}{status}{Colors.ENDC} ({time_taken:.4f}秒)")
                 if passed_output:
-                    rm_out_np = rm_output.detach().cpu().numpy() if rm_output.requires_grad else rm_output.numpy()
+                    adnn_out_np = adnn_output.detach().cpu().numpy() if adnn_output.requires_grad else adnn_output.numpy()
                     torch_out_np = torch_output.detach().numpy() if torch_output.requires_grad else torch_output.numpy()
-                    print(f"  输出最大差异: {np.max(np.abs(rm_out_np - torch_out_np)):.2e}")
+                    print(f"  输出最大差异: {np.max(np.abs(adnn_out_np - torch_out_np)):.2e}")
             
             # 断言确保测试通过
             self.assertTrue(passed_output, f"输出不一致: {case_name}")
@@ -586,11 +586,11 @@ class TestTransformerMHA(unittest.TestCase):
         numpy_k = np.random.randn(src_len, batch_size, embed_dim).astype(np.float32)
         numpy_v = np.random.randn(src_len, batch_size, embed_dim).astype(np.float32)
         
-        rm_q = rm.tensor(numpy_q, requires_grad=True)
-        rm_k = rm.tensor(numpy_k, requires_grad=True)
-        rm_v = rm.tensor(numpy_v, requires_grad=True)
+        adnn_q = adnn.tensor(numpy_q, requires_grad=True)
+        adnn_k = adnn.tensor(numpy_k, requires_grad=True)
+        adnn_v = adnn.tensor(numpy_v, requires_grad=True)
         
-        rm_attn = rm_nn.MultiheadAttention(embed_dim=embed_dim, num_heads=num_heads)
+        adnn_attn = adnn_nn.MultiheadAttention(embed_dim=embed_dim, num_heads=num_heads)
         
         if TORCH_AVAILABLE:
             torch.manual_seed(42)
@@ -601,21 +601,21 @@ class TestTransformerMHA(unittest.TestCase):
             torch_attn = torch_nn.MultiheadAttention(embed_dim=embed_dim, num_heads=num_heads)
             
             # 同步参数
-            sync_parameters(rm_attn, torch_attn, embed_dim)
+            sync_parameters(adnn_attn, torch_attn, embed_dim)
             
-            rm_output, _ = rm_attn(rm_q, rm_k, rm_v)
+            adnn_output, _ = adnn_attn(adnn_q, adnn_k, adnn_v)
             torch_output, _ = torch_attn(torch_q, torch_k, torch_v)
             
             # 验证输出形状
-            self.assertEqual(rm_output.shape, (tgt_len, batch_size, embed_dim))
-            passed = compare_values(rm_output, torch_output)
+            self.assertEqual(adnn_output.shape, (tgt_len, batch_size, embed_dim))
+            passed = compare_values(adnn_output, torch_output)
             self.assertTrue(passed)
             if IS_RUNNING_AS_SCRIPT:
                 stats.add_result("不同seq_len对比", passed)
         else:
-            rm_output, _ = rm_attn(rm_q, rm_k, rm_v)
+            adnn_output, _ = adnn_attn(adnn_q, adnn_k, adnn_v)
             # 验证输出形状
-            self.assertEqual(rm_output.shape, (tgt_len, batch_size, embed_dim))
+            self.assertEqual(adnn_output.shape, (tgt_len, batch_size, embed_dim))
             if IS_RUNNING_AS_SCRIPT:
                 stats.add_result("不同seq_len形状", True)
     
@@ -632,7 +632,7 @@ class TestTransformerMHA(unittest.TestCase):
         # 3D mask: (batch_size * num_heads, tgt_len, src_len)
         mask_shape = (batch_size * num_heads, seq_len, seq_len)
         mask_data = np.random.choice([0.0, -1e4], size=mask_shape, p=[0.8, 0.2]).astype(np.float32)
-        rm_attn_mask = rm.tensor(mask_data)
+        adnn_attn_mask = adnn.tensor(mask_data)
         
         if TORCH_AVAILABLE:
             torch.manual_seed(42)
@@ -641,21 +641,21 @@ class TestTransformerMHA(unittest.TestCase):
             torch_v = torch.tensor(numpy_v, requires_grad=True)
             torch_attn = torch_nn.MultiheadAttention(embed_dim=embed_dim, num_heads=num_heads)
             
-            rm_q = rm.tensor(numpy_q, requires_grad=True)
-            rm_k = rm.tensor(numpy_k, requires_grad=True)
-            rm_v = rm.tensor(numpy_v, requires_grad=True)
-            rm_attn = rm_nn.MultiheadAttention(embed_dim=embed_dim, num_heads=num_heads)
-            sync_parameters(rm_attn, torch_attn, embed_dim)
+            adnn_q = adnn.tensor(numpy_q, requires_grad=True)
+            adnn_k = adnn.tensor(numpy_k, requires_grad=True)
+            adnn_v = adnn.tensor(numpy_v, requires_grad=True)
+            adnn_attn = adnn_nn.MultiheadAttention(embed_dim=embed_dim, num_heads=num_heads)
+            sync_parameters(adnn_attn, torch_attn, embed_dim)
             
-            rm_output, _ = rm_attn(rm_q, rm_k, rm_v, attn_mask=rm_attn_mask)
+            adnn_output, _ = adnn_attn(adnn_q, adnn_k, adnn_v, attn_mask=adnn_attn_mask)
             
             torch_attn_mask = torch.tensor(mask_data)
             torch_output, _ = torch_attn(torch_q, torch_k, torch_v, attn_mask=torch_attn_mask)
             
             # 测试前向和反向
             f_passed, b_passed, ig_passed, pg_passed = check_forward_backward(
-                [rm_q, rm_k, rm_v], [torch_q, torch_k, torch_v],
-                rm_attn, torch_attn, rm_output, torch_output, "3D attn_mask"
+                [adnn_q, adnn_k, adnn_v], [torch_q, torch_k, torch_v],
+                adnn_attn, torch_attn, adnn_output, torch_output, "3D attn_mask"
             )
             
             self.assertTrue(f_passed, "前向传播不一致")
@@ -666,14 +666,14 @@ class TestTransformerMHA(unittest.TestCase):
                 stats.add_result("3D attn_mask输入梯度", ig_passed)
                 stats.add_result("3D attn_mask参数梯度", pg_passed)
         else:
-            rm_q = rm.tensor(numpy_q, requires_grad=True)
-            rm_k = rm.tensor(numpy_k, requires_grad=True)
-            rm_v = rm.tensor(numpy_v, requires_grad=True)
-            rm_attn = rm_nn.MultiheadAttention(embed_dim=embed_dim, num_heads=num_heads)
-            rm_output, _ = rm_attn(rm_q, rm_k, rm_v, attn_mask=rm_attn_mask)
+            adnn_q = adnn.tensor(numpy_q, requires_grad=True)
+            adnn_k = adnn.tensor(numpy_k, requires_grad=True)
+            adnn_v = adnn.tensor(numpy_v, requires_grad=True)
+            adnn_attn = adnn_nn.MultiheadAttention(embed_dim=embed_dim, num_heads=num_heads)
+            adnn_output, _ = adnn_attn(adnn_q, adnn_k, adnn_v, attn_mask=adnn_attn_mask)
             
-            self.assertIsNotNone(rm_output)
-            self.assertEqual(rm_output.shape, (seq_len, batch_size, embed_dim))
+            self.assertIsNotNone(adnn_output)
+            self.assertEqual(adnn_output.shape, (seq_len, batch_size, embed_dim))
             if IS_RUNNING_AS_SCRIPT:
                 stats.add_result("3D attn_mask形状", True)
     
@@ -701,16 +701,16 @@ class TestTransformerMHA(unittest.TestCase):
         np.random.seed(42)
         numpy_x = np.random.randn(seq_len, batch_size, embed_dim).astype(np.float32)
         
-        rm_x = rm.tensor(numpy_x, requires_grad=True)
+        adnn_x = adnn.tensor(numpy_x, requires_grad=True)
         
-        rm_attn = rm_nn.MultiheadAttention(embed_dim=embed_dim, num_heads=num_heads)
-        rm_output, rm_weights = rm_attn(rm_x, rm_x, rm_x, is_causal=True, need_weights=True, average_attn_weights=False)
+        adnn_attn = adnn_nn.MultiheadAttention(embed_dim=embed_dim, num_heads=num_heads)
+        adnn_output, adnn_weights = adnn_attn(adnn_x, adnn_x, adnn_x, is_causal=True, need_weights=True, average_attn_weights=False)
         
         # 验证权重形状: (batch_size, num_heads, tgt_len, src_len)
-        self.assertEqual(rm_weights.shape, (batch_size, num_heads, seq_len, seq_len))
+        self.assertEqual(adnn_weights.shape, (batch_size, num_heads, seq_len, seq_len))
         
         # 转换为numpy检查上三角是否为0（softmax后的权重）
-        weights_np = rm_weights.detach().cpu().numpy()
+        weights_np = adnn_weights.detach().cpu().numpy()
         
         # 检查上三角（不包括对角线）是否接近0（被mask掉）
         all_masked = True
@@ -736,27 +736,27 @@ class TestTransformerMHA(unittest.TestCase):
         # float类型的key_padding_mask: 0表示保留，-inf表示mask
         key_padding_mask_float = np.zeros((batch_size, seq_len), dtype=np.float32)
         key_padding_mask_float[:, -2:] = float('-inf')  # 最后两个位置mask
-        rm_key_padding_mask = rm.tensor(key_padding_mask_float)
+        adnn_key_padding_mask = adnn.tensor(key_padding_mask_float)
         
         if TORCH_AVAILABLE:
             torch.manual_seed(42)
             torch_x = torch.tensor(numpy_x, requires_grad=True)
             torch_attn = torch_nn.MultiheadAttention(embed_dim=embed_dim, num_heads=num_heads)
             
-            # 先创建Riemann模块并同步PyTorch的参数
-            rm_x = rm.tensor(numpy_x, requires_grad=True)
-            rm_attn = rm_nn.MultiheadAttention(embed_dim=embed_dim, num_heads=num_heads)
-            sync_parameters(rm_attn, torch_attn, embed_dim)
+            # 先创建adnn模块并同步PyTorch的参数
+            adnn_x = adnn.tensor(numpy_x, requires_grad=True)
+            adnn_attn = adnn_nn.MultiheadAttention(embed_dim=embed_dim, num_heads=num_heads)
+            sync_parameters(adnn_attn, torch_attn, embed_dim)
             
-            rm_output, _ = rm_attn(rm_x, rm_x, rm_x, key_padding_mask=rm_key_padding_mask)
+            adnn_output, _ = adnn_attn(adnn_x, adnn_x, adnn_x, key_padding_mask=adnn_key_padding_mask)
             
             torch_key_padding_mask = torch.tensor(key_padding_mask_float)
             torch_output, _ = torch_attn(torch_x, torch_x, torch_x, key_padding_mask=torch_key_padding_mask)
             
             # 测试前向和反向
             f_passed, b_passed, ig_passed, pg_passed = check_forward_backward(
-                [rm_x, rm_x, rm_x], [torch_x, torch_x, torch_x],
-                rm_attn, torch_attn, rm_output, torch_output, "float key_padding_mask"
+                [adnn_x, adnn_x, adnn_x], [torch_x, torch_x, torch_x],
+                adnn_attn, torch_attn, adnn_output, torch_output, "float key_padding_mask"
             )
             
             self.assertTrue(f_passed, "前向传播不一致")
@@ -767,12 +767,12 @@ class TestTransformerMHA(unittest.TestCase):
                 stats.add_result("float key_padding_mask输入梯度", ig_passed)
                 stats.add_result("float key_padding_mask参数梯度", pg_passed)
         else:
-            rm_x = rm.tensor(numpy_x, requires_grad=True)
-            rm_attn = rm_nn.MultiheadAttention(embed_dim=embed_dim, num_heads=num_heads)
-            rm_output, _ = rm_attn(rm_x, rm_x, rm_x, key_padding_mask=rm_key_padding_mask)
+            adnn_x = adnn.tensor(numpy_x, requires_grad=True)
+            adnn_attn = adnn_nn.MultiheadAttention(embed_dim=embed_dim, num_heads=num_heads)
+            adnn_output, _ = adnn_attn(adnn_x, adnn_x, adnn_x, key_padding_mask=adnn_key_padding_mask)
             
-            self.assertIsNotNone(rm_output)
-            self.assertEqual(rm_output.shape, (seq_len, batch_size, embed_dim))
+            self.assertIsNotNone(adnn_output)
+            self.assertEqual(adnn_output.shape, (seq_len, batch_size, embed_dim))
             if IS_RUNNING_AS_SCRIPT:
                 stats.add_result("float key_padding_mask形状", True)
     
@@ -788,26 +788,26 @@ class TestTransformerMHA(unittest.TestCase):
         # 3D mask: (batch_size * num_heads, tgt_len, src_len)
         mask_shape = (batch_size * num_heads, seq_len, seq_len)
         mask_data = np.random.choice([0.0, -1e4], size=mask_shape, p=[0.8, 0.2]).astype(np.float32)
-        rm_attn_mask = rm.tensor(mask_data)
+        adnn_attn_mask = adnn.tensor(mask_data)
         
         if TORCH_AVAILABLE:
             torch.manual_seed(42)
             torch_x = torch.tensor(numpy_x, requires_grad=True)
             torch_attn = torch_nn.MultiheadAttention(embed_dim=embed_dim, num_heads=num_heads, batch_first=True)
             
-            rm_x = rm.tensor(numpy_x, requires_grad=True)
-            rm_attn = rm_nn.MultiheadAttention(embed_dim=embed_dim, num_heads=num_heads, batch_first=True)
-            sync_parameters(rm_attn, torch_attn, embed_dim)
+            adnn_x = adnn.tensor(numpy_x, requires_grad=True)
+            adnn_attn = adnn_nn.MultiheadAttention(embed_dim=embed_dim, num_heads=num_heads, batch_first=True)
+            sync_parameters(adnn_attn, torch_attn, embed_dim)
             
-            rm_output, _ = rm_attn(rm_x, rm_x, rm_x, attn_mask=rm_attn_mask)
+            adnn_output, _ = adnn_attn(adnn_x, adnn_x, adnn_x, attn_mask=adnn_attn_mask)
             
             torch_attn_mask = torch.tensor(mask_data)
             torch_output, _ = torch_attn(torch_x, torch_x, torch_x, attn_mask=torch_attn_mask)
             
             # 测试前向和反向
             f_passed, b_passed, ig_passed, pg_passed = check_forward_backward(
-                [rm_x, rm_x, rm_x], [torch_x, torch_x, torch_x],
-                rm_attn, torch_attn, rm_output, torch_output, "3D attn_mask + batch_first"
+                [adnn_x, adnn_x, adnn_x], [torch_x, torch_x, torch_x],
+                adnn_attn, torch_attn, adnn_output, torch_output, "3D attn_mask + batch_first"
             )
             
             self.assertTrue(f_passed, "前向传播不一致")
@@ -818,11 +818,11 @@ class TestTransformerMHA(unittest.TestCase):
                 stats.add_result("3D attn_mask + batch_first输入梯度", ig_passed)
                 stats.add_result("3D attn_mask + batch_first参数梯度", pg_passed)
         else:
-            rm_x = rm.tensor(numpy_x, requires_grad=True)
-            rm_attn = rm_nn.MultiheadAttention(embed_dim=embed_dim, num_heads=num_heads, batch_first=True)
-            rm_output, _ = rm_attn(rm_x, rm_x, rm_x, attn_mask=rm_attn_mask)
+            adnn_x = adnn.tensor(numpy_x, requires_grad=True)
+            adnn_attn = adnn_nn.MultiheadAttention(embed_dim=embed_dim, num_heads=num_heads, batch_first=True)
+            adnn_output, _ = adnn_attn(adnn_x, adnn_x, adnn_x, attn_mask=adnn_attn_mask)
             
-            self.assertEqual(rm_output.shape, (batch_size, seq_len, embed_dim))
+            self.assertEqual(adnn_output.shape, (batch_size, seq_len, embed_dim))
             if IS_RUNNING_AS_SCRIPT:
                 stats.add_result("3D attn_mask + batch_first形状", True)
     
@@ -842,11 +842,11 @@ class TestTransformerMHA(unittest.TestCase):
             torch_v = torch.tensor(numpy_kv, requires_grad=True)
             torch_attn = torch_nn.MultiheadAttention(embed_dim=embed_dim, num_heads=num_heads)
             
-            rm_q = rm.tensor(numpy_q, requires_grad=True)
-            rm_k = rm.tensor(numpy_kv, requires_grad=True)
-            rm_v = rm.tensor(numpy_kv, requires_grad=True)
-            rm_attn = rm_nn.MultiheadAttention(embed_dim=embed_dim, num_heads=num_heads)
-            sync_parameters(rm_attn, torch_attn, embed_dim)
+            adnn_q = adnn.tensor(numpy_q, requires_grad=True)
+            adnn_k = adnn.tensor(numpy_kv, requires_grad=True)
+            adnn_v = adnn.tensor(numpy_kv, requires_grad=True)
+            adnn_attn = adnn_nn.MultiheadAttention(embed_dim=embed_dim, num_heads=num_heads)
+            sync_parameters(adnn_attn, torch_attn, embed_dim)
             
             # 当 tgt_len != src_len 时，PyTorch要求提供attn_mask
             # 创建一个合适的causal mask
@@ -854,24 +854,24 @@ class TestTransformerMHA(unittest.TestCase):
             for i in range(tgt_len):
                 for j in range(i + 1, src_len):
                     attn_mask_data[i, j] = float('-inf')
-            rm_attn_mask = rm.tensor(attn_mask_data)
+            adnn_attn_mask = adnn.tensor(attn_mask_data)
             torch_attn_mask = torch.tensor(attn_mask_data)
             
-            rm_output, rm_weights = rm_attn(rm_q, rm_k, rm_v, attn_mask=rm_attn_mask, is_causal=True, need_weights=True, average_attn_weights=False)
+            adnn_output, adnn_weights = adnn_attn(adnn_q, adnn_k, adnn_v, attn_mask=adnn_attn_mask, is_causal=True, need_weights=True, average_attn_weights=False)
             torch_output, torch_weights = torch_attn(torch_q, torch_k, torch_v, attn_mask=torch_attn_mask, is_causal=True, need_weights=True, average_attn_weights=False)
             
             # 测试前向和反向
             f_passed, b_passed, ig_passed, pg_passed = check_forward_backward(
-                [rm_q, rm_k, rm_v], [torch_q, torch_k, torch_v],
-                rm_attn, torch_attn, rm_output, torch_output, "is_causal + different_seq_len"
+                [adnn_q, adnn_k, adnn_v], [torch_q, torch_k, torch_v],
+                adnn_attn, torch_attn, adnn_output, torch_output, "is_causal + different_seq_len"
             )
             
             self.assertTrue(f_passed, "前向传播不一致")
             self.assertTrue(b_passed, "反向传播不一致")
             
             # 验证权重形状和上三角mask
-            self.assertEqual(rm_weights.shape, (batch_size, num_heads, tgt_len, src_len))
-            weights_np = rm_weights.detach().cpu().numpy()
+            self.assertEqual(adnn_weights.shape, (batch_size, num_heads, tgt_len, src_len))
+            weights_np = adnn_weights.detach().cpu().numpy()
             for b in range(batch_size):
                 for h in range(num_heads):
                     for i in range(tgt_len):
@@ -884,14 +884,14 @@ class TestTransformerMHA(unittest.TestCase):
                 stats.add_result("is_causal + different_seq_len输入梯度", ig_passed)
                 stats.add_result("is_causal + different_seq_len参数梯度", pg_passed)
         else:
-            rm_q = rm.tensor(numpy_q, requires_grad=True)
-            rm_k = rm.tensor(numpy_kv, requires_grad=True)
-            rm_v = rm.tensor(numpy_kv, requires_grad=True)
-            rm_attn = rm_nn.MultiheadAttention(embed_dim=embed_dim, num_heads=num_heads)
-            rm_output, rm_weights = rm_attn(rm_q, rm_k, rm_v, is_causal=True, need_weights=True, average_attn_weights=False)
+            adnn_q = adnn.tensor(numpy_q, requires_grad=True)
+            adnn_k = adnn.tensor(numpy_kv, requires_grad=True)
+            adnn_v = adnn.tensor(numpy_kv, requires_grad=True)
+            adnn_attn = adnn_nn.MultiheadAttention(embed_dim=embed_dim, num_heads=num_heads)
+            adnn_output, adnn_weights = adnn_attn(adnn_q, adnn_k, adnn_v, is_causal=True, need_weights=True, average_attn_weights=False)
             
-            self.assertEqual(rm_output.shape, (tgt_len, batch_size, embed_dim))
-            self.assertEqual(rm_weights.shape, (batch_size, num_heads, tgt_len, src_len))
+            self.assertEqual(adnn_output.shape, (tgt_len, batch_size, embed_dim))
+            self.assertEqual(adnn_weights.shape, (batch_size, num_heads, tgt_len, src_len))
             if IS_RUNNING_AS_SCRIPT:
                 stats.add_result("is_causal + different_seq_len形状", True)
     
@@ -908,21 +908,21 @@ class TestTransformerMHA(unittest.TestCase):
             torch_x = torch.tensor(numpy_x, requires_grad=True)
             torch_attn = torch_nn.MultiheadAttention(embed_dim=embed_dim, num_heads=num_heads)
             
-            rm_x = rm.tensor(numpy_x, requires_grad=True)
-            rm_attn = rm_nn.MultiheadAttention(embed_dim=embed_dim, num_heads=num_heads)
-            sync_parameters(rm_attn, torch_attn, embed_dim)
+            adnn_x = adnn.tensor(numpy_x, requires_grad=True)
+            adnn_attn = adnn_nn.MultiheadAttention(embed_dim=embed_dim, num_heads=num_heads)
+            sync_parameters(adnn_attn, torch_attn, embed_dim)
             
-            rm_output, rm_weights = rm_attn(rm_x, rm_x, rm_x, need_weights=False, average_attn_weights=False)
+            adnn_output, adnn_weights = adnn_attn(adnn_x, adnn_x, adnn_x, need_weights=False, average_attn_weights=False)
             
             torch_output, torch_weights = torch_attn(torch_x, torch_x, torch_x, need_weights=False, average_attn_weights=False)
             
             self.assertIsNone(torch_weights)
-            self.assertIsNone(rm_weights)
+            self.assertIsNone(adnn_weights)
             
             # 测试前向和反向
             f_passed, b_passed, ig_passed, pg_passed = check_forward_backward(
-                [rm_x, rm_x, rm_x], [torch_x, torch_x, torch_x],
-                rm_attn, torch_attn, rm_output, torch_output, "need_weights=False + average=False"
+                [adnn_x, adnn_x, adnn_x], [torch_x, torch_x, torch_x],
+                adnn_attn, torch_attn, adnn_output, torch_output, "need_weights=False + average=False"
             )
             
             self.assertTrue(f_passed, "前向传播不一致")
@@ -933,12 +933,12 @@ class TestTransformerMHA(unittest.TestCase):
                 stats.add_result("need_weights=False + average=False输入梯度", ig_passed)
                 stats.add_result("need_weights=False + average=False参数梯度", pg_passed)
         else:
-            rm_x = rm.tensor(numpy_x, requires_grad=True)
-            rm_attn = rm_nn.MultiheadAttention(embed_dim=embed_dim, num_heads=num_heads)
-            rm_output, rm_weights = rm_attn(rm_x, rm_x, rm_x, need_weights=False, average_attn_weights=False)
+            adnn_x = adnn.tensor(numpy_x, requires_grad=True)
+            adnn_attn = adnn_nn.MultiheadAttention(embed_dim=embed_dim, num_heads=num_heads)
+            adnn_output, adnn_weights = adnn_attn(adnn_x, adnn_x, adnn_x, need_weights=False, average_attn_weights=False)
             
-            self.assertEqual(rm_output.shape, (seq_len, batch_size, embed_dim))
-            self.assertIsNone(rm_weights)
+            self.assertEqual(adnn_output.shape, (seq_len, batch_size, embed_dim))
+            self.assertIsNone(adnn_weights)
             if IS_RUNNING_AS_SCRIPT:
                 stats.add_result("need_weights=False + average=False形状", True)
     
@@ -964,23 +964,23 @@ class TestTransformerMHA(unittest.TestCase):
                 kdim=kdim, vdim=vdim, batch_first=True
             )
             
-            rm_q = rm.tensor(numpy_q, requires_grad=True)
-            rm_k = rm.tensor(numpy_k, requires_grad=True)
-            rm_v = rm.tensor(numpy_v, requires_grad=True)
-            rm_attn = rm_nn.MultiheadAttention(
+            adnn_q = adnn.tensor(numpy_q, requires_grad=True)
+            adnn_k = adnn.tensor(numpy_k, requires_grad=True)
+            adnn_v = adnn.tensor(numpy_v, requires_grad=True)
+            adnn_attn = adnn_nn.MultiheadAttention(
                 embed_dim=embed_dim, num_heads=num_heads,
                 kdim=kdim, vdim=vdim, batch_first=True
             )
-            sync_parameters(rm_attn, torch_attn, embed_dim, kdim=kdim)
+            sync_parameters(adnn_attn, torch_attn, embed_dim, kdim=kdim)
             
-            rm_output, _ = rm_attn(rm_q, rm_k, rm_v)
+            adnn_output, _ = adnn_attn(adnn_q, adnn_k, adnn_v)
             
             torch_output, _ = torch_attn(torch_q, torch_k, torch_v)
             
             # 测试前向和反向
             f_passed, b_passed, ig_passed, pg_passed = check_forward_backward(
-                [rm_q, rm_k, rm_v], [torch_q, torch_k, torch_v],
-                rm_attn, torch_attn, rm_output, torch_output, "kdim/vdim不同 + batch_first"
+                [adnn_q, adnn_k, adnn_v], [torch_q, torch_k, torch_v],
+                adnn_attn, torch_attn, adnn_output, torch_output, "kdim/vdim不同 + batch_first"
             )
             
             self.assertTrue(f_passed, "前向传播不一致")
@@ -991,16 +991,16 @@ class TestTransformerMHA(unittest.TestCase):
                 stats.add_result("kdim/vdim不同 + batch_first输入梯度", ig_passed)
                 stats.add_result("kdim/vdim不同 + batch_first参数梯度", pg_passed)
         else:
-            rm_q = rm.tensor(numpy_q, requires_grad=True)
-            rm_k = rm.tensor(numpy_k, requires_grad=True)
-            rm_v = rm.tensor(numpy_v, requires_grad=True)
-            rm_attn = rm_nn.MultiheadAttention(
+            adnn_q = adnn.tensor(numpy_q, requires_grad=True)
+            adnn_k = adnn.tensor(numpy_k, requires_grad=True)
+            adnn_v = adnn.tensor(numpy_v, requires_grad=True)
+            adnn_attn = adnn_nn.MultiheadAttention(
                 embed_dim=embed_dim, num_heads=num_heads,
                 kdim=kdim, vdim=vdim, batch_first=True
             )
-            rm_output, _ = rm_attn(rm_q, rm_k, rm_v)
+            adnn_output, _ = adnn_attn(adnn_q, adnn_k, adnn_v)
             
-            self.assertEqual(rm_output.shape, (batch_size, seq_len, embed_dim))
+            self.assertEqual(adnn_output.shape, (batch_size, seq_len, embed_dim))
             if IS_RUNNING_AS_SCRIPT:
                 stats.add_result("kdim/vdim不同 + batch_first形状", True)
     
@@ -1027,22 +1027,22 @@ class TestTransformerMHA(unittest.TestCase):
             torch_x = torch.tensor(numpy_x, requires_grad=True)
             torch_attn = torch_nn.MultiheadAttention(embed_dim=embed_dim, num_heads=num_heads)
             
-            rm_x = rm.tensor(numpy_x, requires_grad=True)
-            rm_attn = rm_nn.MultiheadAttention(embed_dim=embed_dim, num_heads=num_heads)
-            sync_parameters(rm_attn, torch_attn, embed_dim)
+            adnn_x = adnn.tensor(numpy_x, requires_grad=True)
+            adnn_attn = adnn_nn.MultiheadAttention(embed_dim=embed_dim, num_heads=num_heads)
+            sync_parameters(adnn_attn, torch_attn, embed_dim)
             
             # PyTorch需要将is_causal的mask合并到attn_mask中
             # 生成causal mask
             causal_mask = torch.triu(torch.ones(seq_len, seq_len) * float('-inf'), diagonal=1)
             combined_attn_mask = torch.tensor(attn_mask_data) + causal_mask
             
-            rm_attn_mask = rm.tensor(attn_mask_data)  # Riemann单独处理is_causal
-            rm_key_padding_mask = rm.tensor(key_padding_mask_data)
+            adnn_attn_mask = adnn.tensor(attn_mask_data)  # adnn单独处理is_causal
+            adnn_key_padding_mask = adnn.tensor(key_padding_mask_data)
             
-            rm_output, rm_weights = rm_attn(
-                rm_x, rm_x, rm_x,
-                attn_mask=rm_attn_mask,
-                key_padding_mask=rm_key_padding_mask,
+            adnn_output, adnn_weights = adnn_attn(
+                adnn_x, adnn_x, adnn_x,
+                attn_mask=adnn_attn_mask,
+                key_padding_mask=adnn_key_padding_mask,
                 is_causal=True,
                 need_weights=True,
                 average_attn_weights=False
@@ -1061,8 +1061,8 @@ class TestTransformerMHA(unittest.TestCase):
             
             # 测试前向和反向
             f_passed, b_passed, ig_passed, pg_passed = check_forward_backward(
-                [rm_x, rm_x, rm_x], [torch_x, torch_x, torch_x],
-                rm_attn, torch_attn, rm_output, torch_output, "所有掩码组合"
+                [adnn_x, adnn_x, adnn_x], [torch_x, torch_x, torch_x],
+                adnn_attn, torch_attn, adnn_output, torch_output, "所有掩码组合"
             )
             
             self.assertTrue(f_passed, "前向传播不一致")
@@ -1074,21 +1074,21 @@ class TestTransformerMHA(unittest.TestCase):
                 stats.add_result("所有掩码组合输入梯度", ig_passed)
                 stats.add_result("所有掩码组合参数梯度", pg_passed)
         else:
-            rm_x = rm.tensor(numpy_x, requires_grad=True)
-            rm_attn = rm_nn.MultiheadAttention(embed_dim=embed_dim, num_heads=num_heads)
-            rm_attn_mask = rm.tensor(attn_mask_data)
-            rm_key_padding_mask = rm.tensor(key_padding_mask_data)
-            rm_output, rm_weights = rm_attn(
-                rm_x, rm_x, rm_x,
-                attn_mask=rm_attn_mask,
-                key_padding_mask=rm_key_padding_mask,
+            adnn_x = adnn.tensor(numpy_x, requires_grad=True)
+            adnn_attn = adnn_nn.MultiheadAttention(embed_dim=embed_dim, num_heads=num_heads)
+            adnn_attn_mask = adnn.tensor(attn_mask_data)
+            adnn_key_padding_mask = adnn.tensor(key_padding_mask_data)
+            adnn_output, adnn_weights = adnn_attn(
+                adnn_x, adnn_x, adnn_x,
+                attn_mask=adnn_attn_mask,
+                key_padding_mask=adnn_key_padding_mask,
                 is_causal=True,
                 need_weights=True,
                 average_attn_weights=False
             )
             
-            self.assertEqual(rm_output.shape, (seq_len, batch_size, embed_dim))
-            self.assertEqual(rm_weights.shape, (batch_size, num_heads, seq_len, seq_len))
+            self.assertEqual(adnn_output.shape, (seq_len, batch_size, embed_dim))
+            self.assertEqual(adnn_weights.shape, (batch_size, num_heads, seq_len, seq_len))
             if IS_RUNNING_AS_SCRIPT:
                 stats.add_result("所有掩码组合形状", True)
     
@@ -1105,18 +1105,18 @@ class TestTransformerMHA(unittest.TestCase):
             torch_x = torch.tensor(numpy_x, requires_grad=True)
             torch_attn = torch_nn.MultiheadAttention(embed_dim=embed_dim, num_heads=num_heads)
             
-            rm_x = rm.tensor(numpy_x, requires_grad=True)
-            rm_attn = rm_nn.MultiheadAttention(embed_dim=embed_dim, num_heads=num_heads)
-            sync_parameters(rm_attn, torch_attn, embed_dim)
+            adnn_x = adnn.tensor(numpy_x, requires_grad=True)
+            adnn_attn = adnn_nn.MultiheadAttention(embed_dim=embed_dim, num_heads=num_heads)
+            sync_parameters(adnn_attn, torch_attn, embed_dim)
             
-            rm_output, _ = rm_attn(rm_x, rm_x, rm_x)
+            adnn_output, _ = adnn_attn(adnn_x, adnn_x, adnn_x)
             
             torch_output, _ = torch_attn(torch_x, torch_x, torch_x)
             
             # 测试前向和反向
             f_passed, b_passed, ig_passed, pg_passed = check_forward_backward(
-                [rm_x, rm_x, rm_x], [torch_x, torch_x, torch_x],
-                rm_attn, torch_attn, rm_output, torch_output, "大num_heads"
+                [adnn_x, adnn_x, adnn_x], [torch_x, torch_x, torch_x],
+                adnn_attn, torch_attn, adnn_output, torch_output, "大num_heads"
             )
             
             self.assertTrue(f_passed, "前向传播不一致")
@@ -1127,11 +1127,11 @@ class TestTransformerMHA(unittest.TestCase):
                 stats.add_result("大num_heads输入梯度", ig_passed)
                 stats.add_result("大num_heads参数梯度", pg_passed)
         else:
-            rm_x = rm.tensor(numpy_x, requires_grad=True)
-            rm_attn = rm_nn.MultiheadAttention(embed_dim=embed_dim, num_heads=num_heads)
-            rm_output, _ = rm_attn(rm_x, rm_x, rm_x)
+            adnn_x = adnn.tensor(numpy_x, requires_grad=True)
+            adnn_attn = adnn_nn.MultiheadAttention(embed_dim=embed_dim, num_heads=num_heads)
+            adnn_output, _ = adnn_attn(adnn_x, adnn_x, adnn_x)
             
-            self.assertEqual(rm_output.shape, (seq_len, batch_size, embed_dim))
+            self.assertEqual(adnn_output.shape, (seq_len, batch_size, embed_dim))
             if IS_RUNNING_AS_SCRIPT:
                 stats.add_result("大num_heads形状", True)
     
@@ -1153,20 +1153,20 @@ class TestTransformerMHA(unittest.TestCase):
             
             torch_attn = torch_nn.MultiheadAttention(embed_dim=embed_dim, num_heads=num_heads)
             
-            rm_q = rm.tensor(numpy_q, requires_grad=True)
-            rm_k = rm.tensor(numpy_k, requires_grad=True)
-            rm_v = rm.tensor(numpy_v, requires_grad=True)
-            rm_attn = rm_nn.MultiheadAttention(embed_dim=embed_dim, num_heads=num_heads)
-            sync_parameters(rm_attn, torch_attn, embed_dim)
+            adnn_q = adnn.tensor(numpy_q, requires_grad=True)
+            adnn_k = adnn.tensor(numpy_k, requires_grad=True)
+            adnn_v = adnn.tensor(numpy_v, requires_grad=True)
+            adnn_attn = adnn_nn.MultiheadAttention(embed_dim=embed_dim, num_heads=num_heads)
+            sync_parameters(adnn_attn, torch_attn, embed_dim)
             
-            rm_output, _ = rm_attn(rm_q, rm_k, rm_v)
+            adnn_output, _ = adnn_attn(adnn_q, adnn_k, adnn_v)
             
             torch_output, _ = torch_attn(torch_q, torch_k, torch_v)
             
             # 测试前向和反向
             f_passed, b_passed, ig_passed, pg_passed = check_forward_backward(
-                [rm_q, rm_k, rm_v], [torch_q, torch_k, torch_v],
-                rm_attn, torch_attn, rm_output, torch_output, "交叉注意力不同长度"
+                [adnn_q, adnn_k, adnn_v], [torch_q, torch_k, torch_v],
+                adnn_attn, torch_attn, adnn_output, torch_output, "交叉注意力不同长度"
             )
             
             self.assertTrue(f_passed, "前向传播不一致")
@@ -1177,13 +1177,13 @@ class TestTransformerMHA(unittest.TestCase):
                 stats.add_result("交叉注意力不同长度输入梯度", ig_passed)
                 stats.add_result("交叉注意力不同长度参数梯度", pg_passed)
         else:
-            rm_q = rm.tensor(numpy_q, requires_grad=True)
-            rm_k = rm.tensor(numpy_k, requires_grad=True)
-            rm_v = rm.tensor(numpy_v, requires_grad=True)
-            rm_attn = rm_nn.MultiheadAttention(embed_dim=embed_dim, num_heads=num_heads)
-            rm_output, _ = rm_attn(rm_q, rm_k, rm_v)
+            adnn_q = adnn.tensor(numpy_q, requires_grad=True)
+            adnn_k = adnn.tensor(numpy_k, requires_grad=True)
+            adnn_v = adnn.tensor(numpy_v, requires_grad=True)
+            adnn_attn = adnn_nn.MultiheadAttention(embed_dim=embed_dim, num_heads=num_heads)
+            adnn_output, _ = adnn_attn(adnn_q, adnn_k, adnn_v)
             
-            self.assertEqual(rm_output.shape, (tgt_len, batch_size, embed_dim))
+            self.assertEqual(adnn_output.shape, (tgt_len, batch_size, embed_dim))
             if IS_RUNNING_AS_SCRIPT:
                 stats.add_result("交叉注意力不同长度形状", True)
 
@@ -1191,7 +1191,7 @@ if __name__ == '__main__':
     IS_RUNNING_AS_SCRIPT = True
     clear_screen()
     print("=" * 70)
-    print("Riemann 与 PyTorch MultiheadAttention 一致性测试")
+    print("adnn 与 PyTorch MultiheadAttention 一致性测试")
     print("=" * 70)
     
     unittest.main(exit=False, verbosity=0)

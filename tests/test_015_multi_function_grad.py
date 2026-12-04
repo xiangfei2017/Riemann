@@ -6,13 +6,13 @@ import sys, os
 # 添加项目根目录到sys.path
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..','src')))
 
-# 导入riemann模块
+# 导入adnn模块
 try:
-    import riemann as rm
-    from riemann.autograd import grad as rm_grad
+    import adnn
+    from adnn.autograd import grad as adnn_grad
     RM_AVAILABLE = True
 except ImportError:
-    print("无法导入riemann模块，请确保项目路径设置正确")
+    print("无法导入adnn模块，请确保项目路径设置正确")
     RM_AVAILABLE = False
     sys.exit(1)
 
@@ -22,7 +22,7 @@ try:
     from torch import autograd as torch_autograd
     TORCH_AVAILABLE = True
 except ImportError:
-    print("警告: 无法导入PyTorch，将只测试riemann的梯度计算")
+    print("警告: 无法导入PyTorch，将只测试adnn的梯度计算")
     TORCH_AVAILABLE = False
 
 # 定义颜色类用于美化输出
@@ -188,21 +188,21 @@ def trigonometric_function(x):
     if 'torch' in str(type(x)):
         return torch.sin(x) + torch.cos(x)
     else:
-        return rm.sin(x) + rm.cos(x)
+        return adnn.sin(x) + adnn.cos(x)
 
 def exponential_function(x):
     # 检测是否在PyTorch环境中运行
     if 'torch' in str(type(x)):
         return torch.exp(x) + x**2
     else:
-        return rm.exp(x) + x**2
+        return adnn.exp(x) + x**2
 
 def logsoftmax_function(x):
     # 检测是否在PyTorch环境中运行
     if 'torch' in str(type(x)):
         return torch.nn.functional.log_softmax(x, dim=-1)
     else:
-        return rm.nn.functional.log_softmax(x, dim=-1)
+        return adnn.nn.functional.log_softmax(x, dim=-1)
 
 def setitem_function(x):
     # 检测是否在PyTorch环境中运行
@@ -213,9 +213,9 @@ def setitem_function(x):
         result[1] = torch.exp(x[0] * x[1])
         return result.sum()
     else:
-        result = rm.zeros_like(x).clone()
-        result[0] = rm.sin(x[0]) + rm.cos(x[1])
-        result[1] = rm.exp(x[0] * x[1])
+        result = adnn.zeros_like(x).clone()
+        result[0] = adnn.sin(x[0]) + adnn.cos(x[1])
+        result[1] = adnn.exp(x[0] * x[1])
         return result.sum()
 
 class TestMultiFunctionGrad(unittest.TestCase):
@@ -283,11 +283,11 @@ class TestMultiFunctionGrad(unittest.TestCase):
                 # 处理多输出情况
                 grad_result = []
                 for g in current_grad:
-                    gradient = rm.autograd.grad(g, current_x, create_graph=create_graph)
+                    gradient = adnn.autograd.grad(g, current_x, create_graph=create_graph)
                     grad_result.append(gradient[0] if gradient else None)
                 current_grad = grad_result
             else:
-                gradient = rm.autograd.grad(current_grad, current_x, create_graph=create_graph)
+                gradient = adnn.autograd.grad(current_grad, current_x, create_graph=create_graph)
                 current_grad = gradient[0] if gradient else None
             
             # 保存当前阶导数结果
@@ -358,44 +358,44 @@ class TestMultiFunctionGrad(unittest.TestCase):
             
         return grads
     
-    def compare_results(self, case_name, rm_result, torch_result, order, atol=1e-6, rtol=1e-6):
-        """比较riemann和torch的结果是否一致"""
+    def compare_results(self, case_name, adnn_result, torch_result, order, atol=1e-6, rtol=1e-6):
+        """比较adnn和torch的结果是否一致"""
         if not TORCH_AVAILABLE:
-            # 如果没有PyTorch，只检查riemann结果是否存在
-            return rm_result is not None
+            # 如果没有PyTorch，只检查adnn结果是否存在
+            return adnn_result is not None
         
         try:
             # 处理嵌套元组/列表的情况
-            if isinstance(rm_result, (list, tuple)) and isinstance(torch_result, (list, tuple)):
-                if len(rm_result) != len(torch_result):
-                    raise AssertionError(f"结果长度不匹配: {len(rm_result)} vs {len(torch_result)}")
+            if isinstance(adnn_result, (list, tuple)) and isinstance(torch_result, (list, tuple)):
+                if len(adnn_result) != len(torch_result):
+                    raise AssertionError(f"结果长度不匹配: {len(adnn_result)} vs {len(torch_result)}")
                 
                 all_passed = True
-                for i, (r, t) in enumerate(zip(rm_result, torch_result)):
+                for i, (r, t) in enumerate(zip(adnn_result, torch_result)):
                     if not self.compare_results(f"{case_name}[{i}]", r, t, order, atol, rtol):
                         all_passed = False
                 
                 return all_passed
             
             # 比较数值 - 使用detach和numpy方法获取数据
-            rm_data = rm_result.detach().cpu().numpy()
+            adnn_data = adnn_result.detach().cpu().numpy()
                         
             # 对于torch张量
             torch_data = torch_result.detach().numpy()
                         
             # 处理标量情况
-            if np.isscalar(rm_data) and np.isscalar(torch_data):
-                passed = np.isclose(rm_data, torch_data, atol=atol, rtol=rtol)
-                self.assertTrue(passed, f"{case_name} (第{order}阶导数) 数值不接近: {rm_data} vs {torch_data}")
+            if np.isscalar(adnn_data) and np.isscalar(torch_data):
+                passed = np.isclose(adnn_data, torch_data, atol=atol, rtol=rtol)
+                self.assertTrue(passed, f"{case_name} (第{order}阶导数) 数值不接近: {adnn_data} vs {torch_data}")
                 return passed
             
             # 检查形状是否匹配
-            if hasattr(rm_data, 'shape') and hasattr(torch_data, 'shape'):
-                self.assertEqual(rm_data.shape, torch_data.shape, 
-                                f"{case_name} (第{order}阶导数) 形状不匹配: {rm_data.shape} vs {torch_data.shape}")
+            if hasattr(adnn_data, 'shape') and hasattr(torch_data, 'shape'):
+                self.assertEqual(adnn_data.shape, torch_data.shape, 
+                                f"{case_name} (第{order}阶导数) 形状不匹配: {adnn_data.shape} vs {torch_data.shape}")
             
             # 检查数值是否接近
-            np.testing.assert_allclose(rm_data, torch_data, rtol=rtol, atol=atol)
+            np.testing.assert_allclose(adnn_data, torch_data, rtol=rtol, atol=atol)
             return True
             
         except Exception as e:
@@ -420,8 +420,8 @@ class TestMultiFunctionGrad(unittest.TestCase):
         # 生成测试数据
         input_data = np.random.randn(*input_shape).astype(np.float64)
         
-        # 创建Riemann输入张量
-        rm_x = rm.tensor(input_data, requires_grad=True)
+        # 创建adnn输入张量
+        adnn_x = adnn.tensor(input_data, requires_grad=True)
         
         # 定义适用于PyTorch的函数版本
         def torch_func(x):
@@ -434,8 +434,8 @@ class TestMultiFunctionGrad(unittest.TestCase):
         else:
             torch_x = None
         
-        # 计算Riemann多阶梯度
-        rm_grads = self.compute_multi_order_grads(func, rm_x, max_order)
+        # 计算adnn多阶梯度
+        adnn_grads = self.compute_multi_order_grads(func, adnn_x, max_order)
         
         # 计算PyTorch多阶梯度
         if TORCH_AVAILABLE:
@@ -448,7 +448,7 @@ class TestMultiFunctionGrad(unittest.TestCase):
             case_name = f"{name} (第{order + 1}阶导数)"
             start_time = time.time()
             try:
-                passed = self.compare_results(name, rm_grads[order], torch_grads[order], order + 1)
+                passed = self.compare_results(name, adnn_grads[order], torch_grads[order], order + 1)
                 time_taken = time.time() - start_time
                 
                 if IS_RUNNING_AS_SCRIPT:
@@ -497,7 +497,7 @@ if __name__ == '__main__':
     
     print(f"{Colors.HEADER}{Colors.BOLD}===== 开始运行多函数多阶梯度测试 ====={Colors.ENDC}")
     print(f"{Colors.OKBLUE}测试时间: {time.strftime('%Y-%m-%d %H:%M:%S')}{Colors.ENDC}")
-    print(f"{Colors.OKBLUE}测试框架: Riemann vs PyTorch{Colors.ENDC}")
+    print(f"{Colors.OKBLUE}测试框架: adnn vs PyTorch{Colors.ENDC}")
     print(f"{Colors.OKBLUE}PyTorch 支持: {TORCH_AVAILABLE}{Colors.ENDC}")
     print()
     

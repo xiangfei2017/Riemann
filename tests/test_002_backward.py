@@ -6,14 +6,14 @@ import sys, os
 # 添加项目根目录到sys.path
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..','src')))
 
-# 导入riemann模块
+# 导入adnn模块
 try:
-    import riemann as rm
+    import adnn
     # 从rm.cuda获取cupy引用和CUDA可用性
-    CUDA_AVAILABLE = rm.cuda.CUPY_AVAILABLE
-    cp = rm.cuda.cp
+    CUDA_AVAILABLE = adnn.cuda.CUPY_AVAILABLE
+    cp = adnn.cuda.cp
 except ImportError as e:
-    print(f"无法导入riemann模块: {e}")
+    print(f"无法导入adnn模块: {e}")
     print("请确保项目路径设置正确")
     sys.exit(1)
 
@@ -23,7 +23,7 @@ try:
     from torch import autograd as torch_autograd
     TORCH_AVAILABLE = True
 except ImportError:
-    print("警告: 无法导入PyTorch，将只测试riemann的backward函数")
+    print("警告: 无法导入PyTorch，将只测试adnn的backward函数")
     TORCH_AVAILABLE = False
 
 # 定义颜色类用于美化输出
@@ -42,7 +42,7 @@ def clear_screen():
     os.system('cls' if os.name == 'nt' else 'clear')
 
 
-def has_compute_graph(tsobj:rm.TN):
+def has_compute_graph(tsobj:adnn.TN):
     """检查张量是否包含计算图的辅助函数"""
     if tsobj.requires_grad :
         if tsobj._grad_rule is not None:
@@ -185,25 +185,25 @@ stats = StatisticsCollector()
 IS_RUNNING_AS_SCRIPT = False
 
 # 比较值的函数
-def compare_values(rm_result, torch_result, atol=1e-6, rtol=1e-6):
-    """比较Riemann和PyTorch的值是否接近"""
+def compare_values(adnn_result, torch_result, atol=1e-6, rtol=1e-6):
+    """比较adnn和PyTorch的值是否接近"""
     # 处理None值的情况
     if not TORCH_AVAILABLE:
-        # 如果没有PyTorch，只检查riemann结果是否存在
-        return rm_result is not None
+        # 如果没有PyTorch，只检查adnn结果是否存在
+        return adnn_result is not None
     
-    if rm_result is None and torch_result is None:
+    if adnn_result is None and torch_result is None:
         return True
-    if rm_result is None or torch_result is None:
+    if adnn_result is None or torch_result is None:
         return False
     
     # 处理嵌套元组/列表的情况
-    if isinstance(rm_result, (list, tuple)) and isinstance(torch_result, (list, tuple)):
-        if len(rm_result) != len(torch_result):
+    if isinstance(adnn_result, (list, tuple)) and isinstance(torch_result, (list, tuple)):
+        if len(adnn_result) != len(torch_result):
             return False
         
         all_passed = True
-        for i, (r, t) in enumerate(zip(rm_result, torch_result)):
+        for i, (r, t) in enumerate(zip(adnn_result, torch_result)):
             if not compare_values(r, t, atol, rtol):
                 all_passed = False
                 break
@@ -212,8 +212,8 @@ def compare_values(rm_result, torch_result, atol=1e-6, rtol=1e-6):
     
     # 转换为numpy数组
     try:
-        # 处理Riemann结果
-        rm_data = rm_result.detach().cpu().numpy()
+        # 处理adnn结果
+        adnn_data = adnn_result.detach().cpu().numpy()
         
         # 处理PyTorch结果
         torch_data = torch_result.detach().cpu().numpy()
@@ -224,7 +224,7 @@ def compare_values(rm_result, torch_result, atol=1e-6, rtol=1e-6):
     # 处理形状不匹配的情况
     try:
         # 增加容差参数
-        np.testing.assert_allclose(rm_data, torch_data, rtol=rtol, atol=atol)
+        np.testing.assert_allclose(adnn_data, torch_data, rtol=rtol, atol=atol)
         return True
     except AssertionError:
         return False
@@ -269,37 +269,37 @@ class TestBackwardFunction(unittest.TestCase):
                     
                     # 根据设备创建张量
                     if device == "cpu":
-                        rm_x = rm.tensor(x_np, requires_grad=True)
+                        adnn_x = adnn.tensor(x_np, requires_grad=True)
                         if TORCH_AVAILABLE:
                             torch_x = torch.tensor(x_np, requires_grad=True)
                         else:
                             torch_x = None
                     else:  # cuda
-                        rm_x = rm.tensor(x_np, requires_grad=True, device=device)
+                        adnn_x = adnn.tensor(x_np, requires_grad=True, device=device)
                         if TORCH_AVAILABLE:
                             torch_x = torch.tensor(x_np, requires_grad=True, device=device)
                         else:
                             torch_x = None
                     
                     # 计算输出
-                    rm_y = rm_x ** 2.
+                    adnn_y = adnn_x ** 2.
                     if TORCH_AVAILABLE:
                         torch_y = torch_x ** 2.
                     
                     # 执行反向传播
-                    rm_y.backward()
+                    adnn_y.backward()
                     if TORCH_AVAILABLE:
                         torch_y.backward()
                     
                     # 获取梯度
-                    grad_x_riemann = rm_x.grad
+                    grad_x_adnn = adnn_x.grad
                     if TORCH_AVAILABLE:
                         grad_x_torch = torch_x.grad
                     else:
                         grad_x_torch = None
                     
                     # 比较结果
-                    passed = compare_values(grad_x_riemann, grad_x_torch)
+                    passed = compare_values(grad_x_adnn, grad_x_torch)
                     time_taken = time.time() - start_time
                     
                     if IS_RUNNING_AS_SCRIPT:
@@ -344,13 +344,13 @@ class TestBackwardFunction(unittest.TestCase):
                     
                     # 根据设备创建张量
                     if device == "cpu":
-                        rm_x = rm.tensor(x_np, requires_grad=True)
+                        adnn_x = adnn.tensor(x_np, requires_grad=True)
                         if TORCH_AVAILABLE:
                             torch_x = torch.tensor(x_np, requires_grad=True)
                         else:
                             torch_x = None
                     else:  # cuda
-                        rm_x = rm.tensor(x_np, requires_grad=True, device=device)
+                        adnn_x = adnn.tensor(x_np, requires_grad=True, device=device)
                         if TORCH_AVAILABLE:
                             torch_x = torch.tensor(x_np, requires_grad=True, device=device)
                         else:
@@ -359,37 +359,37 @@ class TestBackwardFunction(unittest.TestCase):
                     # 创建梯度输出
                     grad_output_np = case["grad_output_np"]
                     if device == "cpu":
-                        rm_grad_output = rm.tensor(grad_output_np)
+                        adnn_grad_output = adnn.tensor(grad_output_np)
                         if TORCH_AVAILABLE:
                             torch_grad_output = torch.tensor(grad_output_np)
                         else:
                             torch_grad_output = None
                     else:  # cuda
-                        rm_grad_output = rm.tensor(grad_output_np, device=device)
+                        adnn_grad_output = adnn.tensor(grad_output_np, device=device)
                         if TORCH_AVAILABLE:
                             torch_grad_output = torch.tensor(grad_output_np, device=device)
                         else:
                             torch_grad_output = None
                     
                     # 计算输出
-                    rm_y = rm_x ** 2.
+                    adnn_y = adnn_x ** 2.
                     if TORCH_AVAILABLE:
                         torch_y = torch_x ** 2.
                     
                     # 执行反向传播
-                    rm_y.backward(gradient=rm_grad_output)
+                    adnn_y.backward(gradient=adnn_grad_output)
                     if TORCH_AVAILABLE:
                         torch_y.backward(gradient=torch_grad_output)
                     
                     # 获取梯度
-                    grad_x_riemann = rm_x.grad
+                    grad_x_adnn = adnn_x.grad
                     if TORCH_AVAILABLE:
                         grad_x_torch = torch_x.grad
                     else:
                         grad_x_torch = None
                     
                     # 比较结果
-                    passed = compare_values(grad_x_riemann, grad_x_torch)
+                    passed = compare_values(grad_x_adnn, grad_x_torch)
                     time_taken = time.time() - start_time
                     
                     if IS_RUNNING_AS_SCRIPT:
@@ -430,32 +430,32 @@ class TestBackwardFunction(unittest.TestCase):
                     
                     # 根据设备创建张量
                     if device == "cpu":
-                        rm_x = rm.tensor(x_np, requires_grad=True)  # 用于create_graph=True测试
+                        adnn_x = adnn.tensor(x_np, requires_grad=True)  # 用于create_graph=True测试
                         if TORCH_AVAILABLE:
                             torch_x = torch.tensor(x_np, requires_grad=True)
                         else:
                             torch_x = None
                     else:  # cuda
-                        rm_x = rm.tensor(x_np, requires_grad=True, device=device)  # 用于create_graph=True测试
+                        adnn_x = adnn.tensor(x_np, requires_grad=True, device=device)  # 用于create_graph=True测试
                         if TORCH_AVAILABLE:
                             torch_x = torch.tensor(x_np, requires_grad=True, device=device)
                         else:
                             torch_x = None
                     
                     # 测试create_graph=True时，梯度中包含计算图
-                    # Riemann测试
-                    rm_y = rm_x ** 3.
-                    rm_y.backward(create_graph=True)
-                    rm_grad = rm_x.grad
+                    # adnn测试
+                    adnn_y = adnn_x ** 3.
+                    adnn_y.backward(create_graph=True)
+                    adnn_grad = adnn_x.grad
                     
                     # 检查使用create_graph=True的梯度是否能再次求导
-                    rm_can_backward = False
+                    adnn_can_backward = False
                     try:
                         # 尝试对梯度再次求导
-                        rm_grad.backward()
-                        rm_can_backward = True  # 如果没有异常，则说明可以再次求导
+                        adnn_grad.backward()
+                        adnn_can_backward = True  # 如果没有异常，则说明可以再次求导
                     except Exception:
-                        rm_can_backward = False  # 捕获异常，说明不能再次求导
+                        adnn_can_backward = False  # 捕获异常，说明不能再次求导
                     
                     # PyTorch部分测试
                     if TORCH_AVAILABLE:
@@ -471,19 +471,19 @@ class TestBackwardFunction(unittest.TestCase):
                         except Exception:
                             torch_can_backward = False
                         
-                        # 验证PyTorch和Riemann行为一致
+                        # 验证PyTorch和adnn行为一致
                         torch_passed = torch_can_backward
-                        rm_passed = rm_can_backward
-                        passed = rm_passed and (not TORCH_AVAILABLE or torch_passed)
+                        adnn_passed = adnn_can_backward
+                        passed = adnn_passed and (not TORCH_AVAILABLE or torch_passed)
                         
                         # 清理PyTorch梯度
                         torch_x.grad = None
                     else:
-                        # 只有Riemann测试
-                        passed = rm_can_backward
+                        # 只有adnn测试
+                        passed = adnn_can_backward
                     
-                    # 清理Riemann梯度
-                    rm_x.grad = None
+                    # 清理adnn梯度
+                    adnn_x.grad = None
                     
                     time_taken = time.time() - start_time
                     
@@ -492,12 +492,12 @@ class TestBackwardFunction(unittest.TestCase):
                         status = "通过" if passed else "失败"
                         print(f"测试用例: {case_name} - {Colors.OKGREEN if passed else Colors.FAIL}{status}{Colors.ENDC} ({time_taken:.4f}秒)")
                         if not passed:
-                            print(f"  create_graph=True梯度可求导: {rm_can_backward} (预期: True)")
+                            print(f"  create_graph=True梯度可求导: {adnn_can_backward} (预期: True)")
                             if TORCH_AVAILABLE:
                                 print(f"  PyTorch create_graph=True梯度可求导: {torch_can_backward} (预期: True)")
                     
                     # 断言确保测试通过
-                    self.assertTrue(rm_can_backward, "create_graph=True时，梯度应该可以再次求导")
+                    self.assertTrue(adnn_can_backward, "create_graph=True时，梯度应该可以再次求导")
                     if TORCH_AVAILABLE:
                         self.assertTrue(torch_can_backward, "PyTorch create_graph=True时，梯度应该可以再次求导")
                     
@@ -507,7 +507,7 @@ class TestBackwardFunction(unittest.TestCase):
                         stats.add_result(case_name, False, [str(e)])
                         print(f"测试用例: {case_name} - {Colors.FAIL}错误{Colors.ENDC} ({time_taken:.4f}秒) - {str(e)}")
                     raise
-            rm_x.grad = None
+            adnn_x.grad = None
 
     def test_backward_check_grad_graph_properties(self):
         """测试场景3: 检查grad_graph属性"""
@@ -518,8 +518,8 @@ class TestBackwardFunction(unittest.TestCase):
         try:
             # 创建输入
             x_np = 2.0
-            rm_x1 = rm.tensor(x_np, requires_grad=True)  # 用于create_graph=False测试
-            rm_x2 = rm.tensor(x_np, requires_grad=True)  # 用于create_graph=True测试
+            adnn_x1 = adnn.tensor(x_np, requires_grad=True)  # 用于create_graph=False测试
+            adnn_x2 = adnn.tensor(x_np, requires_grad=True)  # 用于create_graph=True测试
             
             if TORCH_AVAILABLE:
                 torch_x1 = torch.tensor(x_np, requires_grad=True)
@@ -529,28 +529,28 @@ class TestBackwardFunction(unittest.TestCase):
                 torch_x2 = None
             
             # 1. 测试create_graph=False时的梯度属性
-            # Riemann测试
-            rm_y1 = rm_x1 ** 3.0
-            rm_y1.backward(create_graph=False)  # 默认值
-            rm_grad1 = rm_x1.grad
+            # adnn测试
+            adnn_y1 = adnn_x1 ** 3.0
+            adnn_y1.backward(create_graph=False)  # 默认值
+            adnn_grad1 = adnn_x1.grad
             
             # 检查属性 - create_graph=False时，梯度不应包含计算图
-            rm_has_compute_graph_false = has_compute_graph(rm_grad1)
-            rm_requires_grad_false = rm_grad1.requires_grad
+            adnn_has_compute_graph_false = has_compute_graph(adnn_grad1)
+            adnn_requires_grad_false = adnn_grad1.requires_grad
             # 检查叶子节点属性
-            rm_is_leaf_false = rm_grad1.is_leaf
+            adnn_is_leaf_false = adnn_grad1.is_leaf
             
             # 2. 测试create_graph=True时的梯度属性
-            # Riemann测试
-            rm_y2 = rm_x2 ** 3.0
-            rm_y2.backward(create_graph=True)
-            rm_grad2 = rm_x2.grad
+            # adnn测试
+            adnn_y2 = adnn_x2 ** 3.0
+            adnn_y2.backward(create_graph=True)
+            adnn_grad2 = adnn_x2.grad
             
             # 检查属性 - create_graph=True时，梯度应包含计算图
-            rm_has_compute_graph_true = has_compute_graph(rm_grad2)
-            rm_requires_grad_true = rm_grad2.requires_grad
+            adnn_has_compute_graph_true = has_compute_graph(adnn_grad2)
+            adnn_requires_grad_true = adnn_grad2.requires_grad
             # 检查叶子节点属性
-            rm_is_leaf_true = rm_grad2.is_leaf
+            adnn_is_leaf_true = adnn_grad2.is_leaf
             
             # PyTorch部分测试
             if TORCH_AVAILABLE:
@@ -601,49 +601,49 @@ class TestBackwardFunction(unittest.TestCase):
                 torch_x1.grad = None
                 torch_x2.grad = None
             
-            # 验证Riemann行为
-            print(f"Riemann create_graph=False - requires_grad: {rm_requires_grad_false}, has_compute_graph: {rm_has_compute_graph_false}, is_leaf: {rm_is_leaf_false}")
-            print(f"Riemann create_graph=True - requires_grad: {rm_requires_grad_true}, has_compute_graph: {rm_has_compute_graph_true}, is_leaf: {rm_is_leaf_true}")
+            # 验证adnn行为
+            print(f"adnn create_graph=False - requires_grad: {adnn_requires_grad_false}, has_compute_graph: {adnn_has_compute_graph_false}, is_leaf: {adnn_is_leaf_false}")
+            print(f"adnn create_graph=True - requires_grad: {adnn_requires_grad_true}, has_compute_graph: {adnn_has_compute_graph_true}, is_leaf: {adnn_is_leaf_true}")
             
-            # 断言Riemann行为符合预期
-            if rm_requires_grad_false or rm_has_compute_graph_false:
-                failed_reasons.append("Riemann create_graph=False时，梯度不应包含计算图")
+            # 断言adnn行为符合预期
+            if adnn_requires_grad_false or adnn_has_compute_graph_false:
+                failed_reasons.append("adnn create_graph=False时，梯度不应包含计算图")
                 passed = False
             
-            if not rm_requires_grad_true or not rm_has_compute_graph_true:
-                failed_reasons.append("Riemann create_graph=True时，梯度应包含计算图")
+            if not adnn_requires_grad_true or not adnn_has_compute_graph_true:
+                failed_reasons.append("adnn create_graph=True时，梯度应包含计算图")
                 passed = False
             
             # 检查叶子节点属性
-            # 对于Riemann，如果支持is_leaf属性，检查其与PyTorch的一致性
+            # 对于adnn，如果支持is_leaf属性，检查其与PyTorch的一致性
             if TORCH_AVAILABLE:
                 # 检查与PyTorch叶子节点属性的一致性
-                if rm_is_leaf_false != torch_is_leaf_false:
-                    failed_reasons.append(f"Riemann和PyTorch在create_graph=False时的叶子节点属性不一致: Riemann={rm_is_leaf_false}, PyTorch={torch_is_leaf_false}")
+                if adnn_is_leaf_false != torch_is_leaf_false:
+                    failed_reasons.append(f"adnn和PyTorch在create_graph=False时的叶子节点属性不一致: adnn={adnn_is_leaf_false}, PyTorch={torch_is_leaf_false}")
                     passed = False
                 
-                if rm_is_leaf_true != torch_is_leaf_true:
-                    failed_reasons.append(f"Riemann和PyTorch在create_graph=True时的叶子节点属性不一致: Riemann={rm_is_leaf_true}, PyTorch={torch_is_leaf_true}")
+                if adnn_is_leaf_true != torch_is_leaf_true:
+                    failed_reasons.append(f"adnn和PyTorch在create_graph=True时的叶子节点属性不一致: adnn={adnn_is_leaf_true}, PyTorch={torch_is_leaf_true}")
                     passed = False
                 
                 # 检查逻辑一致性
                 # create_graph=False时梯度应该是叶子节点
-                if not rm_is_leaf_false:
-                    failed_reasons.append("Riemann create_graph=False时，梯度应是叶子节点")
+                if not adnn_is_leaf_false:
+                    failed_reasons.append("adnn create_graph=False时，梯度应是叶子节点")
                     passed = False
                 
                 # create_graph=True时梯度不应是叶子节点
-                if rm_is_leaf_true:
-                    failed_reasons.append("Riemann create_graph=True时，梯度不应是叶子节点")
+                if adnn_is_leaf_true:
+                    failed_reasons.append("adnn create_graph=True时，梯度不应是叶子节点")
                     passed = False                               
                 
         except Exception as e:
             passed = False
             failed_reasons.append(f"测试过程中出现异常: {str(e)}")
         finally:
-            # 清理Riemann梯度
-            rm_x1.grad = None
-            rm_x2.grad = None
+            # 清理adnn梯度
+            adnn_x1.grad = None
+            adnn_x2.grad = None
         
         time_taken = time.time() - start_time
         print(f"测试耗时: {time_taken:.4f}秒")
@@ -687,22 +687,22 @@ class TestBackwardFunction(unittest.TestCase):
                     
                     # 根据设备创建张量
                     if device == "cpu":
-                        rm_x = rm.tensor(x_np, requires_grad=True)
+                        adnn_x = adnn.tensor(x_np, requires_grad=True)
                         if TORCH_AVAILABLE:
                             torch_x = torch.tensor(x_np, requires_grad=True)
                         else:
                             torch_x = None
                     else:  # cuda
-                        rm_x = rm.tensor(x_np, requires_grad=True, device=device)
+                        adnn_x = adnn.tensor(x_np, requires_grad=True, device=device)
                         if TORCH_AVAILABLE:
                             torch_x = torch.tensor(x_np, requires_grad=True, device=device)
                         else:
                             torch_x = None
                     
                     # 第一次计算和反向传播
-                    rm_y1 = rm_x ** 2
-                    rm_y1_sum = rm_y1.sum()
-                    rm_y1_sum.backward()
+                    adnn_y1 = adnn_x ** 2
+                    adnn_y1_sum = adnn_y1.sum()
+                    adnn_y1_sum.backward()
                     
                     if TORCH_AVAILABLE:
                         torch_y1 = torch_x ** 2
@@ -710,9 +710,9 @@ class TestBackwardFunction(unittest.TestCase):
                         torch_y1_sum.backward()
                     
                     # 第二次计算和反向传播
-                    rm_y2 = rm_x * 3
-                    rm_y2_sum = rm_y2.sum()
-                    rm_y2_sum.backward()
+                    adnn_y2 = adnn_x * 3
+                    adnn_y2_sum = adnn_y2.sum()
+                    adnn_y2_sum.backward()
                     
                     if TORCH_AVAILABLE:
                         torch_y2 = torch_x * 3
@@ -720,14 +720,14 @@ class TestBackwardFunction(unittest.TestCase):
                         torch_y2_sum.backward()
                     
                     # 获取累积梯度
-                    grad_x_riemann = rm_x.grad
+                    grad_x_adnn = adnn_x.grad
                     if TORCH_AVAILABLE:
                         grad_x_torch = torch_x.grad
                     else:
                         grad_x_torch = None
                     
                     # 比较结果
-                    passed = compare_values(grad_x_riemann, grad_x_torch)
+                    passed = compare_values(grad_x_adnn, grad_x_torch)
                     time_taken = time.time() - start_time
                     
                     if IS_RUNNING_AS_SCRIPT:
@@ -771,25 +771,25 @@ class TestBackwardFunction(unittest.TestCase):
                     
                     # 根据设备创建张量
                     if device == "cpu":
-                        rm_x = rm.tensor(x_np, requires_grad=True)
+                        adnn_x = adnn.tensor(x_np, requires_grad=True)
                         if TORCH_AVAILABLE:
                             torch_x = torch.tensor(x_np, requires_grad=True)
                         else:
                             torch_x = None
                     else:  # cuda
-                        rm_x = rm.tensor(x_np, requires_grad=True, device=device)
+                        adnn_x = adnn.tensor(x_np, requires_grad=True, device=device)
                         if TORCH_AVAILABLE:
                             torch_x = torch.tensor(x_np, requires_grad=True, device=device)
                         else:
                             torch_x = None
                     
                     # 计算路径1
-                    rm_y1 = rm_x ** 2
-                    rm_y1_sum = rm_y1.sum()
+                    adnn_y1 = adnn_x ** 2
+                    adnn_y1_sum = adnn_y1.sum()
                     
                     # 计算路径2
-                    rm_y2 = rm_x * 3
-                    rm_y2_sum = rm_y2.sum()
+                    adnn_y2 = adnn_x * 3
+                    adnn_y2_sum = adnn_y2.sum()
                     
                     if TORCH_AVAILABLE:
                         torch_y1 = torch_x ** 2
@@ -798,22 +798,22 @@ class TestBackwardFunction(unittest.TestCase):
                         torch_y2_sum = torch_y2.sum()
                     
                     # 分别执行反向传播
-                    rm_y1_sum.backward()
-                    rm_y2_sum.backward()
+                    adnn_y1_sum.backward()
+                    adnn_y2_sum.backward()
                     
                     if TORCH_AVAILABLE:
                         torch_y1_sum.backward()
                         torch_y2_sum.backward()
                     
                     # 获取累积梯度
-                    grad_x_riemann = rm_x.grad
+                    grad_x_adnn = adnn_x.grad
                     if TORCH_AVAILABLE:
                         grad_x_torch = torch_x.grad
                     else:
                         grad_x_torch = None
                     
                     # 比较结果
-                    passed = compare_values(grad_x_riemann, grad_x_torch)
+                    passed = compare_values(grad_x_adnn, grad_x_torch)
                     time_taken = time.time() - start_time
                     
                     if IS_RUNNING_AS_SCRIPT:
@@ -859,16 +859,16 @@ class TestBackwardFunction(unittest.TestCase):
                     
                     # 根据设备创建张量
                     if device == "cpu":
-                        rm_x = rm.tensor(x_np, requires_grad=True)
-                        rm_y = rm.tensor(y_np, requires_grad=True)
+                        adnn_x = adnn.tensor(x_np, requires_grad=True)
+                        adnn_y = adnn.tensor(y_np, requires_grad=True)
                         if TORCH_AVAILABLE:
                             torch_x = torch.tensor(x_np, requires_grad=True)
                             torch_y = torch.tensor(y_np, requires_grad=True)
                         else:
                             torch_x, torch_y = None, None
                     else:  # cuda
-                        rm_x = rm.tensor(x_np, requires_grad=True, device=device)
-                        rm_y = rm.tensor(y_np, requires_grad=True, device=device)
+                        adnn_x = adnn.tensor(x_np, requires_grad=True, device=device)
+                        adnn_y = adnn.tensor(y_np, requires_grad=True, device=device)
                         if TORCH_AVAILABLE:
                             torch_x = torch.tensor(x_np, requires_grad=True, device=device)
                             torch_y = torch.tensor(y_np, requires_grad=True, device=device)
@@ -876,10 +876,10 @@ class TestBackwardFunction(unittest.TestCase):
                             torch_x, torch_y = None, None
                     
                     # 构建复杂计算图
-                    rm_z1 = rm_x * rm_y
-                    rm_z2 = rm_x ** 2
-                    rm_z3 = rm_z1 + rm_z2
-                    rm_z4 = rm_z3.mean()
+                    adnn_z1 = adnn_x * adnn_y
+                    adnn_z2 = adnn_x ** 2
+                    adnn_z3 = adnn_z1 + adnn_z2
+                    adnn_z4 = adnn_z3.mean()
                     
                     if TORCH_AVAILABLE:
                         torch_z1 = torch_x * torch_y
@@ -888,13 +888,13 @@ class TestBackwardFunction(unittest.TestCase):
                         torch_z4 = torch_z3.mean()
                     
                     # 执行反向传播
-                    rm_z4.backward()
+                    adnn_z4.backward()
                     if TORCH_AVAILABLE:
                         torch_z4.backward()
                     
                     # 获取梯度
-                    grad_x_riemann = rm_x.grad
-                    grad_y_riemann = rm_y.grad
+                    grad_x_adnn = adnn_x.grad
+                    grad_y_adnn = adnn_y.grad
                     
                     if TORCH_AVAILABLE:
                         grad_x_torch = torch_x.grad
@@ -903,9 +903,9 @@ class TestBackwardFunction(unittest.TestCase):
                         grad_x_torch, grad_y_torch = None, None
                     
                     # 比较结果
-                    rm_result = (grad_x_riemann, grad_y_riemann)
+                    adnn_result = (grad_x_adnn, grad_y_adnn)
                     torch_result = (grad_x_torch, grad_y_torch)
-                    passed = compare_values(rm_result, torch_result)
+                    passed = compare_values(adnn_result, torch_result)
                     time_taken = time.time() - start_time
                     
                     if IS_RUNNING_AS_SCRIPT:
@@ -946,20 +946,20 @@ class TestBackwardFunction(unittest.TestCase):
                     
                     # 根据设备创建张量
                     if device == "cpu":
-                        rm_x = rm.tensor(x_np, requires_grad=True)
+                        adnn_x = adnn.tensor(x_np, requires_grad=True)
                     else:  # cuda
-                        rm_x = rm.tensor(x_np, requires_grad=True, device=device)
+                        adnn_x = adnn.tensor(x_np, requires_grad=True, device=device)
                     
                     # 创建中间变量并设置retain_grad
-                    rm_y = rm_x ** 2
-                    rm_y.retain_grad()
-                    rm_z = rm_y.sum()
+                    adnn_y = adnn_x ** 2
+                    adnn_y.retain_grad()
+                    adnn_z = adnn_y.sum()
                     
                     # 执行反向传播
-                    rm_z.backward()
+                    adnn_z.backward()
                     
                     # 验证中间变量梯度存在
-                    has_middle_grad = rm_y.grad is not None
+                    has_middle_grad = adnn_y.grad is not None
                     time_taken = time.time() - start_time
                     
                     if IS_RUNNING_AS_SCRIPT:
@@ -998,35 +998,35 @@ class TestBackwardFunction(unittest.TestCase):
                     # 测试叶子节点调用backward
                     x_np = case["x_np"]
                     if device == "cpu":
-                        rm_x = rm.tensor(x_np, requires_grad=False)
+                        adnn_x = adnn.tensor(x_np, requires_grad=False)
                     else:  # cuda
-                        rm_x = rm.tensor(x_np, requires_grad=False, device=device)
+                        adnn_x = adnn.tensor(x_np, requires_grad=False, device=device)
                     
                     # 应该抛出RuntimeError
                     with self.assertRaises(RuntimeError):
-                        rm_x.backward()
+                        adnn_x.backward()
                     
                     # 测试非标量且无gradient参数调用backward
                     y_np = case["y_np"]
                     if device == "cpu":
-                        rm_y = rm.tensor(y_np, requires_grad=False)
+                        adnn_y = adnn.tensor(y_np, requires_grad=False)
                     else:  # cuda
-                        rm_y = rm.tensor(y_np, requires_grad=False, device=device)
-                    rm_z = rm_y * 2  # 这仍然是叶子节点
+                        adnn_y = adnn.tensor(y_np, requires_grad=False, device=device)
+                    adnn_z = adnn_y * 2  # 这仍然是叶子节点
                     
                     with self.assertRaises(RuntimeError):
-                        rm_z.backward()
+                        adnn_z.backward()
                     
                     # 测试不需要梯度的张量调用backward
                     a_np = case["a_np"]
                     if device == "cpu":
-                        rm_a = rm.tensor(a_np, requires_grad=False)
+                        adnn_a = adnn.tensor(a_np, requires_grad=False)
                     else:  # cuda
-                        rm_a = rm.tensor(a_np, requires_grad=False, device=device)
-                    rm_b = rm_a * 2  # 不需要梯度
+                        adnn_a = adnn.tensor(a_np, requires_grad=False, device=device)
+                    adnn_b = adnn_a * 2  # 不需要梯度
                     
                     with self.assertRaises(RuntimeError):
-                        rm_b.backward()
+                        adnn_b.backward()
                     
                     passed = True
                     time_taken = time.time() - start_time

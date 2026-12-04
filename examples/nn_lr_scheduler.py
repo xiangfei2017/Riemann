@@ -4,7 +4,7 @@
 """
 学习率调度器使用示例
 
-此脚本展示了如何在 Riemann 中使用不同的学习率调度器，包括：
+此脚本展示了如何在 adnn 中使用不同的学习率调度器，包括：
 1. StepLR - 按固定步长调整学习率
 2. MultiStepLR - 在指定的里程碑处调整学习率
 3. ExponentialLR - 按指数衰减调整学习率
@@ -13,18 +13,18 @@
 """
 
 import numpy as np
-import riemann as rm
-from riemann.optim import SGD
-from riemann.optim.lr_scheduler import (
+import adnn
+from adnn.optim import SGD
+from adnn.optim.lr_scheduler import (
     StepLR, MultiStepLR, ExponentialLR, CosineAnnealingLR, ReduceLROnPlateau
 )
 
 
-class SimpleModel(rm.nn.Module):
+class SimpleModel(adnn.nn.Module):
     """简单的线性模型用于演示"""
     def __init__(self):
         super().__init__()
-        self.linear = rm.nn.Linear(10, 1)
+        self.linear = adnn.nn.Linear(10, 1)
     
     def forward(self, x):
         return self.linear(x)
@@ -33,11 +33,11 @@ class SimpleModel(rm.nn.Module):
 def generate_sample_data():
     """生成示例数据"""
     # 生成输入数据
-    x = rm.tensor(np.random.randn(100, 10).astype(np.float32))
+    x = adnn.tensor(np.random.randn(100, 10).astype(np.float32))
     # 生成目标数据（线性关系）
     weights = np.random.randn(10, 1).astype(np.float32)
     bias = np.random.randn(1).astype(np.float32)
-    y = rm.tensor(np.dot(x, weights) + bias)
+    y = adnn.tensor(np.dot(x, weights) + bias)
     return x, y
 
 
@@ -52,7 +52,7 @@ def train_with_scheduler(model, optimizer, scheduler, x, y, num_epochs=10):
         # 前向传播
         output = model(x)
         # 计算损失
-        loss = rm.nn.functional.mse_loss(output, y)
+        loss = adnn.nn.functional.mse_loss(output, y)
         # 反向传播
         loss.backward()
         # 更新参数
@@ -76,7 +76,7 @@ def train_with_scheduler(model, optimizer, scheduler, x, y, num_epochs=10):
 
 def main():
     """主函数"""
-    print("Riemann 学习率调度器使用示例")
+    print("adnn 学习率调度器使用示例")
     print("=" * 60)
     
     # 生成示例数据

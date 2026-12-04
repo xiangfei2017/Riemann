@@ -1,7 +1,7 @@
 """
 比较不同优化器的性能
 
-本示例比较了Riemann框架中不同优化器在相同优化问题上的性能表现。
+本示例比较了adnn框架中不同优化器在相同优化问题上的性能表现。
 使用Rosenbrock函数作为测试函数，该函数是一个经典的非凸优化问题。
 
 主要功能：
@@ -18,8 +18,8 @@ import numpy as np
 # 添加项目根目录到Python路径
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..','src')))
 
-import riemann as rm
-from riemann import optim
+import adnn
+from adnn import optim
 
 # 设置随机种子以确保结果可复现
 def set_seed(seed=42):
@@ -39,8 +39,8 @@ def rosenbrock_2d(x, y):
 def test_gd():
     print("\n=== 梯度下降法(GD) ===")
     # 初始化参数，从远离最优解的点开始
-    x = rm.tensor(-1.2, requires_grad=True)
-    y = rm.tensor(1.0, requires_grad=True)
+    x = adnn.tensor(-1.2, requires_grad=True)
+    y = adnn.tensor(1.0, requires_grad=True)
     params = [x, y]
     
     # 优化后的参数配置
@@ -86,8 +86,8 @@ def test_gd():
 def test_sgd():
     print("\n=== 随机梯度下降法(SGD) ===")
     # 初始化参数，从远离最优解的点开始
-    x = rm.tensor(-1.2, requires_grad=True)
-    y = rm.tensor(1.0, requires_grad=True)
+    x = adnn.tensor(-1.2, requires_grad=True)
+    y = adnn.tensor(1.0, requires_grad=True)
     params = [x, y]
     
     # 优化后的参数配置
@@ -144,8 +144,8 @@ def test_sgd():
 def test_adam():
     print("\n=== Adam优化器 ===")
     # 初始化参数，从远离最优解的点开始
-    x = rm.tensor(-1.2, requires_grad=True)
-    y = rm.tensor(1.0, requires_grad=True)
+    x = adnn.tensor(-1.2, requires_grad=True)
+    y = adnn.tensor(1.0, requires_grad=True)
     params = [x, y]
     
     # 优化后的参数配置
@@ -191,8 +191,8 @@ def test_adam():
 def test_adagrad():
     print("\n=== Adagrad优化器 ===")
     # 初始化参数，从远离最优解的点开始
-    x = rm.tensor(-1.2, requires_grad=True)
-    y = rm.tensor(1.0, requires_grad=True)
+    x = adnn.tensor(-1.2, requires_grad=True)
+    y = adnn.tensor(1.0, requires_grad=True)
     params = [x, y]
     
     # 优化后的参数配置
@@ -238,8 +238,8 @@ def test_adagrad():
 def test_lbfgs():
     print("\n=== LBFGS优化器 ===")
     # 初始化参数
-    x = rm.tensor(-1.2, requires_grad=True)
-    y = rm.tensor(1.0, requires_grad=True)
+    x = adnn.tensor(-1.2, requires_grad=True)
+    y = adnn.tensor(1.0, requires_grad=True)
     params = [x, y]
     
     # 优化后的参数配置

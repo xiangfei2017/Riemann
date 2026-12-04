@@ -7,10 +7,10 @@ import numpy as np
 # 添加项目根目录到Python路径
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..','src')))
 
-# 导入Riemann库
-import riemann as rm
-from riemann import tensor
-from riemann import linalg
+# 导入adnn库
+import adnn
+from adnn import tensor
+from adnn import linalg
 # 尝试导入PyTorch
 try:
     import torch
@@ -191,29 +191,29 @@ class StatisticsCollector:
 stats = StatisticsCollector()
 
 # 比较值函数
-def compare_values(riemann_val, torch_val, rtol=1e-3, atol=1e-3):
+def compare_values(adnn_val, torch_val, rtol=1e-3, atol=1e-3):
     # 处理None值的情况
-    if riemann_val is None and torch_val is None:
+    if adnn_val is None and torch_val is None:
         return True
-    if riemann_val is None or torch_val is None:
+    if adnn_val is None or torch_val is None:
         return False
     
     # 转换为numpy数组
-    riemann_np = riemann_val.detach().cpu().numpy()        
+    adnn_np = adnn_val.detach().cpu().numpy()        
     torch_np = torch_val.detach().cpu().numpy()
         
     # 处理形状不匹配的情况
     try:
         # 增加容差参数，特别是对于梯度比较
-        np.testing.assert_allclose(riemann_np, torch_np, rtol=rtol, atol=atol)
+        np.testing.assert_allclose(adnn_np, torch_np, rtol=rtol, atol=atol)
         return True
     except AssertionError as e:
         # 打印错误信息以便调试
         print(f"比较失败: {e}")
-        print(f"Riemann值形状: {riemann_np.shape}, PyTorch值形状: {torch_np.shape}")
+        print(f"adnn值形状: {adnn_np.shape}, PyTorch值形状: {torch_np.shape}")
         # 打印部分值进行比较
-        if riemann_np.size > 0:
-            print(f"Riemann样本值: {riemann_np.flat[:3]}")
+        if adnn_np.size > 0:
+            print(f"adnn样本值: {adnn_np.flat[:3]}")
             print(f"PyTorch样本值: {torch_np.flat[:3]}")
         return False
 
@@ -279,7 +279,7 @@ class TestLinalgInv(unittest.TestCase):
             stats.end_function()
             print(f"{Colors.OKBLUE}测试完成: {self.current_test_name}{Colors.ENDC}")
     
-    def _test_inv_function(self, func_name, riemann_func, torch_func, test_cases, is_pinv=False):
+    def _test_inv_function(self, func_name, adnn_func, torch_func, test_cases, is_pinv=False):
         """通用逆矩阵函数测试模板"""
         for case in test_cases:
             start_time = time.time()
@@ -327,9 +327,9 @@ class TestLinalgInv(unittest.TestCase):
                             if abs(det) > 1e-10:
                                 print(f"警告: 批量矩阵中索引 {i} 的矩阵行列式为 {det}，可能不是真正的奇异矩阵")
                 
-                # Riemann计算
+                # adnn计算
                 # out= 形式不支持自动微分，因此 out 用例不使用需要梯度的输入
-                riemann_input = tensor(input_data, requires_grad=not has_out_param)
+                adnn_input = tensor(input_data, requires_grad=not has_out_param)
                 
                 # 处理out参数
                 out_tensor = None
@@ -350,12 +350,12 @@ class TestLinalgInv(unittest.TestCase):
                     # 根据之前的问题，我们采用更宽松的验证方式
                     try:
                         if has_out_param:
-                            riemann_result = riemann_func(riemann_input, out=out_tensor)
+                            adnn_result = adnn_func(adnn_input, out=out_tensor)
                         else:
-                            riemann_result = riemann_func(riemann_input)
+                            adnn_result = adnn_func(adnn_input)
                         
                         # 如果函数执行成功，打印警告并标记为通过（跳过异常检查）
-                        print(f"警告: 预期失败的测试 {name} 成功执行了，这可能是因为Riemann库的inv函数对奇异矩阵的处理方式不同")
+                        print(f"警告: 预期失败的测试 {name} 成功执行了，这可能是因为adnn库的inv函数对奇异矩阵的处理方式不同")
                         passed = True
                     except Exception as e:
                         # 如果抛出了任何异常，也标记为通过
@@ -363,21 +363,21 @@ class TestLinalgInv(unittest.TestCase):
                 else:
                     # 正常计算
                     if has_out_param:
-                        riemann_result = riemann_func(riemann_input, out=out_tensor)
+                        adnn_result = adnn_func(adnn_input, out=out_tensor)
                     else:
-                        riemann_result = riemann_func(riemann_input)
+                        adnn_result = adnn_func(adnn_input)
                     
                     # 验证逆矩阵定义
-                    inv_verified = verify_inverse(riemann_input, riemann_result, is_pinv=is_pinv)
+                    inv_verified = verify_inverse(adnn_input, adnn_result, is_pinv=is_pinv)
                     
                     # 反向传播 - 使用(abs()**2.0).sum()作为标量函数
                     # 注意：out= 形式不支持自动微分，out 用例只校验前向值与返回对象
                     if has_out_param:
-                        riemann_grad = None
+                        adnn_grad = None
                     else:
-                        sum_result = (riemann_result.abs() ** 2.0).sum()
+                        sum_result = (adnn_result.abs() ** 2.0).sum()
                         sum_result.backward()
-                        riemann_grad = riemann_input.grad
+                        adnn_grad = adnn_input.grad
                     
                     # PyTorch计算
                     torch_result = None
@@ -392,7 +392,7 @@ class TestLinalgInv(unittest.TestCase):
                         else:
                             torch_result = torch.linalg.inv(torch_input)
                         # 比较值
-                        values_match = compare_values(riemann_result, torch_result)
+                        values_match = compare_values(adnn_result, torch_result)
                         if has_out_param:
                             grads_match = True
                         else:
@@ -400,14 +400,14 @@ class TestLinalgInv(unittest.TestCase):
                             torch_sum = (torch.abs(torch_result) ** 2.0).sum()
                             torch_sum.backward()
                             torch_grad = torch_input.grad
-                            grads_match = compare_values(riemann_grad, torch_grad)
+                            grads_match = compare_values(adnn_grad, torch_grad)
                     else:
-                        # 如果PyTorch不可用或预期失败，只检查Riemann的计算
+                        # 如果PyTorch不可用或预期失败，只检查adnn的计算
                         values_match = True
                         grads_match = True
                     
                     # 清理梯度
-                    riemann_input.grad = None
+                    adnn_input.grad = None
                     
                     # 判断是否通过
                     passed = inv_verified and values_match and grads_match

@@ -17,12 +17,12 @@ sys.path.insert(0, os.path.abspath('../../src'))
 
 # -- Project information -----------------------------------------------------
 
-project = 'Riemann'
+project = 'adnn'
 copyright = '2025, Fei Xiang'
 author = 'Fei Xiang'
 
 # The full version, including alpha/beta/rc tags
-release = '0.7.10'
+release = '0.7.15'
 
 # 设置语言为中文
 language = 'zh_CN'
@@ -66,8 +66,8 @@ html_static_path = ['_static']
 html_search_language = 'zh'
 
 # 中文文档标题
-html_title = 'Riemann 文档'
-html_short_title = 'Riemann'
+html_title = 'adnn 文档'
+html_short_title = 'adnn'
 
 # -- Extension configuration -------------------------------------------------
 

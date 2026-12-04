@@ -1,14 +1,14 @@
 Optimizers
 ==========
 
-Riemann provides a variety of optimization algorithms through the ``riemann.optim`` package. These optimizers are used to update the parameters of neural networks during training.
+adnn provides a variety of optimization algorithms through the ``adnn.optim`` package. These optimizers are used to update the parameters of neural networks during training.
 
 Optimizer Basics
 ----------------
 
-This section covers the fundamental concepts and usage patterns for optimizers in Riemann.
+This section covers the fundamental concepts and usage patterns for optimizers in adnn.
 
-All optimizers in Riemann inherit from the ``optim.Optimizer`` class. To use an optimizer, you need to:
+All optimizers in adnn inherit from the ``optim.Optimizer`` class. To use an optimizer, you need to:
 
 1. Create an optimizer instance with the parameters to optimize
 2. Define a loss function
@@ -18,9 +18,9 @@ All optimizers in Riemann inherit from the ``optim.Optimizer`` class. To use an 
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.nn as nn
-    import riemann.optim as optim
+    import adnn
+    import adnn.nn as nn
+    import adnn.optim as optim
     
     # Create a simple model
     model = nn.Linear(10, 1)
@@ -56,8 +56,8 @@ Basic GD
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.optim as optim
+    import adnn
+    import adnn.optim as optim
     
     # Create model
     model = nn.Linear(10, 1)
@@ -80,8 +80,8 @@ Weight decay (L2 regularization) can be added to prevent overfitting.
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.optim as optim
+    import adnn
+    import adnn.optim as optim
     
     # Create GD optimizer with weight decay
     optimizer = optim.GD(model.parameters(), lr=0.01, weight_decay=1e-4)
@@ -126,8 +126,8 @@ Basic SGD
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.optim as optim
+    import adnn
+    import adnn.optim as optim
     
     # Create model
     model = nn.Linear(10, 1)
@@ -150,8 +150,8 @@ Momentum helps accelerate SGD in the relevant direction and dampens oscillations
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.optim as optim
+    import adnn
+    import adnn.optim as optim
     
     # Create SGD optimizer with momentum
     optimizer = optim.SGD(model.parameters(), lr=0.01, momentum=0.9)
@@ -171,8 +171,8 @@ Nesterov momentum is a variant of momentum that can provide better convergence b
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.optim as optim
+    import adnn
+    import adnn.optim as optim
     
     # Create SGD optimizer with Nesterov momentum
     optimizer = optim.SGD(model.parameters(), lr=0.01, momentum=0.9, nesterov=True)
@@ -192,8 +192,8 @@ The SGD optimizer supports a ``closure`` parameter, which is a function that ree
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.optim as optim
+    import adnn
+    import adnn.optim as optim
     
     # Create SGD optimizer
     optimizer = optim.SGD(model.parameters(), lr=0.01)
@@ -254,8 +254,8 @@ Basic Adam
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.optim as optim
+    import adnn
+    import adnn.optim as optim
     
     # Create Adam optimizer
     optimizer = optim.Adam(model.parameters(), lr=0.001)
@@ -275,8 +275,8 @@ Weight decay (L2 regularization) can be added to prevent overfitting.
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.optim as optim
+    import adnn
+    import adnn.optim as optim
     
     # Create Adam optimizer with weight decay
     optimizer = optim.Adam(model.parameters(), lr=0.001, weight_decay=1e-4)
@@ -321,8 +321,8 @@ Basic Adagrad
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.optim as optim
+    import adnn
+    import adnn.optim as optim
     
     # Create AdaGrad optimizer
     optimizer = optim.Adagrad(model.parameters(), lr=0.01)
@@ -381,8 +381,8 @@ Basic LBFGS
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.optim as optim
+    import adnn
+    import adnn.optim as optim
     
     # Create LBFGS optimizer
     optimizer = optim.LBFGS(model.parameters(), lr=1.0)
@@ -407,8 +407,8 @@ You can customize LBFGS parameters to better suit your specific optimization pro
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.optim as optim
+    import adnn
+    import adnn.optim as optim
     
     # Create LBFGS optimizer with custom parameters
     optimizer = optim.LBFGS(
@@ -476,8 +476,8 @@ Basic AdamW
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.optim as optim
+    import adnn
+    import adnn.optim as optim
     
     # Create AdamW optimizer
     optimizer = optim.AdamW(model.parameters(), lr=0.001, weight_decay=0.01)
@@ -495,8 +495,8 @@ AdamW with Custom Betas
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.optim as optim
+    import adnn
+    import adnn.optim as optim
     
     # Create AdamW optimizer with custom betas
     optimizer = optim.AdamW(model.parameters(), lr=0.001, betas=(0.9, 0.999), weight_decay=0.01)
@@ -545,8 +545,8 @@ Basic Adamax
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.optim as optim
+    import adnn
+    import adnn.optim as optim
 
     # Create Adamax optimizer
     optimizer = optim.Adamax(model.parameters(), lr=0.002)
@@ -593,8 +593,8 @@ Basic RMSprop
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.optim as optim
+    import adnn
+    import adnn.optim as optim
     
     # Create RMSprop optimizer
     optimizer = optim.RMSprop(model.parameters(), lr=0.001, alpha=0.99)
@@ -612,8 +612,8 @@ RMSprop with Momentum
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.optim as optim
+    import adnn
+    import adnn.optim as optim
     
     # Create RMSprop optimizer with momentum
     optimizer = optim.RMSprop(model.parameters(), lr=0.001, alpha=0.99, momentum=0.9)
@@ -631,8 +631,8 @@ RMSprop with Centered Gradients
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.optim as optim
+    import adnn
+    import adnn.optim as optim
     
     # Create RMSprop optimizer with centered gradients
     optimizer = optim.RMSprop(model.parameters(), lr=0.001, alpha=0.99, centered=True)
@@ -688,8 +688,8 @@ Basic Adadelta
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.optim as optim
+    import adnn
+    import adnn.optim as optim
 
     # Create Adadelta optimizer
     optimizer = optim.Adadelta(model.parameters(), lr=1.0, rho=0.9, eps=1e-6)
@@ -710,8 +710,8 @@ Zero Gradients
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.optim as optim
+    import adnn
+    import adnn.optim as optim
     
     optimizer = optim.SGD(model.parameters(), lr=0.01)
     
@@ -726,8 +726,8 @@ Step
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.optim as optim
+    import adnn
+    import adnn.optim as optim
     
     optimizer = optim.SGD(model.parameters(), lr=0.01)
     
@@ -739,8 +739,8 @@ State Dict
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.optim as optim
+    import adnn
+    import adnn.optim as optim
     
     optimizer = optim.SGD(model.parameters(), lr=0.01)
     
@@ -753,7 +753,7 @@ State Dict
 Parameter Groups
 ----------------
 
-Parameter groups are a powerful feature of Riemann optimizers that allow you to configure different hyperparameters for different sets of parameters in your model. This is particularly useful in scenarios such as:
+Parameter groups are a powerful feature of adnn optimizers that allow you to configure different hyperparameters for different sets of parameters in your model. This is particularly useful in scenarios such as:
 
 - Setting different learning rates for different layers of your model
 - Applying different hyperparameters to weight and bias parameters
@@ -772,8 +772,8 @@ Basic Usage Example
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.optim as optim
+    import adnn
+    import adnn.optim as optim
     
     # Create model
     model = nn.Sequential(
@@ -806,8 +806,8 @@ Setting Different Hyperparameters for Weights and Biases
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.optim as optim
+    import adnn
+    import adnn.optim as optim
     
     # Create model
     model = nn.Linear(10, 1)
@@ -831,8 +831,8 @@ Using Parameter Groups in Pre-trained Models
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.optim as optim
+    import adnn
+    import adnn.optim as optim
     
     # Create a pre-trained model (simplified example)
     class PretrainedModel(nn.Module):
@@ -916,8 +916,8 @@ Clipping by norm works by calculating the L2 norm of the gradients and limiting 
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.nn as nn
+    import adnn
+    import adnn.nn as nn
     
     # Clip gradients by norm
     nn.utils.clip_grad_norm_(model.parameters(), max_norm=1.0)
@@ -931,9 +931,9 @@ Clipping by norm works by calculating the L2 norm of the gradients and limiting 
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.nn as nn
-    import riemann.optim as optim
+    import adnn
+    import adnn.nn as nn
+    import adnn.optim as optim
 
     # Create model
     model = nn.Sequential(
@@ -975,8 +975,8 @@ Clipping by value works by limiting each element of the gradients to a specified
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.nn as nn
+    import adnn
+    import adnn.nn as nn
     
     # Clip gradients by value
     nn.utils.clip_grad_value_(model.parameters(), clip_value=0.5)
@@ -990,9 +990,9 @@ Clipping by value works by limiting each element of the gradients to a specified
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.nn as nn
-    import riemann.optim as optim
+    import adnn
+    import adnn.nn as nn
+    import adnn.optim as optim
 
     # Create model
     model = nn.Sequential(
@@ -1052,9 +1052,9 @@ Training a Neural Network with Adam
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.nn as nn
-    import riemann.optim as optim
+    import adnn
+    import adnn.nn as nn
+    import adnn.optim as optim
     
     # Create model
     model = nn.Sequential(
@@ -1093,9 +1093,9 @@ Training with Different Learning Rates for Different Layers
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.nn as nn
-    import riemann.optim as optim
+    import adnn
+    import adnn.nn as nn
+    import adnn.optim as optim
     
     # Create a pre-trained model (simplified example)
     class PretrainedModel(nn.Module):
@@ -1137,8 +1137,8 @@ You can create custom optimizers by inheriting from ``optim.Optimizer``.
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.optim as optim
+    import adnn
+    import adnn.optim as optim
     
     class CustomSGD(optim.Optimizer):
         def __init__(self, params, lr=0.01, momentum=0.0):
@@ -1189,7 +1189,7 @@ You can create custom optimizers by inheriting from ``optim.Optimizer``.
 Learning Rate Schedulers
 ========================
 
-Learning rate schedulers are used to dynamically adjust the learning rate during training, which is crucial for model convergence and performance optimization. Riemann provides several learning rate schedulers, each with its specific adjustment strategy.
+Learning rate schedulers are used to dynamically adjust the learning rate during training, which is crucial for model convergence and performance optimization. adnn provides several learning rate schedulers, each with its specific adjustment strategy.
 
 Types of Learning Rate Schedulers
 ---------------------------------
@@ -1291,10 +1291,10 @@ Complete Example Code
 
 .. code-block:: python
 
-    import riemann as rm
-    import riemann.nn as nn
-    import riemann.optim as optim
-    from riemann.optim.lr_scheduler import StepLR, MultiStepLR, ExponentialLR, CosineAnnealingLR, ReduceLROnPlateau
+    import adnn
+    import adnn.nn as nn
+    import adnn.optim as optim
+    from adnn.optim.lr_scheduler import StepLR, MultiStepLR, ExponentialLR, CosineAnnealingLR, ReduceLROnPlateau
 
     # Create model
     model = nn.Sequential(
@@ -1326,8 +1326,8 @@ Complete Example Code
     loss_fn = nn.MSELoss()
 
     # Generate example data
-    inputs = rm.randn(100, 10)
-    targets = rm.randn(100, 1)
+    inputs = adnn.randn(100, 10)
+    targets = adnn.randn(100, 1)
 
     # Training loop
     num_epochs = 100

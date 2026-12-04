@@ -6,15 +6,15 @@ import sys, os
 # 添加项目根目录到sys.path
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 
-# 导入riemann模块
+# 导入adnn模块
 try:
-    import riemann as rm
-    from riemann import tensor
+    import adnn
+    from adnn import tensor
     # 从rm.cuda获取CUDA支持
-    CUDA_AVAILABLE = rm.cuda.CUPY_AVAILABLE
-    cp = rm.cuda.cp
+    CUDA_AVAILABLE = adnn.cuda.CUPY_AVAILABLE
+    cp = adnn.cuda.cp
 except ImportError as e:
-    print(f"无法导入riemann模块: {e}")
+    print(f"无法导入adnn模块: {e}")
     print("请确保项目路径设置正确")
     sys.exit(1)
 
@@ -23,7 +23,7 @@ try:
     import torch
     TORCH_AVAILABLE = True
 except ImportError:
-    print("警告: 无法导入PyTorch，将只测试riemann的矩阵乘法")
+    print("警告: 无法导入PyTorch，将只测试adnn的矩阵乘法")
     TORCH_AVAILABLE = False
 
 # 定义颜色类用于美化输出
@@ -200,25 +200,25 @@ stats = StatisticsCollector()
 IS_RUNNING_AS_SCRIPT = False
 
 # 比较值的函数
-def compare_values(rm_result, torch_result, atol=1e-6, rtol=1e-6):
-    """比较Riemann和PyTorch的值是否接近"""
+def compare_values(adnn_result, torch_result, atol=1e-6, rtol=1e-6):
+    """比较adnn和PyTorch的值是否接近"""
     # 处理None值的情况
     if not TORCH_AVAILABLE:
-        # 如果没有PyTorch，只检查riemann结果是否存在
-        return rm_result is not None
+        # 如果没有PyTorch，只检查adnn结果是否存在
+        return adnn_result is not None
     
-    if rm_result is None and torch_result is None:
+    if adnn_result is None and torch_result is None:
         return True
-    if rm_result is None or torch_result is None:
+    if adnn_result is None or torch_result is None:
         return False
     
     # 处理嵌套元组/列表的情况
-    if isinstance(rm_result, (list, tuple)) and isinstance(torch_result, (list, tuple)):
-        if len(rm_result) != len(torch_result):
+    if isinstance(adnn_result, (list, tuple)) and isinstance(torch_result, (list, tuple)):
+        if len(adnn_result) != len(torch_result):
             return False
         
         all_passed = True
-        for i, (r, t) in enumerate(zip(rm_result, torch_result)):
+        for i, (r, t) in enumerate(zip(adnn_result, torch_result)):
             if not compare_values(r, t, atol, rtol):
                 all_passed = False
                 break
@@ -227,8 +227,8 @@ def compare_values(rm_result, torch_result, atol=1e-6, rtol=1e-6):
     
     # 处理CUDA张量，先移动到CPU再转换为numpy数组
     try:
-        # 处理Riemann结果
-        rm_data = rm_result.detach().cpu().numpy()
+        # 处理adnn结果
+        adnn_data = adnn_result.detach().cpu().numpy()
         
         # 处理PyTorch结果
         torch_data = torch_result.detach().cpu().numpy()
@@ -239,7 +239,7 @@ def compare_values(rm_result, torch_result, atol=1e-6, rtol=1e-6):
     # 处理形状不匹配的情况
     # 增加容差参数
     try:
-        np.testing.assert_allclose(rm_data, torch_data, rtol=rtol, atol=atol)
+        np.testing.assert_allclose(adnn_data, torch_data, rtol=rtol, atol=atol)
         return True
     except AssertionError:
         return False
@@ -278,13 +278,13 @@ class TestMatmulFunctions(unittest.TestCase):
                 np_x = np.array([2.0], dtype=np.float64)
                 np_y = np.array([3.0], dtype=np.float64)
                 
-                # 创建Riemann张量
+                # 创建adnn张量
                 if device == "cpu":
-                    rm_x = tensor(np_x, requires_grad=True)
-                    rm_y = tensor(np_y, requires_grad=True)
+                    adnn_x = tensor(np_x, requires_grad=True)
+                    adnn_y = tensor(np_y, requires_grad=True)
                 else:  # cuda
-                    rm_x = tensor(np_x, requires_grad=True, device=device)
-                    rm_y = tensor(np_y, requires_grad=True, device=device)
+                    adnn_x = tensor(np_x, requires_grad=True, device=device)
+                    adnn_y = tensor(np_y, requires_grad=True, device=device)
                 
                 # 创建PyTorch张量
                 if TORCH_AVAILABLE:
@@ -298,8 +298,8 @@ class TestMatmulFunctions(unittest.TestCase):
                     torch_x, torch_y = None, None
                 
                 # 执行矩阵乘法
-                rm_z = rm_x @ rm_y
-                rm_z_sum = rm_z.sum()
+                adnn_z = adnn_x @ adnn_y
+                adnn_z_sum = adnn_z.sum()
                 
                 if TORCH_AVAILABLE:
                     torch_z = torch_x @ torch_y
@@ -308,16 +308,16 @@ class TestMatmulFunctions(unittest.TestCase):
                     torch_z, torch_z_sum = None, None
                 
                 # 反向传播
-                rm_z_sum.backward()
+                adnn_z_sum.backward()
                 if TORCH_AVAILABLE:
                     torch_z_sum.backward()
                 
                 # 比较乘法结果
-                passed_z = compare_values(rm_z, torch_z)
+                passed_z = compare_values(adnn_z, torch_z)
                 
                 # 比较梯度
-                passed_dx = compare_values(rm_x.grad, torch_x.grad if TORCH_AVAILABLE else None)
-                passed_dy = compare_values(rm_y.grad, torch_y.grad if TORCH_AVAILABLE else None)
+                passed_dx = compare_values(adnn_x.grad, torch_x.grad if TORCH_AVAILABLE else None)
+                passed_dy = compare_values(adnn_y.grad, torch_y.grad if TORCH_AVAILABLE else None)
                 
                 # 综合结果
                 passed = passed_z and passed_dx and passed_dy
@@ -378,13 +378,13 @@ class TestMatmulFunctions(unittest.TestCase):
                     np_x = np.random.randn(*x_shape).astype(np.float64)
                     np_y = np.random.randn(*y_shape).astype(np.float64)
                     
-                    # 创建Riemann张量
+                    # 创建adnn张量
                     if device == "cpu":
-                        rm_x = tensor(np_x, requires_grad=True)
-                        rm_y = tensor(np_y, requires_grad=True)
+                        adnn_x = tensor(np_x, requires_grad=True)
+                        adnn_y = tensor(np_y, requires_grad=True)
                     else:  # cuda
-                        rm_x = tensor(np_x, requires_grad=True, device=device)
-                        rm_y = tensor(np_y, requires_grad=True, device=device)
+                        adnn_x = tensor(np_x, requires_grad=True, device=device)
+                        adnn_y = tensor(np_y, requires_grad=True, device=device)
                     
                     # 创建PyTorch张量
                     if TORCH_AVAILABLE:
@@ -398,8 +398,8 @@ class TestMatmulFunctions(unittest.TestCase):
                         torch_x, torch_y = None, None
                     
                     # 执行矩阵乘法
-                    rm_z = rm_x @ rm_y
-                    rm_z_sum = rm_z.sum()
+                    adnn_z = adnn_x @ adnn_y
+                    adnn_z_sum = adnn_z.sum()
                     
                     if TORCH_AVAILABLE:
                         torch_z = torch_x @ torch_y
@@ -408,16 +408,16 @@ class TestMatmulFunctions(unittest.TestCase):
                         torch_z, torch_z_sum = None, None
                     
                     # 反向传播
-                    rm_z_sum.backward()
+                    adnn_z_sum.backward()
                     if TORCH_AVAILABLE:
                         torch_z_sum.backward()
                     
                     # 比较乘法结果
-                    passed_z = compare_values(rm_z, torch_z)
+                    passed_z = compare_values(adnn_z, torch_z)
                     
                     # 比较梯度
-                    passed_dx = compare_values(rm_x.grad, torch_x.grad if TORCH_AVAILABLE else None)
-                    passed_dy = compare_values(rm_y.grad, torch_y.grad if TORCH_AVAILABLE else None)
+                    passed_dx = compare_values(adnn_x.grad, torch_x.grad if TORCH_AVAILABLE else None)
+                    passed_dy = compare_values(adnn_y.grad, torch_y.grad if TORCH_AVAILABLE else None)
                     
                     # 综合结果
                     case_passed = passed_z and passed_dx and passed_dy
@@ -439,8 +439,8 @@ class TestMatmulFunctions(unittest.TestCase):
                                 print(f"    y梯度比较: 失败")
                     
                     # 重置梯度
-                    rm_x.grad = None
-                    rm_y.grad = None
+                    adnn_x.grad = None
+                    adnn_y.grad = None
                     
                     if TORCH_AVAILABLE:
                         torch_x.grad = None
@@ -496,13 +496,13 @@ class TestMatmulFunctions(unittest.TestCase):
                         np_x = np.random.randn(*x_shape).astype(np.float64)
                         np_y = np.random.randn(*y_shape).astype(np.float64)
                         
-                        # 创建Riemann张量
+                        # 创建adnn张量
                         if device == "cpu":
-                            rm_x = tensor(np_x, requires_grad=True)
-                            rm_y = tensor(np_y, requires_grad=True)
+                            adnn_x = tensor(np_x, requires_grad=True)
+                            adnn_y = tensor(np_y, requires_grad=True)
                         else:  # cuda
-                            rm_x = tensor(np_x, requires_grad=True, device=device)
-                            rm_y = tensor(np_y, requires_grad=True, device=device)
+                            adnn_x = tensor(np_x, requires_grad=True, device=device)
+                            adnn_y = tensor(np_y, requires_grad=True, device=device)
                         
                         # 创建PyTorch张量
                         if TORCH_AVAILABLE:
@@ -516,8 +516,8 @@ class TestMatmulFunctions(unittest.TestCase):
                             torch_x, torch_y = None, None
                         
                         # 执行矩阵乘法
-                        rm_z = rm_x @ rm_y
-                        rm_z_sum = rm_z.sum()
+                        adnn_z = adnn_x @ adnn_y
+                        adnn_z_sum = adnn_z.sum()
                         
                         if TORCH_AVAILABLE:
                             torch_z = torch_x @ torch_y
@@ -526,17 +526,17 @@ class TestMatmulFunctions(unittest.TestCase):
                             torch_z, torch_z_sum = None, None
                         
                         # 实数矩阵的反向传播
-                        rm_z_sum.backward()
+                        adnn_z_sum.backward()
                         
                         if TORCH_AVAILABLE:
                             torch_z_sum.backward()
                         
                         # 比较乘法结果
-                        passed_z = compare_values(rm_z, torch_z)
+                        passed_z = compare_values(adnn_z, torch_z)
                         
                         # 比较梯度
-                        passed_dx = compare_values(rm_x.grad, torch_x.grad if TORCH_AVAILABLE else None)
-                        passed_dy = compare_values(rm_y.grad, torch_y.grad if TORCH_AVAILABLE else None)
+                        passed_dx = compare_values(adnn_x.grad, torch_x.grad if TORCH_AVAILABLE else None)
+                        passed_dy = compare_values(adnn_y.grad, torch_y.grad if TORCH_AVAILABLE else None)
                         
                         # 综合结果
                         case_passed = passed_z and passed_dx and passed_dy
@@ -566,8 +566,8 @@ class TestMatmulFunctions(unittest.TestCase):
                         continue
                     
                     # 重置梯度
-                    rm_x.grad = None
-                    rm_y.grad = None
+                    adnn_x.grad = None
+                    adnn_y.grad = None
                     
                     if TORCH_AVAILABLE:
                         torch_x.grad = None
@@ -621,13 +621,13 @@ class TestMatmulFunctions(unittest.TestCase):
                         np_x = np.random.randn(*x_shape).astype(np.float64)
                         np_y = np.random.randn(*y_shape).astype(np.float64)
                         
-                        # 创建Riemann张量
+                        # 创建adnn张量
                         if device == "cpu":
-                            rm_x = tensor(np_x, requires_grad=True)
-                            rm_y = tensor(np_y, requires_grad=True)
+                            adnn_x = tensor(np_x, requires_grad=True)
+                            adnn_y = tensor(np_y, requires_grad=True)
                         else:  # cuda
-                            rm_x = tensor(np_x, requires_grad=True, device=device)
-                            rm_y = tensor(np_y, requires_grad=True, device=device)
+                            adnn_x = tensor(np_x, requires_grad=True, device=device)
+                            adnn_y = tensor(np_y, requires_grad=True, device=device)
                         
                         # 创建PyTorch张量
                         if TORCH_AVAILABLE:
@@ -641,8 +641,8 @@ class TestMatmulFunctions(unittest.TestCase):
                             torch_x, torch_y = None, None
                         
                         # 执行矩阵乘法
-                        rm_z = rm_x @ rm_y
-                        rm_z_sum = rm_z.sum()
+                        adnn_z = adnn_x @ adnn_y
+                        adnn_z_sum = adnn_z.sum()
                         
                         if TORCH_AVAILABLE:
                             torch_z = torch_x @ torch_y
@@ -651,17 +651,17 @@ class TestMatmulFunctions(unittest.TestCase):
                             torch_z, torch_z_sum = None, None
                         
                         # 实数矩阵的反向传播
-                        rm_z_sum.backward()
+                        adnn_z_sum.backward()
                         
                         if TORCH_AVAILABLE:
                             torch_z_sum.backward()
                         
                         # 比较乘法结果
-                        passed_z = compare_values(rm_z, torch_z)
+                        passed_z = compare_values(adnn_z, torch_z)
                         
                         # 比较梯度
-                        passed_dx = compare_values(rm_x.grad, torch_x.grad if TORCH_AVAILABLE else None)
-                        passed_dy = compare_values(rm_y.grad, torch_y.grad if TORCH_AVAILABLE else None)
+                        passed_dx = compare_values(adnn_x.grad, torch_x.grad if TORCH_AVAILABLE else None)
+                        passed_dy = compare_values(adnn_y.grad, torch_y.grad if TORCH_AVAILABLE else None)
                         
                         # 综合结果
                         case_passed = passed_z and passed_dx and passed_dy
@@ -691,8 +691,8 @@ class TestMatmulFunctions(unittest.TestCase):
                         continue
                     
                     # 重置梯度
-                    rm_x.grad = None
-                    rm_y.grad = None
+                    adnn_x.grad = None
+                    adnn_y.grad = None
                     
                     if TORCH_AVAILABLE:
                         torch_x.grad = None
@@ -759,13 +759,13 @@ class TestMatmulFunctions(unittest.TestCase):
                         np_x = np.random.randn(*x_shape).astype(np.float64)
                         np_y = np.random.randn(*y_shape).astype(np.float64)
                         
-                        # 创建Riemann张量
+                        # 创建adnn张量
                         if device == "cpu":
-                            rm_x = tensor(np_x, requires_grad=True)
-                            rm_y = tensor(np_y, requires_grad=True)
+                            adnn_x = tensor(np_x, requires_grad=True)
+                            adnn_y = tensor(np_y, requires_grad=True)
                         else:  # cuda
-                            rm_x = tensor(np_x, requires_grad=True, device=device)
-                            rm_y = tensor(np_y, requires_grad=True, device=device)
+                            adnn_x = tensor(np_x, requires_grad=True, device=device)
+                            adnn_y = tensor(np_y, requires_grad=True, device=device)
                         
                         # 创建PyTorch张量
                         if TORCH_AVAILABLE:
@@ -779,8 +779,8 @@ class TestMatmulFunctions(unittest.TestCase):
                             torch_x, torch_y = None, None
                         
                         # 执行矩阵乘法
-                        rm_z = rm_x @ rm_y
-                        rm_z_sum = rm_z.sum()
+                        adnn_z = adnn_x @ adnn_y
+                        adnn_z_sum = adnn_z.sum()
                         
                         if TORCH_AVAILABLE:
                             torch_z = torch_x @ torch_y
@@ -789,17 +789,17 @@ class TestMatmulFunctions(unittest.TestCase):
                             torch_z, torch_z_sum = None, None
                         
                         # 反向传播
-                        rm_z_sum.backward()
+                        adnn_z_sum.backward()
                         
                         if TORCH_AVAILABLE:
                             torch_z_sum.backward()
                         
                         # 比较乘法结果
-                        passed_z = compare_values(rm_z, torch_z)
+                        passed_z = compare_values(adnn_z, torch_z)
                         
                         # 比较梯度
-                        passed_dx = compare_values(rm_x.grad, torch_x.grad if TORCH_AVAILABLE else None)
-                        passed_dy = compare_values(rm_y.grad, torch_y.grad if TORCH_AVAILABLE else None)
+                        passed_dx = compare_values(adnn_x.grad, torch_x.grad if TORCH_AVAILABLE else None)
+                        passed_dy = compare_values(adnn_y.grad, torch_y.grad if TORCH_AVAILABLE else None)
                         
                         # 综合结果
                         case_passed = passed_z and passed_dx and passed_dy
@@ -829,8 +829,8 @@ class TestMatmulFunctions(unittest.TestCase):
                         continue
                     
                     # 重置梯度
-                    rm_x.grad = None
-                    rm_y.grad = None
+                    adnn_x.grad = None
+                    adnn_y.grad = None
                     
                     if TORCH_AVAILABLE:
                         torch_x.grad = None
@@ -895,13 +895,13 @@ class TestMatmulFunctions(unittest.TestCase):
                         np_x = np.random.randn(*x_shape).astype(np.float64)
                         np_y = np.random.randn(*y_shape).astype(np.float64)
                         
-                        # 创建Riemann张量
+                        # 创建adnn张量
                         if device == "cpu":
-                            rm_x = tensor(np_x, requires_grad=True)
-                            rm_y = tensor(np_y, requires_grad=True)
+                            adnn_x = tensor(np_x, requires_grad=True)
+                            adnn_y = tensor(np_y, requires_grad=True)
                         else:  # cuda
-                            rm_x = tensor(np_x, requires_grad=True, device=device)
-                            rm_y = tensor(np_y, requires_grad=True, device=device)
+                            adnn_x = tensor(np_x, requires_grad=True, device=device)
+                            adnn_y = tensor(np_y, requires_grad=True, device=device)
                         
                         # 创建PyTorch张量
                         if TORCH_AVAILABLE:
@@ -915,8 +915,8 @@ class TestMatmulFunctions(unittest.TestCase):
                             torch_x, torch_y = None, None
                         
                         # 执行矩阵乘法
-                        rm_z = rm_x @ rm_y
-                        rm_z_sum = rm_z.sum()
+                        adnn_z = adnn_x @ adnn_y
+                        adnn_z_sum = adnn_z.sum()
                         
                         if TORCH_AVAILABLE:
                             torch_z = torch_x @ torch_y
@@ -925,17 +925,17 @@ class TestMatmulFunctions(unittest.TestCase):
                             torch_z, torch_z_sum = None, None
                         
                         # 反向传播
-                        rm_z_sum.backward()
+                        adnn_z_sum.backward()
                         
                         if TORCH_AVAILABLE:
                             torch_z_sum.backward()
                         
                         # 比较乘法结果
-                        passed_z = compare_values(rm_z, torch_z)
+                        passed_z = compare_values(adnn_z, torch_z)
                         
                         # 比较梯度
-                        passed_dx = compare_values(rm_x.grad, torch_x.grad if TORCH_AVAILABLE else None)
-                        passed_dy = compare_values(rm_y.grad, torch_y.grad if TORCH_AVAILABLE else None)
+                        passed_dx = compare_values(adnn_x.grad, torch_x.grad if TORCH_AVAILABLE else None)
+                        passed_dy = compare_values(adnn_y.grad, torch_y.grad if TORCH_AVAILABLE else None)
                         
                         # 综合结果
                         case_passed = passed_z and passed_dx and passed_dy
@@ -965,8 +965,8 @@ class TestMatmulFunctions(unittest.TestCase):
                         continue
                     
                     # 重置梯度
-                    rm_x.grad = None
-                    rm_y.grad = None
+                    adnn_x.grad = None
+                    adnn_y.grad = None
                     
                     if TORCH_AVAILABLE:
                         torch_x.grad = None
@@ -1031,13 +1031,13 @@ class TestMatmulFunctions(unittest.TestCase):
                         np_y_imag = np.random.randn(*y_shape).astype(np.float64)
                         np_y = np_y_real + 1j * np_y_imag
                         
-                        # 创建Riemann张量
+                        # 创建adnn张量
                         if device == "cpu":
-                            rm_x = tensor(np_x, requires_grad=True)
-                            rm_y = tensor(np_y, requires_grad=True)
+                            adnn_x = tensor(np_x, requires_grad=True)
+                            adnn_y = tensor(np_y, requires_grad=True)
                         else:  # cuda
-                            rm_x = tensor(np_x, requires_grad=True, device=device)
-                            rm_y = tensor(np_y, requires_grad=True, device=device)
+                            adnn_x = tensor(np_x, requires_grad=True, device=device)
+                            adnn_y = tensor(np_y, requires_grad=True, device=device)
                         
                         # 创建PyTorch张量
                         if TORCH_AVAILABLE:
@@ -1052,8 +1052,8 @@ class TestMatmulFunctions(unittest.TestCase):
                             torch_x, torch_y = None, None
                         
                         # 执行矩阵乘法
-                        rm_z = rm_x @ rm_y
-                        rm_z_sum = rm_z.sum()
+                        adnn_z = adnn_x @ adnn_y
+                        adnn_z_sum = adnn_z.sum()
                         
                         if TORCH_AVAILABLE:
                             torch_z = torch_x @ torch_y
@@ -1062,18 +1062,18 @@ class TestMatmulFunctions(unittest.TestCase):
                             torch_z, torch_z_sum = None, None
                         
                         # 反向传播 - 将复数和转换为实部以支持PyTorch的反向传播
-                        rm_z_sum_real = rm_z_sum.real
-                        rm_z_sum_real.backward()
+                        adnn_z_sum_real = adnn_z_sum.real
+                        adnn_z_sum_real.backward()
                         if TORCH_AVAILABLE:
                             torch_z_sum_real = torch_z_sum.real
                             torch_z_sum_real.backward()
                         
                         # 比较乘法结果
-                        passed_z = compare_values(rm_z, torch_z)
+                        passed_z = compare_values(adnn_z, torch_z)
                         
                         # 比较梯度
-                        passed_dx = compare_values(rm_x.grad, torch_x.grad if TORCH_AVAILABLE else None)
-                        passed_dy = compare_values(rm_y.grad, torch_y.grad if TORCH_AVAILABLE else None)
+                        passed_dx = compare_values(adnn_x.grad, torch_x.grad if TORCH_AVAILABLE else None)
+                        passed_dy = compare_values(adnn_y.grad, torch_y.grad if TORCH_AVAILABLE else None)
                         
                         # 综合结果
                         case_passed = passed_z and passed_dx and passed_dy
@@ -1103,8 +1103,8 @@ class TestMatmulFunctions(unittest.TestCase):
                         continue
                     
                     # 重置梯度
-                    rm_x.grad = None
-                    rm_y.grad = None
+                    adnn_x.grad = None
+                    adnn_y.grad = None
                     
                     if TORCH_AVAILABLE:
                         torch_x.grad = None
@@ -1164,13 +1164,13 @@ class TestMatmulFunctions(unittest.TestCase):
                         np_y_imag = np.random.randn(*y_shape).astype(np.float64)
                         np_y = np_y_real + 1.0j * np_y_imag
                         
-                        # 创建Riemann张量
+                        # 创建adnn张量
                         if device == "cpu":
-                            rm_x = tensor(np_x, requires_grad=True)
-                            rm_y = tensor(np_y, requires_grad=True)
+                            adnn_x = tensor(np_x, requires_grad=True)
+                            adnn_y = tensor(np_y, requires_grad=True)
                         else:  # cuda
-                            rm_x = tensor(np_x, requires_grad=True, device=device)
-                            rm_y = tensor(np_y, requires_grad=True, device=device)
+                            adnn_x = tensor(np_x, requires_grad=True, device=device)
+                            adnn_y = tensor(np_y, requires_grad=True, device=device)
                         
                         # 创建PyTorch张量
                         if TORCH_AVAILABLE:
@@ -1184,8 +1184,8 @@ class TestMatmulFunctions(unittest.TestCase):
                             torch_x, torch_y = None, None
                         
                         # 执行矩阵乘法
-                        rm_z = rm_x @ rm_y
-                        rm_z_sum = rm_z.sum()
+                        adnn_z = adnn_x @ adnn_y
+                        adnn_z_sum = adnn_z.sum()
                         
                         if TORCH_AVAILABLE:
                             # torch 2.6.0版本有bug，1D复数向量内积计算错误(为0)，改为手动计算内积
@@ -1198,18 +1198,18 @@ class TestMatmulFunctions(unittest.TestCase):
                             torch_z, torch_z_sum = None, None
                         
                         # 反向传播 - 将复数和转换为实部以支持PyTorch的反向传播
-                        rm_z_sum_real = rm_z_sum.real
-                        rm_z_sum_real.backward()
+                        adnn_z_sum_real = adnn_z_sum.real
+                        adnn_z_sum_real.backward()
                         if TORCH_AVAILABLE:
                             torch_z_sum_real = torch_z_sum.real
                             torch_z_sum_real.backward()
                         
                         # 比较乘法结果
-                        passed_z = compare_values(rm_z, torch_z)
+                        passed_z = compare_values(adnn_z, torch_z)
                         
                         # 比较梯度
-                        passed_dx = compare_values(rm_x.grad, torch_x.grad if TORCH_AVAILABLE else None)
-                        passed_dy = compare_values(rm_y.grad, torch_y.grad if TORCH_AVAILABLE else None)
+                        passed_dx = compare_values(adnn_x.grad, torch_x.grad if TORCH_AVAILABLE else None)
+                        passed_dy = compare_values(adnn_y.grad, torch_y.grad if TORCH_AVAILABLE else None)
                         
                         # 综合结果
                         case_passed = passed_z and passed_dx and passed_dy
@@ -1234,14 +1234,14 @@ class TestMatmulFunctions(unittest.TestCase):
                             all_passed = False
                             # 记录子用例失败结果
                             if IS_RUNNING_AS_SCRIPT:
-                                # print(f'rm_z={rm_z},\nrm_x={rm_x},\nrm_y={rm_y}')
+                                # print(f'adnn_z={adnn_z},\nrm_x={adnn_x},\nrm_y={adnn_y}')
                                 # print(f'torch_z={torch_z},\ntorch_x={torch_x},\ntorch_y={torch_y}')
                                 stats.add_sub_case_result(False)
                                 print(f"  子用例: {full_sub_case_name} - {Colors.FAIL}错误{Colors.ENDC} - {str(e)}")
                     
                     # 重置梯度
-                    rm_x.grad = None
-                    rm_y.grad = None
+                    adnn_x.grad = None
+                    adnn_y.grad = None
                     
                     if TORCH_AVAILABLE:
                         torch_x.grad = None
@@ -1303,13 +1303,13 @@ class TestMatmulFunctions(unittest.TestCase):
                         np_y_imag = np.random.randn(*y_shape).astype(np.float64)
                         np_y = np_y_real + 1.j * np_y_imag
                         
-                        # 创建Riemann张量
+                        # 创建adnn张量
                         if device == "cpu":
-                            rm_x = tensor(np_x, requires_grad=True)
-                            rm_y = tensor(np_y, requires_grad=True)
+                            adnn_x = tensor(np_x, requires_grad=True)
+                            adnn_y = tensor(np_y, requires_grad=True)
                         else:  # cuda
-                            rm_x = tensor(np_x, requires_grad=True, device=device)
-                            rm_y = tensor(np_y, requires_grad=True, device=device)
+                            adnn_x = tensor(np_x, requires_grad=True, device=device)
+                            adnn_y = tensor(np_y, requires_grad=True, device=device)
                         
                         # 创建PyTorch张量
                         if TORCH_AVAILABLE:
@@ -1324,8 +1324,8 @@ class TestMatmulFunctions(unittest.TestCase):
                             torch_x, torch_y = None, None
                         
                         # 执行矩阵乘法
-                        rm_z = rm_x @ rm_y
-                        rm_z_sum = rm_z.sum()
+                        adnn_z = adnn_x @ adnn_y
+                        adnn_z_sum = adnn_z.sum()
                         
                         if TORCH_AVAILABLE:
                             torch_z = torch_x @ torch_y
@@ -1334,18 +1334,18 @@ class TestMatmulFunctions(unittest.TestCase):
                             torch_z, torch_z_sum = None, None
                         
                         # 反向传播 - 将复数和转换为实部以支持PyTorch的反向传播
-                        rm_z_sum_real = rm_z_sum.real
-                        rm_z_sum_real.backward()
+                        adnn_z_sum_real = adnn_z_sum.real
+                        adnn_z_sum_real.backward()
                         if TORCH_AVAILABLE:
                             torch_z_sum_real = torch_z_sum.real
                             torch_z_sum_real.backward()
                         
                         # 比较乘法结果
-                        passed_z = compare_values(rm_z, torch_z)
+                        passed_z = compare_values(adnn_z, torch_z)
                         
                         # 比较梯度
-                        passed_dx = compare_values(rm_x.grad, torch_x.grad if TORCH_AVAILABLE else None)
-                        passed_dy = compare_values(rm_y.grad, torch_y.grad if TORCH_AVAILABLE else None)
+                        passed_dx = compare_values(adnn_x.grad, torch_x.grad if TORCH_AVAILABLE else None)
+                        passed_dy = compare_values(adnn_y.grad, torch_y.grad if TORCH_AVAILABLE else None)
                         
                         # 综合结果
                         case_passed = passed_z and passed_dx and passed_dy
@@ -1374,8 +1374,8 @@ class TestMatmulFunctions(unittest.TestCase):
                                 print(f"  子用例: {full_sub_case_name} - {Colors.FAIL}错误{Colors.ENDC} - {str(e)}")
                     
                     # 重置梯度
-                    rm_x.grad = None
-                    rm_y.grad = None
+                    adnn_x.grad = None
+                    adnn_y.grad = None
                     
                     if TORCH_AVAILABLE:
                         torch_x.grad = None
@@ -1408,7 +1408,7 @@ if __name__ == '__main__':
     
     print(f"{Colors.HEADER}{Colors.BOLD}===== 开始运行矩阵乘法测试 ====={Colors.ENDC}")
     print(f"{Colors.OKBLUE}测试时间: {time.strftime('%Y-%m-%d %H:%M:%S')}{Colors.ENDC}")
-    print(f"{Colors.OKBLUE}测试框架: Riemann vs PyTorch{Colors.ENDC}")
+    print(f"{Colors.OKBLUE}测试框架: adnn vs PyTorch{Colors.ENDC}")
     print()
     
     # 创建测试套件

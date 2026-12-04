@@ -1,12 +1,12 @@
 Contributing
 ============
 
-We welcome contributions to the Riemann library! This document provides guidelines for contributing to the project.
+We welcome contributions to the adnn library! This document provides guidelines for contributing to the project.
 
 How to Contribute
 -----------------
 
-There are several ways to contribute to Riemann:
+There are several ways to contribute to adnn:
 
 1. **Report Bugs**: If you find a bug, please report it by creating an issue on our Gitee repository.
 2. **Suggest Features**: Have an idea for a new feature? Please open an issue to discuss it.
@@ -20,7 +20,7 @@ Development Setup
 
    .. code-block:: bash
 
-      git clone https://gitee.com/[your-username]/Riemann.git
+      git clone https://gitee.com/[your-username]/adnn.git
       cd Riemann
 
 3. Create a virtual environment:
@@ -83,4 +83,4 @@ Submitting Changes
 License
 -------
 
-By contributing to Riemann, you agree that your contributions will be licensed under the BSD-3-Clause License.
+By contributing to adnn, you agree that your contributions will be licensed under the BSD-3-Clause License.

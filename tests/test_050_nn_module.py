@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
-Riemann nn.Module 全功能测试套件
+adnn nn.Module 全功能测试套件
 
-本测试文件全面验证 Riemann nn.Module 类的所有函数和方法，
+本测试文件全面验证 adnn nn.Module 类的所有函数和方法，
 确保与 PyTorch nn.Module 的行为一致。
 
 测试覆盖的功能模块：
@@ -29,14 +29,14 @@ import copy
 # 添加项目根目录到sys.path
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..', 'src')))
 
-# 导入riemann模块
+# 导入adnn模块
 try:
-    import riemann as rm
-    from riemann.nn import Parameter, Module, Linear, Sequential, ModuleList, ModuleDict, Dropout
-    RIEMANN_AVAILABLE = True
+    import adnn
+    from adnn.nn import Parameter, Module, Linear, Sequential, ModuleList, ModuleDict, Dropout
+    ADNN_AVAILABLE = True
 except ImportError as e:
-    print(f"无法导入riemann模块: {e}")
-    RIEMANN_AVAILABLE = False
+    print(f"无法导入adnn模块: {e}")
+    ADNN_AVAILABLE = False
     sys.exit(1)
 
 # 定义颜色类用于美化输出
@@ -206,26 +206,26 @@ stats = StatisticsCollector()
 # 辅助函数
 def tensor_allclose(tensor1, tensor2, rtol=1e-05, atol=1e-08):
     """比较两个张量是否近似相等"""
-    if isinstance(tensor1, rm.TN):
+    if isinstance(tensor1, adnn.TN):
         tensor1 = tensor1.detach().numpy()
-    if isinstance(tensor2, rm.TN):
+    if isinstance(tensor2, adnn.TN):
         tensor2 = tensor2.detach().numpy()
     return np.allclose(tensor1, tensor2, rtol=rtol, atol=atol)
 
 # ==================== 测试用的模块类 ====================
-class ModuleForTest(rm.nn.Module):
+class ModuleForTest(adnn.nn.Module):
     """用于测试的简单模块"""
     def __init__(self):
         super().__init__()
-        self.param1 = rm.nn.Parameter(rm.randn(10, 5))
-        self.param2 = rm.nn.Parameter(rm.randn(5))
-        self.buffer1 = rm.randn(5)  # 不使用Parameter，会自动注册为buffer
+        self.param1 = adnn.nn.Parameter(adnn.randn(10, 5))
+        self.param2 = adnn.nn.Parameter(adnn.randn(5))
+        self.buffer1 = adnn.randn(5)  # 不使用Parameter，会自动注册为buffer
         self.submodule = SubModuleForTest()
     
     def forward(self, x):
         return self.submodule(x + self.buffer1)
 
-class SubModuleForTest(rm.nn.Module):
+class SubModuleForTest(adnn.nn.Module):
     """用于测试的子模块"""
     def __init__(self):
         super().__init__()
@@ -234,19 +234,19 @@ class SubModuleForTest(rm.nn.Module):
     def forward(self, x):
         return self.linear(x)
 
-class CustomModule(rm.nn.Module):
+class CustomModule(adnn.nn.Module):
     """自定义模块用于测试"""
     def __init__(self, in_features, out_features):
         super().__init__()
         self.linear = Linear(in_features, out_features)
         # 注册缓冲区
-        self.register_buffer('running_mean', rm.zeros(out_features))
-        self.register_buffer('running_var', rm.ones(out_features))
+        self.register_buffer('running_mean', adnn.zeros(out_features))
+        self.register_buffer('running_var', adnn.ones(out_features))
     
     def forward(self, x):
         return self.linear(x)
 
-class NestedModule(rm.nn.Module):
+class NestedModule(adnn.nn.Module):
     """嵌套模块用于测试"""
     def __init__(self):
         super().__init__()
@@ -310,7 +310,7 @@ def test_parameters_management():
         
         # 测试6: set_parameter()
         print("测试 set_parameter()...")
-        new_param = Parameter(rm.randn(5, 10))
+        new_param = Parameter(adnn.randn(5, 10))
         module.set_parameter('linear.weight', new_param)
         retrieved = module.get_parameter('linear.weight')
         passed = retrieved is new_param
@@ -325,7 +325,7 @@ def test_parameters_management():
         
         # 测试8: delete_parameter()
         print("测试 delete_parameter()...")
-        module.register_parameter('temp_param', Parameter(rm.randn(3, 3)))
+        module.register_parameter('temp_param', Parameter(adnn.randn(3, 3)))
         before_delete = module.has_parameter('temp_param')
         module.delete_parameter('temp_param')
         after_delete = module.has_parameter('temp_param')
@@ -373,7 +373,7 @@ def test_buffers_management():
         
         # 测试4: set_buffer()
         print("测试 set_buffer()...")
-        new_buffer = rm.ones(5)
+        new_buffer = adnn.ones(5)
         module.set_buffer('running_mean', new_buffer)
         retrieved = module.get_buffer('running_mean')
         passed = tensor_allclose(retrieved, new_buffer)
@@ -388,7 +388,7 @@ def test_buffers_management():
         
         # 测试6: delete_buffer()
         print("测试 delete_buffer()...")
-        module.register_buffer('temp_buffer', rm.ones(3))
+        module.register_buffer('temp_buffer', adnn.ones(3))
         before_delete = module.has_buffer('temp_buffer')
         module.delete_buffer('temp_buffer')
         after_delete = module.has_buffer('temp_buffer')
@@ -577,7 +577,7 @@ def test_gradient_management():
             initial_grad = module.linear.weight.grad.copy()
         else:
             # 手动设置梯度
-            module.linear.weight.grad = rm.ones_like(module.linear.weight)
+            module.linear.weight.grad = adnn.ones_like(module.linear.weight)
             initial_grad = module.linear.weight.grad.copy()
         
         module.zero_grad()
@@ -589,7 +589,7 @@ def test_gradient_management():
         # 测试2: zero_grad(set_to_none=True)
         print("测试 zero_grad(set_to_none=True)...")
         # 重新设置梯度
-        module.linear.weight.grad = rm.ones_like(module.linear.weight)
+        module.linear.weight.grad = adnn.ones_like(module.linear.weight)
         module.zero_grad(set_to_none=True)
         grad_after_none = module.linear.weight.grad
         
@@ -842,7 +842,7 @@ def test_attribute_management():
         module = Module()
         
         # 设置Parameter应该自动注册
-        module.test_param = Parameter(rm.randn(3, 3))
+        module.test_param = Parameter(adnn.randn(3, 3))
         has_param = module.has_parameter('test_param')
         passed = has_param
         stats.add_result("__setattr__参数注册", passed, f"自动注册参数: {has_param}")
@@ -897,7 +897,7 @@ def test_forward_propagation():
         # 测试1: forward() 基本功能
         print("测试 forward() 基本功能...")
         module = CustomModule(10, 5)
-        input_data = rm.randn(2, 10)
+        input_data = adnn.randn(2, 10)
         
         output = module.forward(input_data)
         expected_shape = (2, 5)
@@ -920,7 +920,7 @@ def test_forward_propagation():
             CustomModule(5, 1)
         )
         
-        seq_input = rm.randn(3, 10)
+        seq_input = adnn.randn(3, 10)
         seq_output = seq(seq_input)
         expected_seq_shape = (3, 1)
         actual_seq_shape = seq_output.shape
@@ -930,7 +930,7 @@ def test_forward_propagation():
         # 测试4: 嵌套模块前向传播
         print("测试嵌套模块前向传播...")
         nested = NestedModule()
-        nested_input = rm.randn(4, 10)  # 修正输入维度
+        nested_input = adnn.randn(4, 10)  # 修正输入维度
         nested_output = nested(nested_input)
         expected_nested_shape = (4, 3)  # 修正输出维度，因为最后是Linear(5, 3)
         actual_nested_shape = nested_output.shape
@@ -951,13 +951,13 @@ def test_to_method():
     
     try:
         # 检查CUDA是否可用
-        CUDA_AVAILABLE = rm.cuda.CUPY_AVAILABLE
+        CUDA_AVAILABLE = adnn.cuda.CUPY_AVAILABLE
         print(f"CUDA可用状态: {CUDA_AVAILABLE}")
         
         # 测试1: 创建模型
         print("测试创建模型...")
         module = CustomModule(10, 5)
-        input_data = rm.randn(2, 10)
+        input_data = adnn.randn(2, 10)
         
         # 测试2: 模型在CPU上的前向传播
         print("测试模型在CPU上的前向传播...")
@@ -1078,9 +1078,9 @@ def test_to_method():
 # ==================== 测试运行入口 ====================
 def run_all_tests():
     """运行所有测试"""
-    print(f"{Colors.BOLD}Riemann nn.Module 全功能测试套件{Colors.ENDC}")
+    print(f"{Colors.BOLD}adnn nn.Module 全功能测试套件{Colors.ENDC}")
     print("="*80)
-    print(f"Riemann版本: 可用")
+    print(f"adnn版本: 可用")
     print("="*80)
     
     # 设置随机种子确保可重复性

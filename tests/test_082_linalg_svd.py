@@ -8,16 +8,16 @@ from torch import set_default_device
 # 添加项目根目录到sys.path
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..','src')))
 
-# 导入riemann模块
+# 导入adnn模块
 try:
-    import riemann as rm
-    from riemann.linalg import svd as rm_svd
+    import adnn
+    from adnn.linalg import svd as adnn_svd
     # 检查CUDA可用性
-    CUDA_AVAILABLE = rm.cuda.CUPY_AVAILABLE
+    CUDA_AVAILABLE = adnn.cuda.CUPY_AVAILABLE
     if CUDA_AVAILABLE:
-        cp = rm.cuda.cp
+        cp = adnn.cuda.cp
 except ImportError:
-    print("无法导入riemann模块，请确保项目路径设置正确")
+    print("无法导入adnn模块，请确保项目路径设置正确")
     sys.exit(1)
 
 # 尝试导入PyTorch进行比较
@@ -28,7 +28,7 @@ try:
     # 检查PyTorch CUDA可用性
     TORCH_CUDA_AVAILABLE = torch.cuda.is_available()
 except ImportError:
-    print("警告: 无法导入PyTorch，将只测试riemann的svd函数")
+    print("警告: 无法导入PyTorch，将只测试adnn的svd函数")
     TORCH_AVAILABLE = False
     TORCH_CUDA_AVAILABLE = False
 
@@ -188,26 +188,26 @@ stats = StatisticsCollector()
 IS_RUNNING_AS_SCRIPT = False
 
 # 比较值的函数
-def compare_values(rm_result, torch_result, atol=1e-6, rtol=1e-6):
-    """比较Riemann和PyTorch的SVD结果是否接近"""
+def compare_values(adnn_result, torch_result, atol=1e-6, rtol=1e-6):
+    """比较adnn和PyTorch的SVD结果是否接近"""
     if not TORCH_AVAILABLE:
-        return rm_result is not None
-    if rm_result is None and torch_result is None:
+        return adnn_result is not None
+    if adnn_result is None and torch_result is None:
         return True
-    if rm_result is None or torch_result is None:
+    if adnn_result is None or torch_result is None:
         return False
-    if not (isinstance(rm_result, tuple) and isinstance(torch_result, tuple)):
+    if not (isinstance(adnn_result, tuple) and isinstance(torch_result, tuple)):
         return False
-    if len(rm_result) != len(torch_result):
+    if len(adnn_result) != len(torch_result):
         return False
 
     # CUDA 设备容差放宽
-    if rm_result and rm_result[0].is_cuda:
+    if adnn_result and adnn_result[0].is_cuda:
         atol = max(atol, 1e-4)
         rtol = max(rtol, 1e-4)
 
-    # .numpy() 已统一返回 np.ndarray（Riemann 自动拉回 CPU；torch CUDA 需显式 .cpu()）
-    for i, (r, t) in enumerate(zip(rm_result, torch_result)):
+    # .numpy() 已统一返回 np.ndarray（adnn 自动拉回 CPU；torch CUDA 需显式 .cpu()）
+    for i, (r, t) in enumerate(zip(adnn_result, torch_result)):
         r_data = r.detach().cpu().numpy()
         t_data = t.detach().cpu().numpy()
         if i == 1:  # S (奇异值) 直接比较
@@ -291,8 +291,8 @@ class TestLinalgSVD(unittest.TestCase):
             for device in devices:
                 device_case_name = case_name + f" - {device}"
                 
-                # 转换为riemann张量
-                riemann_tensor = rm.tensor(np_data, requires_grad=True, device=device)
+                # 转换为adnn张量
+                adnn_tensor = adnn.tensor(np_data, requires_grad=True, device=device)
                 
                 # 转换为torch张量
                 if TORCH_AVAILABLE:
@@ -304,7 +304,7 @@ class TestLinalgSVD(unittest.TestCase):
                 
                 # 测试full_matrices=True情况
                 case_subname = "full_matrices=True"
-                rm_U, rm_S, rm_Vh = rm_svd(riemann_tensor, full_matrices=True)
+                adnn_U, adnn_S, adnn_Vh = adnn_svd(adnn_tensor, full_matrices=True)
                 
                 if TORCH_AVAILABLE:
                     torch_U, torch_S, torch_Vh = torch_svd(torch_tensor, full_matrices=True)
@@ -312,10 +312,10 @@ class TestLinalgSVD(unittest.TestCase):
                     torch_U, torch_S, torch_Vh = None, None, None
                 
                 # 比较结果
-                passed = compare_values((rm_U, rm_S, rm_Vh), (torch_U, torch_S, torch_Vh))
+                passed = compare_values((adnn_U, adnn_S, adnn_Vh), (torch_U, torch_S, torch_Vh))
                 
                 # 检查重构误差
-                reconstruction_passed = check_reconstruction(riemann_tensor, rm_U, rm_S, rm_Vh, atol=1e-6)
+                reconstruction_passed = check_reconstruction(adnn_tensor, adnn_U, adnn_S, adnn_Vh, atol=1e-6)
                 
                 time_taken = time.time() - start_time
                 
@@ -335,7 +335,7 @@ class TestLinalgSVD(unittest.TestCase):
                 
                 # 测试full_matrices=False情况
                 case_subname = "full_matrices=False"
-                rm_U, rm_S, rm_Vh = rm_svd(riemann_tensor, full_matrices=False)
+                adnn_U, adnn_S, adnn_Vh = adnn_svd(adnn_tensor, full_matrices=False)
                 
                 if TORCH_AVAILABLE:
                     torch_U, torch_S, torch_Vh = torch_svd(torch_tensor, full_matrices=False)
@@ -343,11 +343,11 @@ class TestLinalgSVD(unittest.TestCase):
                     torch_U, torch_S, torch_Vh = None, None, None
                 
                 # 比较结果
-                passed = compare_values((rm_U, rm_S, rm_Vh), (torch_U, torch_S, torch_Vh))
+                passed = compare_values((adnn_U, adnn_S, adnn_Vh), (torch_U, torch_S, torch_Vh))
                 
                 # 检查重构误差，在CUDA上使用更大的误差阈值
                 cuda_atol = 1e-1 if device == 'cuda' else 1e-6
-                reconstruction_passed = check_reconstruction(riemann_tensor, rm_U, rm_S, rm_Vh, atol=cuda_atol)
+                reconstruction_passed = check_reconstruction(adnn_tensor, adnn_U, adnn_S, adnn_Vh, atol=cuda_atol)
                 
                 time_taken = time.time() - start_time
                 
@@ -384,8 +384,8 @@ class TestLinalgSVD(unittest.TestCase):
             for device in devices:
                 device_case_name = case_name + f" - {device}"
                 
-                # 转换为riemann张量
-                riemann_tensor = rm.tensor(np_data, requires_grad=True, device=device)
+                # 转换为adnn张量
+                adnn_tensor = adnn.tensor(np_data, requires_grad=True, device=device)
                 
                 # 转换为torch张量
                 if TORCH_AVAILABLE:
@@ -396,7 +396,7 @@ class TestLinalgSVD(unittest.TestCase):
                     torch_tensor = None
                 
                 # 执行SVD分解
-                rm_U, rm_S, rm_Vh = rm_svd(riemann_tensor, full_matrices=False)
+                adnn_U, adnn_S, adnn_Vh = adnn_svd(adnn_tensor, full_matrices=False)
                 
                 if TORCH_AVAILABLE:
                     torch_U, torch_S, torch_Vh = torch_svd(torch_tensor, full_matrices=False)
@@ -404,10 +404,10 @@ class TestLinalgSVD(unittest.TestCase):
                     torch_U, torch_S, torch_Vh = None, None, None
                 
                 # 比较结果
-                passed = compare_values((rm_U, rm_S, rm_Vh), (torch_U, torch_S, torch_Vh))    
+                passed = compare_values((adnn_U, adnn_S, adnn_Vh), (torch_U, torch_S, torch_Vh))    
                 
                 # 检查重构误差
-                reconstruction_passed = check_reconstruction(riemann_tensor, rm_U, rm_S, rm_Vh, atol=1e-6)
+                reconstruction_passed = check_reconstruction(adnn_tensor, adnn_U, adnn_S, adnn_Vh, atol=1e-6)
                 
                 time_taken = time.time() - start_time
                 
@@ -514,15 +514,15 @@ class TestLinalgSVD(unittest.TestCase):
                     # 测试U的梯度
                     subcase_name = f"U梯度测试 ({matrix_name})"
                     try:
-                        # Riemann计算
-                        riemann_tensor_u = rm.tensor(np_data.copy(), requires_grad=True, device=device)
-                        rm_U, _, _ = rm_svd(riemann_tensor_u, full_matrices=False)
+                        # adnn计算
+                        adnn_tensor_u = adnn.tensor(np_data.copy(), requires_grad=True, device=device)
+                        adnn_U, _, _ = adnn_svd(adnn_tensor_u, full_matrices=False)
                         # SVD分解中，S中奇异值始终非负，U的i列向量方向，Vh的i行向量方向，同时变化时，U@S@Vh的积保持不变
                         # 所以比较Rieman和Torch的U、Vh的反向梯度时，对U、Vh取绝对值后求和，才能确保梯度计算一致
-                        rm_U_sum = rm_U.abs().sum()
-                        rm_U_sum.backward()
+                        adnn_U_sum = adnn_U.abs().sum()
+                        adnn_U_sum.backward()
                         # 确保在CPU上比较
-                        rm_grad_u = riemann_tensor_u.grad.detach().cpu().numpy()
+                        adnn_grad_u = adnn_tensor_u.grad.detach().cpu().numpy()
                         
                         # PyTorch计算
                         # 确保PyTorch也在相应设备上
@@ -538,7 +538,7 @@ class TestLinalgSVD(unittest.TestCase):
                         # 比较梯度值，在CUDA上使用更大的误差阈值
                         cuda_rtol = 1e-2 if device == 'cuda' else 1e-3
                         cuda_atol = 1e-2 if device == 'cuda' else 1e-3
-                        u_grad_close = np.allclose(rm_grad_u, torch_grad_u, rtol=cuda_rtol, atol=cuda_atol)
+                        u_grad_close = np.allclose(adnn_grad_u, torch_grad_u, rtol=cuda_rtol, atol=cuda_atol)
                         if u_grad_close:
                             # 测试通过时输出状态信息
                             if IS_RUNNING_AS_SCRIPT:
@@ -547,8 +547,8 @@ class TestLinalgSVD(unittest.TestCase):
                             device_all_passed = False
                             if IS_RUNNING_AS_SCRIPT:
                                 print(f"  {Colors.FAIL}U梯度比较失败{Colors.ENDC} ({matrix_name})")
-                                print(f"    最大绝对误差: {np.max(np.abs(rm_grad_u - torch_grad_u)):.6f}")
-                                print(f"    Riemann梯度:\n{rm_grad_u}")
+                                print(f"    最大绝对误差: {np.max(np.abs(adnn_grad_u - torch_grad_u)):.6f}")
+                                print(f"    adnn梯度:\n{adnn_grad_u}")
                                 print(f"    PyTorch梯度:\n{torch_grad_u}")
                         
                         # 记录子测试结果
@@ -564,13 +564,13 @@ class TestLinalgSVD(unittest.TestCase):
                     # 测试S的梯度
                     subcase_name = f"S梯度测试 ({matrix_name})"
                     try:
-                        # Riemann计算
-                        riemann_tensor_s = rm.tensor(np_data.copy(), requires_grad=True, device=device)
-                        _, rm_S, _ = rm_svd(riemann_tensor_s, full_matrices=False)
-                        rm_S_sum = rm_S.sum()
-                        rm_S_sum.backward()
+                        # adnn计算
+                        adnn_tensor_s = adnn.tensor(np_data.copy(), requires_grad=True, device=device)
+                        _, adnn_S, _ = adnn_svd(adnn_tensor_s, full_matrices=False)
+                        adnn_S_sum = adnn_S.sum()
+                        adnn_S_sum.backward()
                         # 确保在CPU上比较
-                        rm_grad_s = riemann_tensor_s.grad.detach().cpu().numpy()
+                        adnn_grad_s = adnn_tensor_s.grad.detach().cpu().numpy()
                         
                         # PyTorch计算
                         torch_tensor_s = torch.tensor(np_data.copy(), requires_grad=True, device=torch_device)
@@ -582,7 +582,7 @@ class TestLinalgSVD(unittest.TestCase):
                         # 比较梯度值，在CUDA上使用更大的误差阈值
                         cuda_rtol = 1e-2 if device == 'cuda' else 1e-3
                         cuda_atol = 1e-2 if device == 'cuda' else 1e-3
-                        s_grad_close = np.allclose(rm_grad_s, torch_grad_s, rtol=cuda_rtol, atol=cuda_atol)
+                        s_grad_close = np.allclose(adnn_grad_s, torch_grad_s, rtol=cuda_rtol, atol=cuda_atol)
                         if s_grad_close:
                             # 测试通过时输出状态信息
                             if IS_RUNNING_AS_SCRIPT:
@@ -591,8 +591,8 @@ class TestLinalgSVD(unittest.TestCase):
                             device_all_passed = False
                             if IS_RUNNING_AS_SCRIPT:
                                 print(f"  {Colors.FAIL}S梯度比较失败{Colors.ENDC} ({matrix_name})")
-                                print(f"    最大绝对误差: {np.max(np.abs(rm_grad_s - torch_grad_s)):.6f}")
-                                print(f"    Riemann梯度:\n{rm_grad_s}")
+                                print(f"    最大绝对误差: {np.max(np.abs(adnn_grad_s - torch_grad_s)):.6f}")
+                                print(f"    adnn梯度:\n{adnn_grad_s}")
                                 print(f"    PyTorch梯度:\n{torch_grad_s}")
                         
                         # 记录子测试结果
@@ -608,15 +608,15 @@ class TestLinalgSVD(unittest.TestCase):
                     # 测试Vh的梯度
                     subcase_name = f"Vh梯度测试 ({matrix_name})"
                     try:
-                        # Riemann计算
-                        riemann_tensor_vh = rm.tensor(np_data.copy(), requires_grad=True, device=device)
-                        _, _, rm_Vh = rm_svd(riemann_tensor_vh, full_matrices=False)
+                        # adnn计算
+                        adnn_tensor_vh = adnn.tensor(np_data.copy(), requires_grad=True, device=device)
+                        _, _, adnn_Vh = adnn_svd(adnn_tensor_vh, full_matrices=False)
                         # SVD分解中，S中奇异值始终非负，U的i列向量方向，Vh的i行向量方向，同时变化时，U@S@Vh的积保持不变
                         # 所以比较Rieman和Torch的U、Vh的反向梯度时，对U、Vh取绝对值后求和，才能确保梯度计算一致                    
-                        rm_Vh_sum = rm_Vh.abs().sum()
-                        rm_Vh_sum.backward()
+                        adnn_Vh_sum = adnn_Vh.abs().sum()
+                        adnn_Vh_sum.backward()
                         # 确保在CPU上比较
-                        rm_grad_vh = riemann_tensor_vh.grad.detach().cpu().numpy()
+                        adnn_grad_vh = adnn_tensor_vh.grad.detach().cpu().numpy()
                         
                         # PyTorch计算
                         torch_tensor_vh = torch.tensor(np_data.copy(), requires_grad=True, device=torch_device)
@@ -630,7 +630,7 @@ class TestLinalgSVD(unittest.TestCase):
                         # 比较梯度值，在CUDA上使用更大的误差阈值
                         cuda_rtol = 1e-2 if device == 'cuda' else 1e-3
                         cuda_atol = 1e-2 if device == 'cuda' else 1e-3
-                        vh_grad_close = np.allclose(rm_grad_vh, torch_grad_vh, rtol=cuda_rtol, atol=cuda_atol)
+                        vh_grad_close = np.allclose(adnn_grad_vh, torch_grad_vh, rtol=cuda_rtol, atol=cuda_atol)
                         if vh_grad_close:
                             # 测试通过时输出状态信息
                             if IS_RUNNING_AS_SCRIPT:
@@ -639,8 +639,8 @@ class TestLinalgSVD(unittest.TestCase):
                             device_all_passed = False
                             if IS_RUNNING_AS_SCRIPT:
                                 print(f"  {Colors.FAIL}Vh梯度比较失败{Colors.ENDC} ({matrix_name})")
-                                print(f"    最大绝对误差: {np.max(np.abs(rm_grad_vh - torch_grad_vh)):.6f}")
-                                print(f"    Riemann梯度:\n{rm_grad_vh}")
+                                print(f"    最大绝对误差: {np.max(np.abs(adnn_grad_vh - torch_grad_vh)):.6f}")
+                                print(f"    adnn梯度:\n{adnn_grad_vh}")
                                 print(f"    PyTorch梯度:\n{torch_grad_vh}")
                         
                         # 记录子测试结果
@@ -697,8 +697,8 @@ class TestLinalgSVD(unittest.TestCase):
                 case_ok = True
                 for which in ('U', 'S', 'Vh'):
                     # 相位无关损失，避免奇异向量符号/相位规范影响比较
-                    A_rm = rm.tensor(A.copy(), requires_grad=True)
-                    U, S, Vh = rm_svd(A_rm, full_matrices=full)
+                    A_rm = adnn.tensor(A.copy(), requires_grad=True)
+                    U, S, Vh = adnn_svd(A_rm, full_matrices=full)
                     target = {'U': U, 'S': S, 'Vh': Vh}[which]
                     ((target.abs().sum() if which != 'S' else S.sum())
                      ).backward()
@@ -750,8 +750,8 @@ class TestLinalgSVD(unittest.TestCase):
                     A = A + 1j * rng.normal(size=shape)
                     dA = dA + 1j * rng.normal(size=shape)
 
-                # 前向规范：用 U 的列符号/相位把 torch 对齐到 riemann
-                U, S, Vh = rm_svd(rm.tensor(A), full_matrices=full)
+                # 前向规范：用 U 的列符号/相位把 torch 对齐到 adnn
+                U, S, Vh = adnn_svd(adnn.tensor(A), full_matrices=full)
                 Ut, St, Vht = torch_svd(torch.tensor(A), full_matrices=full)
                 r = min(shape[-2], shape[-1])
                 Ul = U.detach().cpu().numpy()[..., :, :r]
@@ -761,9 +761,9 @@ class TestLinalgSVD(unittest.TestCase):
 
                 case_ok = True
                 for which, idx in (('U', 0), ('S', 1), ('Vh', 2)):
-                    _, j = rm.func.jvp(
-                        lambda a: rm_svd(a, full_matrices=full)[idx],
-                        (rm.tensor(A),), (rm.tensor(dA),))
+                    _, j = adnn.func.jvp(
+                        lambda a: adnn_svd(a, full_matrices=full)[idx],
+                        (adnn.tensor(A),), (adnn.tensor(dA),))
                     _, t = torch.func.jvp(
                         lambda a: torch_svd(a, full_matrices=full)[idx],
                         (torch.tensor(A),), (torch.tensor(dA),))
@@ -817,10 +817,10 @@ class TestLinalgSVD(unittest.TestCase):
                     
                     # 创建测试数据
                     np_data = np.random.randn(*shape).astype(np.float32)
-                    riemann_tensor = rm.tensor(np_data, device=device)
+                    adnn_tensor = adnn.tensor(np_data, device=device)
                     
                     # 执行SVD
-                    U, S, Vh = rm_svd(riemann_tensor, full_matrices=full_matrices)
+                    U, S, Vh = adnn_svd(adnn_tensor, full_matrices=full_matrices)
                     
                     # 计算预期形状
                     m, n = shape

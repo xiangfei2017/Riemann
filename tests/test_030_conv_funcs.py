@@ -6,15 +6,15 @@ import sys, os
 # 添加项目根目录到sys.path
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..','src')))
 
-# 导入riemann模块
+# 导入adnn模块
 try:
-    import riemann as rm
-    from riemann.nn import functional as rm_func
+    import adnn
+    from adnn.nn import functional as adnn_func
     # 从rm.cuda获取cupy引用和CUDA可用性
-    CUDA_AVAILABLE = rm.cuda.CUPY_AVAILABLE
-    cp = rm.cuda.cp
+    CUDA_AVAILABLE = adnn.cuda.CUPY_AVAILABLE
+    cp = adnn.cuda.cp
 except ImportError:
-    print("无法导入riemann模块，请确保项目路径设置正确")
+    print("无法导入adnn模块，请确保项目路径设置正确")
     sys.exit(1)
 
 # 尝试导入PyTorch进行比较
@@ -38,7 +38,7 @@ try:
     print(f"PyTorch预热完成，耗时: {time.time() - warmup_start:.4f}秒")
     
 except ImportError:
-    print("警告: 无法导入PyTorch，将只测试riemann的卷积相关函数")
+    print("警告: 无法导入PyTorch，将只测试adnn的卷积相关函数")
     TORCH_AVAILABLE = False
 
 # 定义颜色类用于美化输出
@@ -192,25 +192,25 @@ stats = StatisticsCollector()
 IS_RUNNING_AS_SCRIPT = False
 
 # 比较值的函数
-def compare_values(rm_result, torch_result, atol=1e-6, rtol=1e-6):
-    """比较Riemann和PyTorch的值是否接近"""
+def compare_values(adnn_result, torch_result, atol=1e-6, rtol=1e-6):
+    """比较adnn和PyTorch的值是否接近"""
     # 处理None值的情况
     if not TORCH_AVAILABLE:
-        # 如果没有PyTorch，只检查riemann结果是否存在
-        return rm_result is not None
+        # 如果没有PyTorch，只检查adnn结果是否存在
+        return adnn_result is not None
     
-    if rm_result is None and torch_result is None:
+    if adnn_result is None and torch_result is None:
         return True
-    if rm_result is None or torch_result is None:
+    if adnn_result is None or torch_result is None:
         return False
     
     # 处理嵌套元组/列表的情况
-    if isinstance(rm_result, (list, tuple)) and isinstance(torch_result, (list, tuple)):
-        if len(rm_result) != len(torch_result):
+    if isinstance(adnn_result, (list, tuple)) and isinstance(torch_result, (list, tuple)):
+        if len(adnn_result) != len(torch_result):
             return False
         
         all_passed = True
-        for r, t in zip(rm_result, torch_result):
+        for r, t in zip(adnn_result, torch_result):
             if not compare_values(r, t, atol, rtol):
                 all_passed = False
                 break
@@ -219,8 +219,8 @@ def compare_values(rm_result, torch_result, atol=1e-6, rtol=1e-6):
     
     # 转换为numpy数组
     try:
-        # 处理Riemann结果
-        rm_data = rm_result.detach().cpu().numpy()
+        # 处理adnn结果
+        adnn_data = adnn_result.detach().cpu().numpy()
         
         # 处理PyTorch结果
         torch_data = torch_result.detach().cpu().numpy()
@@ -230,7 +230,7 @@ def compare_values(rm_result, torch_result, atol=1e-6, rtol=1e-6):
     
     # 处理形状不匹配的情况
     try:
-        np.testing.assert_allclose(rm_data, torch_data, rtol=rtol, atol=atol)
+        np.testing.assert_allclose(adnn_data, torch_data, rtol=rtol, atol=atol)
         return True
     except AssertionError:
         return False
@@ -381,21 +381,21 @@ class TestConvFunctions(unittest.TestCase):
                     
                     # 根据设备创建张量
                     if device == "cpu":
-                        rm_input = rm.tensor(np_input, requires_grad=True)
+                        adnn_input = adnn.tensor(np_input, requires_grad=True)
                         if TORCH_AVAILABLE:
                             torch_input = torch.tensor(np_input, requires_grad=True)
                         else:
                             torch_input = None
                     else:  # cuda
-                        rm_input = rm.tensor(np_input, requires_grad=True, device=device)
+                        adnn_input = adnn.tensor(np_input, requires_grad=True, device=device)
                         if TORCH_AVAILABLE:
                             torch_input = torch.tensor(np_input, requires_grad=True, device=device)
                         else:
                             torch_input = None
                     
                     # 前向传播测试
-                    rm_result = rm_func.unfold(
-                        rm_input,
+                    adnn_result = adnn_func.unfold(
+                        adnn_input,
                         kernel_size=case["kernel_size"],
                         dilation=case["dilation"],
                         padding=case["padding"],
@@ -412,33 +412,33 @@ class TestConvFunctions(unittest.TestCase):
                         )
                     
                     # 比较前向传播结果
-                    forward_passed = compare_values(rm_result, torch_result, atol=1e-5, rtol=1e-5)
+                    forward_passed = compare_values(adnn_result, torch_result, atol=1e-5, rtol=1e-5)
                     if not forward_passed and TORCH_AVAILABLE:
                         print(f"前向传播失败: {case_name}")
-                        print(f"Riemann结果形状: {rm_result.shape}")
+                        print(f"adnn结果形状: {adnn_result.shape}")
                         print(f"PyTorch结果形状: {torch_result.shape}")
-                        print(f"Riemann结果前10个值: {rm_result.detach().cpu().numpy().flatten()[:10]}")
+                        print(f"adnn结果前10个值: {adnn_result.detach().cpu().numpy().flatten()[:10]}")
                         print(f"PyTorch结果前10个值: {torch_result.detach().numpy().flatten()[:10]}")
-                        print(f"最大差异: {abs(rm_result.detach().cpu().numpy() - torch_result.detach().numpy()).max()}")
+                        print(f"最大差异: {abs(adnn_result.detach().cpu().numpy() - torch_result.detach().numpy()).max()}")
                     
                     # 反向传播测试
                     backward_passed = True
                     if TORCH_AVAILABLE:
                         # 计算损失
-                        rm_loss = rm_result.sum()
+                        adnn_loss = adnn_result.sum()
                         torch_loss = torch_result.sum()
                         
                         # 反向传播
-                        rm_loss.backward()
+                        adnn_loss.backward()
                         torch_loss.backward()
                         
                         # 比较梯度
-                        backward_passed = compare_values(rm_input.grad, torch_input.grad, atol=1e-5, rtol=1e-5)
+                        backward_passed = compare_values(adnn_input.grad, torch_input.grad, atol=1e-5, rtol=1e-5)
                         if not backward_passed:
                             print(f"反向传播失败: {case_name}")
-                            print(f"Riemann梯度前10个值: {rm_input.grad.detach().cpu().numpy().flatten()[:10]}")
+                            print(f"adnn梯度前10个值: {adnn_input.grad.detach().cpu().numpy().flatten()[:10]}")
                             print(f"PyTorch梯度前10个值: {torch_input.grad.detach().numpy().flatten()[:10]}")
-                            print(f"最大差异: {abs(rm_input.grad.detach().cpu().numpy() - torch_input.grad.detach().numpy()).max()}")
+                            print(f"最大差异: {abs(adnn_input.grad.detach().cpu().numpy() - torch_input.grad.detach().numpy()).max()}")
                     
                     passed = forward_passed and backward_passed
                     
@@ -451,7 +451,7 @@ class TestConvFunctions(unittest.TestCase):
                         if not passed and TORCH_AVAILABLE:
                             print(f"  前向传播比较: {'通过' if forward_passed else '失败'}")
                             print(f"  反向传播比较: {'通过' if backward_passed else '失败'}")
-                            print(f"  Riemann形状: {rm_result.shape}, PyTorch形状: {torch_result.shape if torch_result is not None else 'N/A'}")
+                            print(f"  adnn形状: {adnn_result.shape}, PyTorch形状: {torch_result.shape if torch_result is not None else 'N/A'}")
                     
                     # 断言确保测试通过
                     self.assertTrue(passed, f"unfold测试失败: {case_name}")
@@ -587,21 +587,21 @@ class TestConvFunctions(unittest.TestCase):
                     
                     # 根据设备创建张量
                     if device == "cpu":
-                        rm_input = rm.tensor(np_input, requires_grad=True)
+                        adnn_input = adnn.tensor(np_input, requires_grad=True)
                         if TORCH_AVAILABLE:
                             torch_input = torch.tensor(np_input, requires_grad=True)
                         else:
                             torch_input = None
                     else:  # cuda
-                        rm_input = rm.tensor(np_input, requires_grad=True, device=device)
+                        adnn_input = adnn.tensor(np_input, requires_grad=True, device=device)
                         if TORCH_AVAILABLE:
                             torch_input = torch.tensor(np_input, requires_grad=True, device=device)
                         else:
                             torch_input = None
                 
                     # 首先使用unfold获取展开后的张量
-                    rm_unfolded = rm_func.unfold(
-                        rm_input,
+                    adnn_unfolded = adnn_func.unfold(
+                        adnn_input,
                         kernel_size=case["kernel_size"],
                         dilation=case["dilation"],
                         padding=case["padding"],
@@ -618,8 +618,8 @@ class TestConvFunctions(unittest.TestCase):
                         )
                     
                     # 前向传播测试（fold操作）
-                    rm_result = rm_func.fold(
-                        rm_unfolded,
+                    adnn_result = adnn_func.fold(
+                        adnn_unfolded,
                         output_size=case["input_shape"][2:],  # (H, W)
                         kernel_size=case["kernel_size"],
                         dilation=case["dilation"],
@@ -638,21 +638,21 @@ class TestConvFunctions(unittest.TestCase):
                         )
                     
                     # 比较前向传播结果
-                    forward_passed = compare_values(rm_result, torch_result, atol=1e-5, rtol=1e-5)
+                    forward_passed = compare_values(adnn_result, torch_result, atol=1e-5, rtol=1e-5)
                     
                     # 反向传播测试
                     backward_passed = True
                     if TORCH_AVAILABLE:
                         # 计算损失
-                        rm_loss = rm_result.sum()
+                        adnn_loss = adnn_result.sum()
                         torch_loss = torch_result.sum()
                         
                         # 反向传播
-                        rm_loss.backward()
+                        adnn_loss.backward()
                         torch_loss.backward()
                         
                         # 比较梯度
-                        backward_passed = compare_values(rm_input.grad, torch_input.grad)
+                        backward_passed = compare_values(adnn_input.grad, torch_input.grad)
                     
                     passed = forward_passed and backward_passed
                     
@@ -665,7 +665,7 @@ class TestConvFunctions(unittest.TestCase):
                         if not passed and TORCH_AVAILABLE:
                             print(f"  前向传播比较: {'通过' if forward_passed else '失败'}")
                             print(f"  反向传播比较: {'通过' if backward_passed else '失败'}")
-                            print(f"  Riemann形状: {rm_result.shape}, PyTorch形状: {torch_result.shape if torch_result is not None else 'N/A'}")
+                            print(f"  adnn形状: {adnn_result.shape}, PyTorch形状: {torch_result.shape if torch_result is not None else 'N/A'}")
                     
                     # 断言确保测试通过
                     self.assertTrue(passed, f"fold测试失败: {case_name}")
@@ -839,9 +839,9 @@ class TestConvFunctions(unittest.TestCase):
                     
                     # 根据设备创建张量
                     if device == "cpu":
-                        rm_input = rm.tensor(np_input, requires_grad=True)
-                        rm_weight = rm.tensor(np_weight, requires_grad=True)
-                        rm_bias = rm.tensor(np_bias, requires_grad=True)
+                        adnn_input = adnn.tensor(np_input, requires_grad=True)
+                        adnn_weight = adnn.tensor(np_weight, requires_grad=True)
+                        adnn_bias = adnn.tensor(np_bias, requires_grad=True)
                         
                         if TORCH_AVAILABLE:
                             torch_input = torch.tensor(np_input, requires_grad=True)
@@ -852,9 +852,9 @@ class TestConvFunctions(unittest.TestCase):
                             torch_weight = None
                             torch_bias = None
                     else:  # cuda
-                        rm_input = rm.tensor(np_input, requires_grad=True, device=device)
-                        rm_weight = rm.tensor(np_weight, requires_grad=True, device=device)
-                        rm_bias = rm.tensor(np_bias, requires_grad=True, device=device)
+                        adnn_input = adnn.tensor(np_input, requires_grad=True, device=device)
+                        adnn_weight = adnn.tensor(np_weight, requires_grad=True, device=device)
+                        adnn_bias = adnn.tensor(np_bias, requires_grad=True, device=device)
                         
                         if TORCH_AVAILABLE:
                             torch_input = torch.tensor(np_input, requires_grad=True, device=device)
@@ -866,8 +866,8 @@ class TestConvFunctions(unittest.TestCase):
                             torch_bias = None
                 
                     # 前向传播测试
-                    rm_result = rm_func.conv2d(
-                        rm_input, rm_weight, rm_bias,
+                    adnn_result = adnn_func.conv2d(
+                        adnn_input, adnn_weight, adnn_bias,
                         stride=stride, padding=padding, dilation=dilation, groups=groups
                     )
                     torch_result = None
@@ -878,23 +878,23 @@ class TestConvFunctions(unittest.TestCase):
                         )
                     
                     # 比较前向传播结果
-                    forward_passed = compare_values(rm_result, torch_result, atol=1e-5, rtol=1e-5)
+                    forward_passed = compare_values(adnn_result, torch_result, atol=1e-5, rtol=1e-5)
                     
                     # 反向传播测试
                     backward_passed = True
                     if TORCH_AVAILABLE:
                         # 计算损失
-                        rm_loss = rm_result.sum()
+                        adnn_loss = adnn_result.sum()
                         torch_loss = torch_result.sum()
                         
                         # 反向传播
-                        rm_loss.backward()
+                        adnn_loss.backward()
                         torch_loss.backward()
                         
                         # 比较梯度
-                        grad_input_passed = compare_values(rm_input.grad, torch_input.grad)
-                        grad_weight_passed = compare_values(rm_weight.grad, torch_weight.grad)
-                        grad_bias_passed = compare_values(rm_bias.grad, torch_bias.grad)
+                        grad_input_passed = compare_values(adnn_input.grad, torch_input.grad)
+                        grad_weight_passed = compare_values(adnn_weight.grad, torch_weight.grad)
+                        grad_bias_passed = compare_values(adnn_bias.grad, torch_bias.grad)
                         backward_passed = grad_input_passed and grad_weight_passed and grad_bias_passed
                     
                     passed = forward_passed and backward_passed
@@ -911,7 +911,7 @@ class TestConvFunctions(unittest.TestCase):
                             print(f"  输入梯度: {'通过' if grad_input_passed else '失败'}")
                             print(f"  权重梯度: {'通过' if grad_weight_passed else '失败'}")
                             print(f"  偏置梯度: {'通过' if grad_bias_passed else '失败'}")
-                            print(f"  Riemann形状: {rm_result.shape}, PyTorch形状: {torch_result.shape if torch_result is not None else 'N/A'}")
+                            print(f"  adnn形状: {adnn_result.shape}, PyTorch形状: {torch_result.shape if torch_result is not None else 'N/A'}")
                     
                     # 断言确保测试通过
                     self.assertTrue(passed, f"conv2d测试失败: {case_name}")
@@ -1070,9 +1070,9 @@ class TestConvFunctions(unittest.TestCase):
                     
                     # 根据设备创建张量
                     if device == "cpu":
-                        rm_input = rm.tensor(np_input, requires_grad=True)
-                        rm_weight = rm.tensor(np_weight, requires_grad=True)
-                        rm_bias = rm.tensor(np_bias, requires_grad=True)
+                        adnn_input = adnn.tensor(np_input, requires_grad=True)
+                        adnn_weight = adnn.tensor(np_weight, requires_grad=True)
+                        adnn_bias = adnn.tensor(np_bias, requires_grad=True)
                         
                         if TORCH_AVAILABLE:
                             torch_input = torch.tensor(np_input, requires_grad=True)
@@ -1083,9 +1083,9 @@ class TestConvFunctions(unittest.TestCase):
                             torch_weight = None
                             torch_bias = None
                     else:  # cuda
-                        rm_input = rm.tensor(np_input, requires_grad=True, device=device)
-                        rm_weight = rm.tensor(np_weight, requires_grad=True, device=device)
-                        rm_bias = rm.tensor(np_bias, requires_grad=True, device=device)
+                        adnn_input = adnn.tensor(np_input, requires_grad=True, device=device)
+                        adnn_weight = adnn.tensor(np_weight, requires_grad=True, device=device)
+                        adnn_bias = adnn.tensor(np_bias, requires_grad=True, device=device)
                         
                         if TORCH_AVAILABLE:
                             torch_input = torch.tensor(np_input, requires_grad=True, device=device)
@@ -1097,8 +1097,8 @@ class TestConvFunctions(unittest.TestCase):
                             torch_bias = None
                 
                     # 前向传播测试
-                    rm_result = rm_func.conv1d(
-                        rm_input, rm_weight, rm_bias,
+                    adnn_result = adnn_func.conv1d(
+                        adnn_input, adnn_weight, adnn_bias,
                         stride=stride, padding=padding, dilation=dilation, groups=groups
                     )
                     torch_result = None
@@ -1109,23 +1109,23 @@ class TestConvFunctions(unittest.TestCase):
                         )
                     
                     # 比较前向传播结果
-                    forward_passed = compare_values(rm_result, torch_result, atol=1e-5, rtol=1e-5)
+                    forward_passed = compare_values(adnn_result, torch_result, atol=1e-5, rtol=1e-5)
                     
                     # 反向传播测试
                     backward_passed = True
                     if TORCH_AVAILABLE:
                         # 计算损失
-                        rm_loss = rm_result.sum()
+                        adnn_loss = adnn_result.sum()
                         torch_loss = torch_result.sum()
                         
                         # 反向传播
-                        rm_loss.backward()
+                        adnn_loss.backward()
                         torch_loss.backward()
                         
                         # 比较梯度
-                        grad_input_passed = compare_values(rm_input.grad, torch_input.grad)
-                        grad_weight_passed = compare_values(rm_weight.grad, torch_weight.grad)
-                        grad_bias_passed = compare_values(rm_bias.grad, torch_bias.grad)
+                        grad_input_passed = compare_values(adnn_input.grad, torch_input.grad)
+                        grad_weight_passed = compare_values(adnn_weight.grad, torch_weight.grad)
+                        grad_bias_passed = compare_values(adnn_bias.grad, torch_bias.grad)
                         backward_passed = grad_input_passed and grad_weight_passed and grad_bias_passed
                     
                     passed = forward_passed and backward_passed
@@ -1142,7 +1142,7 @@ class TestConvFunctions(unittest.TestCase):
                             print(f"  输入梯度: {'通过' if grad_input_passed else '失败'}")
                             print(f"  权重梯度: {'通过' if grad_weight_passed else '失败'}")
                             print(f"  偏置梯度: {'通过' if grad_bias_passed else '失败'}")
-                            print(f"  Riemann形状: {rm_result.shape}, PyTorch形状: {torch_result.shape if torch_result is not None else 'N/A'}")
+                            print(f"  adnn形状: {adnn_result.shape}, PyTorch形状: {torch_result.shape if torch_result is not None else 'N/A'}")
                     
                     # 断言确保测试通过
                     self.assertTrue(passed, f"conv1d测试失败: {case_name}")
@@ -1483,32 +1483,32 @@ class TestConvFunctions(unittest.TestCase):
                     
                     # 根据设备创建张量
                     if device == "cpu":
-                        rm_input = rm.tensor(np_input, requires_grad=True)
+                        adnn_input = adnn.tensor(np_input, requires_grad=True)
                         
                         torch_input = None
                         if TORCH_AVAILABLE:
                             torch_input = torch.tensor(np_input, requires_grad=True)
                     else:  # cuda
-                        rm_input = rm.tensor(np_input, requires_grad=True, device=device)
+                        adnn_input = adnn.tensor(np_input, requires_grad=True, device=device)
                         
                         torch_input = None
                         if TORCH_AVAILABLE:
                             torch_input = torch.tensor(np_input, requires_grad=True, device=device)
                 
                     # 前向传播测试
-                    rm_result = None
+                    adnn_result = None
                     torch_result = None
                     torch_indices = None
                     
                     # 计算前向传播
                     if return_indices:
-                        rm_result, rm_indices = rm_func.max_pool2d(
-                            rm_input, kernel_size=kernel_size, stride=stride, padding=padding, 
+                        adnn_result, adnn_indices = adnn_func.max_pool2d(
+                            adnn_input, kernel_size=kernel_size, stride=stride, padding=padding, 
                             dilation=dilation, return_indices=return_indices, ceil_mode=ceil_mode
                         )
                     else:
-                        rm_result = rm_func.max_pool2d(
-                            rm_input, kernel_size=kernel_size, stride=stride, padding=padding, 
+                        adnn_result = adnn_func.max_pool2d(
+                            adnn_input, kernel_size=kernel_size, stride=stride, padding=padding, 
                             dilation=dilation, return_indices=return_indices, ceil_mode=ceil_mode
                         )
                     
@@ -1525,26 +1525,26 @@ class TestConvFunctions(unittest.TestCase):
                             )
                     
                     # 比较前向传播结果
-                    forward_passed = compare_values(rm_result, torch_result, atol=1e-5, rtol=1e-5)
+                    forward_passed = compare_values(adnn_result, torch_result, atol=1e-5, rtol=1e-5)
                     
                     # 比较索引
                     indices_passed = True
                     if TORCH_AVAILABLE and return_indices:
-                        indices_passed = compare_values(rm_indices, torch_indices)
+                        indices_passed = compare_values(adnn_indices, torch_indices)
                     
                     # 反向传播测试
                     backward_passed = True
                     if TORCH_AVAILABLE:
                         # 计算损失
-                        rm_loss = rm_result.sum()
+                        adnn_loss = adnn_result.sum()
                         torch_loss = torch_result.sum()
                         
                         # 反向传播
-                        rm_loss.backward()
+                        adnn_loss.backward()
                         torch_loss.backward()
                         
                         # 比较梯度
-                        backward_passed = compare_values(rm_input.grad, torch_input.grad)
+                        backward_passed = compare_values(adnn_input.grad, torch_input.grad)
                     
                     passed = forward_passed and indices_passed and backward_passed
                     
@@ -2073,21 +2073,21 @@ class TestConvFunctions(unittest.TestCase):
                     
                     # 根据设备创建张量
                     if device == "cpu":
-                        rm_input = rm.tensor(np_input, requires_grad=True)
+                        adnn_input = adnn.tensor(np_input, requires_grad=True)
                         
                         torch_input = None
                         if TORCH_AVAILABLE:
                             torch_input = torch.tensor(np_input, requires_grad=True)
                     else:  # cuda
-                        rm_input = rm.tensor(np_input, requires_grad=True, device=device)
+                        adnn_input = adnn.tensor(np_input, requires_grad=True, device=device)
                         
                         torch_input = None
                         if TORCH_AVAILABLE:
                             torch_input = torch.tensor(np_input, requires_grad=True, device=device)
                 
                     # 前向传播测试
-                    rm_result = rm_func.avg_pool2d(
-                        rm_input, kernel_size=kernel_size, stride=stride, padding=padding,
+                    adnn_result = adnn_func.avg_pool2d(
+                        adnn_input, kernel_size=kernel_size, stride=stride, padding=padding,
                         ceil_mode=ceil_mode, count_include_pad=count_include_pad,
                         divisor_override=divisor_override
                     )
@@ -2101,21 +2101,21 @@ class TestConvFunctions(unittest.TestCase):
                         )
                     
                     # 比较前向传播结果
-                    forward_passed = compare_values(rm_result, torch_result, atol=1e-5, rtol=1e-5)
+                    forward_passed = compare_values(adnn_result, torch_result, atol=1e-5, rtol=1e-5)
                     
                     # 反向传播测试
                     backward_passed = True
                     if TORCH_AVAILABLE:
                         # 计算损失
-                        rm_loss = rm_result.sum()
+                        adnn_loss = adnn_result.sum()
                         torch_loss = torch_result.sum()
                         
                         # 反向传播
-                        rm_loss.backward()
+                        adnn_loss.backward()
                         torch_loss.backward()
                         
                         # 比较梯度
-                        backward_passed = compare_values(rm_input.grad, torch_input.grad, atol=1e-5, rtol=1e-5)
+                        backward_passed = compare_values(adnn_input.grad, torch_input.grad, atol=1e-5, rtol=1e-5)
                     
                     passed = forward_passed and backward_passed
                     
@@ -2313,8 +2313,8 @@ class TestConvFunctions(unittest.TestCase):
                     
                     # 根据设备创建张量
                     if device == "cpu":
-                        rm_input = rm.tensor(np_input, requires_grad=True)
-                        rm_weight = rm.tensor(np_weight, requires_grad=True)
+                        adnn_input = adnn.tensor(np_input, requires_grad=True)
+                        adnn_weight = adnn.tensor(np_weight, requires_grad=True)
                         
                         torch_input = None
                         torch_weight = None
@@ -2322,8 +2322,8 @@ class TestConvFunctions(unittest.TestCase):
                             torch_input = torch.tensor(np_input, requires_grad=True)
                             torch_weight = torch.tensor(np_weight, requires_grad=True)
                     else:  # cuda
-                        rm_input = rm.tensor(np_input, requires_grad=True, device=device)
-                        rm_weight = rm.tensor(np_weight, requires_grad=True, device=device)
+                        adnn_input = adnn.tensor(np_input, requires_grad=True, device=device)
+                        adnn_weight = adnn.tensor(np_weight, requires_grad=True, device=device)
                         
                         torch_input = None
                         torch_weight = None
@@ -2332,8 +2332,8 @@ class TestConvFunctions(unittest.TestCase):
                             torch_weight = torch.tensor(np_weight, requires_grad=True, device=device)
                 
                     # 前向传播测试
-                    rm_result = rm_func.conv3d(
-                        rm_input, rm_weight, bias=None, stride=stride, 
+                    adnn_result = adnn_func.conv3d(
+                        adnn_input, adnn_weight, bias=None, stride=stride, 
                         padding=padding, dilation=dilation, groups=groups
                     )
                     
@@ -2345,23 +2345,23 @@ class TestConvFunctions(unittest.TestCase):
                         )
                     
                     # 比较前向传播结果
-                    forward_passed = compare_values(rm_result, torch_result, atol=1e-5, rtol=1e-5)
+                    forward_passed = compare_values(adnn_result, torch_result, atol=1e-5, rtol=1e-5)
                     
                     # 反向传播测试
                     backward_passed = True
                     if TORCH_AVAILABLE:
                         # 计算损失
-                        rm_loss = rm_result.sum()
+                        adnn_loss = adnn_result.sum()
                         torch_loss = torch_result.sum()
                         
                         # 反向传播
-                        rm_loss.backward()
+                        adnn_loss.backward()
                         torch_loss.backward()
                         
                         # 比较输入梯度
-                        input_grad_passed = compare_values(rm_input.grad, torch_input.grad, atol=1e-5, rtol=1e-5)
+                        input_grad_passed = compare_values(adnn_input.grad, torch_input.grad, atol=1e-5, rtol=1e-5)
                         # 比较权重梯度
-                        weight_grad_passed = compare_values(rm_weight.grad, torch_weight.grad, atol=1e-5, rtol=1e-5)
+                        weight_grad_passed = compare_values(adnn_weight.grad, torch_weight.grad, atol=1e-5, rtol=1e-5)
                         
                         backward_passed = input_grad_passed and weight_grad_passed
                     
@@ -2582,21 +2582,21 @@ class TestConvFunctions(unittest.TestCase):
                     
                     # 根据设备创建张量
                     if device == "cpu":
-                        rm_input = rm.tensor(np_input, requires_grad=True)
+                        adnn_input = adnn.tensor(np_input, requires_grad=True)
                         
                         torch_input = None
                         if TORCH_AVAILABLE:
                             torch_input = torch.tensor(np_input, requires_grad=True)
                     else:  # cuda
-                        rm_input = rm.tensor(np_input, requires_grad=True, device=device)
+                        adnn_input = adnn.tensor(np_input, requires_grad=True, device=device)
                         
                         torch_input = None
                         if TORCH_AVAILABLE:
                             torch_input = torch.tensor(np_input, requires_grad=True, device=device)
                     
                     # 前向传播测试
-                    rm_result = rm_func.max_pool3d(
-                        rm_input, kernel_size=kernel_size, stride=stride, 
+                    adnn_result = adnn_func.max_pool3d(
+                        adnn_input, kernel_size=kernel_size, stride=stride, 
                         padding=padding, dilation=dilation, return_indices=return_indices,
                         ceil_mode=ceil_mode
                     )
@@ -2610,30 +2610,30 @@ class TestConvFunctions(unittest.TestCase):
                         )
                 
                     # 比较前向传播结果
-                    forward_passed = compare_values(rm_result[0] if return_indices else rm_result, 
+                    forward_passed = compare_values(adnn_result[0] if return_indices else adnn_result, 
                                                 torch_result[0] if return_indices else torch_result, atol=1e-5, rtol=1e-5)
                     
                     # 如果返回索引，也比较索引
                     if return_indices and TORCH_AVAILABLE:
-                        indices_passed = compare_values(rm_result[1], torch_result[1], atol=1e-5, rtol=1e-5)
+                        indices_passed = compare_values(adnn_result[1], torch_result[1], atol=1e-5, rtol=1e-5)
                         forward_passed = forward_passed and indices_passed
                     
                     # 反向传播测试
                     backward_passed = True
                     if TORCH_AVAILABLE:
                         # 计算损失
-                        rm_output = rm_result[0] if return_indices else rm_result
+                        adnn_output = adnn_result[0] if return_indices else adnn_result
                         torch_output = torch_result[0] if return_indices else torch_result
                         
-                        rm_loss = rm_output.sum()
+                        adnn_loss = adnn_output.sum()
                         torch_loss = torch_output.sum()
                         
                         # 反向传播
-                        rm_loss.backward()
+                        adnn_loss.backward()
                         torch_loss.backward()
                         
                         # 比较梯度
-                        backward_passed = compare_values(rm_input.grad, torch_input.grad, atol=1e-5, rtol=1e-5)
+                        backward_passed = compare_values(adnn_input.grad, torch_input.grad, atol=1e-5, rtol=1e-5)
                     
                     passed = forward_passed and backward_passed
                     
@@ -2932,21 +2932,21 @@ class TestConvFunctions(unittest.TestCase):
                     
                     # 根据设备创建张量
                     if device == "cpu":
-                        rm_input = rm.tensor(np_input, requires_grad=True)
+                        adnn_input = adnn.tensor(np_input, requires_grad=True)
                         
                         torch_input = None
                         if TORCH_AVAILABLE:
                             torch_input = torch.tensor(np_input, requires_grad=True)
                     else:  # cuda
-                        rm_input = rm.tensor(np_input, requires_grad=True, device=device)
+                        adnn_input = adnn.tensor(np_input, requires_grad=True, device=device)
                         
                         torch_input = None
                         if TORCH_AVAILABLE:
                             torch_input = torch.tensor(np_input, requires_grad=True, device=device)
                     
                     # 前向传播测试
-                    rm_result = rm_func.avg_pool3d(
-                        rm_input, kernel_size=kernel_size, stride=stride, padding=padding,
+                    adnn_result = adnn_func.avg_pool3d(
+                        adnn_input, kernel_size=kernel_size, stride=stride, padding=padding,
                         ceil_mode=ceil_mode, count_include_pad=count_include_pad,
                         divisor_override=divisor_override
                     )
@@ -2960,21 +2960,21 @@ class TestConvFunctions(unittest.TestCase):
                     )
                 
                     # 比较前向传播结果
-                    forward_passed = compare_values(rm_result, torch_result)
+                    forward_passed = compare_values(adnn_result, torch_result)
                     
                     # 反向传播测试
                     backward_passed = True
                     if TORCH_AVAILABLE:
                         # 计算损失
-                        rm_loss = rm_result.sum()
+                        adnn_loss = adnn_result.sum()
                         torch_loss = torch_result.sum()
                         
                         # 反向传播
-                        rm_loss.backward()
+                        adnn_loss.backward()
                         torch_loss.backward()
                         
                         # 比较梯度
-                        backward_passed = compare_values(rm_input.grad, torch_input.grad)
+                        backward_passed = compare_values(adnn_input.grad, torch_input.grad)
                     
                     passed = forward_passed and backward_passed
                     
@@ -3143,33 +3143,33 @@ class TestConvFunctions(unittest.TestCase):
                     
                     # 根据设备创建张量
                     if device == "cpu":
-                        rm_input = rm.tensor(np_input, requires_grad=True)
+                        adnn_input = adnn.tensor(np_input, requires_grad=True)
                         
                         torch_input = None
                         if TORCH_AVAILABLE:
                             torch_input = torch.tensor(np_input, requires_grad=True)
                     else:  # cuda
-                        rm_input = rm.tensor(np_input, requires_grad=True, device=device)
+                        adnn_input = adnn.tensor(np_input, requires_grad=True, device=device)
                         
                         torch_input = None
                         if TORCH_AVAILABLE:
                             torch_input = torch.tensor(np_input, requires_grad=True, device=device)
                 
                     # 前向传播测试
-                    rm_result = None
-                    rm_indices = None
+                    adnn_result = None
+                    adnn_indices = None
                     torch_result = None
                     torch_indices = None
                     
                     # 计算前向传播
                     if return_indices:
-                        rm_result, rm_indices = rm_func.max_pool1d(
-                            rm_input, kernel_size=kernel_size, stride=stride, padding=padding, 
+                        adnn_result, adnn_indices = adnn_func.max_pool1d(
+                            adnn_input, kernel_size=kernel_size, stride=stride, padding=padding, 
                             dilation=dilation, return_indices=return_indices, ceil_mode=ceil_mode
                         )
                     else:
-                        rm_result = rm_func.max_pool1d(
-                            rm_input, kernel_size=kernel_size, stride=stride, padding=padding, 
+                        adnn_result = adnn_func.max_pool1d(
+                            adnn_input, kernel_size=kernel_size, stride=stride, padding=padding, 
                             dilation=dilation, return_indices=return_indices, ceil_mode=ceil_mode
                         )
                     
@@ -3186,26 +3186,26 @@ class TestConvFunctions(unittest.TestCase):
                             )
                     
                     # 比较前向传播结果
-                    forward_passed = compare_values(rm_result, torch_result)
+                    forward_passed = compare_values(adnn_result, torch_result)
                     
                     # 比较索引
                     indices_passed = True
                     if TORCH_AVAILABLE and return_indices:
-                        indices_passed = compare_values(rm_indices, torch_indices)
+                        indices_passed = compare_values(adnn_indices, torch_indices)
                     
                     # 反向传播测试
                     backward_passed = True
                     if TORCH_AVAILABLE:
                         # 计算损失
-                        rm_loss = rm_result.sum()
+                        adnn_loss = adnn_result.sum()
                         torch_loss = torch_result.sum()
                         
                         # 反向传播
-                        rm_loss.backward()
+                        adnn_loss.backward()
                         torch_loss.backward()
                         
                         # 比较梯度
-                        backward_passed = compare_values(rm_input.grad, torch_input.grad)
+                        backward_passed = compare_values(adnn_input.grad, torch_input.grad)
                     
                     passed = forward_passed and indices_passed and backward_passed
                     
@@ -3366,21 +3366,21 @@ class TestConvFunctions(unittest.TestCase):
                     
                     # 根据设备创建张量
                     if device == "cpu":
-                        rm_input = rm.tensor(np_input, requires_grad=True)
+                        adnn_input = adnn.tensor(np_input, requires_grad=True)
                         
                         torch_input = None
                         if TORCH_AVAILABLE:
                             torch_input = torch.tensor(np_input, requires_grad=True)
                     else:  # cuda
-                        rm_input = rm.tensor(np_input, requires_grad=True, device=device)
+                        adnn_input = adnn.tensor(np_input, requires_grad=True, device=device)
                         
                         torch_input = None
                         if TORCH_AVAILABLE:
                             torch_input = torch.tensor(np_input, requires_grad=True, device=device)
                 
                     # 前向传播测试
-                    rm_args = {
-                        "input": rm_input, 
+                    adnn_args = {
+                        "input": adnn_input, 
                         "kernel_size": kernel_size, 
                         "stride": stride, 
                         "padding": padding,
@@ -3388,8 +3388,8 @@ class TestConvFunctions(unittest.TestCase):
                         "count_include_pad": count_include_pad
                     }
                     if divisor_override is not None:
-                        rm_args["divisor_override"] = divisor_override
-                    rm_result = rm_func.avg_pool1d(**rm_args)
+                        adnn_args["divisor_override"] = divisor_override
+                    adnn_result = adnn_func.avg_pool1d(**adnn_args)
                     
                     torch_result = None
                     if TORCH_AVAILABLE:
@@ -3399,21 +3399,21 @@ class TestConvFunctions(unittest.TestCase):
                         )
                     
                     # 比较前向传播结果
-                    forward_passed = compare_values(rm_result, torch_result)
+                    forward_passed = compare_values(adnn_result, torch_result)
                     
                     # 反向传播测试
                     backward_passed = True
                     if TORCH_AVAILABLE:
                         # 计算损失
-                        rm_loss = rm_result.sum()
+                        adnn_loss = adnn_result.sum()
                         torch_loss = torch_result.sum()
                         
                         # 反向传播
-                        rm_loss.backward()
+                        adnn_loss.backward()
                         torch_loss.backward()
                         
                         # 比较梯度
-                        backward_passed = compare_values(rm_input.grad, torch_input.grad)
+                        backward_passed = compare_values(adnn_input.grad, torch_input.grad)
                     
                     passed = forward_passed and backward_passed
                     
@@ -3495,14 +3495,14 @@ class TestConvFunctions(unittest.TestCase):
                     
                     # 根据设备创建张量
                     if device == "cpu":
-                        rm_input = rm.tensor(np_input, requires_grad=True)
+                        adnn_input = adnn.tensor(np_input, requires_grad=True)
                         
                         if TORCH_AVAILABLE:
                             torch_input = torch.tensor(np_input, requires_grad=True)
                         else:
                             torch_input = None
                     else:  # cuda
-                        rm_input = rm.tensor(np_input, requires_grad=True, device=device)
+                        adnn_input = adnn.tensor(np_input, requires_grad=True, device=device)
                         
                         if TORCH_AVAILABLE:
                             torch_input = torch.tensor(np_input, requires_grad=True, device=device)
@@ -3510,7 +3510,7 @@ class TestConvFunctions(unittest.TestCase):
                             torch_input = None
                 
                     # 前向传播测试
-                    rm_result = rm_input.unfold(
+                    adnn_result = adnn_input.unfold(
                         dimension=case["dimension"],
                         size=case["size"],
                         step=case["step"]
@@ -3524,21 +3524,21 @@ class TestConvFunctions(unittest.TestCase):
                         )
                     
                     # 比较前向传播结果
-                    forward_passed = compare_values(rm_result, torch_result)
+                    forward_passed = compare_values(adnn_result, torch_result)
                     
                     # 反向传播测试
                     backward_passed = True
                     if TORCH_AVAILABLE:
                         # 计算损失
-                        rm_loss = rm_result.sum()
+                        adnn_loss = adnn_result.sum()
                         torch_loss = torch_result.sum()
                         
                         # 反向传播
-                        rm_loss.backward()
+                        adnn_loss.backward()
                         torch_loss.backward()
                         
                         # 比较梯度
-                        backward_passed = compare_values(rm_input.grad, torch_input.grad)
+                        backward_passed = compare_values(adnn_input.grad, torch_input.grad)
                     
                     passed = forward_passed and backward_passed
                     
@@ -3551,7 +3551,7 @@ class TestConvFunctions(unittest.TestCase):
                         if not passed and TORCH_AVAILABLE:
                             print(f"  前向传播比较: {'通过' if forward_passed else '失败'}")
                             print(f"  反向传播比较: {'通过' if backward_passed else '失败'}")
-                            print(f"  Riemann形状: {rm_result.shape}, PyTorch形状: {torch_result.shape if torch_result is not None else 'N/A'}")
+                            print(f"  adnn形状: {adnn_result.shape}, PyTorch形状: {torch_result.shape if torch_result is not None else 'N/A'}")
                     
                     # 断言确保测试通过
                     self.assertTrue(passed, f"tensor_unfold测试失败: {case_name}")
@@ -3590,25 +3590,25 @@ class TestConvFunctions(unittest.TestCase):
                     np_input = np.random.randn(*input_shape)
                     
                     if device == "cpu":
-                        rm_input = rm.tensor(np_input, requires_grad=True)
+                        adnn_input = adnn.tensor(np_input, requires_grad=True)
                         torch_input = torch.tensor(np_input, requires_grad=True) if TORCH_AVAILABLE else None
                     else:
-                        rm_input = rm.tensor(np_input, requires_grad=True, device=device)
+                        adnn_input = adnn.tensor(np_input, requires_grad=True, device=device)
                         torch_input = torch.tensor(np_input, requires_grad=True, device=device) if TORCH_AVAILABLE else None
                     
-                    rm_result = rm_func.adaptive_avg_pool1d(rm_input, output_size)
+                    adnn_result = adnn_func.adaptive_avg_pool1d(adnn_input, output_size)
                     torch_result = torch_func.adaptive_avg_pool1d(torch_input, output_size) if TORCH_AVAILABLE else None
                     
-                    forward_passed = compare_values(rm_result, torch_result)
-                    shape_passed = rm_result.shape == (input_shape[0], input_shape[1], output_size)
+                    forward_passed = compare_values(adnn_result, torch_result)
+                    shape_passed = adnn_result.shape == (input_shape[0], input_shape[1], output_size)
                     
                     backward_passed = True
                     if TORCH_AVAILABLE:
-                        rm_loss = rm_result.sum()
+                        adnn_loss = adnn_result.sum()
                         torch_loss = torch_result.sum()
-                        rm_loss.backward()
+                        adnn_loss.backward()
                         torch_loss.backward()
-                        backward_passed = compare_values(rm_input.grad, torch_input.grad)
+                        backward_passed = compare_values(adnn_input.grad, torch_input.grad)
                     
                     passed = forward_passed and shape_passed and backward_passed
                     time_taken = time.time() - start_time
@@ -3654,30 +3654,30 @@ class TestConvFunctions(unittest.TestCase):
                     np_input = np.random.randn(*input_shape)
                     
                     if device == "cpu":
-                        rm_input = rm.tensor(np_input, requires_grad=True)
+                        adnn_input = adnn.tensor(np_input, requires_grad=True)
                         torch_input = torch.tensor(np_input, requires_grad=True) if TORCH_AVAILABLE else None
                     else:
-                        rm_input = rm.tensor(np_input, requires_grad=True, device=device)
+                        adnn_input = adnn.tensor(np_input, requires_grad=True, device=device)
                         torch_input = torch.tensor(np_input, requires_grad=True, device=device) if TORCH_AVAILABLE else None
                     
-                    rm_result = rm_func.adaptive_avg_pool2d(rm_input, output_size)
+                    adnn_result = adnn_func.adaptive_avg_pool2d(adnn_input, output_size)
                     torch_result = torch_func.adaptive_avg_pool2d(torch_input, output_size) if TORCH_AVAILABLE else None
                     
-                    forward_passed = compare_values(rm_result, torch_result)
+                    forward_passed = compare_values(adnn_result, torch_result)
                     
                     if isinstance(output_size, int):
                         expected_shape = (input_shape[0], input_shape[1], output_size, output_size)
                     else:
                         expected_shape = (input_shape[0], input_shape[1], output_size[0], output_size[1])
-                    shape_passed = rm_result.shape == expected_shape
+                    shape_passed = adnn_result.shape == expected_shape
                     
                     backward_passed = True
                     if TORCH_AVAILABLE:
-                        rm_loss = rm_result.sum()
+                        adnn_loss = adnn_result.sum()
                         torch_loss = torch_result.sum()
-                        rm_loss.backward()
+                        adnn_loss.backward()
                         torch_loss.backward()
-                        backward_passed = compare_values(rm_input.grad, torch_input.grad)
+                        backward_passed = compare_values(adnn_input.grad, torch_input.grad)
                     
                     passed = forward_passed and shape_passed and backward_passed
                     time_taken = time.time() - start_time
@@ -3722,30 +3722,30 @@ class TestConvFunctions(unittest.TestCase):
                     np_input = np.random.randn(*input_shape)
                     
                     if device == "cpu":
-                        rm_input = rm.tensor(np_input, requires_grad=True)
+                        adnn_input = adnn.tensor(np_input, requires_grad=True)
                         torch_input = torch.tensor(np_input, requires_grad=True) if TORCH_AVAILABLE else None
                     else:
-                        rm_input = rm.tensor(np_input, requires_grad=True, device=device)
+                        adnn_input = adnn.tensor(np_input, requires_grad=True, device=device)
                         torch_input = torch.tensor(np_input, requires_grad=True, device=device) if TORCH_AVAILABLE else None
                     
-                    rm_result = rm_func.adaptive_avg_pool3d(rm_input, output_size)
+                    adnn_result = adnn_func.adaptive_avg_pool3d(adnn_input, output_size)
                     torch_result = torch_func.adaptive_avg_pool3d(torch_input, output_size) if TORCH_AVAILABLE else None
                     
-                    forward_passed = compare_values(rm_result, torch_result)
+                    forward_passed = compare_values(adnn_result, torch_result)
                     
                     if isinstance(output_size, int):
                         expected_shape = (input_shape[0], input_shape[1], output_size, output_size, output_size)
                     else:
                         expected_shape = (input_shape[0], input_shape[1], output_size[0], output_size[1], output_size[2])
-                    shape_passed = rm_result.shape == expected_shape
+                    shape_passed = adnn_result.shape == expected_shape
                     
                     backward_passed = True
                     if TORCH_AVAILABLE:
-                        rm_loss = rm_result.sum()
+                        adnn_loss = adnn_result.sum()
                         torch_loss = torch_result.sum()
-                        rm_loss.backward()
+                        adnn_loss.backward()
                         torch_loss.backward()
-                        backward_passed = compare_values(rm_input.grad, torch_input.grad)
+                        backward_passed = compare_values(adnn_input.grad, torch_input.grad)
                     
                     passed = forward_passed and shape_passed and backward_passed
                     time_taken = time.time() - start_time
@@ -3790,33 +3790,33 @@ class TestConvFunctions(unittest.TestCase):
                     np_input = np.random.randn(*input_shape)
                     
                     if device == "cpu":
-                        rm_input = rm.tensor(np_input, requires_grad=True)
+                        adnn_input = adnn.tensor(np_input, requires_grad=True)
                         torch_input = torch.tensor(np_input, requires_grad=True) if TORCH_AVAILABLE else None
                     else:
-                        rm_input = rm.tensor(np_input, requires_grad=True, device=device)
+                        adnn_input = adnn.tensor(np_input, requires_grad=True, device=device)
                         torch_input = torch.tensor(np_input, requires_grad=True, device=device) if TORCH_AVAILABLE else None
                     
                     if return_indices:
-                        rm_result, rm_indices = rm_func.adaptive_max_pool1d(rm_input, output_size, return_indices=True)
+                        adnn_result, adnn_indices = adnn_func.adaptive_max_pool1d(adnn_input, output_size, return_indices=True)
                         torch_result, torch_indices = torch_func.adaptive_max_pool1d(torch_input, output_size, return_indices=True) if TORCH_AVAILABLE else (None, None)
                     else:
-                        rm_result = rm_func.adaptive_max_pool1d(rm_input, output_size, return_indices=False)
+                        adnn_result = adnn_func.adaptive_max_pool1d(adnn_input, output_size, return_indices=False)
                         torch_result = torch_func.adaptive_max_pool1d(torch_input, output_size, return_indices=False) if TORCH_AVAILABLE else None
                     
-                    forward_passed = compare_values(rm_result, torch_result)
-                    shape_passed = rm_result.shape == (input_shape[0], input_shape[1], output_size)
+                    forward_passed = compare_values(adnn_result, torch_result)
+                    shape_passed = adnn_result.shape == (input_shape[0], input_shape[1], output_size)
                     
                     indices_passed = True
                     if TORCH_AVAILABLE and return_indices:
-                        indices_passed = compare_values(rm_indices, torch_indices)
+                        indices_passed = compare_values(adnn_indices, torch_indices)
                     
                     backward_passed = True
                     if TORCH_AVAILABLE and not return_indices:
-                        rm_loss = rm_result.sum()
+                        adnn_loss = adnn_result.sum()
                         torch_loss = torch_result.sum()
-                        rm_loss.backward()
+                        adnn_loss.backward()
                         torch_loss.backward()
-                        backward_passed = compare_values(rm_input.grad, torch_input.grad)
+                        backward_passed = compare_values(adnn_input.grad, torch_input.grad)
                     
                     passed = forward_passed and shape_passed and indices_passed and backward_passed
                     time_taken = time.time() - start_time
@@ -3861,38 +3861,38 @@ class TestConvFunctions(unittest.TestCase):
                     np_input = np.random.randn(*input_shape)
                     
                     if device == "cpu":
-                        rm_input = rm.tensor(np_input, requires_grad=True)
+                        adnn_input = adnn.tensor(np_input, requires_grad=True)
                         torch_input = torch.tensor(np_input, requires_grad=True) if TORCH_AVAILABLE else None
                     else:
-                        rm_input = rm.tensor(np_input, requires_grad=True, device=device)
+                        adnn_input = adnn.tensor(np_input, requires_grad=True, device=device)
                         torch_input = torch.tensor(np_input, requires_grad=True, device=device) if TORCH_AVAILABLE else None
                     
                     if return_indices:
-                        rm_result, rm_indices = rm_func.adaptive_max_pool2d(rm_input, output_size, return_indices=True)
+                        adnn_result, adnn_indices = adnn_func.adaptive_max_pool2d(adnn_input, output_size, return_indices=True)
                         torch_result, torch_indices = torch_func.adaptive_max_pool2d(torch_input, output_size, return_indices=True) if TORCH_AVAILABLE else (None, None)
                     else:
-                        rm_result = rm_func.adaptive_max_pool2d(rm_input, output_size, return_indices=False)
+                        adnn_result = adnn_func.adaptive_max_pool2d(adnn_input, output_size, return_indices=False)
                         torch_result = torch_func.adaptive_max_pool2d(torch_input, output_size, return_indices=False) if TORCH_AVAILABLE else None
                     
-                    forward_passed = compare_values(rm_result, torch_result)
+                    forward_passed = compare_values(adnn_result, torch_result)
                     
                     if isinstance(output_size, int):
                         expected_shape = (input_shape[0], input_shape[1], output_size, output_size)
                     else:
                         expected_shape = (input_shape[0], input_shape[1], output_size[0], output_size[1])
-                    shape_passed = rm_result.shape == expected_shape
+                    shape_passed = adnn_result.shape == expected_shape
                     
                     indices_passed = True
                     if TORCH_AVAILABLE and return_indices:
-                        indices_passed = compare_values(rm_indices, torch_indices)
+                        indices_passed = compare_values(adnn_indices, torch_indices)
                     
                     backward_passed = True
                     if TORCH_AVAILABLE and not return_indices:
-                        rm_loss = rm_result.sum()
+                        adnn_loss = adnn_result.sum()
                         torch_loss = torch_result.sum()
-                        rm_loss.backward()
+                        adnn_loss.backward()
                         torch_loss.backward()
-                        backward_passed = compare_values(rm_input.grad, torch_input.grad)
+                        backward_passed = compare_values(adnn_input.grad, torch_input.grad)
                     
                     passed = forward_passed and shape_passed and indices_passed and backward_passed
                     time_taken = time.time() - start_time
@@ -3943,29 +3943,29 @@ class TestConvFunctions(unittest.TestCase):
                 # 创建确定性输入，使用递增序列便于验证索引
                 np_input = np.arange(input_shape[2] * input_shape[3]).reshape(input_shape).astype(np.float32)
                 
-                rm_input = rm.tensor(np_input)
+                adnn_input = adnn.tensor(np_input)
                 torch_input = torch.tensor(np_input)
                 
-                rm_result, rm_indices = rm_func.adaptive_max_pool2d(rm_input, output_size, return_indices=True)
+                adnn_result, adnn_indices = adnn_func.adaptive_max_pool2d(adnn_input, output_size, return_indices=True)
                 torch_result, torch_indices = torch_func.adaptive_max_pool2d(torch_input, output_size, return_indices=True)
                 
                 # 验证结果值一致
-                forward_passed = compare_values(rm_result, torch_result)
+                forward_passed = compare_values(adnn_result, torch_result)
                 
                 # 验证索引一致
-                indices_passed = compare_values(rm_indices, torch_indices)
+                indices_passed = compare_values(adnn_indices, torch_indices)
                 
                 # 额外验证：通过索引能否正确获取最大值
                 indices_valid = True
                 if indices_passed:
-                    rm_indices_flat = rm_indices.detach().cpu().numpy().flatten()
-                    rm_result_flat = rm_result.detach().cpu().numpy().flatten()
-                    for idx in range(len(rm_indices_flat)):
-                        flat_idx = int(rm_indices_flat[idx])
+                    adnn_indices_flat = adnn_indices.detach().cpu().numpy().flatten()
+                    adnn_result_flat = adnn_result.detach().cpu().numpy().flatten()
+                    for idx in range(len(adnn_indices_flat)):
+                        flat_idx = int(adnn_indices_flat[idx])
                         h_idx = flat_idx // W_in
                         w_idx = flat_idx % W_in
                         expected_val = np_input[0, 0, h_idx, w_idx]
-                        actual_val = rm_result_flat[idx]
+                        actual_val = adnn_result_flat[idx]
                         if not np.isclose(expected_val, actual_val, rtol=1e-5, atol=1e-6):
                             indices_valid = False
                             break
@@ -4013,38 +4013,38 @@ class TestConvFunctions(unittest.TestCase):
                     np_input = np.random.randn(*input_shape)
                     
                     if device == "cpu":
-                        rm_input = rm.tensor(np_input, requires_grad=True)
+                        adnn_input = adnn.tensor(np_input, requires_grad=True)
                         torch_input = torch.tensor(np_input, requires_grad=True) if TORCH_AVAILABLE else None
                     else:
-                        rm_input = rm.tensor(np_input, requires_grad=True, device=device)
+                        adnn_input = adnn.tensor(np_input, requires_grad=True, device=device)
                         torch_input = torch.tensor(np_input, requires_grad=True, device=device) if TORCH_AVAILABLE else None
                     
                     if return_indices:
-                        rm_result, rm_indices = rm_func.adaptive_max_pool3d(rm_input, output_size, return_indices=True)
+                        adnn_result, adnn_indices = adnn_func.adaptive_max_pool3d(adnn_input, output_size, return_indices=True)
                         torch_result, torch_indices = torch_func.adaptive_max_pool3d(torch_input, output_size, return_indices=True) if TORCH_AVAILABLE else (None, None)
                     else:
-                        rm_result = rm_func.adaptive_max_pool3d(rm_input, output_size, return_indices=False)
+                        adnn_result = adnn_func.adaptive_max_pool3d(adnn_input, output_size, return_indices=False)
                         torch_result = torch_func.adaptive_max_pool3d(torch_input, output_size, return_indices=False) if TORCH_AVAILABLE else None
                     
-                    forward_passed = compare_values(rm_result, torch_result)
+                    forward_passed = compare_values(adnn_result, torch_result)
                     
                     if isinstance(output_size, int):
                         expected_shape = (input_shape[0], input_shape[1], output_size, output_size, output_size)
                     else:
                         expected_shape = (input_shape[0], input_shape[1], output_size[0], output_size[1], output_size[2])
-                    shape_passed = rm_result.shape == expected_shape
+                    shape_passed = adnn_result.shape == expected_shape
                     
                     indices_passed = True
                     if TORCH_AVAILABLE and return_indices:
-                        indices_passed = compare_values(rm_indices, torch_indices)
+                        indices_passed = compare_values(adnn_indices, torch_indices)
                     
                     backward_passed = True
                     if TORCH_AVAILABLE and not return_indices:
-                        rm_loss = rm_result.sum()
+                        adnn_loss = adnn_result.sum()
                         torch_loss = torch_result.sum()
-                        rm_loss.backward()
+                        adnn_loss.backward()
                         torch_loss.backward()
-                        backward_passed = compare_values(rm_input.grad, torch_input.grad)
+                        backward_passed = compare_values(adnn_input.grad, torch_input.grad)
                     
                     passed = forward_passed and shape_passed and indices_passed and backward_passed
                     time_taken = time.time() - start_time
@@ -4097,31 +4097,31 @@ class TestConvFunctions(unittest.TestCase):
                 # 创建确定性输入，使用递增序列便于验证索引
                 np_input = np.arange(D_in * H_in * W_in).reshape(input_shape).astype(np.float32)
                 
-                rm_input = rm.tensor(np_input)
+                adnn_input = adnn.tensor(np_input)
                 torch_input = torch.tensor(np_input)
                 
-                rm_result, rm_indices = rm_func.adaptive_max_pool3d(rm_input, output_size, return_indices=True)
+                adnn_result, adnn_indices = adnn_func.adaptive_max_pool3d(adnn_input, output_size, return_indices=True)
                 torch_result, torch_indices = torch_func.adaptive_max_pool3d(torch_input, output_size, return_indices=True)
                 
                 # 验证结果值一致
-                forward_passed = compare_values(rm_result, torch_result)
+                forward_passed = compare_values(adnn_result, torch_result)
                 
                 # 验证索引一致
-                indices_passed = compare_values(rm_indices, torch_indices)
+                indices_passed = compare_values(adnn_indices, torch_indices)
                 
                 # 额外验证：通过索引能否正确获取最大值
                 indices_valid = True
                 if indices_passed:
-                    rm_indices_flat = rm_indices.detach().cpu().numpy().flatten()
-                    rm_result_flat = rm_result.detach().cpu().numpy().flatten()
-                    for idx in range(len(rm_indices_flat)):
-                        flat_idx = int(rm_indices_flat[idx])
+                    adnn_indices_flat = adnn_indices.detach().cpu().numpy().flatten()
+                    adnn_result_flat = adnn_result.detach().cpu().numpy().flatten()
+                    for idx in range(len(adnn_indices_flat)):
+                        flat_idx = int(adnn_indices_flat[idx])
                         d_idx = flat_idx // (H_in * W_in)
                         rem = flat_idx % (H_in * W_in)
                         h_idx = rem // W_in
                         w_idx = rem % W_in
                         expected_val = np_input[0, 0, d_idx, h_idx, w_idx]
-                        actual_val = rm_result_flat[idx]
+                        actual_val = adnn_result_flat[idx]
                         if not np.isclose(expected_val, actual_val, rtol=1e-5, atol=1e-6):
                             indices_valid = False
                             break
@@ -4245,23 +4245,23 @@ class TestConvFunctions(unittest.TestCase):
                     
                     # 首先对输入进行unfold操作，得到unfolded张量
                     if device == "cpu":
-                        rm_input = rm.tensor(np_input, requires_grad=True)
+                        adnn_input = adnn.tensor(np_input, requires_grad=True)
                     else:  # cuda
-                        rm_input = rm.tensor(np_input, requires_grad=True, device=device)
+                        adnn_input = adnn.tensor(np_input, requires_grad=True, device=device)
                     
-                    rm_unfolded = rm_input.unfold(
+                    adnn_unfolded = adnn_input.unfold(
                         dimension=case["dimension"],
                         size=case["size"],
                         step=case["step"]
                     )
                 
                     # 计算预期的fold结果
-                    np_unfolded = rm_unfolded.detach().cpu().numpy()  # 转换为numpy数组
+                    np_unfolded = adnn_unfolded.detach().cpu().numpy()  # 转换为numpy数组
                     output_size = case.get("output_size", None)
                     expected_output = calculate_expected_fold(np_unfolded, case["dimension"], case["size"], case["step"], output_size)
                     
                     # 执行fold操作
-                    rm_folded = rm_unfolded.fold(
+                    adnn_folded = adnn_unfolded.fold(
                         dimension=case["dimension"],
                         size=case["size"],
                         step=case["step"],
@@ -4269,22 +4269,22 @@ class TestConvFunctions(unittest.TestCase):
                     )
                     
                     # 比较前向传播结果
-                    rm_output = rm_folded.detach().cpu().numpy()
-                    forward_passed = np.allclose(rm_output, expected_output, atol=1e-6, rtol=1e-6)
+                    adnn_output = adnn_folded.detach().cpu().numpy()
+                    forward_passed = np.allclose(adnn_output, expected_output, atol=1e-6, rtol=1e-6)
                     
                     # 反向传播测试
                     backward_passed = True
                     try:
                         # 计算损失
-                        rm_loss = rm_folded.sum()
+                        adnn_loss = adnn_folded.sum()
                         
                         # 反向传播
-                        rm_loss.backward()
+                        adnn_loss.backward()
                         
                         # 检查梯度是否存在且形状正确
-                        if rm_input.grad is None:
+                        if adnn_input.grad is None:
                             backward_passed = False
-                        elif rm_input.grad.shape != rm_input.shape:
+                        elif adnn_input.grad.shape != adnn_input.shape:
                             backward_passed = False
                     except Exception as e:
                         backward_passed = False
@@ -4300,7 +4300,7 @@ class TestConvFunctions(unittest.TestCase):
                         if not passed:
                             print(f"  前向传播比较: {'通过' if forward_passed else '失败'}")
                             print(f"  反向传播比较: {'通过' if backward_passed else '失败'}")
-                            print(f"  Riemann输出形状: {rm_folded.shape}, 预期输出形状: {expected_output.shape}")
+                            print(f"  adnn输出形状: {adnn_folded.shape}, 预期输出形状: {expected_output.shape}")
                     
                     # 断言确保测试通过
                     self.assertTrue(passed, f"tensor_fold测试失败: {case_name}")

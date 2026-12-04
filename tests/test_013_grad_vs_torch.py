@@ -1,11 +1,11 @@
 """
 tests/test_013_grad_vs_torch.py
 ===============================
-riemann 反向自动微分（grad）与 PyTorch autograd 的数值对照测试。
+adnn 反向自动微分（grad）与 PyTorch autograd 的数值对照测试。
 
 目的:
     按算子的功能类别组织测试组，每个用例覆盖一个算子的一个反向梯度场景，
-    逐项比较 riemann 与 torch 的前向输出值和输入叶子梯度（float64，
+    逐项比较 adnn 与 torch 的前向输出值和输入叶子梯度（float64，
     默认 atol/rtol=1e-9）。复数梯度按 torch 的 Wirtinger 约定对照。
     torch 不提供反向规则的算子自动跳过并打印原因，不计入失败。
 
@@ -41,8 +41,8 @@ import numpy as np
 
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..', 'src')))
 
-import riemann as rm
-from riemann import tensor
+import adnn
+from adnn import tensor
 
 try:
     with warnings.catch_warnings():
@@ -203,7 +203,7 @@ def _is_int_or_bool(arr):
 
 
 def _rm(arr, requires_grad=True):
-    """构造 riemann 张量（复数自动用 complex128，其余 float64；整型/布尔不追踪）。"""
+    """构造 adnn 张量（复数自动用 complex128，其余 float64；整型/布尔不追踪）。"""
     a = np.asarray(arr)
     if _is_int_or_bool(a):
         return tensor(a)
@@ -254,7 +254,7 @@ def _op_label(f):
 
 
 def _cmp_grad(f_rm, arrays, f_tt=None, rtol=1e-9, atol=1e-9):
-    """比较 riemann 与 torch 的前向输出及各输入叶子的反向梯度。
+    """比较 adnn 与 torch 的前向输出及各输入叶子的反向梯度。
 
     上游梯度 g 由输出形状确定性生成（np.linspace），不使用随机数。
     对 torch 侧梯度为 None 的输入（如整型索引）跳过该项比较。
@@ -262,36 +262,36 @@ def _cmp_grad(f_rm, arrays, f_tt=None, rtol=1e-9, atol=1e-9):
     f_tt = f_tt if f_tt is not None else f_rm
     op = _op_label(f_rm)
 
-    rm_inputs = [_rm(a) for a in arrays]
+    adnn_inputs = [_rm(a) for a in arrays]
     tt_inputs = [_tt(a) for a in arrays]
 
-    rm_out = f_rm(*rm_inputs)
+    adnn_out = f_rm(*adnn_inputs)
     tt_out = f_tt(*tt_inputs)
 
-    rm_val = _to_numpy(rm_out)
+    adnn_val = _to_numpy(adnn_out)
     tt_val = _to_numpy(tt_out)
-    ok, err = _np_close(rm_val, tt_val, atol=atol, rtol=rtol)
+    ok, err = _np_close(adnn_val, tt_val, atol=atol, rtol=rtol)
     if not ok:
         raise AssertionError(
             f"算子 {op} 的前向输出不一致，最大绝对误差 {err:.3e}"
         )
 
-    rm_val = np.asarray(rm_val)
-    size = max(int(rm_val.size), 1)
-    g = np.linspace(-0.5, 0.5, size).reshape(rm_val.shape)
-    if np.iscomplexobj(rm_val):
-        g = g + 1j * np.linspace(0.5, -0.5, size).reshape(rm_val.shape)
+    adnn_val = np.asarray(adnn_val)
+    size = max(int(adnn_val.size), 1)
+    g = np.linspace(-0.5, 0.5, size).reshape(adnn_val.shape)
+    if np.iscomplexobj(adnn_val):
+        g = g + 1j * np.linspace(0.5, -0.5, size).reshape(adnn_val.shape)
 
-    rm_out.backward(_rm(g, requires_grad=False))
+    adnn_out.backward(_rm(g, requires_grad=False))
     tt_out.backward(_tt(g, requires_grad=False))
 
-    for i, (ri, ti) in enumerate(zip(rm_inputs, tt_inputs)):
+    for i, (ri, ti) in enumerate(zip(adnn_inputs, tt_inputs)):
         tt_grad = ti.grad
         if tt_grad is None:
             # torch 侧该输入不参与求导（如整型索引），跳过比较
             continue
         if ri.grad is None:
-            raise AssertionError(f"算子 {op} 的输入[{i}] 在 riemann 侧没有梯度")
+            raise AssertionError(f"算子 {op} 的输入[{i}] 在 adnn 侧没有梯度")
         ok_i, err_i = _np_close(ri.grad, tt_grad, atol=atol, rtol=rtol)
         if not ok_i:
             raise AssertionError(
@@ -370,9 +370,9 @@ Z = np.array([[1.0 + 2.0j, -0.5 + 0.3j],
               [0.7 - 1.2j, 2.5 + 0.1j]], dtype=np.complex128)
 
 
-@unittest.skipUnless(TORCH_AVAILABLE, "未安装 torch，跳过 riemann 反向梯度对照测试")
+@unittest.skipUnless(TORCH_AVAILABLE, "未安装 torch，跳过 adnn 反向梯度对照测试")
 class TestGradvsTorch(unittest.TestCase):
-    """riemann 反向梯度与 torch autograd 的数值对照。"""
+    """adnn 反向梯度与 torch autograd 的数值对照。"""
 
     def setUp(self):
         self.current_test_name = self._testMethodName
@@ -416,28 +416,28 @@ class TestGradvsTorch(unittest.TestCase):
             [A, np.array([[1.0, 2.0], [0.5, -1.0], [3.0, 0.25]])]))
         _run_case("where - 条件选择", lambda: self._where_case())
         _run_case("maximum - 逐元素最大", lambda: _cmp_grad(
-            rm.maximum, [A, B],
+            adnn.maximum, [A, B],
             f_tt=lambda a, b: torch.maximum(a, b)))
         _run_case("minimum - 逐元素最小", lambda: _cmp_grad(
-            rm.minimum, [A, B],
+            adnn.minimum, [A, B],
             f_tt=lambda a, b: torch.minimum(a, b)))
         _run_case("atan2 - 同形", lambda: _cmp_grad(
-            rm.atan2, [A, POS],
+            adnn.atan2, [A, POS],
             f_tt=lambda a, b: torch.atan2(a, b)))
         _run_case("atan2 - 广播", lambda: _cmp_grad(
-            rm.atan2, [A, POS[0:1, :]],
+            adnn.atan2, [A, POS[0:1, :]],
             f_tt=lambda a, b: torch.atan2(a, b)))
         _run_case("atan2 - TN 方法", lambda: _cmp_grad(
             lambda a, b: a.atan2(b), [A, POS],
             f_tt=lambda a, b: a.atan2(b)))
         _run_case("arctan2 - 别名", lambda: _cmp_grad(
-            rm.arctan2, [A, POS],
+            adnn.arctan2, [A, POS],
             f_tt=lambda a, b: torch.arctan2(a, b)))
 
     def _where_case(self):
         cond = np.array([[True, False, True], [False, True, False]])
         return _cmp_grad(
-            lambda a, b: rm.where(tensor(cond), a, b),
+            lambda a, b: adnn.where(tensor(cond), a, b),
             [A, B],
             f_tt=lambda a, b: torch.where(torch.tensor(cond), a, b))
 
@@ -446,46 +446,46 @@ class TestGradvsTorch(unittest.TestCase):
     # ---------------------------------------------------------------
     def test_unary_math_ops(self):
         cases = [
-            ("abs", rm.abs, torch.abs, SMALL, 1e-9),
-            ("sin", rm.sin, torch.sin, A, 1e-9),
-            ("cos", rm.cos, torch.cos, A, 1e-9),
-            ("tan", rm.tan, torch.tan,
+            ("abs", adnn.abs, torch.abs, SMALL, 1e-9),
+            ("sin", adnn.sin, torch.sin, A, 1e-9),
+            ("cos", adnn.cos, torch.cos, A, 1e-9),
+            ("tan", adnn.tan, torch.tan,
              np.array([[0.1, 0.3], [-0.4, 0.6]]), 1e-9),
-            ("arcsin", rm.arcsin, torch.arcsin, SMALL, 1e-9),
-            ("asin - 别名", rm.asin, torch.asin, SMALL, 1e-9),
-            ("arccos", rm.arccos, torch.arccos, SMALL, 1e-9),
-            ("acos - 别名", rm.acos, torch.acos, SMALL, 1e-9),
-            ("arctan", rm.arctan, torch.arctan, A, 1e-9),
-            ("atan - 别名", rm.atan, torch.atan, A, 1e-9),
-            ("sinh", rm.sinh, torch.sinh, SMALL, 1e-9),
-            ("cosh", rm.cosh, torch.cosh, SMALL, 1e-9),
-            ("tanh", rm.tanh, torch.tanh, A, 1e-9),
-            ("arcsinh", rm.arcsinh, torch.arcsinh, A, 1e-9),
-            ("asinh - 别名", rm.asinh, torch.asinh, A, 1e-9),
-            ("arccosh", rm.arccosh, torch.arccosh,
+            ("arcsin", adnn.arcsin, torch.arcsin, SMALL, 1e-9),
+            ("asin - 别名", adnn.asin, torch.asin, SMALL, 1e-9),
+            ("arccos", adnn.arccos, torch.arccos, SMALL, 1e-9),
+            ("acos - 别名", adnn.acos, torch.acos, SMALL, 1e-9),
+            ("arctan", adnn.arctan, torch.arctan, A, 1e-9),
+            ("atan - 别名", adnn.atan, torch.atan, A, 1e-9),
+            ("sinh", adnn.sinh, torch.sinh, SMALL, 1e-9),
+            ("cosh", adnn.cosh, torch.cosh, SMALL, 1e-9),
+            ("tanh", adnn.tanh, torch.tanh, A, 1e-9),
+            ("arcsinh", adnn.arcsinh, torch.arcsinh, A, 1e-9),
+            ("asinh - 别名", adnn.asinh, torch.asinh, A, 1e-9),
+            ("arccosh", adnn.arccosh, torch.arccosh,
              np.array([[1.5, 2.5, 3.5], [4.5, 5.5, 6.5]]), 1e-9),
-            ("acosh - 别名", rm.acosh, torch.acosh,
+            ("acosh - 别名", adnn.acosh, torch.acosh,
              np.array([[1.5, 2.5, 3.5], [4.5, 5.5, 6.5]]), 1e-9),
-            ("arctanh", rm.arctanh, torch.arctanh, SMALL, 1e-9),
-            ("atanh - 别名", rm.atanh, torch.atanh, SMALL, 1e-9),
-            ("log", rm.log, torch.log, POS, 1e-9),
-            ("exp", rm.exp, torch.exp, SMALL, 1e-9),
-            ("sqrt", rm.sqrt, torch.sqrt, POS, 1e-9),
-            ("sign", rm.sign, torch.sign, A, 1e-9),
+            ("arctanh", adnn.arctanh, torch.arctanh, SMALL, 1e-9),
+            ("atanh - 别名", adnn.atanh, torch.atanh, SMALL, 1e-9),
+            ("log", adnn.log, torch.log, POS, 1e-9),
+            ("exp", adnn.exp, torch.exp, SMALL, 1e-9),
+            ("sqrt", adnn.sqrt, torch.sqrt, POS, 1e-9),
+            ("sign", adnn.sign, torch.sign, A, 1e-9),
         ]
-        for name, rm_fn, tt_fn, x, tol in cases:
-            _run_case(f"{name} - 逐元素", lambda rf=rm_fn, tf=tt_fn, xx=x, t=tol:
+        for name, adnn_fn, tt_fn, x, tol in cases:
+            _run_case(f"{name} - 逐元素", lambda rf=adnn_fn, tf=tt_fn, xx=x, t=tol:
                       _cmp_grad(rf, [xx], tf, rtol=t, atol=t))
 
     def test_abs_boundary_grad(self):
         """abs 在 0/±inf/nan 处的梯度与 torch 一致"""
         def check():
             data = np.array([0.0, -0.0, np.inf, -np.inf, np.nan, 2.0, -3.0])
-            rm_x = _rm(data)
-            rm.abs(rm_x).sum().backward()
+            adnn_x = _rm(data)
+            adnn.abs(adnn_x).sum().backward()
             tt_x = _tt(data)
             torch.abs(tt_x).sum().backward()
-            np.testing.assert_array_equal(_to_numpy(rm_x.grad), _to_numpy(tt_x.grad))
+            np.testing.assert_array_equal(_to_numpy(adnn_x.grad), _to_numpy(tt_x.grad))
             return True
         _run_case("abs - 边界梯度(0/±inf/nan)", check)
 
@@ -493,18 +493,18 @@ class TestGradvsTorch(unittest.TestCase):
         """sign 在 0/±inf/nan 处的梯度：实数对 torch.sign，复数对 torch.sgn"""
         def check():
             real = np.array([0.0, -0.0, np.inf, -np.inf, np.nan, 2.0, -3.0])
-            rm_x = _rm(real)
-            rm.sign(rm_x).sum().backward()
+            adnn_x = _rm(real)
+            adnn.sign(adnn_x).sum().backward()
             tt_x = _tt(real)
             torch.sign(tt_x).sum().backward()
-            np.testing.assert_array_equal(_to_numpy(rm_x.grad), _to_numpy(tt_x.grad))
+            np.testing.assert_array_equal(_to_numpy(adnn_x.grad), _to_numpy(tt_x.grad))
 
             cplx = np.array([0 + 0j, 1 + 2j, -1 + 2j, np.inf + 0j, np.nan + 0j])
-            rm_c = _rm(cplx)
-            rm.sign(rm_c).real.sum().backward()
+            adnn_c = _rm(cplx)
+            adnn.sign(adnn_c).real.sum().backward()
             tt_c = _tt(cplx)
             torch.sgn(tt_c).real.sum().backward()
-            np.testing.assert_array_equal(_to_numpy(rm_c.grad), _to_numpy(tt_c.grad))
+            np.testing.assert_array_equal(_to_numpy(adnn_c.grad), _to_numpy(tt_c.grad))
             return True
         _run_case("sign - 边界梯度(0/±inf/nan)", check)
 
@@ -513,49 +513,49 @@ class TestGradvsTorch(unittest.TestCase):
     # ---------------------------------------------------------------
     def test_reduction_ops(self):
         _run_case("sum - 全量", lambda: _cmp_grad(
-            lambda a: rm.sum(a), [A],
+            lambda a: adnn.sum(a), [A],
             f_tt=lambda a: torch.sum(a)))
         _run_case("sum - dim/keepdim", lambda: _cmp_grad(
-            lambda a: rm.sum(a, dim=1, keepdim=True), [A],
+            lambda a: adnn.sum(a, dim=1, keepdim=True), [A],
             f_tt=lambda a: torch.sum(a, dim=1, keepdim=True)))
         _run_case("sum - 元组 dim", lambda: _cmp_grad(
-            lambda a: rm.sum(a, dim=(0, 1)), [A],
+            lambda a: adnn.sum(a, dim=(0, 1)), [A],
             f_tt=lambda a: torch.sum(a, dim=(0, 1))))
         _run_case("mean - dim", lambda: _cmp_grad(
-            lambda a: rm.mean(a, dim=0), [A],
+            lambda a: adnn.mean(a, dim=0), [A],
             f_tt=lambda a: torch.mean(a, dim=0)))
         _run_case("mean - 元组 dim/keepdim", lambda: _cmp_grad(
-            lambda a: rm.mean(a, dim=(0, 1), keepdim=True), [A],
+            lambda a: adnn.mean(a, dim=(0, 1), keepdim=True), [A],
             f_tt=lambda a: torch.mean(a, dim=(0, 1), keepdim=True)))
         _run_case("prod - 全量", lambda: _cmp_grad(
-            lambda a: rm.prod(a), [POS],
+            lambda a: adnn.prod(a), [POS],
             f_tt=lambda a: torch.prod(a)))
         _run_case("prod - dim", lambda: _cmp_grad(
-            lambda a: rm.prod(a, dim=1), [POS],
+            lambda a: adnn.prod(a, dim=1), [POS],
             f_tt=lambda a: torch.prod(a, dim=1)))
         _run_case("cumsum - dim", lambda: _cmp_grad(
-            lambda a: rm.cumsum(a, 1), [A],
+            lambda a: adnn.cumsum(a, 1), [A],
             f_tt=lambda a: torch.cumsum(a, 1)))
         _run_case("max - dim", lambda: _cmp_grad(
-            lambda a: rm.max(a, dim=1).values, [A],
+            lambda a: adnn.max(a, dim=1).values, [A],
             f_tt=lambda a: torch.max(a, dim=1).values))
         _run_case("min - dim/keepdim", lambda: _cmp_grad(
-            lambda a: rm.min(a, dim=1, keepdim=True).values, [A],
+            lambda a: adnn.min(a, dim=1, keepdim=True).values, [A],
             f_tt=lambda a: torch.min(a, dim=1, keepdim=True).values))
         _run_case("sort - values", lambda: _cmp_grad(
-            lambda a: rm.sort(a, dim=1)[0], [A],
+            lambda a: adnn.sort(a, dim=1)[0], [A],
             f_tt=lambda a: torch.sort(a, dim=1).values))
         _run_case("topk - values", lambda: _cmp_grad(
-            lambda a: rm.topk(a, 2, dim=1)[0], [A],
+            lambda a: adnn.topk(a, 2, dim=1)[0], [A],
             f_tt=lambda a: torch.topk(a, 2, dim=1).values))
         _run_case("logsumexp - 全量", lambda: _cmp_grad(
-            lambda a: rm.logsumexp(a), [A],
+            lambda a: adnn.logsumexp(a), [A],
             f_tt=lambda a: torch.logsumexp(a, (0, 1))))
         _run_case("logsumexp - dim/keepdim", lambda: _cmp_grad(
-            lambda a: rm.logsumexp(a, dim=1, keepdim=True), [A],
+            lambda a: adnn.logsumexp(a, dim=1, keepdim=True), [A],
             f_tt=lambda a: torch.logsumexp(a, 1, keepdim=True)))
         _run_case("logsumexp - 元组 dim", lambda: _cmp_grad(
-            lambda a: rm.logsumexp(a, dim=(0, 1)), [A],
+            lambda a: adnn.logsumexp(a, dim=(0, 1)), [A],
             f_tt=lambda a: torch.logsumexp(a, (0, 1))))
         _run_case("logsumexp - TN 方法", lambda: _cmp_grad(
             lambda a: a.logsumexp(dim=-1), [A],
@@ -580,29 +580,29 @@ class TestGradvsTorch(unittest.TestCase):
         _run_case("clone", lambda: _cmp_grad(
             lambda a: a.clone(), [A]))
         _run_case("flip", lambda: _cmp_grad(
-            lambda a: rm.flip(a, (0, 1)), [A],
+            lambda a: adnn.flip(a, (0, 1)), [A],
             f_tt=lambda a: torch.flip(a, (0, 1))))
         _run_case("repeat", lambda: _cmp_grad(
-            lambda a: rm.repeat(a, (2, 1)), [A],
+            lambda a: adnn.repeat(a, (2, 1)), [A],
             f_tt=lambda a: a.repeat(2, 1)))
         _run_case("stack", lambda: _cmp_grad(
-            lambda a, b: rm.stack((a, b), dim=0), [A, B],
+            lambda a, b: adnn.stack((a, b), dim=0), [A, B],
             f_tt=lambda a, b: torch.stack((a, b), dim=0)))
         _run_case("concatenate", lambda: _cmp_grad(
-            lambda a, b: rm.concatenate((a, b), dim=0), [A, B],
+            lambda a, b: adnn.concatenate((a, b), dim=0), [A, B],
             f_tt=lambda a, b: torch.cat((a, b), dim=0)))
         _run_case("split", lambda: _cmp_grad(
-            lambda a: rm.split(a, 2, 1)[1], [A],
+            lambda a: adnn.split(a, 2, 1)[1], [A],
             f_tt=lambda a: torch.split(a, 2, 1)[1]))
         _run_case("tril", lambda: _cmp_grad(
-            lambda a: rm.tril(a, diagonal=-1), [A],
+            lambda a: adnn.tril(a, diagonal=-1), [A],
             f_tt=lambda a: torch.tril(a, diagonal=-1)))
         _run_case("triu", lambda: _cmp_grad(
-            lambda a: rm.triu(a, diagonal=1), [A],
+            lambda a: adnn.triu(a, diagonal=1), [A],
             f_tt=lambda a: torch.triu(a, diagonal=1)))
 
     def test_index_read_ops(self):
-        rindex = lambda v: rm.tensor(v, dtype=np.int64)
+        rindex = lambda v: adnn.tensor(v, dtype=np.int64)
         tindex = lambda v: torch.tensor(v, dtype=torch.int64)
         mask = np.array([[True, False, True], [False, True, True]])
 
@@ -613,72 +613,72 @@ class TestGradvsTorch(unittest.TestCase):
             lambda a: a[rindex([0, 1, 0]), rindex([2, 0, 1])], [A],
             f_tt=lambda a: a[tindex([0, 1, 0]), tindex([2, 0, 1])]))
         _run_case("index_select - 重复索引", lambda: _cmp_grad(
-            lambda a: rm.index_select(a, 0, rindex([1, 0, 1])), [A],
+            lambda a: adnn.index_select(a, 0, rindex([1, 0, 1])), [A],
             f_tt=lambda a: torch.index_select(a, 0, tindex([1, 0, 1]))))
         _run_case("masked_select", lambda: _cmp_grad(
-            lambda a: rm.masked_select(a, rm.tensor(mask)), [A],
+            lambda a: adnn.masked_select(a, adnn.tensor(mask)), [A],
             f_tt=lambda a: torch.masked_select(a, torch.tensor(mask))))
         _run_case("take", lambda: _cmp_grad(
-            lambda a: rm.take(a, rindex([5, 0, 4])), [A],
+            lambda a: adnn.take(a, rindex([5, 0, 4])), [A],
             f_tt=lambda a: torch.take(a, tindex([5, 0, 4]))))
         _run_case("gather - 重复读取", lambda: _cmp_grad(
-            lambda a: rm.gather(a, 1, rindex([[2, 0], [1, 1]])), [A],
+            lambda a: adnn.gather(a, 1, rindex([[2, 0], [1, 1]])), [A],
             f_tt=lambda a: torch.gather(a, 1, tindex([[2, 0], [1, 1]]))))
 
     def test_non_inplace_index_write_ops(self):
-        rindex = lambda v: rm.tensor(v, dtype=np.int64)
+        rindex = lambda v: adnn.tensor(v, dtype=np.int64)
         tindex = lambda v: torch.tensor(v, dtype=torch.int64)
         values = np.array([0.5, -1.0, 2.0])
         copy_src = np.array([[0.2, -0.4], [0.6, -0.8]])
         add_src = np.arange(1.0, 10.0).reshape(3, 3) / 10.0
 
         _run_case("index_put - 覆盖", lambda: _cmp_grad(
-            lambda a, v: rm.index_put(
+            lambda a, v: adnn.index_put(
                 a, (rindex([0, 1, 0]), rindex([2, 0, 1])), v),
             [A, values],
             f_tt=lambda a, v: torch.index_put(
                 a, (tindex([0, 1, 0]), tindex([2, 0, 1])), v)))
         _run_case("index_put - 重复索引累加", lambda: _cmp_grad(
-            lambda a, v: rm.index_put(
+            lambda a, v: adnn.index_put(
                 a, (rindex([0, 0, 1]), rindex([1, 1, 2])), v, accumulate=True),
             [A, values],
             f_tt=lambda a, v: torch.index_put(
                 a, (tindex([0, 0, 1]), tindex([1, 1, 2])), v, accumulate=True)))
         _run_case("index_copy", lambda: _cmp_grad(
-            lambda a, s: rm.index_copy(a, 1, rindex([2, 0]), s),
+            lambda a, s: adnn.index_copy(a, 1, rindex([2, 0]), s),
             [A, copy_src],
             f_tt=lambda a, s: torch.index_copy(a, 1, tindex([2, 0]), s)))
         _run_case("index_add - alpha/重复索引", lambda: _cmp_grad(
-            lambda a, s: rm.index_add(a, 0, rindex([1, 0, 1]), s, alpha=-0.5),
+            lambda a, s: adnn.index_add(a, 0, rindex([1, 0, 1]), s, alpha=-0.5),
             [A, add_src],
             f_tt=lambda a, s: torch.index_add(
                 a, 0, tindex([1, 0, 1]), s, alpha=-0.5)))
         _run_case("index_fill - 0维张量值", lambda: _cmp_grad(
-            lambda a, v: rm.index_fill(a, 1, rindex([0, 2]), v),
+            lambda a, v: adnn.index_fill(a, 1, rindex([0, 2]), v),
             [A, np.array(0.75)],
             f_tt=lambda a, v: torch.index_fill(a, 1, tindex([0, 2]), v)))
         _run_case("put - 覆盖", lambda: _cmp_grad(
-            lambda a, s: rm.put(a, rindex([4, 0, 2]), s),
+            lambda a, s: adnn.put(a, rindex([4, 0, 2]), s),
             [A, values.reshape(1, 3)],
             f_tt=lambda a, s: torch.put(a, tindex([4, 0, 2]), s)))
         _run_case("put - 重复索引累加", lambda: _cmp_grad(
-            lambda a, s: rm.put(a, rindex([5, 1, 5]), s, accumulate=True),
+            lambda a, s: adnn.put(a, rindex([5, 1, 5]), s, accumulate=True),
             [A, values.reshape(1, 3)],
             f_tt=lambda a, s: torch.put(a, tindex([5, 1, 5]), s, accumulate=True)))
         _run_case("select_scatter - 负索引", lambda: _cmp_grad(
-            lambda a, s: rm.select_scatter(a, s, 1, -1),
+            lambda a, s: adnn.select_scatter(a, s, 1, -1),
             [A, np.array([0.7, -0.8])],
             f_tt=lambda a, s: torch.select_scatter(a, s, 1, -1)))
         _run_case("slice_scatter", lambda: _cmp_grad(
-            lambda a, s: rm.slice_scatter(a, s, 1, 0, 3, 2),
+            lambda a, s: adnn.slice_scatter(a, s, 1, 0, 3, 2),
             [A, copy_src],
             f_tt=lambda a, s: torch.slice_scatter(a, s, 1, 0, 3, 2)))
         _run_case("scatter - src", lambda: _cmp_grad(
-            lambda a, s: rm.scatter(a, 1, rindex([[2, 0], [1, 2]]), s),
+            lambda a, s: adnn.scatter(a, 1, rindex([[2, 0], [1, 2]]), s),
             [A, copy_src],
             f_tt=lambda a, s: torch.scatter(a, 1, tindex([[2, 0], [1, 2]]), s)))
         _run_case("scatter_add - 重复索引", lambda: _cmp_grad(
-            lambda a, s: rm.scatter_add(a, 1, rindex([[1, 1], [2, 0]]), s),
+            lambda a, s: adnn.scatter_add(a, 1, rindex([[1, 1], [2, 0]]), s),
             [A, copy_src],
             f_tt=lambda a, s: torch.scatter_add(a, 1, tindex([[1, 1], [2, 0]]), s)))
 
@@ -687,7 +687,7 @@ class TestGradvsTorch(unittest.TestCase):
                 _run_case(
                     f"scatter_reduce - {reduce}/include_self={include_self}",
                     lambda reduce=reduce, include_self=include_self: _cmp_grad(
-                        lambda a, s: rm.scatter_reduce(
+                        lambda a, s: adnn.scatter_reduce(
                             a, 1, rindex([[1, 1], [2, 0]]), s, reduce,
                             include_self=include_self),
                         [A, copy_src],
@@ -703,7 +703,7 @@ class TestGradvsTorch(unittest.TestCase):
                     _run_case(
                         f"index_reduce - {reduce}/include_self={include_self}",
                         lambda reduce=reduce, include_self=include_self: _cmp_grad(
-                            lambda a, s: rm.index_reduce(
+                            lambda a, s: adnn.index_reduce(
                                 a, 0, rindex([1, 0, 1]), s, reduce,
                                 include_self=include_self),
                             [A, add_src],
@@ -715,11 +715,11 @@ class TestGradvsTorch(unittest.TestCase):
         mask_input = np.array([1.0, -2.0, 3.0])
         mask_src = np.array([0.1, 0.2, 0.3, 0.4, 0.5, 0.6])
         _run_case("masked_scatter - 双向广播/多余来源", lambda: _cmp_grad(
-            lambda a, s: rm.masked_scatter(a, rm.tensor(mask), s),
+            lambda a, s: adnn.masked_scatter(a, adnn.tensor(mask), s),
             [mask_input, mask_src],
             f_tt=lambda a, s: torch.masked_scatter(a, torch.tensor(mask), s)))
         _run_case("masked_fill - mask广播/0维值", lambda: _cmp_grad(
-            lambda a, v: rm.masked_fill(a, rm.tensor(mask[:1]), v),
+            lambda a, v: adnn.masked_fill(a, adnn.tensor(mask[:1]), v),
             [A, np.array(0.75)],
             f_tt=lambda a, v: torch.masked_fill(a, torch.tensor(mask[:1]), v)))
 
@@ -728,63 +728,63 @@ class TestGradvsTorch(unittest.TestCase):
     # ---------------------------------------------------------------
     def test_linalg_ops(self):
         _run_case("cross", lambda: _cmp_grad(
-            lambda a, b: rm.linalg.cross(a, b, dim=1), [A, B],
+            lambda a, b: adnn.linalg.cross(a, b, dim=1), [A, B],
             f_tt=lambda a, b: torch.linalg.cross(a, b, dim=1)))
         _run_case("matmul - linalg", lambda: _cmp_grad(
-            lambda a, b: rm.linalg.matmul(a, b),
+            lambda a, b: adnn.linalg.matmul(a, b),
             [A, np.array([[1.0, 2.0], [0.5, -1.0], [3.0, 0.25]])],
             f_tt=lambda a, b: torch.matmul(a, b)))
         _run_case("det", lambda: _cmp_grad(
-            lambda a: rm.linalg.det(a), [SQUARE],
+            lambda a: adnn.linalg.det(a), [SQUARE],
             f_tt=lambda a: torch.linalg.det(a)))
         _run_case("inv", lambda: _cmp_grad(
-            lambda a: rm.linalg.inv(a), [SQUARE],
+            lambda a: adnn.linalg.inv(a), [SQUARE],
             f_tt=lambda a: torch.linalg.inv(a)))
         _run_case("cholesky", lambda: _cmp_grad(
-            lambda a: rm.linalg.cholesky(a), [SPD],
+            lambda a: adnn.linalg.cholesky(a), [SPD],
             f_tt=lambda a: torch.linalg.cholesky(a)))
         # torch 对 svd 的 U/V 反向需配合特殊的上游梯度，这里比较
         # 奇异值与“重建 A”两条路径，避开工件规范（gauge）差异。
         _run_case("svd - 奇异值", lambda: _cmp_grad_or_skip(
-            lambda a: rm.linalg.svd(a, full_matrices=False)[1], [SQUARE],
+            lambda a: adnn.linalg.svd(a, full_matrices=False)[1], [SQUARE],
             f_tt=lambda a: torch.linalg.svd(a, full_matrices=False).S))
         _run_case("svd - 重建", lambda: _cmp_grad_or_skip(
-            lambda a: (lambda r: r[0] @ rm.diag(r[1]) @ r[2])(
-                rm.linalg.svd(a, full_matrices=False)), [SQUARE],
+            lambda a: (lambda r: r[0] @ adnn.diag(r[1]) @ r[2])(
+                adnn.linalg.svd(a, full_matrices=False)), [SQUARE],
             f_tt=lambda a: (lambda r: r[0] @ torch.diag(r[1]) @ r[2])(
                 torch.linalg.svd(a, full_matrices=False))))
-        # torch 与 riemann 的 Q 单独反向采用不同规范，比较 Q@R 重建。
+        # torch 与 adnn 的 Q 单独反向采用不同规范，比较 Q@R 重建。
         _run_case("qr - 重建", lambda: _cmp_grad_or_skip(
             lambda a: (lambda r: r[0] @ r[1])(
-                rm.linalg.qr(a, mode="reduced")), [SQUARE],
+                adnn.linalg.qr(a, mode="reduced")), [SQUARE],
             f_tt=lambda a: (lambda r: r.Q @ r.R)(
                 torch.linalg.qr(a, mode="reduced"))))
         _run_case("eigh - 特征值", lambda: _cmp_grad_or_skip(
-            lambda a: rm.linalg.eigh(a)[0], [SPD],
+            lambda a: adnn.linalg.eigh(a)[0], [SPD],
             f_tt=lambda a: torch.linalg.eigh(a).eigenvalues))
         _run_case("eigh - 特征向量", lambda: _cmp_grad_or_skip(
-            lambda a: rm.linalg.eigh(a)[1], [SPD],
+            lambda a: adnn.linalg.eigh(a)[1], [SPD],
             f_tt=lambda a: torch.linalg.eigh(a).eigenvectors))
         _run_case("eig - 特征值", lambda: _cmp_grad_or_skip(
-            lambda a: rm.linalg.eig(a)[0], [SQUARE],
+            lambda a: adnn.linalg.eig(a)[0], [SQUARE],
             f_tt=lambda a: torch.linalg.eig(a).eigenvalues))
         _run_case("lu - L (方阵)", lambda: _cmp_grad(
-            lambda a: rm.linalg.lu(a)[1], [SQUARE],
+            lambda a: adnn.linalg.lu(a)[1], [SQUARE],
             f_tt=lambda a: torch.linalg.lu(a)[1]))
         _run_case("lu - U (方阵)", lambda: _cmp_grad(
-            lambda a: rm.linalg.lu(a)[2], [SQUARE],
+            lambda a: adnn.linalg.lu(a)[2], [SQUARE],
             f_tt=lambda a: torch.linalg.lu(a)[2]))
         _run_case("lu - L (宽矩阵)", lambda: _cmp_grad(
-            lambda a: rm.linalg.lu(a)[1], [A],
+            lambda a: adnn.linalg.lu(a)[1], [A],
             f_tt=lambda a: torch.linalg.lu(a)[1]))
         _run_case("lu - U (宽矩阵)", lambda: _cmp_grad(
-            lambda a: rm.linalg.lu(a)[2], [A],
+            lambda a: adnn.linalg.lu(a)[2], [A],
             f_tt=lambda a: torch.linalg.lu(a)[2]))
         _run_case("lu - L (高矩阵)", lambda: _cmp_grad(
-            lambda a: rm.linalg.lu(a)[1], [A.T],
+            lambda a: adnn.linalg.lu(a)[1], [A.T],
             f_tt=lambda a: torch.linalg.lu(a)[1]))
         _run_case("lu - U (高矩阵)", lambda: _cmp_grad(
-            lambda a: rm.linalg.lu(a)[2], [A.T],
+            lambda a: adnn.linalg.lu(a)[2], [A.T],
             f_tt=lambda a: torch.linalg.lu(a)[2]))
         _run_case("lu - 数值梯度 (pivot=False)",
                   lambda: self._lu_unpivot_grad_fd())
@@ -797,11 +797,11 @@ class TestGradvsTorch(unittest.TestCase):
         gu_rm = _rm(gu, requires_grad=False)
 
         def loss(arr):
-            _, l, u = rm.linalg.lu(_rm(arr), pivot=False)
+            _, l, u = adnn.linalg.lu(_rm(arr), pivot=False)
             return float(np.sum(l.array() * gl) + np.sum(u.array() * gu))
 
         a = _rm(SQUARE, requires_grad=True)
-        _, l, u = rm.linalg.lu(a, pivot=False)
+        _, l, u = adnn.linalg.lu(a, pivot=False)
         ((l * gl_rm).sum() + (u * gu_rm).sum()).backward()
         ana = np.asarray(a.grad.detach().numpy())
 
@@ -819,48 +819,48 @@ class TestGradvsTorch(unittest.TestCase):
     # ---------------------------------------------------------------
     def test_nn_functional_ops(self):
         _run_case("sigmoid", lambda: _cmp_grad(
-            rm.nn.functional.sigmoid, [A],
+            adnn.nn.functional.sigmoid, [A],
             f_tt=torch.sigmoid))
         _run_case("softmax", lambda: _cmp_grad(
-            lambda a: rm.nn.functional.softmax(a, dim=1), [A],
+            lambda a: adnn.nn.functional.softmax(a, dim=1), [A],
             f_tt=lambda a: torch.softmax(a, dim=1)))
         _run_case("log_softmax", lambda: _cmp_grad(
-            lambda a: rm.nn.functional.log_softmax(a, dim=1), [A],
+            lambda a: adnn.nn.functional.log_softmax(a, dim=1), [A],
             f_tt=lambda a: torch.log_softmax(a, dim=1)))
         _run_case("relu", lambda: _cmp_grad(
-            rm.nn.functional.relu, [A],
+            adnn.nn.functional.relu, [A],
             f_tt=torch.relu))
         _run_case("leaky_relu", lambda: _cmp_grad(
-            lambda a: rm.nn.functional.leaky_relu(a, 0.1), [A],
+            lambda a: adnn.nn.functional.leaky_relu(a, 0.1), [A],
             f_tt=lambda a: tF.leaky_relu(a, 0.1)))
-        # 标量权重：riemann 当前对向量权重的 alpha 梯度返回标量汇总，
+        # 标量权重：adnn 当前对向量权重的 alpha 梯度返回标量汇总，
         # 与 torch 的逐通道梯度形状不同，故用标量权重覆盖正常路径。
         _run_case("prelu", lambda: _cmp_grad(
-            lambda a, w: rm.nn.functional.prelu(a, w),
+            lambda a, w: adnn.nn.functional.prelu(a, w),
             [A, np.array(0.1)],
             f_tt=lambda a, w: tF.prelu(a, w)))
         _run_case("rrelu - eval", lambda: _cmp_grad(
-            lambda a: rm.nn.functional.rrelu(a, training=False), [A],
+            lambda a: adnn.nn.functional.rrelu(a, training=False), [A],
             f_tt=lambda a: tF.rrelu(a, training=False)))
         _run_case("elu", lambda: _cmp_grad(
-            lambda a: rm.nn.functional.elu(a, 0.5), [A],
+            lambda a: adnn.nn.functional.elu(a, 0.5), [A],
             f_tt=lambda a: tF.elu(a, 0.5)))
         # torch 的 celu 反向在个别点存在约 3.5e-8 的实现偏差，
-        # 故该用例放宽容差到 1e-6；不为此调整 riemann。
+        # 故该用例放宽容差到 1e-6；不为此调整 adnn。
         _run_case("celu", lambda: _cmp_grad(
-            lambda a: rm.nn.functional.celu(a, 1.0), [A],
+            lambda a: adnn.nn.functional.celu(a, 1.0), [A],
             f_tt=lambda a: tF.celu(a, 1.0), atol=1e-6, rtol=1e-6))
         _run_case("selu", lambda: _cmp_grad(
-            rm.nn.functional.selu, [A],
+            adnn.nn.functional.selu, [A],
             f_tt=tF.selu))
         _run_case("gelu", lambda: _cmp_grad(
-            rm.nn.functional.gelu, [A],
+            adnn.nn.functional.gelu, [A],
             f_tt=lambda a: tF.gelu(a, approximate="tanh")))
         _run_case("silu", lambda: _cmp_grad(
-            rm.nn.functional.silu, [A],
+            adnn.nn.functional.silu, [A],
             f_tt=tF.silu))
         _run_case("softplus", lambda: _cmp_grad(
-            rm.nn.functional.softplus, [A],
+            adnn.nn.functional.softplus, [A],
             f_tt=tF.softplus))
         _run_case("embedding", lambda: self._embedding_case())
 
@@ -869,7 +869,7 @@ class TestGradvsTorch(unittest.TestCase):
         w = np.array([[0.5, -1.0], [2.0, 0.3], [-0.7, 1.5]], dtype=np.float64)
         # idx 为整型，torch 侧梯度为 None，helper 只比较 weight 的梯度。
         return _cmp_grad(
-            lambda wt: rm.nn.functional.embedding(tensor(idx), wt), [w],
+            lambda wt: adnn.nn.functional.embedding(tensor(idx), wt), [w],
             f_tt=lambda wt: tF.embedding(torch.tensor(idx), wt))
 
     # ---------------------------------------------------------------
@@ -883,23 +883,23 @@ class TestGradvsTorch(unittest.TestCase):
         _run_case("imag", lambda: _cmp_grad(
             lambda a: a.imag, [Z]))
         _run_case("conj", lambda: _cmp_grad(
-            rm.conj, [Z],
+            adnn.conj, [Z],
             f_tt=torch.conj))
         _run_case("abs - 复数", lambda: _cmp_grad(
-            rm.abs, [Z],
+            adnn.abs, [Z],
             f_tt=torch.abs))
         _run_case("logsumexp - 复数", lambda: _cmp_grad(
-            lambda a: rm.logsumexp(a, dim=1), [Z],
+            lambda a: adnn.logsumexp(a, dim=1), [Z],
             f_tt=lambda a: torch.logsumexp(a, 1)))
         _run_case("atan - 复数", lambda: _cmp_grad(
-            rm.atan, [Z / 3.0],
+            adnn.atan, [Z / 3.0],
             f_tt=torch.atan))
 
     # ---------------------------------------------------------------
     # 8. 原地写操作
     # ---------------------------------------------------------------
     def test_inplace_write_ops(self):
-        rindex = lambda v: rm.tensor(v, dtype=np.int64)
+        rindex = lambda v: adnn.tensor(v, dtype=np.int64)
         tindex = lambda v: torch.tensor(v, dtype=torch.int64)
         values = np.array([0.5, -1.0, 2.0])
         mask = np.array([[True, False, True]])
@@ -927,7 +927,7 @@ class TestGradvsTorch(unittest.TestCase):
         _run_case("neg_ - 取负", lambda: _cmp_grad(
             lambda a: a.clone().neg_(), [A]))
         _run_case("masked_fill_ - mask广播/0维值", lambda: _cmp_grad(
-            lambda a, v: a.clone().masked_fill_(rm.tensor(mask), v),
+            lambda a, v: a.clone().masked_fill_(adnn.tensor(mask), v),
             [A, np.array(0.75)],
             f_tt=lambda a, v: a.clone().masked_fill_(torch.tensor(mask), v)))
         _run_case("index_put_ - 覆盖", lambda: _cmp_grad(
@@ -1041,7 +1041,7 @@ class TestGradvsTorch(unittest.TestCase):
             if g2_rm is None:
                 raise RuntimeError("二次反向未得到二阶梯度")
         except Exception as e:
-            _skip(f"riemann 不支持 create_graph 二次反向：{e}")
+            _skip(f"adnn 不支持 create_graph 二次反向：{e}")
 
         x_tt = _tt(arr)
         y_tt = (x_tt ** 3).sum()
@@ -1070,7 +1070,7 @@ if __name__ == "__main__":
         os.system("clear")
 
     print(f"{Colors.HEADER}{Colors.BOLD}"
-          f"===== riemann 反向梯度 vs torch autograd 对照测试 ====="
+          f"===== adnn 反向梯度 vs torch autograd 对照测试 ====="
           f"{Colors.ENDC}")
     print(f"{Colors.OKBLUE}测试时间: {time.strftime('%Y-%m-%d %H:%M:%S')}{Colors.ENDC}")
     if not TORCH_AVAILABLE:

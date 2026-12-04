@@ -1,15 +1,15 @@
 简介
 ====
 
-Riemann 是什么？
+adnn 是什么？
 ----------------
 
-**Riemann** 是一个轻量级的开源自动求导库与神经网络框架，专为深度学习领域的学习、教学与科研而设计。项目已在 GitHub 和 Gitee 开源：
+**adnn**（AD + NN）是一个轻量级的开源自动微分与神经网络框架，支持前向模式与反向模式自动微分，API 设计参考 PyTorch，便于开发者快速上手，专为深度学习领域的学习、教学与科研而设计。项目已在 GitHub 和 Gitee 开源：
 
 - `GitHub 仓库 <https://github.com/xiangfei2017/Riemann>`_
 - `Gitee 仓库 <https://gitee.com/xfcode2021/Riemann>`_
 
-Riemann 能做什么？
+adnn 能做什么？
 ~~~~~~~~~~~~~~~~~~
 
 - **张量计算**：支持 0 到多维张量的数学运算，支持复数张量，支持 CPU/GPU 异构计算
@@ -18,7 +18,7 @@ Riemann 能做什么？
 - **计算机视觉**：提供图像数据集加载和图像变换功能
 - **线性代数**：支持矩阵分解、特征值计算、线性方程组求解等
 
-Riemann 的核心价值在于其**简洁性**和**可学习性**——代码结构清晰，便于理解深度学习框架的内部工作原理，是学习和研究自动求导及神经网络实现的理想工具。
+adnn 的核心价值在于其**简洁性**和**可学习性**——代码结构清晰，便于理解深度学习框架的内部工作原理，是学习和研究自动求导及神经网络实现的理想工具。
 
 主要功能
 --------
@@ -41,9 +41,9 @@ Riemann 的核心价值在于其**简洁性**和**可学习性**——代码结�
 - **backward 方法**：触发反向传播计算梯度
 - **grad 函数**：计算函数相对于输入的梯度
 - **func 模块**：torch.func 风格的函数式自动求导 API，提供柯里化的 ``grad``、``jvp``、``vjp``、``linearize``、``jacrev``、``jacfwd``、``hessian``、``vmap``、``functional_call``、``stack_module_state`` 等函数，适合链式高阶求导；``jvp`` 由直接前向规则驱动
-- **register_grad_rule 装饰器**：使用 ``@register_grad_rule`` 装饰器自定义梯度跟踪函数（Riemann 特有）
-- **register_jvp_rule 装饰器**：使用 ``@register_jvp_rule`` 为函数登记直接前向（JVP）规则，可与 ``register_grad_rule`` 单独或同时使用（Riemann 特有）
-- **Function 类**：通过继承 Function 类自定义前向、反向与可选的前向模式 ``jvp`` 规则，支持 ``setup_context``、``save_for_forward`` 等接口（Riemann 特有）
+- **register_grad_rule 装饰器**：使用 ``@register_grad_rule`` 装饰器自定义梯度跟踪函数（adnn 特有）
+- **register_jvp_rule 装饰器**：使用 ``@register_jvp_rule`` 为函数登记直接前向（JVP）规则，可与 ``register_grad_rule`` 单独或同时使用（adnn 特有）
+- **Function 类**：通过继承 Function 类自定义前向、反向与可选的前向模式 ``jvp`` 规则，支持 ``setup_context``、``save_for_forward`` 等接口（adnn 特有）
 
 
 线性代数模块
@@ -93,12 +93,12 @@ CUDA/GPU 支持
 - 优化的 GPU 计算性能
 - 支持 Windows 和 Linux 平台（macOS 仅支持 CPU 模式）
 
-riemann包的模块结构
+adnn包的模块结构
 --------------------
 
 .. code-block:: text
 
-    riemann                  # 主包；张量 API（TN、tensor、zeros 等）直接在顶层提供
+    adnn                  # 主包；张量 API（TN、tensor、zeros 等）直接在顶层提供
     ├── autograd             # 自动求导模块
     │   └── functional       # 自动求导函数式接口
     ├── func                 # torch.func 风格函数式自动求导 API
@@ -117,17 +117,17 @@ riemann包的模块结构
 模块导入示例
 ------------
 
-**整体导入riemann模块：**
+**整体导入adnn模块：**
 
 .. code-block:: python
 
-    import riemann as r
+    import adnn
 
     # 使用张量创建函数
-    t = r.tensor([1.0, 2.0, 3.0])
+    t = adnn.tensor([1.0, 2.0, 3.0])
 
     # 使用自动求导功能
-    x = r.tensor([1.0, 2.0], requires_grad=True)
+    x = adnn.tensor([1.0, 2.0], requires_grad=True)
     y = x ** 2
     y.sum().backward()
     print(x.grad)  # 输出: [2. 4.]
@@ -137,34 +137,34 @@ riemann包的模块结构
 .. code-block:: python
 
     # 导入张量相关功能
-    from riemann import tensor, zeros, ones, randn
+    from adnn import tensor, zeros, ones, randn
 
     # 导入自动求导功能
-    from riemann.autograd import grad, backward
-    from riemann.autograd.functional import jacobian, hessian
+    from adnn.autograd import grad, backward
+    from adnn.autograd.functional import jacobian, hessian
 
     # 导入函数式自动求导 API（torch.func 风格，柯里化，支持高阶求导）
-    from riemann import func
-    from riemann.func import grad as fgrad, jvp, vjp, jacrev, jacfwd, hessian, vmap, functional_call
+    from adnn import func
+    from adnn.func import grad as fgrad, jvp, vjp, jacrev, jacfwd, hessian, vmap, functional_call
 
     # 导入线性代数功能
-    from riemann import linalg
-    from riemann.linalg import svd, det, inv
+    from adnn import linalg
+    from adnn.linalg import svd, det, inv
 
     # 导入神经网络组件
-    from riemann.nn import Linear, Conv2d, ReLU, CrossEntropyLoss
-    from riemann.nn.functional import relu, cross_entropy
+    from adnn.nn import Linear, Conv2d, ReLU, CrossEntropyLoss
+    from adnn.nn.functional import relu, cross_entropy
 
     # 导入优化器
-    from riemann.optim import SGD, Adam, Adagrad
+    from adnn.optim import SGD, Adam, Adagrad
 
     # 导入计算机视觉功能
-    from riemann.vision.datasets import MNIST, CIFAR10, ImageFolder
-    from riemann.vision.transforms import Compose, ToTensor, Normalize, RandomHorizontalFlip
+    from adnn.vision.datasets import MNIST, CIFAR10, ImageFolder
+    from adnn.vision.transforms import Compose, ToTensor, Normalize, RandomHorizontalFlip
 
     # 导入CUDA支持
-    from riemann import cuda
-    from riemann.cuda import is_available, Device
+    from adnn import cuda
+    from adnn.cuda import is_available, Device
 
 应用场景
 --------
@@ -176,7 +176,7 @@ riemann包的模块结构
 PyTorch 兼容性说明
 ------------------
 
-Riemann 设计时注重与 PyTorch 接口的兼容性，同名的函数和类保持一致的接口，方便 PyTorch 用户快速上手。
+adnn 设计时注重与 PyTorch 接口的兼容性，同名的函数和类保持一致的接口，方便 PyTorch 用户快速上手。
 
 兼容特性
 ~~~~~~~~
@@ -187,12 +187,12 @@ Riemann 设计时注重与 PyTorch 接口的兼容性，同名的函数和类保
 - **自动求导机制**：``requires_grad``、反向传播机制与 PyTorch 相似
 - **torch.func 兼容**：顶层 ``func`` 模块对齐 ``torch.func`` 接口——柯里化的 ``grad``、``jacrev``/``jacfwd``、``jvp``/``vjp``、``linearize``、``hessian``、``vmap``、``functional_call``、``stack_module_state``
 - **计算机视觉**：``vision`` 模块中的数据集和变换与 torchvision 保持接口兼容
-- **跨框架互操作**：Riemann 张量可与 NumPy 数组、CuPy 数组以及 PyTorch 等其它张量框架互相转换或共享数据，入口包括 ``r.tensor()``、``r.as_tensor()``、``r.from_dlpack()``、``TN.array()``、``TN.numpy()``，底层依托 ``__array__``、``__cuda_array_interface__``、``__dlpack__``、``__buffer__`` 协议（``__buffer__`` 需 Python 3.12+）；设备与 dtype 一致时为零拷贝
+- **跨框架互操作**：adnn 张量可与 NumPy 数组、CuPy 数组以及 PyTorch 等其它张量框架互相转换或共享数据，入口包括 ``adnn.tensor()``、``adnn.as_tensor()``、``adnn.from_dlpack()``、``TN.array()``、``TN.numpy()``，底层依托 ``__array__``、``__cuda_array_interface__``、``__dlpack__``、``__buffer__`` 协议（``__buffer__`` 需 Python 3.12+）；设备与 dtype 一致时为零拷贝
 
-Riemann 不支持的 PyTorch 特性
+adnn 不支持的 PyTorch 特性
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Riemann 作为轻量级框架，以下 PyTorch 的高级特性**暂不支持**：
+adnn 作为轻量级框架，以下 PyTorch 的高级特性**暂不支持**：
 
 - **分布式训练**：不支持 DataParallel、DistributedDataParallel 等多 GPU 分布式训练
 - **JIT 编译**：不支持 TorchScript 编译和优化
@@ -202,16 +202,16 @@ Riemann 作为轻量级框架，以下 PyTorch 的高级特性**暂不支持**�
 - **高级优化器**：部分优化器尚未实现（如 SparseAdam、NAdam、RAdam、Rprop、ASGD、Adafactor、Muon）
 - **动态图高级特性**：如某些复杂的控制流和动态形状操作
 
-Riemann 特有功能
+adnn 特有功能
 ~~~~~~~~~~~~~~~~
 
-Riemann 提供了一些 PyTorch 没有的功能：
+adnn 提供了一些 PyTorch 没有的功能：
 
 - **KAN 网络支持**：Kolmogorov-Arnold Networks (KAN) 网络实现，包括 KAN、KANLinear等模块
 - **自定义梯度和jvp规则装饰器** (``@register_grad_rule`` / ``@register_jvp_rule``)：使用装饰器快速为函数添加自动求导支持，无需定义完整的 Function 类
-- **新函数**：Riemann 特有接口如下表所示。
+- **新函数**：adnn 特有接口如下表所示。
 
-.. list-table:: Riemann 特有函数
+.. list-table:: adnn 特有函数
    :widths: 30 50 20
    :header-rows: 1
 
@@ -273,9 +273,9 @@ Riemann 提供了一些 PyTorch 没有的功能：
 安装指南
 --------
 
-Riemann 尚未发布到 PyPI，**不支持** ``pip install riemann`` 安装方式，请从源码安装。
+adnn 尚未发布到 PyPI，**不支持** ``pip install adnn`` 安装方式，请从源码安装。
 
-**Python 版本**：Riemann 要求 Python >= 3.9，支持 Python 3.9 ~ 3.14。
+**Python 版本**：adnn 要求 Python >= 3.9，支持 Python 3.9 ~ 3.14。
 
 依赖一览
 ~~~~~~~~
@@ -289,7 +289,7 @@ Riemann 尚未发布到 PyPI，**不支持** ``pip install riemann`` 安装方�
      - 说明
    * - 基础依赖
      - numpy>=1.20.0、pillow>=8.0.0、tqdm>=4.0.0
-     - 运行 Riemann 必需
+     - 运行 adnn 必需
    * - 测试依赖
      - pytest>=7.0.0、torch>=2.0.0、torchvision>=0.15.0
      - 仅运行测试时需要
@@ -330,9 +330,9 @@ Riemann 尚未发布到 PyPI，**不支持** ``pip install riemann`` 安装方�
 
 - 系统环境可用操作系统包管理器安装（如 ``apt install python3-numpy``、``brew install numpy``）；**自建虚拟环境只能用 pip 安装**；
 - torch 请按 `PyTorch 官网 <https://pytorch.org/get-started/locally/>`_ 给出的命令单独安装；
-- Conda 环境可用 ``conda create -n riemann python=3.10`` 创建，但 CuPy 仍建议用 pip 安装。
+- Conda 环境可用 ``conda create -n adnn python=3.10`` 创建，但 CuPy 仍建议用 pip 安装。
 
-装好依赖后执行 ``pip install -e . --no-deps`` 完成 Riemann 本体安装。
+装好依赖后执行 ``pip install -e . --no-deps`` 完成 adnn 本体安装。
 
 CUDA 依赖与平台兼容性
 ~~~~~~~~~~~~~~~~~~~~~
@@ -382,8 +382,8 @@ CUDA 驱动安装
 
 .. code-block:: python
 
-    import riemann as r
-    print("CUDA 可用:", r.cuda.is_available())
-    print("使用设备:", r.device('cuda' if r.cuda.is_available() else 'cpu'))
+    import adnn
+    print("CUDA 可用:", adnn.cuda.is_available())
+    print("使用设备:", adnn.device('cuda' if adnn.cuda.is_available() else 'cpu'))
 
 如果 CUDA 安装成功，会显示 ``CUDA 可用: True``，否则会显示 ``CUDA 可用: False`` 并自动使用 CPU 模式。

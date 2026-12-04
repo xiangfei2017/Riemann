@@ -1,7 +1,7 @@
 """
-演示Riemann的Hessian矩阵计算功能
+演示adnn的Hessian矩阵计算功能
 
-本示例展示了如何使用Riemann的hessian()函数计算函数的Hessian矩阵。
+本示例展示了如何使用adnn的hessian()函数计算函数的Hessian矩阵。
 Hessian矩阵是二阶偏导数组成的矩阵，在优化和牛顿法中有重要应用。
 
 主要功能：
@@ -24,17 +24,17 @@ def clear_screen():
 
 clear_screen()
 
-# 导入riemann模块
-import riemann as rm
-from riemann.autograd.functional import hessian, hvp, vhp
-from riemann.autograd import grad
+# 导入adnn模块
+import adnn
+from adnn.autograd.functional import hessian, hvp, vhp
+from adnn.autograd import grad
 
-# import torch as rm
+# import torch
 # from torch.autograd.functional import hessian
 # from torch.autograd import grad
 
 # 打印标题
-print('===== Riemann 自动微分库 - Hessian矩阵计算示例 =====\n')
+print('===== adnn 自动微分库 - Hessian矩阵计算示例 =====\n')
 
 # 示例1: 单变量函数 f(x) = x^2
 print('1、单变量函数 f(x) = x^2')
@@ -43,7 +43,7 @@ print('x=3')
 def simple_func(x):
     return x ** 2.  # 一个简单的标量函数
 
-x_input = rm.tensor(3.0, requires_grad=True)
+x_input = adnn.tensor(3.0, requires_grad=True)
 H = hessian(simple_func, x_input)
 print('Hessian矩阵结果:')
 print(H)
@@ -57,7 +57,7 @@ print('x=1, y=2')
 def multi_var_func(x):
     return x[0] ** 2. + x[1] ** 2.  # 二元二次函数
 
-x_input = rm.tensor([1.0, 2.0], requires_grad=True)
+x_input = adnn.tensor([1.0, 2.0], requires_grad=True)
 H = hessian(multi_var_func, x_input)
 print('Hessian矩阵结果:')
 print(H)
@@ -73,8 +73,8 @@ print('x=2, y=3')
 def two_input_func(x, y):
     return x ** 2. * y + y ** 3.  # 两个输入变量的函数
 
-x_in = rm.tensor(2.0, requires_grad=True)
-y_in = rm.tensor(3.0, requires_grad=True)
+x_in = adnn.tensor(2.0, requires_grad=True)
+y_in = adnn.tensor(3.0, requires_grad=True)
 H_multi = hessian(two_input_func, (x_in, y_in))
 print('Hessian矩阵结果 (是一个元组，包含四个分量):')
 print('Hessian of f w.r.t (x,x) ∂²f/∂x² :', H_multi[0][0])
@@ -95,7 +95,7 @@ print('x=1, y=1')
 def cross_term_func(x):
     return x[0] ** 2. + x[1] ** 2. + x[0] * x[1]  # 包含交叉项的函数
 
-x_input = rm.tensor([1.0, 1.0], requires_grad=True)
+x_input = adnn.tensor([1.0, 1.0], requires_grad=True)
 H = hessian(cross_term_func, x_input)
 print('Hessian矩阵结果:')
 print(H)
@@ -111,7 +111,7 @@ print('x=2')
 def cubic_func(x):
     return x ** 3.  # 三次函数
 
-x_in = rm.tensor(2.0, requires_grad=True)
+x_in = adnn.tensor(2.0, requires_grad=True)
 # 创建计算图，以便可以对Hessian矩阵进一步求导
 H_with_graph = hessian(cubic_func, x_in, create_graph=True)
 print('带计算图的Hessian矩阵:')
@@ -140,7 +140,7 @@ def matrix_func(x):
     return (x[0,0] + x[1,1]) ** 2.
 
 # 创建一个2x2的矩阵输入
-x_matrix = rm.tensor([[1.0, 2.0], [3.0, 4.0]], requires_grad=True)
+x_matrix = adnn.tensor([[1.0, 2.0], [3.0, 4.0]], requires_grad=True)
 H_matrix = hessian(matrix_func, x_matrix)
 print('Hessian矩阵形状:', H_matrix.shape)
 print('Hessian矩阵结果:')
@@ -153,17 +153,17 @@ def func_hvp(x):
     return (x ** 2.).sum()  # 一个简单的二次函数，输出标量
 
 # 创建输入张量和向量v
-x = rm.tensor([1.0, 2.0, 3.0], requires_grad=True)
-v = rm.tensor([0.1, 0.2, 0.3], requires_grad=True)
+x = adnn.tensor([1.0, 2.0, 3.0], requires_grad=True)
+v = adnn.tensor([0.1, 0.2, 0.3], requires_grad=True)
 
 print(f"输入张量x: {x}")
 print(f"输入向量v: {v}")
 print(f"x形状: {x.shape}, v形状: {v.shape}")
 
-# 方法1: 直接计算Hessian矩阵，然后使用riemann的@运算符与向量v相乘
+# 方法1: 直接计算Hessian矩阵，然后使用adnn的@运算符与向量v相乘
 start_time = time.time()
 H = hessian(func_hvp, x)
-# 使用riemann的@运算符进行矩阵乘法，需要将v重塑为列向量
+# 使用adnn的@运算符进行矩阵乘法，需要将v重塑为列向量
 v_col = v.reshape(-1, 1)  # 重塑为列向量
 hvp_manual = (H @ v_col).reshape(-1)  # 矩阵乘法后再重塑回一维向量
 manual_time = time.time() - start_time
@@ -191,17 +191,17 @@ def func_vhp(x):
     return (x ** 2.).sum()  # 一个简单的二次函数，输出标量
 
 # 创建输入张量和向量v
-x = rm.tensor([1.0, 2.0, 3.0], requires_grad=True)
-v = rm.tensor([0.1, 0.2, 0.3], requires_grad=True)
+x = adnn.tensor([1.0, 2.0, 3.0], requires_grad=True)
+v = adnn.tensor([0.1, 0.2, 0.3], requires_grad=True)
 
 print(f"输入张量x: {x}")
 print(f"输入向量v: {v}")
 print(f"x形状: {x.shape}, v形状: {v.shape}")
 
-# 方法1: 直接计算Hessian矩阵，然后使用riemann的@运算符计算v @ H
+# 方法1: 直接计算Hessian矩阵，然后使用adnn的@运算符计算v @ H
 start_time = time.time()
 H = hessian(func_vhp, x)
-# 使用riemann的@运算符进行矩阵乘法，需要将v重塑为行向量
+# 使用adnn的@运算符进行矩阵乘法，需要将v重塑为行向量
 v_row = v.reshape(1, -1)  # 重塑为行向量
 vhp_manual = (v_row @ H).reshape(-1)  # 矩阵乘法后再重塑回一维向量
 manual_time = time.time() - start_time
@@ -226,7 +226,7 @@ print(f"结果一致性验证: {(vhp_manual - vhp_result).abs().max() < 1e-6}")
 # 更新总结部分
 print('\n===== Hessian矩阵计算总结 =====')
 print('1. Hessian矩阵是函数二阶导数的矩阵，对于标量函数f(x)，H[i,j] = ∂²f/∂x_i∂x_j')
-print('2. riemann的hessian函数支持单输入、多输入、高阶张量输入等多种情况')
+print('2. adnn的hessian函数支持单输入、多输入、高阶张量输入等多种情况')
 print('3. 对于多输入函数，返回嵌套元组，包含所有二阶偏导数组合')
 print('4. 可通过create_graph参数保留计算图，支持高阶导数计算')
 print('5. hessian函数要求被求导函数必须返回标量值')

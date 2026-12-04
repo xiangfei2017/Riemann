@@ -6,12 +6,12 @@ import sys, os
 # 添加项目根目录到sys.path
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..','src')))
 
-# 导入riemann模块
+# 导入adnn模块
 try:
-    import riemann as rm
-    from riemann.nn.functional import one_hot
+    import adnn
+    from adnn.nn.functional import one_hot
 except ImportError:
-    print("无法导入riemann模块，请确保项目路径设置正确")
+    print("无法导入adnn模块，请确保项目路径设置正确")
     sys.exit(1)
 
 # 尝试导入PyTorch进行比较
@@ -19,7 +19,7 @@ try:
     import torch
     TORCH_AVAILABLE = True
 except ImportError:
-    print("警告: 无法导入PyTorch，将只测试riemann的one_hot函数")
+    print("警告: 无法导入PyTorch，将只测试adnn的one_hot函数")
     TORCH_AVAILABLE = False
 
 # 定义颜色类用于美化输出
@@ -173,26 +173,26 @@ stats = StatisticsCollector()
 IS_RUNNING_AS_SCRIPT = False
 
 # 比较值的函数
-def compare_values(rm_result, torch_result, atol=1e-6, rtol=1e-6):
-    """比较Riemann和PyTorch的值是否接近"""
+def compare_values(adnn_result, torch_result, atol=1e-6, rtol=1e-6):
+    """比较adnn和PyTorch的值是否接近"""
     # 处理None值的情况
     if not TORCH_AVAILABLE:
-        # 如果没有PyTorch，只检查riemann结果是否存在
-        return rm_result is not None
+        # 如果没有PyTorch，只检查adnn结果是否存在
+        return adnn_result is not None
     
-    if rm_result is None and torch_result is None:
+    if adnn_result is None and torch_result is None:
         return True
-    if rm_result is None or torch_result is None:
+    if adnn_result is None or torch_result is None:
         return False
     
     # 转换为numpy数组
-    rm_data = rm_result.detach().cpu().numpy()
+    adnn_data = adnn_result.detach().cpu().numpy()
     torch_data = torch_result.detach().numpy()
     
     # 处理形状不匹配的情况
     try:
         # 增加容差参数
-        np.testing.assert_allclose(rm_data, torch_data, rtol=rtol, atol=atol)
+        np.testing.assert_allclose(adnn_data, torch_data, rtol=rtol, atol=atol)
         return True
     except AssertionError:
         return False
@@ -226,9 +226,9 @@ class TestOneHotFunctions(unittest.TestCase):
             np_target = np.array([0, 1, 2, 0], dtype=np.int64)
             num_classes = 3
             
-            # Riemann实现
-            rm_target = rm.tensor(np_target)
-            rm_result = one_hot(rm_target, num_classes)
+            # adnn实现
+            adnn_target = adnn.tensor(np_target)
+            adnn_result = one_hot(adnn_target, num_classes)
             
             # PyTorch实现
             torch_result = None
@@ -239,11 +239,11 @@ class TestOneHotFunctions(unittest.TestCase):
             # 比较结果
             passed = True
             if TORCH_AVAILABLE:
-                passed = compare_values(rm_result, torch_result)
+                passed = compare_values(adnn_result, torch_result)
             
             # 验证形状
             expected_shape = (np_target.shape[0], num_classes)
-            self.assertEqual(rm_result.shape, expected_shape)
+            self.assertEqual(adnn_result.shape, expected_shape)
             
             time_taken = time.time() - start_time
             
@@ -271,9 +271,9 @@ class TestOneHotFunctions(unittest.TestCase):
             np_target = np.array([[0, 1], [2, 0]], dtype=np.int64)
             num_classes = 3
             
-            # Riemann实现
-            rm_target = rm.tensor(np_target)
-            rm_result = one_hot(rm_target, num_classes)
+            # adnn实现
+            adnn_target = adnn.tensor(np_target)
+            adnn_result = one_hot(adnn_target, num_classes)
             
             # PyTorch实现
             torch_result = None
@@ -284,11 +284,11 @@ class TestOneHotFunctions(unittest.TestCase):
             # 比较结果
             passed = True
             if TORCH_AVAILABLE:
-                passed = compare_values(rm_result, torch_result)
+                passed = compare_values(adnn_result, torch_result)
             
             # 验证形状
             expected_shape = np_target.shape + (num_classes,)
-            self.assertEqual(rm_result.shape, expected_shape)
+            self.assertEqual(adnn_result.shape, expected_shape)
             
             time_taken = time.time() - start_time
             
@@ -316,9 +316,9 @@ class TestOneHotFunctions(unittest.TestCase):
             np_target = np.array([[[0, 1], [2, 0]], [[1, 2], [0, 1]]], dtype=np.int64)
             num_classes = 3
             
-            # Riemann实现
-            rm_target = rm.tensor(np_target)
-            rm_result = one_hot(rm_target, num_classes)
+            # adnn实现
+            adnn_target = adnn.tensor(np_target)
+            adnn_result = one_hot(adnn_target, num_classes)
             
             # PyTorch实现
             torch_result = None
@@ -329,11 +329,11 @@ class TestOneHotFunctions(unittest.TestCase):
             # 比较结果
             passed = True
             if TORCH_AVAILABLE:
-                passed = compare_values(rm_result, torch_result)
+                passed = compare_values(adnn_result, torch_result)
             
             # 验证形状
             expected_shape = np_target.shape + (num_classes,)
-            self.assertEqual(rm_result.shape, expected_shape)
+            self.assertEqual(adnn_result.shape, expected_shape)
             
             time_taken = time.time() - start_time
             
@@ -361,9 +361,9 @@ class TestOneHotFunctions(unittest.TestCase):
             np_target = np.array([0, 1, 0], dtype=np.int64)
             num_classes = 5  # 类别数大于实际索引值
             
-            # Riemann实现
-            rm_target = rm.tensor(np_target)
-            rm_result = one_hot(rm_target, num_classes)
+            # adnn实现
+            adnn_target = adnn.tensor(np_target)
+            adnn_result = one_hot(adnn_target, num_classes)
             
             # PyTorch实现
             torch_result = None
@@ -374,11 +374,11 @@ class TestOneHotFunctions(unittest.TestCase):
             # 比较结果
             passed = True
             if TORCH_AVAILABLE:
-                passed = compare_values(rm_result, torch_result)
+                passed = compare_values(adnn_result, torch_result)
             
             # 验证形状
             expected_shape = (np_target.shape[0], num_classes)
-            self.assertEqual(rm_result.shape, expected_shape)
+            self.assertEqual(adnn_result.shape, expected_shape)
             
             time_taken = time.time() - start_time
             
@@ -406,9 +406,9 @@ class TestOneHotFunctions(unittest.TestCase):
             np_target = np.array([], dtype=np.int64)
             num_classes = 3
             
-            # Riemann实现
-            rm_target = rm.tensor(np_target)
-            rm_result = one_hot(rm_target, num_classes)
+            # adnn实现
+            adnn_target = adnn.tensor(np_target)
+            adnn_result = one_hot(adnn_target, num_classes)
             
             # PyTorch实现
             torch_result = None
@@ -419,11 +419,11 @@ class TestOneHotFunctions(unittest.TestCase):
             # 比较结果
             passed = True
             if TORCH_AVAILABLE:
-                passed = compare_values(rm_result, torch_result)
+                passed = compare_values(adnn_result, torch_result)
             
             # 验证形状
             expected_shape = (0, num_classes)
-            self.assertEqual(rm_result.shape, expected_shape)
+            self.assertEqual(adnn_result.shape, expected_shape)
             
             time_taken = time.time() - start_time
             
@@ -451,9 +451,9 @@ class TestOneHotFunctions(unittest.TestCase):
             np_target = np.array([2], dtype=np.int64)
             num_classes = 5
             
-            # Riemann实现
-            rm_target = rm.tensor(np_target)
-            rm_result = one_hot(rm_target, num_classes)
+            # adnn实现
+            adnn_target = adnn.tensor(np_target)
+            adnn_result = one_hot(adnn_target, num_classes)
             
             # PyTorch实现
             torch_result = None
@@ -464,11 +464,11 @@ class TestOneHotFunctions(unittest.TestCase):
             # 比较结果
             passed = True
             if TORCH_AVAILABLE:
-                passed = compare_values(rm_result, torch_result)
+                passed = compare_values(adnn_result, torch_result)
             
             # 验证形状
             expected_shape = (1, num_classes)
-            self.assertEqual(rm_result.shape, expected_shape)
+            self.assertEqual(adnn_result.shape, expected_shape)
             
             time_taken = time.time() - start_time
             
@@ -496,9 +496,9 @@ class TestOneHotFunctions(unittest.TestCase):
             np_target = np.random.randint(0, 100, size=(10,), dtype=np.int64)
             num_classes = 1000
             
-            # Riemann实现
-            rm_target = rm.tensor(np_target)
-            rm_result = one_hot(rm_target, num_classes)
+            # adnn实现
+            adnn_target = adnn.tensor(np_target)
+            adnn_result = one_hot(adnn_target, num_classes)
             
             # PyTorch实现
             torch_result = None
@@ -509,11 +509,11 @@ class TestOneHotFunctions(unittest.TestCase):
             # 比较结果
             passed = True
             if TORCH_AVAILABLE:
-                passed = compare_values(rm_result, torch_result)
+                passed = compare_values(adnn_result, torch_result)
             
             # 验证形状
             expected_shape = (np_target.shape[0], num_classes)
-            self.assertEqual(rm_result.shape, expected_shape)
+            self.assertEqual(adnn_result.shape, expected_shape)
             
             time_taken = time.time() - start_time
             
@@ -541,12 +541,12 @@ class TestOneHotFunctions(unittest.TestCase):
             np_target = np.array([-1, 0, 1], dtype=np.int64)
             num_classes = 3
             
-            # Riemann实现 - 应该抛出异常
-            rm_target = rm.tensor(np_target)
+            # adnn实现 - 应该抛出异常
+            adnn_target = adnn.tensor(np_target)
             
-            # 检查Riemann是否抛出异常
+            # 检查adnn是否抛出异常
             with self.assertRaises(RuntimeError) as context_rm:
-                one_hot(rm_target, num_classes)
+                one_hot(adnn_target, num_classes)
             
             # 验证异常消息
             self.assertIn("Class values must be non-negative", str(context_rm.exception))

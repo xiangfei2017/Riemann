@@ -1,11 +1,11 @@
 """MNIST手写数字识别神经网络示例（MSELoss+LBFGS优化器版）
 
-本文件实现了一个基于Riemann框架的简单神经网络，用于识别MNIST手写数字数据集。
+本文件实现了一个基于adnn框架的简单神经网络，用于识别MNIST手写数字数据集。
 使用均方误差损失函数和LBFGS优化算法，适用于二阶优化方法。
 包含数据集加载、模型定义、训练和测试功能，支持批量数据加载和处理。
 
 主要功能：
-1. 使用riemann.vision.datasets.EasyMNIST加载预处理后的MNIST数据集
+1. 使用adnn.vision.datasets.EasyMNIST加载预处理后的MNIST数据集
 2. 构建简单的全连接神经网络模型
 3. 实现训练循环和测试评估
 4. 支持批量数据加载和处理
@@ -13,8 +13,8 @@
 6. 使用均方误差损失函数进行训练
 
 依赖：
-- riemann：自定义深度学习框架
-- riemann.vision：计算机视觉模块，包含MNIST数据集
+- adnn：自定义深度学习框架
+- adnn.vision：计算机视觉模块，包含MNIST数据集
 - tqdm：进度条显示
 
 用法：
@@ -23,18 +23,18 @@
 import sys,os,time
 from tqdm import tqdm
 
-# 添加项目根目录到Python路径，确保可以导入riemann模块
+# 添加项目根目录到Python路径，确保可以导入adnn模块
 project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), '..','src'))
 sys.path.append(project_root)
 
-# 导入riemann包中的模块
-import riemann as rm
-import riemann.nn as nn
-import riemann.optim as opt
-from riemann.utils.data import DataLoader
-from riemann.vision.datasets import EasyMNIST
-from riemann.vision import transforms
-from riemann import cuda
+# 导入adnn包中的模块
+import adnn
+import adnn.nn as nn
+import adnn.optim as opt
+from adnn.utils.data import DataLoader
+from adnn.vision.datasets import EasyMNIST
+from adnn.vision import transforms
+from adnn import cuda
 
 class Classifier(nn.Module):
     """

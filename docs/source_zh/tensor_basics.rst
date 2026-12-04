@@ -4,9 +4,9 @@
 什么是张量
 ----------
 
-张量是 Riemann 中的核心数据结构，本质上是一个0维或多维的数组，用于量化描述客观事物，如文本、图像、视频、语音等等。
+张量是 adnn 中的核心数据结构，本质上是一个0维或多维的数组，用于量化描述客观事物，如文本、图像、视频、语音等等。
 
-在 Riemann 中，张量具有以下特点：
+在 adnn 中，张量具有以下特点：
 
 - **多维数组结构**：支持0维（标量）、1维（向量）、2维（矩阵）以及更高维度的数组表示
 - **数学运算支持**：支持加减乘除、内积等基本数学运算，以及各种常见数学函数
@@ -16,7 +16,7 @@
 
 张量是构建神经网络和梯度下降类算法的基础。您熟悉的数学中的0维标量、1维向量、2维矩阵都是张量的特殊形式。
 
-需要注意的是，Riemann 中的张量与张量代数或张量分析里说的张量不完全等价，主要是运算规则上有些差异。这里提到的张量主要服务于神经网络相关的计算，其本质是多维数组、支持多种运算符和函数、支持自动梯度跟踪。
+需要注意的是，adnn 中的张量与张量代数或张量分析里说的张量不完全等价，主要是运算规则上有些差异。这里提到的张量主要服务于神经网络相关的计算，其本质是多维数组、支持多种运算符和函数、支持自动梯度跟踪。
 
 创建张量
 --------
@@ -24,20 +24,20 @@
 从数据创建
 ~~~~~~~~~~
 
-Riemann 提供了 ``tensor``、``as_tensor``、``from_numpy`` 三个函数，用于从 Python 数组型数据（如列表、元组）或标量、NumPy/CuPy 数组或标量创建张量：
+adnn 提供了 ``tensor``、``as_tensor``、``from_numpy`` 三个函数，用于从 Python 数组型数据（如列表、元组）或标量、NumPy/CuPy 数组或标量创建张量：
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
     import numpy as np
     
     # 从 Python 列表创建
-    x = rm.tensor([1, 2, 3])
+    x = adnn.tensor([1, 2, 3])
     print(x)  # tensor([1, 2, 3])
     
     # 从 NumPy 数组创建
     np_array = np.array([1, 2, 3])
-    x = rm.tensor(np_array)
+    x = adnn.tensor(np_array)
     print(x)  # tensor([1, 2, 3])
 
 三个函数的关键区别在于**内存共享行为**和**支持的输入类型**：
@@ -78,7 +78,7 @@ Riemann 提供了 ``tensor``、``as_tensor``、``from_numpy`` 三个函数，用
 .. code-block:: python
 
     arr = np.array([1.0, 2.0, 3.0])
-    x = rm.tensor(arr)
+    x = adnn.tensor(arr)
     x[0] = 0
     print(arr)  # [1. 2. 3.]，原数组不受影响
 
@@ -90,13 +90,13 @@ Riemann 提供了 ``tensor``、``as_tensor``、``from_numpy`` 三个函数，用
 
     # dtype、device 一致时共享内存
     arr = np.array([1.0, 2.0, 3.0])
-    x = rm.as_tensor(arr)
+    x = adnn.as_tensor(arr)
     x[0] = 0
     print(arr)  # [0. 2. 3.]，原数组被修改
 
     # 从已有张量创建（共享底层数据）
-    t = rm.tensor([1.0, 2.0, 3.0])
-    y = rm.as_tensor(t)
+    t = adnn.tensor([1.0, 2.0, 3.0])
+    y = adnn.as_tensor(t)
 
 **from_numpy：始终共享内存**
 
@@ -105,7 +105,7 @@ Riemann 提供了 ``tensor``、``as_tensor``、``from_numpy`` 三个函数，用
 .. code-block:: python
 
     arr = np.array([1.0, 2.0, 3.0])
-    x = rm.from_numpy(arr)
+    x = adnn.from_numpy(arr)
     x[0] = 0
     print(arr)  # [0. 2. 3.]，原数组被修改
 
@@ -121,13 +121,13 @@ Riemann 提供了 ``tensor``、``as_tensor``、``from_numpy`` 三个函数，用
 .. code-block:: python
 
     # Float32 张量（默认）
-    x = rm.tensor([1, 2, 3], dtype=rm.float32)
+    x = adnn.tensor([1, 2, 3], dtype=adnn.float32)
     
     # Float64 张量
-    x = rm.tensor([1, 2, 3], dtype=rm.float64)
+    x = adnn.tensor([1, 2, 3], dtype=adnn.float64)
     
     # 复数张量
-    x = rm.tensor([1+2j, 3+4j], dtype=rm.complex64)
+    x = adnn.tensor([1+2j, 3+4j], dtype=adnn.complex64)
 
 指定设备
 ~~~~~~~~
@@ -137,13 +137,13 @@ Riemann 提供了 ``tensor``、``as_tensor``、``from_numpy`` 三个函数，用
 .. code-block:: python
 
     # CPU 张量（默认）
-    x = rm.tensor([1, 2, 3], device='cpu')
+    x = adnn.tensor([1, 2, 3], device='cpu')
     
     # CUDA 张量
-    x = rm.tensor([1, 2, 3], device='cuda')
+    x = adnn.tensor([1, 2, 3], device='cuda')
     
     # 指定 CUDA 设备索引
-    x = rm.tensor([1, 2, 3], device='cuda:0')
+    x = adnn.tensor([1, 2, 3], device='cuda:0')
 
 启用梯度跟踪
 ~~~~~~~~~~~~
@@ -153,10 +153,10 @@ Riemann 提供了 ``tensor``、``as_tensor``、``from_numpy`` 三个函数，用
 .. code-block:: python
 
     # 不需要梯度（默认）
-    x = rm.tensor([1, 2, 3], requires_grad=False)
+    x = adnn.tensor([1, 2, 3], requires_grad=False)
     
     # 需要梯度（仅对浮点类型有效）
-    x = rm.tensor([1.0, 2.0, 3.0], requires_grad=True)
+    x = adnn.tensor([1.0, 2.0, 3.0], requires_grad=True)
 
 tensor函数参数详解
 ~~~~~~~~~~~~~~~~~~
@@ -198,12 +198,12 @@ tensor函数参数详解
 .. code-block:: python
 
     # 基本用法
-    x = rm.tensor([1, 2, 3])
+    x = adnn.tensor([1, 2, 3])
     
     # 完整参数示例
-    x = rm.tensor(
+    x = adnn.tensor(
         data=[1.0, 2.0, 3.0],
-        dtype=rm.float32,
+        dtype=adnn.float32,
         device='cuda',
         requires_grad=True
     )
@@ -215,42 +215,42 @@ tensor函数参数详解
 .. code-block:: python
 
     # 获取当前默认浮点类型
-    default_dtype = rm.get_default_dtype()
+    default_dtype = adnn.get_default_dtype()
     print(default_dtype)  # 默认为 float32
     
     # 设置默认浮点类型
-    rm.set_default_dtype(rm.float64)
-    print(rm.get_default_dtype())  # 现在为 float64
+    adnn.set_default_dtype(adnn.float64)
+    print(adnn.get_default_dtype())  # 现在为 float64
 
 **默认设备**:
 
 .. code-block:: python
 
     # 获取当前默认设备
-    default_device = rm.get_default_device()
+    default_device = adnn.get_default_device()
     print(default_device)  # cpu
     
     # 设置默认设备
-    rm.set_default_device('cuda')
-    print(rm.get_default_device())  # cuda:0
+    adnn.set_default_device('cuda')
+    print(adnn.get_default_device())  # cuda:0
     
     # 设置指定CUDA设备为默认设备（有第二块 GPU 时可用 'cuda:1'）
-    rm.set_default_device('cuda:0')
-    print(rm.get_default_device())  # cuda:0
+    adnn.set_default_device('cuda:0')
+    print(adnn.get_default_device())  # cuda:0
 
 **示例：使用默认设置创建张量**:
 
 .. code-block:: python
 
     # 设置默认设备为CUDA
-    rm.set_default_device('cuda')
+    adnn.set_default_device('cuda')
     
     # 设置默认数据类型为float64
-    rm.set_default_dtype(rm.float64)
+    adnn.set_default_dtype(adnn.float64)
     
     # 创建张量时不指定device和dtype
     # 会使用默认设置
-    x = rm.tensor([1.0, 2.0, 3.0])
+    x = adnn.tensor([1.0, 2.0, 3.0])
     print(x.device)  # cuda:0
     print(x.dtype)   # float64
 
@@ -259,17 +259,17 @@ tensor函数参数详解
 
 **dtype对象初始化**:
 
-Riemann支持多种方式初始化数据类型：
+adnn支持多种方式初始化数据类型：
 
 .. code-block:: python
 
-    # 使用Riemann内置dtype
-    dtype = rm.float32
-    dtype = rm.float64
-    dtype = rm.int32
-    dtype = rm.int64
-    dtype = rm.complex64
-    dtype = rm.complex128
+    # 使用adnn内置dtype
+    dtype = adnn.float32
+    dtype = adnn.float64
+    dtype = adnn.int32
+    dtype = adnn.int64
+    dtype = adnn.complex64
+    dtype = adnn.complex128
     
     # 使用NumPy dtype
     import numpy as np
@@ -282,20 +282,20 @@ Riemann支持多种方式初始化数据类型：
 
 **Device对象初始化**:
 
-Riemann的Device对象可以通过以下方式初始化：
+adnn的Device对象可以通过以下方式初始化：
 
 .. code-block:: python
 
     # 使用字符串
-    device = rm.device('cpu')
-    device = rm.device('cuda')
-    device = rm.device('cuda:0')
+    device = adnn.device('cpu')
+    device = adnn.device('cuda')
+    device = adnn.device('cuda:0')
     
     # 使用整数索引（仅CUDA）
-    device = rm.Device('cuda', 0)  # 等价于 'cuda:0'
+    device = adnn.Device('cuda', 0)  # 等价于 'cuda:0'
     
     # 通过Device构造函数
-    from riemann import Device
+    from adnn import Device
     device = Device('cpu')
     device = Device('cuda:0')
 
@@ -303,39 +303,39 @@ Riemann的Device对象可以通过以下方式初始化：
 
 .. code-block:: python
 
-    device = rm.device('cuda:0')
+    device = adnn.device('cuda:0')
     print(device.type)  # 'cuda'
     print(device.index)  # 0
     
-    device = rm.device('cpu')
+    device = adnn.device('cpu')
     print(device.type)  # 'cpu'
     print(device.index)  # None
 
 Device上下文管理
 ~~~~~~~~~~~~~~~~
 
-Riemann支持使用上下文管理器来临时切换默认设备。在with块内，上下文设备成为 ``get_default_device()`` 的返回值，并优先于 ``set_default_device()`` 设置的全局默认设备。块内由无设备语义的数据（列表、标量、numpy数组等）创建的张量会使用上下文设备：
+adnn支持使用上下文管理器来临时切换默认设备。在with块内，上下文设备成为 ``get_default_device()`` 的返回值，并优先于 ``set_default_device()`` 设置的全局默认设备。块内由无设备语义的数据（列表、标量、numpy数组等）创建的张量会使用上下文设备：
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
     
     # 在CPU上创建张量
-    x = rm.tensor([1, 2, 3])
+    x = adnn.tensor([1, 2, 3])
     print(x.device)  # cpu
     
     # 临时切换到CUDA设备
-    with rm.device('cuda'):
+    with adnn.device('cuda'):
         # 在CUDA上创建张量
-        y = rm.tensor([4, 5, 6])
+        y = adnn.tensor([4, 5, 6])
         print(y.device)  # cuda:0
         
         # 不指定device参数时，默认使用上下文设备
-        z = rm.tensor([7, 8, 9])
+        z = adnn.tensor([7, 8, 9])
         print(z.device)  # cuda:0
     
     # 退出上下文后，恢复默认设备
-    w = rm.tensor([10, 11, 12])
+    w = adnn.tensor([10, 11, 12])
     print(w.device)  # cpu
 
 **上下文管理的注意事项**:
@@ -355,12 +355,12 @@ Riemann支持使用上下文管理器来临时切换默认设备。在with块内
 .. code-block:: python
 
     # 示例：在CUDA上执行计算密集型操作
-    with rm.device('cuda'):
+    with adnn.device('cuda'):
         # 创建输入张量
-        input_data = rm.tensor([[1.0, 2.0], [3.0, 4.0]])
+        input_data = adnn.tensor([[1.0, 2.0], [3.0, 4.0]])
         
         # 执行计算
-        result = rm.matmul(input_data, input_data)
+        result = adnn.matmul(input_data, input_data)
         
         # 计算结果会自动在CUDA上
         print(result.device)  # cuda:0
@@ -368,7 +368,7 @@ Riemann支持使用上下文管理器来临时切换默认设备。在with块内
 特殊张量
 ~~~~~~~~
 
-Riemann 提供了丰富的特殊张量创建函数，下表列出了所有支持的函数及其功能：
+adnn 提供了丰富的特殊张量创建函数，下表列出了所有支持的函数及其功能：
 
 .. list-table:: 特殊张量创建函数
     :widths: 20 60 20
@@ -434,29 +434,29 @@ Riemann 提供了丰富的特殊张量创建函数，下表列出了所有支持
 .. code-block:: python
 
     # 零张量
-    x = rm.zeros(3, 4)
+    x = adnn.zeros(3, 4)
 
     # 全一张量
-    x = rm.ones(2, 3)
+    x = adnn.ones(2, 3)
 
     # 单位矩阵
-    x = rm.eye(3)
+    x = adnn.eye(3)
 
     # 随机张量
-    x = rm.randn(2, 3)  # 正态分布
-    x = rm.rand(2, 3)   # 均匀分布 [0, 1)
+    x = adnn.randn(2, 3)  # 正态分布
+    x = adnn.rand(2, 3)   # 均匀分布 [0, 1)
 
     # 填充张量
-    x = rm.full(2, 3, fill_value=5)  # 创建值为 5 的 2x3 张量
+    x = adnn.full(2, 3, fill_value=5)  # 创建值为 5 的 2x3 张量
 
     # 序列张量
-    x = rm.arange(0, 10, 2)  # 0, 2, 4, 6, 8
-    x = rm.linspace(0, 1, 5)  # 0, 0.25, 0.5, 0.75, 1.0
+    x = adnn.arange(0, 10, 2)  # 0, 2, 4, 6, 8
+    x = adnn.linspace(0, 1, 5)  # 0, 0.25, 0.5, 0.75, 1.0
 
     # 从 NumPy 数组创建
     import numpy as np
     np_array = np.array([1, 2, 3])
-    x = rm.from_numpy(np_array)
+    x = adnn.from_numpy(np_array)
 
 特殊张量的默认参数行为
 ~~~~~~~~~~~~~~~~~~~~~~~~
@@ -479,11 +479,11 @@ Riemann 提供了丰富的特殊张量创建函数，下表列出了所有支持
 .. code-block:: python
 
     # 默认创建 float32 张量
-    x = rm.zeros(3, 4)
+    x = adnn.zeros(3, 4)
     print(x.dtype)  # float32
     
     # 显式指定数据类型
-    x = rm.zeros(3, 4, dtype=rm.float64)
+    x = adnn.zeros(3, 4, dtype=adnn.float64)
     print(x.dtype)  # float64
 
 **默认设备 (device)**:
@@ -494,16 +494,16 @@ Riemann 提供了丰富的特殊张量创建函数，下表列出了所有支持
 .. code-block:: python
 
     # 默认使用默认设备（上下文覆盖 > 全局默认设备）
-    x = rm.zeros(3, 4)
+    x = adnn.zeros(3, 4)
     print(x.device)  # 默认为 cpu
     
     # 在 CUDA 上下文内创建
-    with rm.device('cuda'):
-        x = rm.zeros(3, 4)
+    with adnn.device('cuda'):
+        x = adnn.zeros(3, 4)
         print(x.device)  # cuda:0
     
     # 显式指定设备
-    x = rm.zeros(3, 4, device='cuda')
+    x = adnn.zeros(3, 4, device='cuda')
     print(x.device)  # cuda:0
 
 **完整参数示例**:
@@ -511,17 +511,17 @@ Riemann 提供了丰富的特殊张量创建函数，下表列出了所有支持
 .. code-block:: python
 
     # 指定所有参数
-    x = rm.zeros(
+    x = adnn.zeros(
         3, 4,            # 形状
-        dtype=rm.float32,  # 数据类型
+        dtype=adnn.float32,  # 数据类型
         device='cuda',    # 设备
         requires_grad=True  # 梯度跟踪
     )
     
     # 随机张量示例
-    x = rm.randn(
+    x = adnn.randn(
         2, 3,            # 形状
-        dtype=rm.float64,  # 数据类型
+        dtype=adnn.float64,  # 数据类型
         device='cpu',     # 设备
         requires_grad=False  # 梯度跟踪
     )
@@ -603,7 +603,7 @@ Riemann 提供了丰富的特殊张量创建函数，下表列出了所有支持
     - ``x.is_contiguous()`` → ``True``
   * - ``type``
     - 获取或设置张量的数据类型
-    - ``x.type()`` → ``float32`` 或 ``x.type(rm.float64)``
+    - ``x.type()`` → ``float32`` 或 ``x.type(adnn.float64)``
   * - ``size``
     - 获取张量整体或指定维度的大小
     - ``x.size(0)`` → ``2``
@@ -615,10 +615,10 @@ Riemann 提供了丰富的特殊张量创建函数，下表列出了所有支持
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
 
     # 创建一个张量
-    x = rm.tensor([[1, 2, 3], [4, 5, 6]], dtype=rm.float32, requires_grad=True)
+    x = adnn.tensor([[1, 2, 3], [4, 5, 6]], dtype=adnn.float32, requires_grad=True)
     print("原始张量:", x)
 
     # 1. 基本属性
@@ -643,7 +643,7 @@ Riemann 提供了丰富的特殊张量创建函数，下表列出了所有支持
 
     # 3. 特殊值检测
     print("\n3. 特殊值检测:")
-    y = rm.tensor([1.0, float('inf'), float('nan')])
+    y = adnn.tensor([1.0, float('inf'), float('nan')])
     print("张量:", y)
     print("是否为无穷大:", y.isinf())
     print("是否为 NaN:", y.isnan())
@@ -651,17 +651,17 @@ Riemann 提供了丰富的特殊张量创建函数，下表列出了所有支持
     # 4. 类型操作
     print("\n4. 类型操作:")
     print("当前类型:", x.type())
-    x_double = x.type(rm.float64)
+    x_double = x.type(adnn.float64)
     print("转换为 float64 后的类型:", x_double.type())
 
 张量与NumPy/CuPy/PyTorch张量互转换
 ----------------------------------
 
-Riemann 的跨框架互转能力全部建立在 Python 生态的数组交换协议之上，而不是为每个框架单独实现转换函数。理解这些协议，就能准确判断“何时零拷贝共享内存、何时发生复制”。
+adnn 的跨框架互转能力全部建立在 Python 生态的数组交换协议之上，而不是为每个框架单独实现转换函数。理解这些协议，就能准确判断“何时零拷贝共享内存、何时发生复制”。
 
 **互转背后的接口协议**
 
-.. list-table:: Riemann 张量实现的数组交换协议
+.. list-table:: adnn 张量实现的数组交换协议
   :widths: 24 28 48
   :header-rows: 1
 
@@ -673,7 +673,7 @@ Riemann 的跨框架互转能力全部建立在 Python 生态的数组交换协�
     - NumPy 数组协议，把对象表示为 ``ndarray``。CPU 张量返回底层数组视图（可零拷贝）；CUDA 张量经 ``cp.asnumpy`` 拉回主机内存，必然是副本。
   * - ``__cuda_array_interface__``
     - ``cp.asarray(x)``、``cp.array(x)``、Numba 等 GPU 库
-    - CUDA 数组接口（CAI），以字典描述显存指针、形状、步长与 dtype，让 CuPy 零拷贝接管 Riemann 的显存。CPU 张量不提供该属性。
+    - CUDA 数组接口（CAI），以字典描述显存指针、形状、步长与 dtype，让 CuPy 零拷贝接管 adnn 的显存。CPU 张量不提供该属性。
   * - ``__dlpack__``
     - ``torch.from_dlpack(x)``、``cp.from_dlpack(x)``、``np.from_dlpack(x)``
     - DLPack 跨框架标准，用 capsule 传递“设备 + 指针 + 形状 + 步长 + dtype”，同时支持 CPU 与 GPU，是 torch、JAX、CuPy、NumPy 之间零拷贝互通的通用通道。
@@ -685,128 +685,128 @@ Riemann 的跨框架互转能力全部建立在 Python 生态的数组交换协�
     - Python 原生缓冲区协议（PEP 688），暴露元素类型、形状、步长与可写标志。缓冲区只能指向主机内存，因此 CUDA 张量返回 CPU 副本。该协议自 Python 3.12 起才支持在纯 Python 对象上实现；3.11 及更早版本无法用 ``memoryview``/``bytes``/``np.frombuffer``，可改用 ``.array()`` 或 ``np.asarray()``。
 
 .. note::
-   Riemann 内部只有 NumPy（CPU）与 CuPy（GPU）两种存储后端：``__array__`` 负责 CPU 方向，
+   adnn 内部只有 NumPy（CPU）与 CuPy（GPU）两种存储后端：``__array__`` 负责 CPU 方向，
    ``__cuda_array_interface__`` 负责 GPU 方向，``__dlpack__``/``__dlpack_device__``/``__buffer__``
    提供跨框架的通用通道。此外 ``TN.array()`` 直接返回设备原生数组（CPU 为 ``np.ndarray``、
    CUDA 为 ``cp.ndarray``，零拷贝）；``TN.numpy()`` 与 PyTorch 语义一致：CPU 张量返回底层数组，
    CUDA 张量抛 ``TypeError``，需要先 ``.cpu()``。
 
-**场景一：NumPy 数组 → Riemann 张量**
+**场景一：NumPy 数组 → adnn 张量**
 
 .. code-block:: python
 
     import numpy as np
-    import riemann as rm
+    import adnn
 
     arr = np.array([1.0, 2.0, 3.0], dtype=np.float32)
 
     # tensor：始终复制
-    t1 = rm.tensor(arr, device='cpu')
+    t1 = adnn.tensor(arr, device='cpu')
     print(np.shares_memory(t1.array(), arr))          # False
 
     # as_tensor：dtype 与设备一致时共享内存
-    t2 = rm.as_tensor(arr, device='cpu')
+    t2 = adnn.as_tensor(arr, device='cpu')
     print(np.shares_memory(t2.array(), arr))          # True
     t2.array()[0] = 42.0
     print(arr[0])                                     # 42.0，写入双向可见
 
     # as_tensor：dtype 不一致时复制
-    t3 = rm.as_tensor(arr, dtype=rm.float64)
+    t3 = adnn.as_tensor(arr, dtype=adnn.float64)
     print(np.shares_memory(t3.array(), arr))          # False
 
     # from_dlpack：零拷贝（NumPy 2.x 同样实现了 DLPack 协议）
-    t4 = rm.from_dlpack(arr)
+    t4 = adnn.from_dlpack(arr)
     print(np.shares_memory(t4.array(), arr))          # True
 
-**场景二：CuPy 数组 → Riemann 张量**
+**场景二：CuPy 数组 → adnn 张量**
 
 .. code-block:: python
 
     import cupy as cp
-    import riemann as rm
+    import adnn
 
     garr = cp.array([1.0, 2.0, 3.0], dtype=cp.float32)
 
     # tensor：复制，设备与 dtype 沿用源数组
-    t = rm.tensor(garr)
+    t = adnn.tensor(garr)
     print(t.device, t.dtype)                          # cuda:0 float32
     print(t.array().data.ptr == garr.data.ptr)        # False
 
     # as_tensor：同设备同 dtype，共享显存
-    s = rm.as_tensor(garr)
+    s = adnn.as_tensor(garr)
     print(s.array().data.ptr == garr.data.ptr)        # True
 
     # from_dlpack：零拷贝
-    d = rm.from_dlpack(garr)
+    d = adnn.from_dlpack(garr)
     print(d.array().data.ptr == garr.data.ptr)        # True
 
     # as_tensor：dtype 不一致，复制
-    c = rm.as_tensor(garr, dtype=rm.float64)
+    c = adnn.as_tensor(garr, dtype=adnn.float64)
     print(c.array().data.ptr == garr.data.ptr)        # False
 
 .. note::
    GPU 数据不能用 ``is`` 判断是否共享内存。协议往返中可能返回新的包装对象，但底层显存相同，
    必须比较 ``data.ptr`` (CuPy) 或 ``data_ptr()`` (PyTorch)。
 
-**场景三：PyTorch CPU 张量 → Riemann 张量**
+**场景三：PyTorch CPU 张量 → adnn 张量**
 
 .. code-block:: python
 
     import numpy as np
-    import riemann as rm
+    import adnn
     import torch
 
     src = torch.tensor([1.0, 2.0, 3.0], dtype=torch.float32)
 
     # tensor：复制
-    t = rm.tensor(src, device='cpu')
+    t = adnn.tensor(src, device='cpu')
     print(np.shares_memory(t.array(), src.numpy()))   # False
 
     # as_tensor：同 dtype，共享内存
-    s = rm.as_tensor(src, device='cpu')
+    s = adnn.as_tensor(src, device='cpu')
     print(np.shares_memory(s.array(), src.numpy()))   # True
     s.array()[0] = 42.0
     print(float(src[0]))                              # 42.0
 
     # from_dlpack：零拷贝，dtype 完全沿用源张量
-    d = rm.from_dlpack(src)
+    d = adnn.from_dlpack(src)
     print(d.dtype, np.shares_memory(d.array(), src.numpy()))   # float32 True
 
-**场景四：PyTorch CUDA 张量 → Riemann 张量**
+**场景四：PyTorch CUDA 张量 → adnn 张量**
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
     import torch
 
     src_gpu = torch.tensor([1.0, 2.0], dtype=torch.float32, device='cuda:0')
 
     # tensor：复制，但设备沿用源张量
-    t = rm.tensor(src_gpu)
+    t = adnn.tensor(src_gpu)
     print(t.device)                                   # cuda:0
     print(t.array().data.ptr == src_gpu.data_ptr())   # False
 
     # as_tensor：共享显存
-    s = rm.as_tensor(src_gpu)
+    s = adnn.as_tensor(src_gpu)
     print(s.array().data.ptr == src_gpu.data_ptr())   # True
 
     # from_dlpack：零拷贝
-    d = rm.from_dlpack(src_gpu)
+    d = adnn.from_dlpack(src_gpu)
     print(d.device, d.dtype)                          # cuda:0 float32
     print(d.array().data.ptr == src_gpu.data_ptr())   # True
 
 .. note::
-   ``rm.from_dlpack`` 收到 CUDA 数据但本机没有 CuPy 或没有可见 CUDA 设备时，会抛出
+   ``adnn.from_dlpack`` 收到 CUDA 数据但本机没有 CuPy 或没有可见 CUDA 设备时，会抛出
    ``RuntimeError`` 并指明源数据所在的设备编号。
 
-**场景五：Riemann 张量 → NumPy 数组**
+**场景五：adnn 张量 → NumPy 数组**
 
 .. code-block:: python
 
     import numpy as np
-    import riemann as rm
+    import adnn
 
-    t = rm.tensor([1.0, 2.0], dtype=rm.float32)       # CPU 张量
+    t = adnn.tensor([1.0, 2.0], dtype=adnn.float32)       # CPU 张量
 
     # np.array：复制
     a1 = np.array(t)
@@ -823,18 +823,18 @@ Riemann 的跨框架互转能力全部建立在 Python 生态的数组交换协�
     print(np.shares_memory(a3, t.array()))            # False
 
     # CUDA 张量：__array__ 显式拉回主机内存，得到独立副本
-    g = rm.tensor([1.0, 2.0], dtype=rm.float32, device='cuda')
+    g = adnn.tensor([1.0, 2.0], dtype=adnn.float32, device='cuda')
     a4 = np.asarray(g)
     print(a4.dtype, a4)                               # float32 [1. 2.]
 
-**场景六：Riemann 张量 → CuPy 数组**
+**场景六：adnn 张量 → CuPy 数组**
 
 .. code-block:: python
 
     import cupy as cp
-    import riemann as rm
+    import adnn
 
-    g = rm.tensor([1.0, 2.0], dtype=rm.float32, device='cuda')
+    g = adnn.tensor([1.0, 2.0], dtype=adnn.float32, device='cuda')
 
     # cp.array：复制
     c1 = cp.array(g)
@@ -854,16 +854,16 @@ Riemann 的跨框架互转能力全部建立在 Python 生态的数组交换协�
     c4 = cp.from_dlpack(g)
     print(c4.data.ptr == g.array().data.ptr)          # True
 
-**场景七：Riemann 张量 → PyTorch 张量**
+**场景七：adnn 张量 → PyTorch 张量**
 
 .. code-block:: python
 
     import numpy as np
-    import riemann as rm
+    import adnn
     import torch
 
     # CPU 张量
-    t = rm.tensor([1.0, 2.0], dtype=rm.float32)
+    t = adnn.tensor([1.0, 2.0], dtype=adnn.float32)
 
     p1 = torch.tensor(t)                              # 复制
     print(np.shares_memory(p1.numpy(), t.array()))    # False
@@ -875,7 +875,7 @@ Riemann 的跨框架互转能力全部建立在 Python 生态的数组交换协�
     print(np.shares_memory(p3.numpy(), t.array()))    # True
 
     # CUDA 张量
-    g = rm.tensor([1.0, 2.0], dtype=rm.float32, device='cuda')
+    g = adnn.tensor([1.0, 2.0], dtype=adnn.float32, device='cuda')
 
     p4 = torch.as_tensor(g)                           # 共享显存
     print(p4.data_ptr() == g.array().data.ptr)        # True
@@ -884,8 +884,8 @@ Riemann 的跨框架互转能力全部建立在 Python 生态的数组交换协�
     print(p5.device, p5.dtype)                        # cuda:0 torch.float32
 
 .. note::
-   ``torch.as_tensor`` 与 ``torch.from_dlpack`` 得到的结果与 Riemann 张量共享内存，因此在
-   PyTorch 侧就地修改（如 ``p2[0] = 42``）会直接改变 Riemann 张量的数据。
+   ``torch.as_tensor`` 与 ``torch.from_dlpack`` 得到的结果与 adnn 张量共享内存，因此在
+   PyTorch 侧就地修改（如 ``p2[0] = 42``）会直接改变 adnn 张量的数据。
 
 **场景八：Buffer 协议（memoryview / bytes / np.frombuffer，Python 3.12+）**
 
@@ -896,9 +896,9 @@ Riemann 的跨框架互转能力全部建立在 Python 生态的数组交换协�
 .. code-block:: python
 
     import numpy as np
-    import riemann as rm
+    import adnn
 
-    t = rm.tensor([[1.0, 2.0], [3.0, 4.0]], dtype=rm.float32)
+    t = adnn.tensor([[1.0, 2.0], [3.0, 4.0]], dtype=adnn.float32)
 
     mv = memoryview(t)
     print(mv.format, mv.itemsize, mv.ndim, mv.shape, mv.readonly)
@@ -918,11 +918,11 @@ Riemann 的跨框架互转能力全部建立在 Python 生态的数组交换协�
     print(t.array()[0, 1])                            # 7.0
 
     # 标量张量：0 维缓冲区
-    s = rm.tensor(3.5)
+    s = adnn.tensor(3.5)
     print(memoryview(s).ndim, memoryview(s).shape)    # 0 ()
 
     # CUDA 张量：缓冲区只能位于主机内存，得到的是 CPU 副本
-    g = rm.tensor([1.0, 2.0], dtype=rm.float32, device='cuda')
+    g = adnn.tensor([1.0, 2.0], dtype=adnn.float32, device='cuda')
     gmv = memoryview(g)
     print(gmv.shape)                                  # (2,)
     gmv[0] = 9.0
@@ -930,7 +930,7 @@ Riemann 的跨框架互转能力全部建立在 Python 生态的数组交换协�
 
 **零拷贝判定速查**
 
-.. list-table:: 外部数据 → Riemann 张量
+.. list-table:: 外部数据 → adnn 张量
   :widths: 22 22 22 34
   :header-rows: 1
 
@@ -938,20 +938,20 @@ Riemann 的跨框架互转能力全部建立在 Python 生态的数组交换协�
     - dtype/设备一致
     - dtype 不一致
     - 说明
-  * - ``rm.tensor``
+  * - ``adnn.tensor``
     - 复制
     - 复制（并转换 dtype）
     - 始终复制，设备与 dtype 沿用源数据
-  * - ``rm.as_tensor``
+  * - ``adnn.as_tensor``
     - 共享内存
     - 复制
     - 共享的前提是 dtype 与设备都相同
-  * - ``rm.from_dlpack``
+  * - ``adnn.from_dlpack``
     - 共享内存
     - 不支持指定 dtype
     - 零拷贝，dtype/设备完全由源数据决定
 
-.. list-table:: Riemann 张量 → 外部数据
+.. list-table:: adnn 张量 → 外部数据
   :widths: 20 26 26 28
   :header-rows: 1
 
@@ -1008,38 +1008,38 @@ Riemann 的跨框架互转能力全部建立在 Python 生态的数组交换协�
     - 函数
     - 描述
   * - ``x + y``
-    - ``rm.add(x, y)``
+    - ``adnn.add(x, y)``
     - 逐元素加法
   * - ``x - y``
-    - ``rm.sub(x, y)``
+    - ``adnn.sub(x, y)``
     - 逐元素减法
   * - ``x * y``
-    - ``rm.mul(x, y)``
+    - ``adnn.mul(x, y)``
     - 逐元素乘法
   * - ``x / y``
-    - ``rm.div(x, y)``
+    - ``adnn.div(x, y)``
     - 逐元素除法（真除法）
   * - ``x ** y``
-    - ``rm.pow(x, y)``
+    - ``adnn.pow(x, y)``
     - 逐元素幂运算
   * - ``x // y``
-    - ``rm.floor_divide(x, y)``
+    - ``adnn.floor_divide(x, y)``
     - 逐元素向下取整除法（无反向梯度，与 PyTorch 一致）
   * - ``x % y``
-    - ``rm.remainder(x, y)``
+    - ``adnn.remainder(x, y)``
     - 逐元素取余（余数符号与除数一致）
   * - ``x @ y``
-    - ``rm.matmul(x, y)``
+    - ``adnn.matmul(x, y)``
     - 矩阵乘法
 
-运算符只是上述模块级函数的薄封装；``rm.add`` / ``rm.sub`` 还支持关键字参数 ``alpha``，
+运算符只是上述模块级函数的薄封装；``adnn.add`` / ``adnn.sub`` 还支持关键字参数 ``alpha``，
 计算 ``x + alpha * y`` / ``x - alpha * y``（``alpha`` 为关键字参数，位置传参会抛 ``TypeError``，
 与 PyTorch 一致）。
 
 .. code-block:: python
 
-    x = rm.tensor([1, 2, 3])
-    y = rm.tensor([4, 5, 6])
+    x = adnn.tensor([1, 2, 3])
+    y = adnn.tensor([4, 5, 6])
     
     # 加法
     z = x + y
@@ -1058,17 +1058,17 @@ Riemann 的跨框架互转能力全部建立在 Python 生态的数组交换协�
     z = x % y
     
     # 带 alpha 的加法，等价于 x + 2 * y
-    z = rm.add(x, y, alpha=2)
+    z = adnn.add(x, y, alpha=2)
     
     # 矩阵乘法
-    a = rm.tensor([[1, 2], [3, 4]])
-    b = rm.tensor([[5, 6], [7, 8]])
+    a = adnn.tensor([[1, 2], [3, 4]])
+    b = adnn.tensor([[5, 6], [7, 8]])
     c = a @ b  # 矩阵乘法
 
 张量乘积运算
 ~~~~~~~~~~~~
 
-Riemann 支持多种张量乘积运算，每种运算有不同的数学含义和应用场景：
+adnn 支持多种张量乘积运算，每种运算有不同的数学含义和应用场景：
 
 **1. 内积（Dot Product）**
 
@@ -1080,16 +1080,16 @@ Riemann 支持多种张量乘积运算，每种运算有不同的数学含义和
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
     
-    a = rm.tensor([1, 2, 3])
-    b = rm.tensor([4, 5, 6])
+    a = adnn.tensor([1, 2, 3])
+    b = adnn.tensor([4, 5, 6])
     
     # 使用 dot 函数
-    result = rm.dot(a, b)  # tensor(32.)
+    result = adnn.dot(a, b)  # tensor(32.)
     
     # 或使用 einsum
-    result = rm.einsum('i,i->', a, b)  # tensor(32.)
+    result = adnn.einsum('i,i->', a, b)  # tensor(32.)
 
 **2. 外积（Outer Product）**
 
@@ -1101,14 +1101,14 @@ Riemann 支持多种张量乘积运算，每种运算有不同的数学含义和
 
 .. code-block:: python
 
-    a = rm.tensor([1, 2, 3])
-    b = rm.tensor([4, 5])
+    a = adnn.tensor([1, 2, 3])
+    b = adnn.tensor([4, 5])
     
     # 使用 outer 函数
-    result = rm.outer(a, b)  # shape: (3, 2)
+    result = adnn.outer(a, b)  # shape: (3, 2)
     
     # 或使用 einsum
-    result = rm.einsum('i,j->ij', a, b)  # shape: (3, 2)
+    result = adnn.einsum('i,j->ij', a, b)  # shape: (3, 2)
 
 **3. Hadamard 积（逐元素乘法）**
 
@@ -1120,14 +1120,14 @@ Riemann 支持多种张量乘积运算，每种运算有不同的数学含义和
 
 .. code-block:: python
 
-    A = rm.tensor([[1, 2], [3, 4]])
-    B = rm.tensor([[5, 6], [7, 8]])
+    A = adnn.tensor([[1, 2], [3, 4]])
+    B = adnn.tensor([[5, 6], [7, 8]])
     
     # 使用 * 运算符
     C = A * B  # tensor([[5, 12], [21, 32]])
     
     # 或使用 einsum
-    C = rm.einsum('ij,ij->ij', A, B)  # tensor([[5, 12], [21, 32]])
+    C = adnn.einsum('ij,ij->ij', A, B)  # tensor([[5, 12], [21, 32]])
 
 **4. Kronecker 积**
 
@@ -1139,11 +1139,11 @@ Riemann 支持多种张量乘积运算，每种运算有不同的数学含义和
 
 .. code-block:: python
 
-    A = rm.tensor([[1, 2], [3, 4]])
-    B = rm.tensor([[0, 5], [6, 7]])
+    A = adnn.tensor([[1, 2], [3, 4]])
+    B = adnn.tensor([[0, 5], [6, 7]])
     
     # 使用 kron 函数
-    C = rm.kron(A, B)
+    C = adnn.kron(A, B)
     # tensor([[ 0,  5,  0, 10],
     #         [ 6,  7, 12, 14],
     #         [ 0, 15,  0, 20],
@@ -1159,17 +1159,17 @@ Riemann 支持多种张量乘积运算，每种运算有不同的数学含义和
 
 .. code-block:: python
 
-    A = rm.tensor([[1, 2], [3, 4]])
-    B = rm.tensor([[5, 6], [7, 8]])
+    A = adnn.tensor([[1, 2], [3, 4]])
+    B = adnn.tensor([[5, 6], [7, 8]])
     
     # 使用 @ 运算符
     C = A @ B  # tensor([[19, 22], [43, 50]])
     
     # 或使用 matmul 函数
-    C = rm.matmul(A, B)
+    C = adnn.matmul(A, B)
     
     # 或使用 einsum
-    C = rm.einsum('ij,jk->ik', A, B)
+    C = adnn.einsum('ij,jk->ik', A, B)
 
 **6. 矢量积（Cross Product）**
 
@@ -1181,16 +1181,16 @@ Riemann 支持多种张量乘积运算，每种运算有不同的数学含义和
 
 .. code-block:: python
 
-    a = rm.tensor([1., 2., 3.])
-    b = rm.tensor([4., 5., 6.])
+    a = adnn.tensor([1., 2., 3.])
+    b = adnn.tensor([4., 5., 6.])
     
     # 使用 cross 函数
-    result = rm.linalg.cross(a, b)  # tensor([-3., 6., -3.])
+    result = adnn.linalg.cross(a, b)  # tensor([-3., 6., -3.])
     
     # 批量矢量积
-    a_batch = rm.tensor([[1., 2., 3.], [4., 5., 6.]])
-    b_batch = rm.tensor([[4., 5., 6.], [1., 2., 3.]])
-    result = rm.linalg.cross(a_batch, b_batch)  # shape: (2, 3)
+    a_batch = adnn.tensor([[1., 2., 3.], [4., 5., 6.]])
+    b_batch = adnn.tensor([[4., 5., 6.], [1., 2., 3.]])
+    result = adnn.linalg.cross(a_batch, b_batch)  # shape: (2, 3)
 
 **乘积运算对比表**
 
@@ -1230,7 +1230,7 @@ Riemann 支持多种张量乘积运算，每种运算有不同的数学含义和
 数学函数
 ~~~~~~~~
 
-Riemann 提供了广泛的数学函数，以下是常用的数学函数列表：
+adnn 提供了广泛的数学函数，以下是常用的数学函数列表：
 
 **基本数学函数**
 
@@ -1243,46 +1243,46 @@ Riemann 提供了广泛的数学函数，以下是常用的数学函数列表：
     - 示例
   * - ``abs``
     - 计算绝对值
-    - ``rm.abs(x)``
+    - ``adnn.abs(x)``
   * - ``sqrt``
     - 计算平方根
-    - ``rm.sqrt(x)``
+    - ``adnn.sqrt(x)``
   * - ``square``
     - 计算平方
-    - ``rm.square(x)``
+    - ``adnn.square(x)``
   * - ``pow``
     - 计算幂
-    - ``rm.pow(x, y)``
+    - ``adnn.pow(x, y)``
   * - ``exp``
     - 计算指数函数
-    - ``rm.exp(x)``
+    - ``adnn.exp(x)``
   * - ``exp2``
     - 计算 2 的幂
-    - ``rm.exp2(x)``
+    - ``adnn.exp2(x)``
   * - ``log``
     - 计算自然对数
-    - ``rm.log(x)``
+    - ``adnn.log(x)``
   * - ``log10``
     - 计算以 10 为底的对数
-    - ``rm.log10(x)``
+    - ``adnn.log10(x)``
   * - ``log2``
     - 计算以 2 为底的对数
-    - ``rm.log2(x)``
+    - ``adnn.log2(x)``
   * - ``sign``
     - 计算符号函数
-    - ``rm.sign(x)``
+    - ``adnn.sign(x)``
   * - ``ceil``
     - 向上取整
-    - ``rm.ceil(x)``
+    - ``adnn.ceil(x)``
   * - ``floor``
     - 向下取整
-    - ``rm.floor(x)``
+    - ``adnn.floor(x)``
   * - ``round``
     - 四舍五入
-    - ``rm.round(x)``
+    - ``adnn.round(x)``
   * - ``trunc``
     - 截断小数部分
-    - ``rm.trunc(x)``
+    - ``adnn.trunc(x)``
 
 **三角函数**
 
@@ -1295,25 +1295,25 @@ Riemann 提供了广泛的数学函数，以下是常用的数学函数列表：
     - 示例
   * - ``sin``
     - 计算正弦值
-    - ``rm.sin(x)``
+    - ``adnn.sin(x)``
   * - ``cos``
     - 计算余弦值
-    - ``rm.cos(x)``
+    - ``adnn.cos(x)``
   * - ``tan``
     - 计算正切值
-    - ``rm.tan(x)``
+    - ``adnn.tan(x)``
   * - ``arcsin``
     - 计算反正弦值
-    - ``rm.arcsin(x)``
+    - ``adnn.arcsin(x)``
   * - ``arccos``
     - 计算反余弦值
-    - ``rm.arccos(x)``
+    - ``adnn.arccos(x)``
   * - ``arctan``
     - 计算反正切值
-    - ``rm.arctan(x)``
+    - ``adnn.arctan(x)``
   * - ``arctan2``
     - 计算两个张量的反正切值
-    - ``rm.arctan2(y, x)``
+    - ``adnn.arctan2(y, x)``
 
 .. note::
 
@@ -1331,22 +1331,22 @@ Riemann 提供了广泛的数学函数，以下是常用的数学函数列表：
     - 示例
   * - ``sinh``
     - 计算双曲正弦值
-    - ``rm.sinh(x)``
+    - ``adnn.sinh(x)``
   * - ``cosh``
     - 计算双曲余弦值
-    - ``rm.cosh(x)``
+    - ``adnn.cosh(x)``
   * - ``tanh``
     - 计算双曲正切值
-    - ``rm.tanh(x)``
+    - ``adnn.tanh(x)``
   * - ``arcsinh``
     - 计算反双曲正弦值
-    - ``rm.arcsinh(x)``
+    - ``adnn.arcsinh(x)``
   * - ``arccosh``
     - 计算反双曲余弦值
-    - ``rm.arccosh(x)``
+    - ``adnn.arccosh(x)``
   * - ``arctanh``
     - 计算反双曲正切值
-    - ``rm.arctanh(x)``
+    - ``adnn.arctanh(x)``
 
 .. note::
 
@@ -1357,45 +1357,45 @@ Riemann 提供了广泛的数学函数，以下是常用的数学函数列表：
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
 
     # 创建示例张量
-    x = rm.tensor([-2.5, 0.0, 1.5, 3.0])
+    x = adnn.tensor([-2.5, 0.0, 1.5, 3.0])
     print("原始张量:", x)
 
     # 基本数学函数
     print("\n1. 基本数学函数:")
-    print("绝对值:", rm.abs(x))
-    print("平方根:", rm.sqrt(rm.abs(x)))
-    print("平方:", rm.square(x))
-    print("指数:", rm.exp(x))
-    print("自然对数:", rm.log(rm.abs(x) + 1e-10))
+    print("绝对值:", adnn.abs(x))
+    print("平方根:", adnn.sqrt(adnn.abs(x)))
+    print("平方:", adnn.square(x))
+    print("指数:", adnn.exp(x))
+    print("自然对数:", adnn.log(adnn.abs(x) + 1e-10))
 
     # 取整函数
     print("\n2. 取整函数:")
-    print("向上取整:", rm.ceil(x))
-    print("向下取整:", rm.floor(x))
-    print("四舍五入:", rm.round(x))
-    print("截断:", rm.trunc(x))
+    print("向上取整:", adnn.ceil(x))
+    print("向下取整:", adnn.floor(x))
+    print("四舍五入:", adnn.round(x))
+    print("截断:", adnn.trunc(x))
 
     # 三角函数
     print("\n3. 三角函数:")
-    angles = rm.tensor([0, rm.pi/4, rm.pi/2, rm.pi])
+    angles = adnn.tensor([0, adnn.pi/4, adnn.pi/2, adnn.pi])
     print("角度:", angles)
-    print("正弦:", rm.sin(angles))
-    print("余弦:", rm.cos(angles))
-    print("正切:", rm.tan(angles))
+    print("正弦:", adnn.sin(angles))
+    print("余弦:", adnn.cos(angles))
+    print("正切:", adnn.tan(angles))
 
     # 双曲函数
     print("\n4. 双曲函数:")
-    print("双曲正弦:", rm.sinh(x))
-    print("双曲余弦:", rm.cosh(x))
-    print("双曲正切:", rm.tanh(x))
+    print("双曲正弦:", adnn.sinh(x))
+    print("双曲余弦:", adnn.cosh(x))
+    print("双曲正切:", adnn.tanh(x))
 
 统计函数
 ~~~~~~~~~
 
-Riemann 提供了多种张量统计函数，用于张量分析。以下是常用的统计函数列表：
+adnn 提供了多种张量统计函数，用于张量分析。以下是常用的统计函数列表：
 
 **常用统计函数**
 
@@ -1408,52 +1408,52 @@ Riemann 提供了多种张量统计函数，用于张量分析。以下是常用
     - 示例
   * - ``sum``
     - 计算张量元素的和
-    - ``rm.sum(x)``
+    - ``adnn.sum(x)``
   * - ``logsumexp``
     - 计算张量元素的 log-sum-exp（数值稳定，支持复数）
-    - ``rm.logsumexp(x, dim=-1)``
+    - ``adnn.logsumexp(x, dim=-1)``
   * - ``sumall``
-    - 计算多个张量的和（Riemann 特有）
-    - ``rm.sumall(x, y, z)``
+    - 计算多个张量的和（adnn 特有）
+    - ``adnn.sumall(x, y, z)``
   * - ``isum``
-    - 智能求和，根据参数自动选择合适的求和方式（Riemann 特有）
-    - ``rm.isum(x, y, z)``
+    - 智能求和，根据参数自动选择合适的求和方式（adnn 特有）
+    - ``adnn.isum(x, y, z)``
   * - ``mean``
     - 计算张量元素的平均值
-    - ``rm.mean(x)``
+    - ``adnn.mean(x)``
   * - ``var``
     - 计算张量元素的方差
-    - ``rm.var(x)``
+    - ``adnn.var(x)``
   * - ``std``
     - 计算张量元素的标准差
-    - ``rm.std(x)``
+    - ``adnn.std(x)``
   * - ``norm``
     - 计算张量的范数
-    - ``rm.norm(x)``
+    - ``adnn.norm(x)``
   * - ``max``
     - 计算张量元素的最大值
-    - ``rm.max(x)``
+    - ``adnn.max(x)``
   * - ``min``
     - 计算张量元素的最小值
-    - ``rm.min(x)``
+    - ``adnn.min(x)``
   * - ``maximum``
     - 计算两个张量的元素级最大值
-    - ``rm.maximum(x, y)``
+    - ``adnn.maximum(x, y)``
   * - ``minimum``
     - 计算两个张量的元素级最小值
-    - ``rm.minimum(x, y)``
+    - ``adnn.minimum(x, y)``
   * - ``where``
     - 根据条件选择元素
-    - ``rm.where(condition, x, y)``
+    - ``adnn.where(condition, x, y)``
   * - ``clamp``
     - 将张量值限制在一个范围内
-    - ``rm.clamp(x, min, max)``
+    - ``adnn.clamp(x, min, max)``
   * - ``sort``
     - 对张量元素进行排序
-    - ``rm.sort(x)``
+    - ``adnn.sort(x)``
   * - ``argsort``
     - 返回对张量排序的索引
-    - ``rm.argsort(x)``
+    - ``adnn.argsort(x)``
   * - ``argmax``
     - 返回最大值的索引
     - ``x.argmax()``
@@ -1462,51 +1462,51 @@ Riemann 提供了多种张量统计函数，用于张量分析。以下是常用
     - ``x.argmin()``
   * - ``prod``
     - 计算张量元素的乘积
-    - ``rm.prod(x)``
+    - ``adnn.prod(x)``
   * - ``dot``
     - 计算两个张量的点积
-    - ``rm.dot(x, y)``
+    - ``adnn.dot(x, y)``
 
 **统计函数示例**
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
 
     # 创建示例张量
-    x = rm.tensor([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0], [7.0, 8.0, 9.0]])
-    y = rm.tensor([[2.0, 1.0, 4.0], [3.0, 6.0, 5.0], [8.0, 7.0, 10.0]])
-    z = rm.tensor([[1.0, 3.0, 2.0], [4.0, 2.0, 1.0], [3.0, 4.0, 5.0]])
+    x = adnn.tensor([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0], [7.0, 8.0, 9.0]])
+    y = adnn.tensor([[2.0, 1.0, 4.0], [3.0, 6.0, 5.0], [8.0, 7.0, 10.0]])
+    z = adnn.tensor([[1.0, 3.0, 2.0], [4.0, 2.0, 1.0], [3.0, 4.0, 5.0]])
     print("原始张量 x:", x)
     print("原始张量 y:", y)
     print("原始张量 z:", z)
 
     # 1. sum 函数
     print("\n1. sum 函数:")
-    print("所有元素的和:", rm.sum(x))
-    print("沿轴 0 的和:", rm.sum(x, dim=0))
-    print("沿轴 1 的和:", rm.sum(x, dim=1))
+    print("所有元素的和:", adnn.sum(x))
+    print("沿轴 0 的和:", adnn.sum(x, dim=0))
+    print("沿轴 1 的和:", adnn.sum(x, dim=1))
 
     # 2. sumall 函数
     print("\n2. sumall 函数:")
-    print("多个张量的和:", rm.sumall(x, y, z))
+    print("多个张量的和:", adnn.sumall(x, y, z))
 
     # 3. mean 函数
     print("\n3. mean 函数:")
-    print("所有元素的平均值:", rm.mean(x))
-    print("沿轴 0 的平均值:", rm.mean(x, dim=0))
+    print("所有元素的平均值:", adnn.mean(x))
+    print("沿轴 0 的平均值:", adnn.mean(x, dim=0))
 
     # 4. max 和 min 函数
     print("\n4. max 和 min 函数:")
-    print("最大值:", rm.max(x))
-    print("最小值:", rm.min(x))
-    print("沿轴 0 的最大值:", rm.max(x, dim=0))
-    print("沿轴 1 的最小值:", rm.min(x, dim=1))
+    print("最大值:", adnn.max(x))
+    print("最小值:", adnn.min(x))
+    print("沿轴 0 的最大值:", adnn.max(x, dim=0))
+    print("沿轴 1 的最小值:", adnn.min(x, dim=1))
 
     # 5. where 函数
     print("\n5. where 函数:")
     condition = x > 5
-    result = rm.where(condition, x, y)
+    result = adnn.where(condition, x, y)
     print("条件 (x > 5):", condition)
     print("where 结果:", result)
 
@@ -1539,16 +1539,16 @@ Riemann 提供了多种张量统计函数，用于张量分析。以下是常用
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
 
-    x = rm.tensor([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]])
-    print("所有元素的和:", rm.sum(x))
+    x = adnn.tensor([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]])
+    print("所有元素的和:", adnn.sum(x))
     # tensor(21.)
 
-    print("沿轴 0 的和:", rm.sum(x, dim=0))
+    print("沿轴 0 的和:", adnn.sum(x, dim=0))
     # tensor([5., 7., 9.])
 
-    print("沿轴 1 的和:", rm.sum(x, dim=1, keepdim=True))
+    print("沿轴 1 的和:", adnn.sum(x, dim=1, keepdim=True))
     # tensor([[ 6.],
     #         [15.]])
 
@@ -1581,13 +1581,13 @@ Riemann 提供了多种张量统计函数，用于张量分析。以下是常用
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
 
-    x = rm.tensor([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]])
-    print("所有元素的平均值:", rm.mean(x))
+    x = adnn.tensor([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]])
+    print("所有元素的平均值:", adnn.mean(x))
     # tensor(3.5)
 
-    print("沿轴 0 的平均值:", rm.mean(x, dim=0))
+    print("沿轴 0 的平均值:", adnn.mean(x, dim=0))
     # tensor([2.5, 3.5, 4.5])
 
 **var 函数**
@@ -1622,13 +1622,13 @@ Riemann 提供了多种张量统计函数，用于张量分析。以下是常用
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
 
-    x = rm.tensor([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]])
-    print("所有元素的方差:", rm.var(x))
+    x = adnn.tensor([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]])
+    print("所有元素的方差:", adnn.var(x))
     # tensor(3.5)
 
-    print("沿轴 0 的方差:", rm.var(x, dim=0))
+    print("沿轴 0 的方差:", adnn.var(x, dim=0))
     # tensor([4.5, 4.5, 4.5])
 
 **max/min 函数**
@@ -1660,22 +1660,22 @@ Riemann 提供了多种张量统计函数，用于张量分析。以下是常用
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
 
-    x = rm.tensor([[1.0, 5.0, 3.0], [4.0, 2.0, 6.0]])
-    print("最大值:", rm.max(x))
+    x = adnn.tensor([[1.0, 5.0, 3.0], [4.0, 2.0, 6.0]])
+    print("最大值:", adnn.max(x))
     # tensor(6.)
 
-    print("最小值:", rm.min(x))
+    print("最小值:", adnn.min(x))
     # tensor(1.)
 
-    result = rm.max(x, dim=0)
+    result = adnn.max(x, dim=0)
     print("沿轴 0 的最大值:", result.values)
     # tensor([4., 5., 6.])
     print("沿轴 0 的索引:", result.indices)
     # tensor([1, 0, 1])
 
-    result = rm.min(x, dim=1)
+    result = adnn.min(x, dim=1)
     print("沿轴 1 的最小值:", result.values)
     # tensor([1., 2.])
     print("沿轴 1 的索引:", result.indices)
@@ -1707,9 +1707,9 @@ Riemann 提供了多种张量统计函数，用于张量分析。以下是常用
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
 
-    x = rm.tensor([[1.0, 5.0, 3.0], [4.0, 2.0, 6.0]])
+    x = adnn.tensor([[1.0, 5.0, 3.0], [4.0, 2.0, 6.0]])
     print("全局最大值索引:", x.argmax())
     # tensor(5)
 
@@ -1748,11 +1748,11 @@ Riemann 提供了多种张量统计函数，用于张量分析。以下是常用
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
 
     # 创建示例张量
-    x = rm.tensor([[1, 2, 3], [4, 5, 6], [7, 8, 9]])
-    y = rm.tensor([[10, 20, 30], [40, 50, 60], [70, 80, 90]])
+    x = adnn.tensor([[1, 2, 3], [4, 5, 6], [7, 8, 9]])
+    y = adnn.tensor([[10, 20, 30], [40, 50, 60], [70, 80, 90]])
     print("原始张量 x:")
     print(x)
     print("原始张量 y:")
@@ -1761,7 +1761,7 @@ Riemann 提供了多种张量统计函数，用于张量分析。以下是常用
     # 用法 1: 只提供条件，返回满足条件的元素索引
     print("\n用法 1: 只提供条件")
     condition = x > 5
-    indices = rm.where(condition)
+    indices = adnn.where(condition)
     print("条件 (x > 5):")
     print(condition)
     print("满足条件的元素索引:")
@@ -1773,40 +1773,40 @@ Riemann 提供了多种张量统计函数，用于张量分析。以下是常用
     print("\n用法 2: 提供条件、x 和 y")
     
     # 基本用法
-    result1 = rm.where(condition, x, y)
+    result1 = adnn.where(condition, x, y)
     print("基本用法结果 (x > 5 时取 x，否则取 y):")
     print(result1)
     
     # 使用标量作为 x 或 y
-    result2 = rm.where(condition, 100, y)
+    result2 = adnn.where(condition, 100, y)
     print("\n使用标量作为 x 的结果 (x > 5 时取 100，否则取 y):")
     print(result2)
     
-    result3 = rm.where(condition, x, 0)
+    result3 = adnn.where(condition, x, 0)
     print("\n使用标量作为 y 的结果 (x > 5 时取 x，否则取 0):")
     print(result3)
 
     # 使用不同形状的张量（会自动广播）
     print("\n使用不同形状的张量")
-    condition_1d = rm.tensor([True, False, True])  # 1D 条件
-    x_1d = rm.tensor([100, 200, 300])  # 1D x
+    condition_1d = adnn.tensor([True, False, True])  # 1D 条件
+    x_1d = adnn.tensor([100, 200, 300])  # 1D x
     
-    result4 = rm.where(condition_1d, x_1d, y)
+    result4 = adnn.where(condition_1d, x_1d, y)
     print("1D 条件和 1D x 与 2D y 的结果:")
     print(result4)
 
     # 带梯度跟踪的 where 函数
     print("\n带梯度跟踪的 where 函数")
-    x_grad = rm.tensor([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]], requires_grad=True)
-    y_grad = rm.tensor([[10.0, 20.0, 30.0], [40.0, 50.0, 60.0]], requires_grad=True)
+    x_grad = adnn.tensor([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]], requires_grad=True)
+    y_grad = adnn.tensor([[10.0, 20.0, 30.0], [40.0, 50.0, 60.0]], requires_grad=True)
     condition_grad = x_grad > 3.0
     
-    result_grad = rm.where(condition_grad, x_grad, y_grad)
+    result_grad = adnn.where(condition_grad, x_grad, y_grad)
     print("带梯度的结果:")
     print(result_grad)
     
     # 计算梯度
-    sum_result = rm.sum(result_grad)
+    sum_result = adnn.sum(result_grad)
     sum_result.backward()
     
     print("\n梯度计算结果:")
@@ -1841,9 +1841,9 @@ Riemann 提供了多种张量统计函数，用于张量分析。以下是常用
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
 
-    x = rm.tensor([1.0, 2.0, 3.0, 4.0, 5.0])
+    x = adnn.tensor([1.0, 2.0, 3.0, 4.0, 5.0])
     print("原始张量:", x)
     # tensor([1., 2., 3., 4., 5.])
 
@@ -1880,14 +1880,14 @@ Riemann 提供了多种张量统计函数，用于张量分析。以下是常用
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
 
-    x = rm.tensor([[1.0, 5.0, 3.0], [4.0, 2.0, 6.0]])
+    x = adnn.tensor([[1.0, 5.0, 3.0], [4.0, 2.0, 6.0]])
     print("原始张量:", x)
     # tensor([[1., 5., 3.],
     #         [4., 2., 6.]])
 
-    result = rm.clamp(x, min=2.0, max=5.0)
+    result = adnn.clamp(x, min=2.0, max=5.0)
     print("裁剪结果:", result)
     # tensor([[2., 5., 3.],
     #         [4., 2., 5.]])
@@ -1898,7 +1898,7 @@ Riemann 提供了多种张量统计函数，用于张量分析。以下是常用
 
 **sumall 函数的效率优势**
 
-``sumall`` 是 **Riemann 特有** 的多张量求和接口。它比使用张量加法运算更高效，特别是在梯度跟踪方面，因为：
+``sumall`` 是 **adnn 特有** 的多张量求和接口。它比使用张量加法运算更高效，特别是在梯度跟踪方面，因为：
 
 1. **减小计算图**：使用 `sumall` 时，计算图减小到只有一层，无论有多少个张量相加。
 2. **可扩展的效率**：使用张量加法运算符 (`+`) 时，计算图会随着张量的增加而线性变大，导致图复杂度增加。
@@ -1908,17 +1908,17 @@ Riemann 提供了多种张量统计函数，用于张量分析。以下是常用
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
 
     # 创建带梯度跟踪的张量
-    x = rm.tensor([1.0, 2.0, 3.0], requires_grad=True)
-    y = rm.tensor([4.0, 5.0, 6.0], requires_grad=True)
-    z = rm.tensor([7.0, 8.0, 9.0], requires_grad=True)
-    w = rm.tensor([10.0, 11.0, 12.0], requires_grad=True)
+    x = adnn.tensor([1.0, 2.0, 3.0], requires_grad=True)
+    y = adnn.tensor([4.0, 5.0, 6.0], requires_grad=True)
+    z = adnn.tensor([7.0, 8.0, 9.0], requires_grad=True)
+    w = adnn.tensor([10.0, 11.0, 12.0], requires_grad=True)
 
     # 使用 sumall（更高效）
     print("\n使用 sumall:")
-    result_sumall = rm.sumall(x, y, z, w).sum()
+    result_sumall = adnn.sumall(x, y, z, w).sum()
     result_sumall.backward()
     print("x.grad:", x.grad)
     print("y.grad:", y.grad)
@@ -1944,17 +1944,17 @@ Riemann 提供了多种张量统计函数，用于张量分析。以下是常用
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
 
     # 创建示例张量
-    x = rm.tensor([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0], [7.0, 8.0, 9.0]])
-    y = rm.tensor([[2.0, 1.0, 4.0], [3.0, 6.0, 5.0], [8.0, 7.0, 10.0]])
+    x = adnn.tensor([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0], [7.0, 8.0, 9.0]])
+    y = adnn.tensor([[2.0, 1.0, 4.0], [3.0, 6.0, 5.0], [8.0, 7.0, 10.0]])
     print("原始张量 x:", x)
     print("原始张量 y:", y)
 
     # 1. clamp 函数
     print("\n1. clamp 函数:")
-    clamped = rm.clamp(x, min=3.0, max=7.0)
+    clamped = adnn.clamp(x, min=3.0, max=7.0)
     print("限制在 3 和 7 之间:", clamped)
 
     # 2. argmax 函数
@@ -1964,31 +1964,31 @@ Riemann 提供了多种张量统计函数，用于张量分析。以下是常用
 
     # 3. maximum 函数
     print("\n3. maximum 函数:")
-    max_result = rm.maximum(x, y)
+    max_result = adnn.maximum(x, y)
     print("x 和 y 的元素级最大值:", max_result)
 
     # 4. sort 和 argsort 函数
     print("\n4. sort 和 argsort 函数:")
-    sorted_x, indices = rm.sort(x, dim=1)
+    sorted_x, indices = adnn.sort(x, dim=1)
     print("沿轴 1 排序:", sorted_x)
     print("排序索引:", indices)
     
-    argsorted = rm.argsort(x, dim=1)
+    argsorted = adnn.argsort(x, dim=1)
     print("沿轴 1 的排序索引:", argsorted)
 
 **带梯度跟踪的统计函数示例**
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
 
     # 创建带梯度跟踪的张量
-    x = rm.tensor([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]], requires_grad=True)
+    x = adnn.tensor([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]], requires_grad=True)
     print("带梯度的原始张量:", x)
 
     # 1. sum 带梯度跟踪
     print("\n1. sum 带梯度跟踪:")
-    sum_result = rm.sum(x)
+    sum_result = adnn.sum(x)
     print("sum 结果:", sum_result)
     sum_result.backward()
     print("sum 的梯度:", x.grad)
@@ -1998,7 +1998,7 @@ Riemann 提供了多种张量统计函数，用于张量分析。以下是常用
 
     # 2. mean 带梯度跟踪
     print("\n2. mean 带梯度跟踪:")
-    mean_result = rm.mean(x)
+    mean_result = adnn.mean(x)
     print("mean 结果:", mean_result)
     mean_result.backward()
     print("mean 的梯度:", x.grad)
@@ -2008,7 +2008,7 @@ Riemann 提供了多种张量统计函数，用于张量分析。以下是常用
 
     # 3. max 带梯度跟踪
     print("\n3. max 带梯度跟踪:")
-    max_result = rm.max(x)
+    max_result = adnn.max(x)
     print("max 结果:", max_result)
     max_result.backward()
     print("max 的梯度:", x.grad)
@@ -2016,7 +2016,7 @@ Riemann 提供了多种张量统计函数，用于张量分析。以下是常用
 张量比较运算符
 ~~~~~~~~~~~~~~~~
 
-Riemann 支持多种张量比较运算符，用于比较张量元素。
+adnn 支持多种张量比较运算符，用于比较张量元素。
 
 .. list-table:: 张量比较运算符
   :widths: 15 35 25 25
@@ -2055,11 +2055,11 @@ Riemann 支持多种张量比较运算符，用于比较张量元素。
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
 
     # 创建示例张量
-    x = rm.tensor([1, 2, 3, 4])
-    y = rm.tensor([2, 2, 2, 2])
+    x = adnn.tensor([1, 2, 3, 4])
+    y = adnn.tensor([2, 2, 2, 2])
     print("x:", x)
     print("y:", y)
 
@@ -2075,7 +2075,7 @@ Riemann 支持多种张量比较运算符，用于比较张量元素。
 张量位操作运算符
 ~~~~~~~~~~~~~~~~
 
-Riemann 支持多种张量位操作运算符，用于对整数张量进行位操作。
+adnn 支持多种张量位操作运算符，用于对整数张量进行位操作。
 对布尔张量，位操作在 True/False 域上进行，效果等价于对应的逻辑运算。
 左操作数为标量时，反射运算符（如 ``5 & x``、``True | x``）同样可用，与 PyTorch 行为一致。
 
@@ -2116,11 +2116,11 @@ Riemann 支持多种张量位操作运算符，用于对整数张量进行位操
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
 
     # 创建整数张量
-    x = rm.tensor([1, 3, 5, 7], dtype=rm.int32)
-    y = rm.tensor([1, 2, 3, 4], dtype=rm.int32)
+    x = adnn.tensor([1, 3, 5, 7], dtype=adnn.int32)
+    y = adnn.tensor([1, 2, 3, 4], dtype=adnn.int32)
     print("x:", x)
     print("y:", y)
 
@@ -2148,40 +2148,40 @@ Riemann 支持多种张量位操作运算符，用于对整数张量进行位操
     - 示例
   * - ``logical_and``
     - 逻辑与
-    - ``rm.logical_and(x, y)``
+    - ``adnn.logical_and(x, y)``
   * - ``logical_or``
     - 逻辑或
-    - ``rm.logical_or(x, y)``
+    - ``adnn.logical_or(x, y)``
   * - ``logical_xor``
     - 逻辑异或
-    - ``rm.logical_xor(x, y)``
+    - ``adnn.logical_xor(x, y)``
   * - ``logical_not``
     - 逻辑非
-    - ``rm.logical_not(x)``
+    - ``adnn.logical_not(x)``
 
 **逻辑运算函数示例**
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
 
     # 整数张量：非零视为 True
-    x = rm.tensor([1, 0, 3, 0])
-    y = rm.tensor([2, 0, 0, 4])
+    x = adnn.tensor([1, 0, 3, 0])
+    y = adnn.tensor([2, 0, 0, 4])
 
     # 逻辑运算返回布尔张量
-    print(rm.logical_and(x, y))     # tensor([ True, False, False, False])
-    print(rm.logical_or(x, y))      # tensor([ True, False,  True,  True])
-    print(rm.logical_xor(x, y))     # tensor([False, False,  True,  True])
-    print(rm.logical_not(x))        # tensor([False,  True, False,  True])
+    print(adnn.logical_and(x, y))     # tensor([ True, False, False, False])
+    print(adnn.logical_or(x, y))      # tensor([ True, False,  True,  True])
+    print(adnn.logical_xor(x, y))     # tensor([False, False,  True,  True])
+    print(adnn.logical_not(x))        # tensor([False,  True, False,  True])
 
     # other 可为标量，与张量一样支持广播
-    print(rm.logical_and(x, 2))     # tensor([ True, False,  True, False])
+    print(adnn.logical_and(x, 2))     # tensor([ True, False,  True, False])
 
 张量检查和比较函数
 ~~~~~~~~~~~~~~~~~~
 
-Riemann 提供了多种张量检查和比较函数，用于检查张量的属性或比较多个张量。
+adnn 提供了多种张量检查和比较函数，用于检查张量的属性或比较多个张量。
 
 .. list-table:: 张量检查和比较函数
   :widths: 15 45 40
@@ -2198,31 +2198,31 @@ Riemann 提供了多种张量检查和比较函数，用于检查张量的属性
     - ``x.any()``
   * - ``allclose``
     - 检查两个张量是否在容差范围内相等
-    - ``rm.allclose(x, y, rtol=1e-05, atol=1e-08)``
+    - ``adnn.allclose(x, y, rtol=1e-05, atol=1e-08)``
   * - ``equal``
     - 检查两个张量是否元素级相等
-    - ``rm.equal(x, y)``
+    - ``adnn.equal(x, y)``
   * - ``not_equal``
     - 检查两个张量是否元素级不相等
-    - ``rm.not_equal(x, y)``
+    - ``adnn.not_equal(x, y)``
   * - ``nonzero``
     - 返回非零元素的索引
-    - ``rm.nonzero(x)``
+    - ``adnn.nonzero(x)``
   * - ``unique``
     - 返回张量中的唯一元素
-    - ``rm.unique(x)``
+    - ``adnn.unique(x)``
 
 **检查和比较函数示例**
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
 
     # 创建示例张量
-    x = rm.tensor([True, True, True])
-    y = rm.tensor([True, False, True])
-    z = rm.tensor([1.0, 2.0, 3.0])
-    w = rm.tensor([1.0, 2.0000001, 3.0])
+    x = adnn.tensor([True, True, True])
+    y = adnn.tensor([True, False, True])
+    z = adnn.tensor([1.0, 2.0, 3.0])
+    w = adnn.tensor([1.0, 2.0000001, 3.0])
 
     print("x:", x)
     print("y:", y)
@@ -2236,15 +2236,15 @@ Riemann 提供了多种张量检查和比较函数，用于检查张量的属性
 
     # 比较函数
     print("\n2. 比较函数:")
-    print("equal(z, w):", rm.equal(z, w))
-    print("not_equal(z, w):", rm.not_equal(z, w))
-    print("allclose(z, w):", rm.allclose(z, w))
-    print("allclose(z, w, rtol=1e-03):", rm.allclose(z, w, rtol=1e-03))
+    print("equal(z, w):", adnn.equal(z, w))
+    print("not_equal(z, w):", adnn.not_equal(z, w))
+    print("allclose(z, w):", adnn.allclose(z, w))
+    print("allclose(z, w, rtol=1e-03):", adnn.allclose(z, w, rtol=1e-03))
 
 形状和维度操作函数
 ~~~~~~~~~~~~~~~~~~
 
-以下表格列出了 Riemann 支持的所有与形状、维度操作有关的函数：
+以下表格列出了 adnn 支持的所有与形状、维度操作有关的函数：
 
 .. list-table:: 形状和维度操作函数
   :widths: 15 55 30
@@ -2300,39 +2300,39 @@ Riemann 提供了多种张量检查和比较函数，用于检查张量的属性
     - ``x.mH``
   * - ``cat`` / ``concatenate``
     - 沿指定维度连接张量序列
-    - ``rm.cat([x, y], dim=0)``
+    - ``adnn.cat([x, y], dim=0)``
   * - ``stack``
     - 沿新维度堆叠张量序列
-    - ``rm.stack([x, y], dim=0)``
+    - ``adnn.stack([x, y], dim=0)``
   * - ``vstack``
     - 垂直堆叠张量，一维张量作为行堆叠，多维张量沿第0轴连接
-    - ``rm.vstack([x, y])``
+    - ``adnn.vstack([x, y])``
   * - ``hstack``
     - 水平堆叠张量，一维张量水平连接，多维张量沿第1轴连接
-    - ``rm.hstack([x, y])``
+    - ``adnn.hstack([x, y])``
   * - ``split``
     - 沿指定维度将张量分割成多个块（按块大小分割）
-    - ``rm.split(x, 2, dim=0)`` 或 ``rm.split(x, [2, 3], dim=0)``
+    - ``adnn.split(x, 2, dim=0)`` 或 ``adnn.split(x, [2, 3], dim=0)``
   * - ``tensor_split``
     - 沿指定维度将张量分割成多个块（按段数或索引分割）
-    - ``rm.tensor_split(x, 3, dim=0)`` 或 ``rm.tensor_split(x, [2, 4], dim=0)``
+    - ``adnn.tensor_split(x, 3, dim=0)`` 或 ``adnn.tensor_split(x, [2, 4], dim=0)``
   * - ``vsplit``
     - 垂直分割张量（沿第0维），将张量分割为多个子张量
-    - ``rm.vsplit(x, 3)`` 或 ``rm.vsplit(x, [2, 4])``
+    - ``adnn.vsplit(x, 3)`` 或 ``adnn.vsplit(x, [2, 4])``
   * - ``hsplit``
     - 水平分割张量（沿第1维），将张量分割为多个子张量
-    - ``rm.hsplit(x, 2)`` 或 ``rm.hsplit(x, [1, 3])``
+    - ``adnn.hsplit(x, 2)`` 或 ``adnn.hsplit(x, [1, 3])``
   * - ``dsplit``
     - 深度分割张量（沿第2维），将3D+张量分割为多个子张量
-    - ``rm.dsplit(x, 3)`` 或 ``rm.dsplit(x, [2, 4])``
+    - ``adnn.dsplit(x, 3)`` 或 ``adnn.dsplit(x, [2, 4])``
   * - ``dstack``
     - 深度堆叠张量，沿第2维堆叠（1D/2D张量会先reshape）
-    - ``rm.dstack([x, y])``
+    - ``adnn.dstack([x, y])``
 
 张量类型转换
 ------------
 
-Riemann 提供了多种函数用于张量类型转换，包括数据类型转换和设备切换。
+adnn 提供了多种函数用于张量类型转换，包括数据类型转换和设备切换。
 
 **数据类型转换函数**
 
@@ -2345,13 +2345,13 @@ Riemann 提供了多种函数用于张量类型转换，包括数据类型转换
     - 示例
   * - ``type``
     - 将张量转换为指定数据类型
-    - ``x.type(rm.float64)``
+    - ``x.type(adnn.float64)``
   * - ``type_as``
     - 将张量转换为与另一个张量相同的数据类型
     - ``x.type_as(y)``
   * - ``to``
     - 通用转换函数，可转换数据类型和设备
-    - ``x.to(rm.float32)`` 或 ``x.to('cuda')``
+    - ``x.to(adnn.float32)`` 或 ``x.to('cuda')``
   * - ``bool``
     - 将张量转换为布尔类型
     - ``x.bool()``
@@ -2411,7 +2411,7 @@ Riemann 提供了多种函数用于张量类型转换，包括数据类型转换
     - None
   * - ``dtype``
     - dtype
-    - 目标数据类型，可以是Python类型、NumPy dtype、字符串或Riemann dtype
+    - 目标数据类型，可以是Python类型、NumPy dtype、字符串或adnn dtype
     - None
   * - ``non_blocking``
     - bool
@@ -2426,30 +2426,30 @@ Riemann 提供了多种函数用于张量类型转换，包括数据类型转换
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
 
     # 转换数据类型
-    x = rm.tensor([1.0, 2.0, 3.0], dtype=rm.float32)
-    y = x.to(rm.float64)
+    x = adnn.tensor([1.0, 2.0, 3.0], dtype=adnn.float32)
+    y = x.to(adnn.float64)
     print(f"转换后数据类型: {y.dtype}")
 
     # 转换设备
-    x = rm.tensor([1.0, 2.0, 3.0], device='cpu')
+    x = adnn.tensor([1.0, 2.0, 3.0], device='cpu')
     y = x.to('cuda')
     print(f"转换后设备: {y.device}")
 
     # 同时转换数据类型和设备
-    x = rm.tensor([1.0, 2.0, 3.0], dtype=rm.float32, device='cpu')
-    y = x.to(rm.float64, device='cuda')
+    x = adnn.tensor([1.0, 2.0, 3.0], dtype=adnn.float32, device='cpu')
+    y = x.to(adnn.float64, device='cuda')
     print(f"转换后数据类型: {y.dtype}, 设备: {y.device}")
 
     # 使用关键字参数
-    x = rm.tensor([1.0, 2.0, 3.0])
-    y = x.to(dtype=rm.float64, device='cuda')
+    x = adnn.tensor([1.0, 2.0, 3.0])
+    y = x.to(dtype=adnn.float64, device='cuda')
 
     # 从另一个张量复制dtype和device
-    x = rm.tensor([1.0, 2.0, 3.0], dtype=rm.float64, device='cuda')
-    y = rm.tensor([4.0, 5.0, 6.0])
+    x = adnn.tensor([1.0, 2.0, 3.0], dtype=adnn.float64, device='cuda')
+    y = adnn.tensor([4.0, 5.0, 6.0])
     z = y.to(x)
     print(f"从x复制后: dtype={z.dtype}, device={z.device}")
 
@@ -2457,25 +2457,25 @@ Riemann 提供了多种函数用于张量类型转换，包括数据类型转换
     y = x.to(copy=True)
 
     # 位置参数：device 与 dtype 的先后顺序均可
-    base = rm.tensor([1.0, 2.0, 3.0], dtype=rm.float32, device='cpu')
-    y1 = base.to('cuda:0', rm.float64)
-    y2 = base.to(rm.float64, 'cuda:0')
+    base = adnn.tensor([1.0, 2.0, 3.0], dtype=adnn.float32, device='cpu')
+    y1 = base.to('cuda:0', adnn.float64)
+    y2 = base.to(adnn.float64, 'cuda:0')
 
     # device 也可传整数索引或 Device 对象
     y3 = base.to(0)
-    y4 = base.to(rm.cuda.Device('cuda:0'))
+    y4 = base.to(adnn.cuda.Device('cuda:0'))
 
     # 目标 dtype 与 device 均未变化且 copy=False 时，返回张量自身
-    assert base.to('cpu', rm.float32) is base
+    assert base.to('cpu', adnn.float32) is base
 
 **non_blocking 参数使用示例**
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
 
     # 创建CPU上的张量
-    x = rm.tensor([1.0, 2.0, 3.0], device='cpu')
+    x = adnn.tensor([1.0, 2.0, 3.0], device='cpu')
 
     # 异步传输到GPU：non_blocking=True 时拷贝在 CUDA 流上排队后尽快返回
     # 注意：普通 NumPy 源不是固定（pinned）内存，驱动仍需同步暂存一段数据，
@@ -2489,7 +2489,7 @@ Riemann 提供了多种函数用于张量类型转换，包括数据类型转换
     gpu_result = y * 2
 
     # 主机直接读取（numpy()/asnumpy）或跨流使用前需要同步设备
-    rm.cuda.synchronize()
+    adnn.cuda.synchronize()
 
     # non_blocking=False（默认）返回时拷贝已完成，无需额外同步
     z = x.to('cuda', non_blocking=False)
@@ -2499,10 +2499,10 @@ Riemann 提供了多种函数用于张量类型转换，包括数据类型转换
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
 
     # 创建一个整型张量
-    x = rm.tensor([1, 2, 3], dtype=rm.int32)
+    x = adnn.tensor([1, 2, 3], dtype=adnn.int32)
     print("原始张量:", x)
     print("原始数据类型:", x.dtype)
     print("原始设备:", x.device)
@@ -2523,12 +2523,12 @@ Riemann 提供了多种函数用于张量类型转换，包括数据类型转换
 
     # 2. 使用 to 函数转换
     print("\n2. 使用 to 函数转换:")
-    x_to_float = x.to(rm.float32)
+    x_to_float = x.to(adnn.float32)
     print("使用 to 转换为 float32:", x_to_float.dtype)
 
     # 3. 复数相关转换
     print("\n3. 复数相关转换:")
-    z = rm.tensor([1+2j, 3+4j], dtype=rm.complex64)
+    z = adnn.tensor([1+2j, 3+4j], dtype=adnn.complex64)
     print("复数张量:", z)
     print("实部:", z.real)
     print("虚部:", z.imag)
@@ -2536,7 +2536,7 @@ Riemann 提供了多种函数用于张量类型转换，包括数据类型转换
 
     # 4. 设备切换（如果有 CUDA 可用）
     print("\n4. 设备切换:")
-    if rm.cuda.is_available():
+    if adnn.cuda.is_available():
         x_cuda = x.cuda()
         print("移至 CUDA 设备:", x_cuda.device)
         
@@ -2574,7 +2574,7 @@ Riemann 提供了多种函数用于张量类型转换，包括数据类型转换
 
 .. code-block:: python
 
-    x = rm.tensor([1.0, 2.0, 3.0], requires_grad=True)
+    x = adnn.tensor([1.0, 2.0, 3.0], requires_grad=True)
     y = x * 2
     z = y.sum()
     
@@ -2589,10 +2589,10 @@ Riemann 提供了多种函数用于张量类型转换，包括数据类型转换
 
 .. code-block:: python
 
-    x = rm.tensor([1.0, 2.0, 3.0], requires_grad=True)
+    x = adnn.tensor([1.0, 2.0, 3.0], requires_grad=True)
     
     # 方法 1：使用 no_grad 上下文
-    with rm.no_grad():
+    with adnn.no_grad():
         y = x * 2  # 此操作不进行梯度跟踪
     
     # 方法 2：使用 requires_grad_
@@ -2602,58 +2602,58 @@ Riemann 提供了多种函数用于张量类型转换，包括数据类型转换
 梯度上下文管理
 ~~~~~~~~~~~~~~~~
 
-Riemann 提供了多种梯度上下文管理工具，用于在特定代码块中控制梯度跟踪的行为。这些工具可以通过 `with` 语句或装饰器的方式使用。
+adnn 提供了多种梯度上下文管理工具，用于在特定代码块中控制梯度跟踪的行为。这些工具可以通过 `with` 语句或装饰器的方式使用。
 
 **使用 with 语句控制梯度上下文**
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
 
     # 创建需要梯度跟踪的张量
-    x = rm.tensor([1.0, 2.0, 3.0], requires_grad=True)
+    x = adnn.tensor([1.0, 2.0, 3.0], requires_grad=True)
 
     # 1. 使用 no_grad() 禁用梯度跟踪
     print("\n1. 使用 no_grad() 禁用梯度跟踪:")
-    with rm.no_grad():
+    with adnn.no_grad():
         y = x * 2
         print("y.requires_grad:", y.requires_grad)  # False
 
     # 2. 使用 enable_grad() 启用梯度跟踪
     print("\n2. 使用 enable_grad() 启用梯度跟踪:")
-    with rm.no_grad():
+    with adnn.no_grad():
         # 在此上下文中，梯度跟踪默认是禁用的
         z = x + 1
         print("z.requires_grad:", z.requires_grad)  # False
         
         # 但可以在内部启用梯度跟踪
-        with rm.enable_grad():
+        with adnn.enable_grad():
             w = x * 3
             print("w.requires_grad:", w.requires_grad)  # True
 
     # 3. 使用 set_grad_enabled() 手动设置梯度跟踪状态
     print("\n3. 使用 set_grad_enabled() 手动设置梯度跟踪状态:")
-    with rm.set_grad_enabled(True):
+    with adnn.set_grad_enabled(True):
         a = x * 4
         print("a.requires_grad:", a.requires_grad)  # True
     
-    with rm.set_grad_enabled(False):
+    with adnn.set_grad_enabled(False):
         b = x * 5
         print("b.requires_grad:", b.requires_grad)  # False
 
 **使用装饰器控制梯度上下文**
 
-除了 `with` 语句，Riemann 还提供了装饰器形式的梯度上下文管理工具，用于控制整个函数的梯度跟踪行为。
+除了 `with` 语句，adnn 还提供了装饰器形式的梯度上下文管理工具，用于控制整个函数的梯度跟踪行为。
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
 
     # 创建需要梯度跟踪的张量
-    x = rm.tensor([1.0, 2.0, 3.0], requires_grad=True)
+    x = adnn.tensor([1.0, 2.0, 3.0], requires_grad=True)
 
     # 使用 @no_grad 装饰器禁用函数内的梯度跟踪
-    @rm.no_grad
+    @adnn.no_grad
     def inference_fn(tensor):
         """推理函数，不需要梯度跟踪"""
         result = tensor * 2 + 1
@@ -2661,7 +2661,7 @@ Riemann 提供了多种梯度上下文管理工具，用于在特定代码块中
         return result
 
     # 使用 @enable_grad 装饰器启用函数内的梯度跟踪
-    @rm.enable_grad
+    @adnn.enable_grad
     def training_fn(tensor):
         """训练函数，需要梯度跟踪"""
         result = tensor * 3 + 2
@@ -2685,7 +2685,7 @@ Riemann 提供了多种梯度上下文管理工具，用于在特定代码块中
 索引操作
 --------
 
-Riemann 的索引操作分为两类：按索引读取（``x[idx]``）和按索引写入（``setat``/``scatter`` 系列函数以及 ``x[idx] = val`` 语法）。本节依次介绍“按索引读取”“按索引写入”和“索引类函数汇总列表”，读、写两条路径都支持自动微分。
+adnn 的索引操作分为两类：按索引读取（``x[idx]``）和按索引写入（``setat``/``scatter`` 系列函数以及 ``x[idx] = val`` 语法）。本节依次介绍“按索引读取”“按索引写入”和“索引类函数汇总列表”，读、写两条路径都支持自动微分。
 
 .. _index-read:
 
@@ -2700,9 +2700,9 @@ Riemann 的索引操作分为两类：按索引读取（``x[idx]``）和按索�
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
 
-    x = rm.tensor([[1, 2, 3], [4, 5, 6], [7, 8, 9]])
+    x = adnn.tensor([[1, 2, 3], [4, 5, 6], [7, 8, 9]])
 
     print(x[0, 0])    # tensor(1)：0 维张量
     print(x[1, 2])    # tensor(6)
@@ -2716,7 +2716,7 @@ Riemann 的索引操作分为两类：按索引读取（``x[idx]``）和按索�
 
 .. code-block:: python
 
-    x = rm.tensor([[1, 2, 3], [4, 5, 6], [7, 8, 9]])
+    x = adnn.tensor([[1, 2, 3], [4, 5, 6], [7, 8, 9]])
 
     print(x[:, 0])      # tensor([1, 4, 7])：所有行的第 0 列
     print(x[1:, 1:])    # tensor([[5, 6], [8, 9]])
@@ -2729,11 +2729,11 @@ Riemann 的索引操作分为两类：按索引读取（``x[idx]``）和按索�
 
 .. code-block:: python
 
-    x = rm.tensor([[1, 2, 3], [4, 5, 6], [7, 8, 9]])
+    x = adnn.tensor([[1, 2, 3], [4, 5, 6], [7, 8, 9]])
 
-    idx = rm.tensor([0, 1, 2])
+    idx = adnn.tensor([0, 1, 2])
     print(x[idx, idx])            # tensor([1, 5, 9])：对角线元素
-    print(x[rm.tensor([2, 0])])   # tensor([[7, 8, 9], [1, 2, 3]])：按行重排
+    print(x[adnn.tensor([2, 0])])   # tensor([[7, 8, 9], [1, 2, 3]])：按行重排
 
 **4. 布尔索引**
 
@@ -2741,7 +2741,7 @@ Riemann 的索引操作分为两类：按索引读取（``x[idx]``）和按索�
 
 .. code-block:: python
 
-    x = rm.tensor([[1, 2, 3], [4, 5, 6], [7, 8, 9]])
+    x = adnn.tensor([[1, 2, 3], [4, 5, 6], [7, 8, 9]])
 
     mask = x > 5
     print(mask)
@@ -2753,7 +2753,7 @@ Riemann 的索引操作分为两类：按索引读取（``x[idx]``）和按索�
 
 .. code-block:: python
 
-    y = rm.tensor([[[1, 2], [3, 4]], [[5, 6], [7, 8]]])
+    y = adnn.tensor([[[1, 2], [3, 4]], [[5, 6], [7, 8]]])
 
     print(y[0, 1:])      # tensor([[3, 4]])：第 0 块的第 2 行
     print(y[..., 0])     # tensor([[1, 3], [5, 7]])：每个矩阵的第 0 列
@@ -2792,7 +2792,7 @@ Riemann 的索引操作分为两类：按索引读取（``x[idx]``）和按索�
 
 .. code-block:: python
 
-    x = rm.tensor([[1., 2., 3.], [4., 5., 6.], [7., 8., 9.]])
+    x = adnn.tensor([[1., 2., 3.], [4., 5., 6.], [7., 8., 9.]])
 
     y = x[0:2]     # 切片：视图
     z = x[[0, 2]]  # 整数数组：副本
@@ -2814,20 +2814,20 @@ Riemann 的索引操作分为两类：按索引读取（``x[idx]``）和按索�
 
 ``gather`` 是“按索引读取”的函数化形式，语义与 ``torch.gather`` 一致：沿指定维度 ``dim``，用与输出同形状的 ``index`` 逐位置选择元素。
 
-Riemann 提供两种等价写法：
+adnn 提供两种等价写法：
 
 .. code-block:: python
 
-    riemann.gather(input, dim, index)   # 模块级函数
+    adnn.gather(input, dim, index)   # 模块级函数
     input.gather(dim, index)            # TN 方法
 
 **参数说明**
 
-- ``input``：源张量（``riemann.TN``），被读取的数据；
+- ``input``：源张量（``adnn.TN``），被读取的数据；
 - ``dim``：收集维度，支持负数（``-1`` 表示最后一个维度）；
-- ``index``：索引张量（``riemann.TN``），维数必须与 ``input`` 相同；不是 int64 时会自动转换为 int64；结果形状与 ``index`` 完全相同；
+- ``index``：索引张量（``adnn.TN``），维数必须与 ``input`` 相同；不是 int64 时会自动转换为 int64；结果形状与 ``index`` 完全相同；
 - ``sparse_grad``：是否产生稀疏梯度，当前版本仅支持 ``False``，传入 ``True`` 会抛出 ``NotImplementedError``；
-- ``out``：可选的输出张量，形状、dtype、device 须与计算结果一致；仅在模块级 ``riemann.gather`` 中提供，使用 ``out`` 时不支持自动微分。
+- ``out``：可选的输出张量，形状、dtype、device 须与计算结果一致；仅在模块级 ``adnn.gather`` 中提供，使用 ``out`` 时不支持自动微分。
 
 **行为规则**
 
@@ -2844,14 +2844,14 @@ Riemann 提供两种等价写法：
 
 .. code-block:: python
 
-    input = rm.tensor([[1, 2, 3], [4, 5, 6], [7, 8, 9]])
-    index = rm.tensor([[0, 1], [1, 2]], dtype=rm.int64)
+    input = adnn.tensor([[1, 2, 3], [4, 5, 6], [7, 8, 9]])
+    index = adnn.tensor([[0, 1], [1, 2]], dtype=adnn.int64)
 
     print(input.gather(0, index))
     # tensor([[1, 5],
     #         [4, 8]])
 
-    print(rm.gather(input, 1, index))
+    print(adnn.gather(input, 1, index))
     # tensor([[1, 2],
     #         [5, 6]])
 
@@ -2867,10 +2867,10 @@ Riemann 提供两种等价写法：
 
 .. code-block:: python
 
-    input = rm.tensor([[1., 2., 3.], [4., 5., 6.], [7., 8., 9.]], requires_grad=True)
-    index = rm.tensor([[0, 1], [1, 2]], dtype=rm.int64)
+    input = adnn.tensor([[1., 2., 3.], [4., 5., 6.], [7., 8., 9.]], requires_grad=True)
+    index = adnn.tensor([[0, 1], [1, 2]], dtype=adnn.int64)
 
-    out = rm.gather(input, 1, index)
+    out = adnn.gather(input, 1, index)
     out.sum().backward()
 
     print(input.grad)
@@ -2880,7 +2880,7 @@ Riemann 提供两种等价写法：
 
 **更多选择函数：index_select、masked_select 与 take**
 
-除 ``gather`` 外，Riemann 还提供三个与 PyTorch 接口对应的专用读取函数。它们都基于 ``x[idx]`` 实现，因此索引规则一致，并自动支持自动微分。
+除 ``gather`` 外，adnn 还提供三个与 PyTorch 接口对应的专用读取函数。它们都基于 ``x[idx]`` 实现，因此索引规则一致，并自动支持自动微分。
 
 .. list-table:: 更多读取函数
   :widths: 18 42 40
@@ -2905,14 +2905,14 @@ Riemann 提供两种等价写法：
 
 .. code-block:: python
 
-    input = rm.tensor([[1, 2, 3], [4, 5, 6]])
-    index = rm.tensor([1, 0], dtype=rm.int64)
+    input = adnn.tensor([[1, 2, 3], [4, 5, 6]])
+    index = adnn.tensor([1, 0], dtype=adnn.int64)
 
-    print(rm.index_select(input, 0, index))
+    print(adnn.index_select(input, 0, index))
     # tensor([[4, 5, 6],
     #         [1, 2, 3]])
 
-    print(input.index_select(1, rm.tensor([2, 0], dtype=rm.int64)))
+    print(input.index_select(1, adnn.tensor([2, 0], dtype=adnn.int64)))
     # tensor([[3, 1],
     #         [6, 4]])
 
@@ -2924,10 +2924,10 @@ Riemann 提供两种等价写法：
 
 .. code-block:: python
 
-    input = rm.tensor([[1., -2., 3.], [-4., 5., -6.]])
+    input = adnn.tensor([[1., -2., 3.], [-4., 5., -6.]])
     mask = input > 0
 
-    print(rm.masked_select(input, mask))   # tensor([1., 3., 5.])
+    print(adnn.masked_select(input, mask))   # tensor([1., 3., 5.])
 
 梯度只回传给被选中的位置，未被选中的位置梯度为 0。
 
@@ -2937,13 +2937,13 @@ Riemann 提供两种等价写法：
 
 .. code-block:: python
 
-    input = rm.tensor([[1., 2.], [3., 4.]])
+    input = adnn.tensor([[1., 2.], [3., 4.]])
 
-    print(rm.take(input, rm.tensor([[3, 0], [1, 2]], dtype=rm.int64)))
+    print(adnn.take(input, adnn.tensor([[3, 0], [1, 2]], dtype=adnn.int64)))
     # tensor([[4., 1.],
     #         [2., 3.]])
 
-    print(rm.take(input, rm.tensor(2, dtype=rm.int64)))   # tensor(3.)
+    print(adnn.take(input, adnn.tensor(2, dtype=adnn.int64)))   # tensor(3.)
 
 梯度经“展平 + 整数数组索引”路径回传，重复下标会在原张量的对应位置累加梯度。
 
@@ -2953,22 +2953,22 @@ Riemann 提供两种等价写法：
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
 
     # 整数数组索引：副本
-    a = rm.tensor([1., 2., 3.], requires_grad=True)
+    a = adnn.tensor([1., 2., 3.], requires_grad=True)
     b = a[[0, 2]]
     (b * b).sum().backward()
     print(a.grad)   # tensor([2., 0., 6.])：只有被选中的位置有梯度
 
     # 重复索引：梯度累加
-    a = rm.tensor([1., 2., 3.], requires_grad=True)
+    a = adnn.tensor([1., 2., 3.], requires_grad=True)
     b = a[[1, 1]]
     (b * b).sum().backward()
     print(a.grad)   # tensor([0., 8., 0.])
 
     # 切片索引：视图
-    a = rm.tensor([[1., 2., 3.], [4., 5., 6.]], requires_grad=True)
+    a = adnn.tensor([[1., 2., 3.], [4., 5., 6.]], requires_grad=True)
     b = a[:, 1]
     (b * 2).sum().backward()
     print(a.grad)
@@ -2976,7 +2976,7 @@ Riemann 提供两种等价写法：
     #         [0., 2., 0.]])
 
     # 布尔掩码：副本
-    a = rm.tensor([[1., 2., 3.], [4., 5., 6.]], requires_grad=True)
+    a = adnn.tensor([[1., 2., 3.], [4., 5., 6.]], requires_grad=True)
     b = a[a > 3]
     (b * 10).sum().backward()
     print(a.grad)
@@ -3037,7 +3037,7 @@ Riemann 提供两种等价写法：
 **参数说明**
 
 - ``indices``：NumPy 风格索引表达式，支持整数、切片、整数数组、布尔掩码及其元组组合，规则与“按索引读取”一节完全一致；
-- ``val``：右值，可以是标量、``riemann.TN`` 或可被转换为 ``TN`` 的对象，形状需与索引选中区域的形状一致（可广播时按 NumPy 规则广播）。
+- ``val``：右值，可以是标量、``adnn.TN`` 或可被转换为 ``TN`` 的对象，形状需与索引选中区域的形状一致（可广播时按 NumPy 规则广播）。
 
 **行为规则**
 
@@ -3047,9 +3047,9 @@ Riemann 提供两种等价写法：
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
 
-    x = rm.tensor([[1., 2., 3.], [4., 5., 6.], [7., 8., 9.]])
+    x = adnn.tensor([[1., 2., 3.], [4., 5., 6.], [7., 8., 9.]])
 
     # 单点覆盖：setat 返回新张量，x 本身不变
     print(x.setat((0, 1), 99.))
@@ -3058,15 +3058,15 @@ Riemann 提供两种等价写法：
     #         [ 7.,  8.,  9.]])
 
     # 切片区域覆盖：把第 0~1 行、第 1~2 列置零
-    print(x.setat((slice(0, 2), slice(1, 3)), rm.zeros((2, 2))))
+    print(x.setat((slice(0, 2), slice(1, 3)), adnn.zeros((2, 2))))
     # tensor([[1., 0., 0.],
     #         [4., 0., 0.],
     #         [7., 8., 9.]])
 
     # 重复索引：setat 覆盖 vs addat 累加
-    b = rm.tensor([1., 2., 3.])
-    print(b.setat([1, 1], rm.tensor([10., 20.])))  # tensor([ 1., 20.,  3.])
-    print(b.addat([1, 1], rm.tensor([10., 20.])))  # tensor([ 1., 32.,  3.])
+    b = adnn.tensor([1., 2., 3.])
+    print(b.setat([1, 1], adnn.tensor([10., 20.])))  # tensor([ 1., 20.,  3.])
+    print(b.addat([1, 1], adnn.tensor([10., 20.])))  # tensor([ 1., 32.,  3.])
 
 **用途**
 
@@ -3076,7 +3076,7 @@ Riemann 提供两种等价写法：
 
 **2. scatter 家族**
 
-``scatter`` 家族沿 ``dim`` 指定的维度，把 ``src`` 中的值写入 ``index`` 指定的位置，适合按类别、分组或位置批量写回数据。其定位方式与 PyTorch 的 ``scatter``/``scatter_add``/``scatter_reduce`` 一致。以下以 ``TN`` 方法为例，模块级的 ``rm.scatter(input, ...)`` 等函数具有相同语义：
+``scatter`` 家族沿 ``dim`` 指定的维度，把 ``src`` 中的值写入 ``index`` 指定的位置，适合按类别、分组或位置批量写回数据。其定位方式与 PyTorch 的 ``scatter``/``scatter_add``/``scatter_reduce`` 一致。以下以 ``TN`` 方法为例，模块级的 ``adnn.scatter(input, ...)`` 等函数具有相同语义：
 
 .. code-block:: python
 
@@ -3140,11 +3140,11 @@ Riemann 提供两种等价写法：
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
 
-    base = rm.zeros((3, 3))
-    index = rm.tensor([[2, 0], [1, 2]], dtype=rm.int64)
-    src = rm.tensor([[10., 20.], [30., 40.]])
+    base = adnn.zeros((3, 3))
+    index = adnn.tensor([[2, 0], [1, 2]], dtype=adnn.int64)
+    src = adnn.tensor([[10., 20.], [30., 40.]])
 
     result = base.scatter(1, index, src)
     # src[0, 0] -> result[0, 2]，src[0, 1] -> result[0, 0]
@@ -3171,9 +3171,9 @@ Riemann 提供两种等价写法：
 
 .. code-block:: python
 
-    base = rm.zeros((2, 4))
-    index = rm.tensor([[1, 1, 3], [0, 2, 0]], dtype=rm.int64)
-    src = rm.tensor([[1., 2., 3.], [4., 5., 6.]])
+    base = adnn.zeros((2, 4))
+    index = adnn.tensor([[1, 1, 3], [0, 2, 0]], dtype=adnn.int64)
+    src = adnn.tensor([[1., 2., 3.], [4., 5., 6.]])
 
     # 第 0 行的 1 和 2 都写入列 1，最后写入的 2 生效；
     # 第 1 行的 4 和 6 都写入列 0，最后写入的 6 生效
@@ -3203,9 +3203,9 @@ Riemann 提供两种等价写法：
 
 .. code-block:: python
 
-    base = rm.tensor([1., 1., 5., 7.])
-    index = rm.tensor([1, 1, 3], dtype=rm.int64)
-    src = rm.tensor([2., 6., 10.])
+    base = adnn.tensor([1., 1., 5., 7.])
+    index = adnn.tensor([1, 1, 3], dtype=adnn.int64)
+    src = adnn.tensor([2., 6., 10.])
 
     for reduce in ("sum", "prod", "mean", "amax", "amin"):
         result = base.scatter_reduce(0, index, src, reduce)
@@ -3283,7 +3283,7 @@ Riemann 提供两种等价写法：
 
 .. code-block:: python
 
-    x0 = rm.tensor([1., 2., 3.], requires_grad=True)
+    x0 = adnn.tensor([1., 2., 3.], requires_grad=True)
     x = x0.clone()      # 非叶子张量，允许原地写入
 
     x[1] = 10.          # 等价于 x.setat_(1, 10.)
@@ -3302,11 +3302,11 @@ Riemann 提供两种等价写法：
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
 
     # setat：被覆盖位置的梯度为 0，右值按写入次数获得梯度
-    base = rm.tensor([[1., 2.], [3., 4.]], requires_grad=True)
-    val = rm.tensor([10., 20.], requires_grad=True)
+    base = adnn.tensor([[1., 2.], [3., 4.]], requires_grad=True)
+    val = adnn.tensor([10., 20.], requires_grad=True)
     out = base.setat(([0, 1], [0, 1]), val)   # 写入 (0,0) 和 (1,1)
     (out * 2).sum().backward()
     print(base.grad)
@@ -3317,9 +3317,9 @@ Riemann 提供两种等价写法：
 .. code-block:: python
 
     # scatter：右值梯度逐元素回传，原张量被覆盖位置梯度为 0
-    base = rm.zeros((2, 3), requires_grad=True)
-    index = rm.tensor([[0, 1], [1, 0]], dtype=rm.int64)
-    src = rm.tensor([[1., 2.], [3., 4.]], requires_grad=True)
+    base = adnn.zeros((2, 3), requires_grad=True)
+    index = adnn.tensor([[0, 1], [1, 0]], dtype=adnn.int64)
+    src = adnn.tensor([[1., 2.], [3., 4.]], requires_grad=True)
 
     out = base.scatter(1, index, src)
     out.sum().backward()
@@ -3333,9 +3333,9 @@ Riemann 提供两种等价写法：
 .. code-block:: python
 
     # scatter_add：原值仍参与计算，所有位置都保留梯度
-    base = rm.ones((2, 3), requires_grad=True)
-    index = rm.tensor([[0, 0], [0, 0]], dtype=rm.int64)   # 重复索引
-    src = rm.tensor([[1., 2.], [3., 4.]], requires_grad=True)
+    base = adnn.ones((2, 3), requires_grad=True)
+    index = adnn.tensor([[0, 0], [0, 0]], dtype=adnn.int64)   # 重复索引
+    src = adnn.tensor([[1., 2.], [3., 4.]], requires_grad=True)
 
     out = base.scatter_add(1, index, src)
     out.sum().backward()
@@ -3349,8 +3349,8 @@ Riemann 提供两种等价写法：
 .. code-block:: python
 
     # 原地写入 x[idx] = val 的梯度同样可用
-    x0 = rm.tensor([1., 2., 3.], requires_grad=True)
-    y = rm.tensor([5., 6.], requires_grad=True)
+    x0 = adnn.tensor([1., 2., 3.], requires_grad=True)
+    y = adnn.tensor([5., 6.], requires_grad=True)
 
     x = x0.clone()
     x[[0, 2]] = y
@@ -3362,7 +3362,7 @@ Riemann 提供两种等价写法：
 索引类函数汇总列表
 ~~~~~~~~~~~~~~~~~~~
 
-下表汇总了 Riemann 的索引类函数。“原地”一列标出对应的原地版本，“梯度”一列说明非原地版本是否支持自动微分。
+下表汇总了 adnn 的索引类函数。“原地”一列标出对应的原地版本，“梯度”一列说明非原地版本是否支持自动微分。
 
 .. list-table:: 索引类函数汇总
   :widths: 16 34 14 36
@@ -3498,7 +3498,7 @@ Riemann 提供两种等价写法：
 
 .. code-block:: python
 
-    x = rm.tensor([1, 2, 3])
+    x = adnn.tensor([1, 2, 3])
     
     # 原地加法
     x += 1  # 同 x.add_(1)
@@ -3512,7 +3512,7 @@ Riemann 提供两种等价写法：
 原地操作函数和运算符
 ~~~~~~~~~~~~~~~~~~~~
 
-Riemann 支持以下原地操作函数和运算符：
+adnn 支持以下原地操作函数和运算符：
 
 .. list-table:: 原地操作函数和运算符
   :widths: 15 35 30 20
@@ -3631,17 +3631,17 @@ Riemann 支持以下原地操作函数和运算符：
 
 .. code-block:: python
 
-    x = rm.tensor([[1., 2.], [3., 4.]])
-    rows = rm.tensor([0, 1], dtype=rm.int64)
-    cols = rm.tensor([1, 0], dtype=rm.int64)
+    x = adnn.tensor([[1., 2.], [3., 4.]])
+    rows = adnn.tensor([0, 1], dtype=adnn.int64)
+    cols = adnn.tensor([1, 0], dtype=adnn.int64)
 
     # 覆盖写入指定位置
-    print(x.clone().index_put_((rows, cols), rm.tensor([10., 20.])))
+    print(x.clone().index_put_((rows, cols), adnn.tensor([10., 20.])))
     # tensor([[ 1., 10.],
     #         [20.,  4.]])
 
     # 对指定位置累加一个广播标量
-    print(x.clone().index_put_((rows, cols), rm.tensor(5.), accumulate=True))
+    print(x.clone().index_put_((rows, cols), adnn.tensor(5.), accumulate=True))
     # tensor([[1., 7.],
     #         [8., 4.]])
 
@@ -3689,11 +3689,11 @@ Riemann 支持以下原地操作函数和运算符：
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
 
     # 创建需要梯度跟踪的张量
-    x0 = rm.tensor([1.0, 2.0, 3.0], requires_grad=True)
-    y = rm.tensor([10.0, 20.0, 30.0], requires_grad=True)
+    x0 = adnn.tensor([1.0, 2.0, 3.0], requires_grad=True)
+    y = adnn.tensor([10.0, 20.0, 30.0], requires_grad=True)
 
     # 打印原始值
     print("原始值:")
@@ -3745,7 +3745,7 @@ Riemann 支持以下原地操作函数和运算符：
 对角化操作
 --------------
 
-Riemann 提供了多种对角化操作函数，用于处理张量的对角线元素、三角部分等。以下是常用的对角化操作函数：
+adnn 提供了多种对角化操作函数，用于处理张量的对角线元素、三角部分等。以下是常用的对角化操作函数：
 
 **diagonal 函数**
 
@@ -3753,24 +3753,24 @@ Riemann 提供了多种对角化操作函数，用于处理张量的对角线元
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
     
     # 创建示例张量
-    x = rm.tensor([[1, 2, 3], [4, 5, 6], [7, 8, 9]])
+    x = adnn.tensor([[1, 2, 3], [4, 5, 6], [7, 8, 9]])
     print("原始张量:")
     print(x)
     
     # 提取主对角线
     print("\n主对角线:")
-    print(rm.diagonal(x))  # tensor([1, 5, 9])
+    print(adnn.diagonal(x))  # tensor([1, 5, 9])
     
     # 提取偏移对角线
     print("\n偏移对角线 (offset=1):")
-    print(rm.diagonal(x, offset=1))  # tensor([2, 6])
+    print(adnn.diagonal(x, offset=1))  # tensor([2, 6])
     
     # 提取负偏移对角线
     print("\n负偏移对角线 (offset=-1):")
-    print(rm.diagonal(x, offset=-1))  # tensor([4, 8])
+    print(adnn.diagonal(x, offset=-1))  # tensor([4, 8])
 
 **diag 函数**
 
@@ -3778,21 +3778,21 @@ Riemann 提供了多种对角化操作函数，用于处理张量的对角线元
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
     
     # 从1D张量创建对角矩阵
-    v = rm.tensor([1, 2, 3])
+    v = adnn.tensor([1, 2, 3])
     print("\n从1D张量创建对角矩阵:")
-    print(rm.diag(v))
+    print(adnn.diag(v))
     # 输出:
     # tensor([[1, 0, 0],
     #         [0, 2, 0],
     #         [0, 0, 3]])
     
     # 提取2D张量的对角线元素
-    x = rm.tensor([[1, 2, 3], [4, 5, 6], [7, 8, 9]])
+    x = adnn.tensor([[1, 2, 3], [4, 5, 6], [7, 8, 9]])
     print("\n提取2D张量的对角线元素:")
-    print(rm.diag(x))  # tensor([1, 5, 9])
+    print(adnn.diag(x))  # tensor([1, 5, 9])
 
 **batch_diag 函数**
 
@@ -3800,16 +3800,16 @@ Riemann 提供了多种对角化操作函数，用于处理张量的对角线元
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
     
     # 创建批量1D张量
-    batch_v = rm.tensor([[1, 2], [3, 4]])
+    batch_v = adnn.tensor([[1, 2], [3, 4]])
     print("\n批量1D张量:")
     print(batch_v)
     
     # 生成批量对角矩阵
     print("\n批量对角矩阵:")
-    print(rm.batch_diag(batch_v))
+    print(adnn.batch_diag(batch_v))
     # 输出:
     # tensor([[[1, 0],
     #          [0, 2]],
@@ -3823,16 +3823,16 @@ Riemann 提供了多种对角化操作函数，用于处理张量的对角线元
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
     
     # 创建示例张量
-    x = rm.tensor([[1, 2, 3], [4, 5, 6], [7, 8, 9]])
+    x = adnn.tensor([[1, 2, 3], [4, 5, 6], [7, 8, 9]])
     print("\n原始张量:")
     print(x)
     
     # 用0填充主对角线
     print("\n用0填充主对角线:")
-    print(rm.fill_diagonal(x, 0))
+    print(adnn.fill_diagonal(x, 0))
     # 输出:
     # tensor([[0, 2, 3],
     #         [4, 0, 6],
@@ -3840,7 +3840,7 @@ Riemann 提供了多种对角化操作函数，用于处理张量的对角线元
     
     # 用5填充偏移对角线
     print("\n用5填充偏移对角线 (offset=1):")
-    print(rm.fill_diagonal(x, 5, offset=1))
+    print(adnn.fill_diagonal(x, 5, offset=1))
 
 **fill_diagonal_ 函数**
 
@@ -3848,16 +3848,16 @@ Riemann 提供了多种对角化操作函数，用于处理张量的对角线元
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
     
     # 创建示例张量
-    x = rm.tensor([[1, 2, 3], [4, 5, 6], [7, 8, 9]])
+    x = adnn.tensor([[1, 2, 3], [4, 5, 6], [7, 8, 9]])
     print("\n原始张量:")
     print(x)
     
     # 原地用0填充主对角线
     print("\n原地用0填充主对角线:")
-    result = rm.fill_diagonal_(x, 0)
+    result = adnn.fill_diagonal_(x, 0)
     print(result)
     print("原张量是否被修改:")
     print(x)
@@ -3868,16 +3868,16 @@ Riemann 提供了多种对角化操作函数，用于处理张量的对角线元
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
     
     # 创建示例张量
-    x = rm.tensor([[1, 2, 3], [4, 5, 6], [7, 8, 9]])
+    x = adnn.tensor([[1, 2, 3], [4, 5, 6], [7, 8, 9]])
     print("\n原始张量:")
     print(x)
     
     # 提取下三角部分
     print("\n下三角部分:")
-    print(rm.tril(x))
+    print(adnn.tril(x))
     # 输出:
     # tensor([[1, 0, 0],
     #         [4, 5, 0],
@@ -3885,7 +3885,7 @@ Riemann 提供了多种对角化操作函数，用于处理张量的对角线元
     
     # 提取偏移下三角部分
     print("\n偏移下三角部分 (diagonal=-1):")
-    print(rm.tril(x, diagonal=-1))
+    print(adnn.tril(x, diagonal=-1))
 
 **triu 函数**
 
@@ -3893,16 +3893,16 @@ Riemann 提供了多种对角化操作函数，用于处理张量的对角线元
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
     
     # 创建示例张量
-    x = rm.tensor([[1, 2, 3], [4, 5, 6], [7, 8, 9]])
+    x = adnn.tensor([[1, 2, 3], [4, 5, 6], [7, 8, 9]])
     print("\n原始张量:")
     print(x)
     
     # 提取上三角部分
     print("\n上三角部分:")
-    print(rm.triu(x))
+    print(adnn.triu(x))
     # 输出:
     # tensor([[1, 2, 3],
     #         [0, 5, 6],
@@ -3910,7 +3910,7 @@ Riemann 提供了多种对角化操作函数，用于处理张量的对角线元
     
     # 提取偏移上三角部分
     print("\n偏移上三角部分 (diagonal=1):")
-    print(rm.triu(x, diagonal=1))
+    print(adnn.triu(x, diagonal=1))
 
 **函数参数说明**
 
@@ -3987,7 +3987,7 @@ Riemann 提供了多种对角化操作函数，用于处理张量的对角线元
 保存和加载张量
 --------------
 
-Riemann 提供了与 PyTorch 兼容的序列化功能，支持保存和加载张量、参数、模块状态以及训练检查点。这些功能使用 ZIP 格式进行序列化，确保跨平台兼容性和高效的存储。
+adnn 提供了与 PyTorch 兼容的序列化功能，支持保存和加载张量、参数、模块状态以及训练检查点。这些功能使用 ZIP 格式进行序列化，确保跨平台兼容性和高效的存储。
 
 基本用法
 ~~~~~~~~
@@ -3996,16 +3996,16 @@ Riemann 提供了与 PyTorch 兼容的序列化功能，支持保存和加载张
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
     
     # 创建张量
-    x = rm.tensor([1, 2, 3])
+    x = adnn.tensor([1, 2, 3])
     
     # 保存到文件
-    rm.save(x, 'tensor.pt')
+    adnn.save(x, 'tensor.pt')
     
     # 从文件加载
-    y = rm.load('tensor.pt')
+    y = adnn.load('tensor.pt')
     print(y)  # tensor([1, 2, 3])
 
 保存多维张量
@@ -4016,16 +4016,16 @@ Riemann 提供了与 PyTorch 兼容的序列化功能，支持保存和加载张
 .. code-block:: python
 
     # 创建多维张量
-    matrix = rm.randn(3, 4)
-    tensor_3d = rm.randn(2, 3, 4)
+    matrix = adnn.randn(3, 4)
+    tensor_3d = adnn.randn(2, 3, 4)
     
     # 保存多维张量
-    rm.save(matrix, 'matrix.pt')
-    rm.save(tensor_3d, 'tensor_3d.pt')
+    adnn.save(matrix, 'matrix.pt')
+    adnn.save(tensor_3d, 'tensor_3d.pt')
     
     # 加载并验证
-    loaded_matrix = rm.load('matrix.pt')
-    loaded_tensor_3d = rm.load('tensor_3d.pt')
+    loaded_matrix = adnn.load('matrix.pt')
+    loaded_tensor_3d = adnn.load('tensor_3d.pt')
     
     print(f"矩阵形状: {loaded_matrix.shape}")  # (3, 4)
     print(f"3D张量形状: {loaded_tensor_3d.shape}")  # (2, 3, 4)
@@ -4038,22 +4038,22 @@ Riemann 提供了与 PyTorch 兼容的序列化功能，支持保存和加载张
 .. code-block:: python
 
     # 创建一个简单的神经网络
-    model = rm.nn.Sequential(
-        rm.nn.Linear(10, 64),
-        rm.nn.ReLU(),
-        rm.nn.Linear(64, 10)
+    model = adnn.nn.Sequential(
+        adnn.nn.Linear(10, 64),
+        adnn.nn.ReLU(),
+        adnn.nn.Linear(64, 10)
     )
     
     # 保存模型状态字典
-    rm.save(model.state_dict(), 'model_weights.pt')
+    adnn.save(model.state_dict(), 'model_weights.pt')
     
     # 创建新模型并加载权重
-    new_model = rm.nn.Sequential(
-        rm.nn.Linear(10, 64),
-        rm.nn.ReLU(),
-        rm.nn.Linear(64, 10)
+    new_model = adnn.nn.Sequential(
+        adnn.nn.Linear(10, 64),
+        adnn.nn.ReLU(),
+        adnn.nn.Linear(64, 10)
     )
-    new_model.load_state_dict(rm.load('model_weights.pt'))
+    new_model.load_state_dict(adnn.load('model_weights.pt'))
 
 保存训练检查点
 ~~~~~~~~~~~~~~
@@ -4063,8 +4063,8 @@ Riemann 提供了与 PyTorch 兼容的序列化功能，支持保存和加载张
 .. code-block:: python
 
     # 假设正在进行模型训练
-    model = rm.nn.Linear(10, 5)
-    optimizer = rm.optim.Adam(model.parameters(), lr=0.001)
+    model = adnn.nn.Linear(10, 5)
+    optimizer = adnn.optim.Adam(model.parameters(), lr=0.001)
     
     # 训练若干轮次
     for epoch in range(10):
@@ -4078,10 +4078,10 @@ Riemann 提供了与 PyTorch 兼容的序列化功能，支持保存和加载张
         'optimizer_state_dict': optimizer.state_dict(),
         'loss': 0.5,  # 当前损失值
     }
-    rm.save(checkpoint, 'checkpoint.pt')
+    adnn.save(checkpoint, 'checkpoint.pt')
     
     # 从检查点恢复训练
-    checkpoint = rm.load('checkpoint.pt')
+    checkpoint = adnn.load('checkpoint.pt')
     model.load_state_dict(checkpoint['model_state_dict'])
     optimizer.load_state_dict(checkpoint['optimizer_state_dict'])
     start_epoch = checkpoint['epoch'] + 1
@@ -4098,14 +4098,14 @@ Riemann 提供了与 PyTorch 兼容的序列化功能，支持保存和加载张
 
     # 在GPU上保存的张量，在CPU上加载
     # 假设在GPU上训练并保存
-    # rm.save(gpu_tensor, 'gpu_tensor.pt')
+    # adnn.save(gpu_tensor, 'gpu_tensor.pt')
     
     # 在CPU上加载
-    cpu_tensor = rm.load('gpu_tensor.pt', map_location='cpu')
+    cpu_tensor = adnn.load('gpu_tensor.pt', map_location='cpu')
     
     # 使用字典进行设备映射
     map_location = {'cuda:0': 'cpu', 'cuda:1': 'cpu'}
-    cpu_tensor = rm.load('model.pt', map_location=map_location)
+    cpu_tensor = adnn.load('model.pt', map_location=map_location)
 
 保存多个张量
 ~~~~~~~~~~~~
@@ -4115,9 +4115,9 @@ Riemann 提供了与 PyTorch 兼容的序列化功能，支持保存和加载张
 .. code-block:: python
 
     # 创建多个张量
-    tensor_a = rm.randn(3, 3)
-    tensor_b = rm.randn(4, 4)
-    tensor_c = rm.tensor([1, 2, 3, 4, 5])
+    tensor_a = adnn.randn(3, 3)
+    tensor_b = adnn.randn(4, 4)
+    tensor_c = adnn.tensor([1, 2, 3, 4, 5])
     
     # 保存为字典
     tensor_dict = {
@@ -4125,10 +4125,10 @@ Riemann 提供了与 PyTorch 兼容的序列化功能，支持保存和加载张
         'biases': tensor_b,
         'labels': tensor_c
     }
-    rm.save(tensor_dict, 'tensors.pt')
+    adnn.save(tensor_dict, 'tensors.pt')
     
     # 加载并访问各个张量
-    loaded_dict = rm.load('tensors.pt')
+    loaded_dict = adnn.load('tensors.pt')
     weights = loaded_dict['weights']
     biases = loaded_dict['biases']
     labels = loaded_dict['labels']
@@ -4136,7 +4136,7 @@ Riemann 提供了与 PyTorch 兼容的序列化功能，支持保存和加载张
 注意事项
 ~~~~~~~~
 
-1. **文件格式**：Riemann 使用 ZIP 格式进行序列化，文件扩展名通常为 ``.pt`` 或 ``.pth``
+1. **文件格式**：adnn 使用 ZIP 格式进行序列化，文件扩展名通常为 ``.pt`` 或 ``.pth``
 
 2. **兼容性**：序列化格式与 PyTorch 兼容，可以加载 PyTorch 保存的张量（部分限制）
 
@@ -4149,7 +4149,7 @@ Riemann 提供了与 PyTorch 兼容的序列化功能，支持保存和加载张
 爱因斯坦求和约定 (einsum)
 --------------------------
 
-爱因斯坦求和约定是数学和物理学中描述张量运算的简洁表示法。Riemann 的 ``einsum`` 函数利用这一约定，提供了一种统一、优雅且强大的方式来表达各种张量运算。
+爱因斯坦求和约定是数学和物理学中描述张量运算的简洁表示法。adnn 的 ``einsum`` 函数利用这一约定，提供了一种统一、优雅且强大的方式来表达各种张量运算。
 
 **核心概念**
 
@@ -4162,19 +4162,19 @@ Riemann 提供了与 PyTorch 兼容的序列化功能，支持保存和加载张
 .. code-block:: python
 
     # 矩阵乘法
-    C = rm.einsum('ij,jk->ik', A, B)
+    C = adnn.einsum('ij,jk->ik', A, B)
 
     # 批量矩阵乘法
-    C = rm.einsum('bij,bjk->bik', A, B)
+    C = adnn.einsum('bij,bjk->bik', A, B)
 
     # 使用省略号支持任意批量维度
-    C = rm.einsum('...ij,...jk->...ik', A, B)
+    C = adnn.einsum('...ij,...jk->...ik', A, B)
 
     # 矩阵迹
-    trace = rm.einsum('ii->', A)
+    trace = adnn.einsum('ii->', A)
 
     # 对角线提取
-    diag = rm.einsum('ii->i', A)
+    diag = adnn.einsum('ii->i', A)
 
 **einsum 可以替代的计算**
 
@@ -4228,26 +4228,26 @@ einsum 可以统一表达多种张量运算：
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
 
     # 矩阵乘法
-    A = rm.tensor([[1, 2], [3, 4]])
-    B = rm.tensor([[5, 6], [7, 8]])
-    C = rm.einsum('ij,jk->ik', A, B)
+    A = adnn.tensor([[1, 2], [3, 4]])
+    B = adnn.tensor([[5, 6], [7, 8]])
+    C = adnn.einsum('ij,jk->ik', A, B)
 
     # 批量矩阵乘法
-    batch_A = rm.randn(2, 3, 4)
-    batch_B = rm.randn(2, 4, 5)
-    batch_C = rm.einsum('bij,bjk->bik', batch_A, batch_B)
+    batch_A = adnn.randn(2, 3, 4)
+    batch_B = adnn.randn(2, 4, 5)
+    batch_C = adnn.einsum('bij,bjk->bik', batch_A, batch_B)
 
     # 迹运算
-    trace = rm.einsum('ii->', A)
+    trace = adnn.einsum('ii->', A)
 
     # 向量运算
-    a = rm.tensor([1, 2, 3])
-    b = rm.tensor([4, 5, 6])
-    dot = rm.einsum('i,i->', a, b)  # 点积
-    outer = rm.einsum('i,j->ij', a, b)  # 外积
+    a = adnn.tensor([1, 2, 3])
+    b = adnn.tensor([4, 5, 6])
+    dot = adnn.einsum('i,i->', a, b)  # 点积
+    outer = adnn.einsum('i,j->ij', a, b)  # 外积
 
 **详细文档**
 

@@ -1,11 +1,11 @@
 自动求导基础
 ============
 
-Riemann 的自动求导引擎能够自动记录张量计算的过程，形成计算图，并可通过反向传播（反向模式）或前向传播方向导数（前向模式）高效地计算导数。下文详述反向模式——神经网络框架训练所采用的机制；前向模式以雅可比-向量积的形式由 ``func.jvp`` 与 ``autograd.functional.jvp`` 提供。两种模式均支持高阶求导。这对于训练神经网络和其他优化任务至关重要。
+adnn 的自动求导引擎能够自动记录张量计算的过程，形成计算图，并可通过反向传播（反向模式）或前向传播方向导数（前向模式）高效地计算导数。下文详述反向模式——神经网络框架训练所采用的机制；前向模式以雅可比-向量积的形式由 ``func.jvp`` 与 ``autograd.functional.jvp`` 提供。两种模式均支持高阶求导。这对于训练神经网络和其他优化任务至关重要。
 
 **核心概念**
 
-- 计算图：Riemann 在后台自动构建的有向图，记录了张量之间的运算关系。每个节点代表一个张量，边代表运算操作。
+- 计算图：adnn 在后台自动构建的有向图，记录了张量之间的运算关系。每个节点代表一个张量，边代表运算操作。
 
 - 前向计算：从输入张量开始，沿着计算图执行运算，最终得到输出结果的过程。
 
@@ -13,13 +13,13 @@ Riemann 的自动求导引擎能够自动记录张量计算的过程，形成计
 
 - 梯度：标量张量对其他张量的偏导数，表示输出相对于输入的变化率。
 
-- 叶子节点张量：用户直接创建的张量（例如通过 ``rm.tensor()``），且 ``requires_grad=True``。这些通常是模型参数。
+- 叶子节点张量：用户直接创建的张量（例如通过 ``adnn.tensor()``），且 ``requires_grad=True``。这些通常是模型参数。
 
 - 中间节点张量：通过对其他张量进行运算而创建的张量。默认情况下，不会保留中间节点的梯度。
 
 **梯度计算方法**
 
-反向模式下，Riemann 提供了两种计算梯度的方法：
+反向模式下，adnn 提供了两种计算梯度的方法：
 
 1. **backward() 方法**: 适合一次求出多个张量的梯度。调用后，所有参与计算的叶子节点张量的梯度会被计算并存储在各自的 ``grad`` 属性中。
 
@@ -32,21 +32,21 @@ Riemann 的自动求导引擎能够自动记录张量计算的过程，形成计
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
     
     # 不跟踪梯度的张量
-    x = rm.tensor([1., 2., 3.])
+    x = adnn.tensor([1., 2., 3.])
     print(x.requires_grad)  # False
     
     # 跟踪梯度的张量
-    x = rm.tensor([1., 2., 3.], requires_grad=True)
+    x = adnn.tensor([1., 2., 3.], requires_grad=True)
     print(x.requires_grad)  # True
 
 您也可以在现有张量上启用或禁用梯度跟踪：
 
 .. code-block:: python
 
-    x = rm.tensor([1., 2., 3.])
+    x = adnn.tensor([1., 2., 3.])
     print(x.requires_grad)  # False
     
     # 启用梯度跟踪
@@ -56,7 +56,7 @@ Riemann 的自动求导引擎能够自动记录张量计算的过程，形成计
 计算梯度
 --------
 
-Riemann 提供了两种计算梯度的方法：``backward()`` 方法和 ``grad()`` 函数。
+adnn 提供了两种计算梯度的方法：``backward()`` 方法和 ``grad()`` 函数。
 
 使用 backward() 方法
 ~~~~~~~~~~~~~~~~~~~~
@@ -72,13 +72,13 @@ Riemann 提供了两种计算梯度的方法：``backward()`` 方法和 ``grad()
 **参数说明**
 
 - gradient （可选）：当输出张量不是标量时，需要提供一个与输出张量形状相同的梯度张量。对于标量输出，可以省略此参数，默认为 ``None`` （相当于传入标量 1）。
-- retain_graph （可选）：仅为 PyTorch 兼容保留。Riemann 的反向传播不依赖此参数，默认即可多次调用 ``backward()``，无需设置为 ``True``。
+- retain_graph （可选）：仅为 PyTorch 兼容保留。adnn 的反向传播不依赖此参数，默认即可多次调用 ``backward()``，无需设置为 ``True``。
 - create_graph （可选）：是否记录梯度的计算图，以便后续计算高阶导数，默认为 ``False`` 。
 
 **与 torch.Tensor.backward 的差异**
 
 - ``retain_graph`` 仅为兼容保留，不影响多次反向传播；
-- ``TN.backward`` 不接受 ``inputs`` 参数；如需只向指定张量累积梯度，请使用 ``riemann.autograd.backward(..., inputs=...)``；
+- ``TN.backward`` 不接受 ``inputs`` 参数；如需只向指定张量累积梯度，请使用 ``adnn.autograd.backward(..., inputs=...)``；
 - ``gradient`` 的语义与 torch 一致。
 
 **使用场景**
@@ -97,11 +97,11 @@ Riemann 提供了两种计算梯度的方法：``backward()`` 方法和 ``grad()
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
     
     # 创建带梯度跟踪的张量（叶子节点）
-    x = rm.tensor(2.0, requires_grad=True)
-    y = rm.tensor(3.0, requires_grad=True)
+    x = adnn.tensor(2.0, requires_grad=True)
+    y = adnn.tensor(3.0, requires_grad=True)
     
     # 定义计算（中间节点）
     z = x * y + x ** 2.
@@ -117,16 +117,16 @@ Riemann 提供了两种计算梯度的方法：``backward()`` 方法和 ``grad()
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
     
     # 创建带梯度跟踪的张量
-    x = rm.tensor([1., 2., 3.], requires_grad=True)
+    x = adnn.tensor([1., 2., 3.], requires_grad=True)
     
     # 定义产生非标量输出的计算
     y = x * 2.
     
     # 计算相对于向量的梯度，需要传入梯度参数
-    gradient = rm.tensor([1., 1., 1.])  # 雅可比向量积的向量
+    gradient = adnn.tensor([1., 1., 1.])  # 雅可比向量积的向量
     y.backward(gradient)
     
     # 访问梯度
@@ -136,9 +136,9 @@ Riemann 提供了两种计算梯度的方法：``backward()`` 方法和 ``grad()
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
     
-    x = rm.tensor(2.0, requires_grad=True)
+    x = adnn.tensor(2.0, requires_grad=True)
     y = x * 3  # 中间节点
     z = y ** 2  # 输出
     
@@ -159,7 +159,7 @@ Riemann 提供了两种计算梯度的方法：``backward()`` 方法和 ``grad()
 
 .. code-block:: python
 
-    riemann.autograd.grad(outputs, inputs, grad_outputs=None, retain_graph=False, create_graph=False, allow_unused=False)
+    adnn.autograd.grad(outputs, inputs, grad_outputs=None, retain_graph=False, create_graph=False, allow_unused=False)
 
 **参数说明**
 
@@ -194,17 +194,17 @@ Riemann 提供了两种计算梯度的方法：``backward()`` 方法和 ``grad()
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
     
-    x = rm.tensor(2.0, requires_grad=True)
-    y = rm.tensor(3.0, requires_grad=True)
-    z = rm.tensor(4.0, requires_grad=True)
+    x = adnn.tensor(2.0, requires_grad=True)
+    y = adnn.tensor(3.0, requires_grad=True)
+    z = adnn.tensor(4.0, requires_grad=True)
     
     # 定义计算
     w = x * y + z
     
     # 只计算 x 和 y 的梯度，不计算 z 的梯度
-    grads = rm.autograd.grad(w, (x, y))
+    grads = adnn.autograd.grad(w, (x, y))
     
     print(grads)  # (tensor(3.), tensor(2.))
     print(x.grad)  # None（grad() 不会修改 grad 属性）
@@ -213,14 +213,14 @@ Riemann 提供了两种计算梯度的方法：``backward()`` 方法和 ``grad()
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
     
-    x = rm.tensor([1., 2., 3.], requires_grad=True)
+    x = adnn.tensor([1., 2., 3.], requires_grad=True)
     y = x * 2
     
     # 对于非标量输出，需要提供 grad_outputs
-    grad_outputs = rm.tensor([1., 1., 1.])
-    grads = rm.autograd.grad(y, x, grad_outputs=grad_outputs)
+    grad_outputs = adnn.tensor([1., 1., 1.])
+    grads = adnn.autograd.grad(y, x, grad_outputs=grad_outputs)
     
     print(grads)  # (tensor([2., 2., 2.]),)
 
@@ -231,10 +231,10 @@ Riemann 提供了两种计算梯度的方法：``backward()`` 方法和 ``grad()
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
     
     # 创建带梯度跟踪的张量
-    x = rm.tensor(1.0, requires_grad=True)
+    x = adnn.tensor(1.0, requires_grad=True)
     
     # 第一次计算
     y = x * 2.
@@ -254,7 +254,7 @@ Riemann 提供了两种计算梯度的方法：``backward()`` 方法和 ``grad()
 梯度计算上下文控制
 ------------------
 
-Riemann 提供了灵活的梯度计算上下文控制机制，通过上下文管理器和修饰器，可以方便地启用或禁用梯度跟踪。这在模型推理（需要禁用梯度以节省内存）和训练（需要启用梯度）场景中非常有用。
+adnn 提供了灵活的梯度计算上下文控制机制，通过上下文管理器和修饰器，可以方便地启用或禁用梯度跟踪。这在模型推理（需要禁用梯度以节省内存）和训练（需要启用梯度）场景中非常有用。
 
 is_grad_enabled() 函数
 ~~~~~~~~~~~~~~~~~~~~~~
@@ -263,13 +263,13 @@ is_grad_enabled() 函数
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
     
     # 检查当前梯度状态
-    print(rm.is_grad_enabled())  # True（默认启用）
+    print(adnn.is_grad_enabled())  # True（默认启用）
     
-    with rm.no_grad():
-        print(rm.is_grad_enabled())  # False
+    with adnn.no_grad():
+        print(adnn.is_grad_enabled())  # False
 
 no_grad() 上下文管理器/装饰器
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -280,11 +280,11 @@ no_grad() 上下文管理器/装饰器
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
     
-    x = rm.tensor([1., 2., 3.], requires_grad=True)
+    x = adnn.tensor([1., 2., 3.], requires_grad=True)
     
-    with rm.no_grad():
+    with adnn.no_grad():
         y = x * 2.
         print(y.requires_grad)  # False
 
@@ -292,9 +292,9 @@ no_grad() 上下文管理器/装饰器
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
     
-    @rm.no_grad
+    @adnn.no_grad
     def inference(model, x):
         # 函数内的计算不会追踪梯度
         return model(x)
@@ -308,29 +308,29 @@ enable_grad() 上下文管理器/装饰器
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
     
-    x = rm.tensor([1., 2., 3.], requires_grad=True)
+    x = adnn.tensor([1., 2., 3.], requires_grad=True)
     
-    with rm.no_grad():
+    with adnn.no_grad():
         # 这里禁用了梯度
-        print(rm.is_grad_enabled())  # False
+        print(adnn.is_grad_enabled())  # False
         
-        with rm.enable_grad():
+        with adnn.enable_grad():
             # 这里临时启用了梯度
             y = x * 2.
             print(y.requires_grad)  # True
         
         # 回到禁用梯度的状态
-        print(rm.is_grad_enabled())  # False
+        print(adnn.is_grad_enabled())  # False
 
 **作为函数装饰器使用：**
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
     
-    @rm.enable_grad
+    @adnn.enable_grad
     def train_step(model, x, target, loss_fn):
         # 函数内的计算会追踪梯度
         pred = model(x)
@@ -351,17 +351,17 @@ set_grad_enabled() 上下文管理器/装饰器
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
     
-    x = rm.tensor([1., 2., 3.], requires_grad=True)
+    x = adnn.tensor([1., 2., 3.], requires_grad=True)
     
     # 禁用梯度
-    with rm.set_grad_enabled(False):
+    with adnn.set_grad_enabled(False):
         y = x * 2.
         print(y.requires_grad)  # False
     
     # 启用梯度
-    with rm.set_grad_enabled(True):
+    with adnn.set_grad_enabled(True):
         y = x * 2.
         print(y.requires_grad)  # True
 
@@ -369,13 +369,13 @@ set_grad_enabled() 上下文管理器/装饰器
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
     
-    @rm.set_grad_enabled(False)
+    @adnn.set_grad_enabled(False)
     def inference(model, x):
         return model(x)
     
-    @rm.set_grad_enabled(True)
+    @adnn.set_grad_enabled(True)
     def train(model, x, target, loss_fn):
         pred = model(x)
         loss = loss_fn(pred, target)
@@ -389,15 +389,15 @@ set_grad_enabled() 上下文管理器/装饰器
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
     
-    x = rm.tensor([1., 2., 3.], requires_grad=True)
+    x = adnn.tensor([1., 2., 3.], requires_grad=True)
     
-    with rm.no_grad():  # 外层：禁用梯度
+    with adnn.no_grad():  # 外层：禁用梯度
         y1 = x * 2.
         print(f"外层 no_grad: y1.requires_grad = {y1.requires_grad}")  # False
         
-        with rm.enable_grad():  # 内层：启用梯度
+        with adnn.enable_grad():  # 内层：启用梯度
             y2 = x * 3.
             print(f"内层 enable_grad: y2.requires_grad = {y2.requires_grad}")  # True
         
@@ -408,7 +408,7 @@ set_grad_enabled() 上下文管理器/装饰器
 张量计算图分离与数据复制方法
 -------------------------------------------------
 
-Riemann 提供了多种张量方法用于打断计算图依赖和复制张量数据。每个方法在以下方面具有不同的特性：
+adnn 提供了多种张量方法用于打断计算图依赖和复制张量数据。每个方法在以下方面具有不同的特性：
 
 - 是否创建新的张量对象或原地修改
 - 是否与原张量共享数据
@@ -425,9 +425,9 @@ detach() 方法返回一个新的张量对象，它与原张量共享相同的�
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
     
-    x = rm.tensor([1., 2., 3.], requires_grad=True)
+    x = adnn.tensor([1., 2., 3.], requires_grad=True)
     y = x * 2.
     
     # 将 y 从计算图中分离
@@ -445,9 +445,9 @@ detach_() 是 detach() 的原地版本。它不会创建新张量，而是直接
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
     
-    x = rm.tensor([1., 2., 3.], requires_grad=True)
+    x = adnn.tensor([1., 2., 3.], requires_grad=True)
     y = x * 2.
     
     print(f"detach_() 前: y.requires_grad = {y.requires_grad}")
@@ -462,9 +462,9 @@ clone() 方法创建一个完全独立的新张量对象，拥有自己的数据
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
     
-    x = rm.tensor([1., 2., 3.], requires_grad=True)
+    x = adnn.tensor([1., 2., 3.], requires_grad=True)
     y = x * 2.
     
     cloned_y = y.clone()
@@ -486,9 +486,9 @@ copy() 方法创建一个新的张量对象，拥有自己的数据内存，并�
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
     
-    x = rm.tensor([1., 2., 3.], requires_grad=True)
+    x = adnn.tensor([1., 2., 3.], requires_grad=True)
     y = x * 2.
     
     copied_y = y.copy()
@@ -530,16 +530,16 @@ copy() 方法创建一个新的张量对象，拥有自己的数据内存，并�
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
     
-    x = rm.tensor([1., 2., 3.], requires_grad=True)
+    x = adnn.tensor([1., 2., 3.], requires_grad=True)
     
     # 使用 detach() - 创建新张量，共享数据，与图分离
     y1 = x.detach()
     print(f"detach() 结果: y1 = {y1}, requires_grad={y1.requires_grad}")
     
     # 使用 detach_() - 原地操作，修改当前张量
-    x2 = rm.tensor([1., 2., 3.], requires_grad=True)
+    x2 = adnn.tensor([1., 2., 3.], requires_grad=True)
     print(f"detach_() 之前: x2.requires_grad={x2.requires_grad}")
     x2.detach_()
     print(f"detach_() 之后: x2.requires_grad={x2.requires_grad}")
@@ -577,10 +577,10 @@ copy() 方法创建一个新的张量对象，拥有自己的数据内存，并�
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
     
     # 1. 示例：带梯度跟踪的叶子节点张量不允许原地操作
-    x = rm.tensor([1., 2., 3.], requires_grad=True)  # 叶子节点张量
+    x = adnn.tensor([1., 2., 3.], requires_grad=True)  # 叶子节点张量
     
     try:
         x.add_(1.)  # 这将引发错误
@@ -616,8 +616,8 @@ copy() 方法创建一个新的张量对象，拥有自己的数据内存，并�
     x.grad.zero_()
     
     # 4. 示例：原地操作中的梯度跟踪
-    x = rm.tensor(2.0, requires_grad=True)  # 叶子张量
-    y = rm.tensor(3.0, requires_grad=True)  # 叶子张量
+    x = adnn.tensor(2.0, requires_grad=True)  # 叶子张量
+    y = adnn.tensor(3.0, requires_grad=True)  # 叶子张量
     
     a = x * y  # 中间张量
     a.mul_(2.)  # 原地乘法
@@ -631,33 +631,33 @@ copy() 方法创建一个新的张量对象，拥有自己的数据内存，并�
 高阶导数
 --------
 
-Riemann 支持通过设置 ``create_graph=True`` 来计算高阶导数：
+adnn 支持通过设置 ``create_graph=True`` 来计算高阶导数：
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
 
     # 创建支持梯度跟踪的张量
-    x = rm.tensor(2.0, requires_grad=True)
+    x = adnn.tensor(2.0, requires_grad=True)
 
     # 一阶计算
     y = x ** 3.
 
     # 使用图创建计算一阶梯度
-    dy_dx = rm.autograd.grad(y, x, create_graph=True)[0]
+    dy_dx = adnn.autograd.grad(y, x, create_graph=True)[0]
     print(dy_dx)  # 12
 
     # 计算二阶梯度
-    d2y_dx2 = rm.autograd.grad(dy_dx, x)[0]
+    d2y_dx2 = adnn.autograd.grad(dy_dx, x)[0]
     print(d2y_dx2)  # 12
 
-此外，Riemann 还提供了两种更便捷的高阶导数计算方式：``TN.d()`` 方法和 ``func.grad`` 函数链式调用。
+此外，adnn 还提供了两种更便捷的高阶导数计算方式：``TN.d()`` 方法和 ``func.grad`` 函数链式调用。
 
 ``TN.d()`` 方法
 ~~~~~~~~~~~~~~~~
 
-``TN.d()`` 是 **Riemann 特有** 的张量方法，PyTorch 没有对应方法；它等价于
-``riemann.autograd.diff(self, ...)``。该方法将对多个变量的各阶求导自然地串在一起：
+``TN.d()`` 是 **adnn 特有** 的张量方法，PyTorch 没有对应方法；它等价于
+``adnn.autograd.diff(self, ...)``。该方法将对多个变量的各阶求导自然地串在一起：
 
 **功能用途**
 
@@ -683,12 +683,12 @@ Riemann 支持通过设置 ``create_graph=True`` 来计算高阶导数：
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
     import numpy as np
 
     # === 标量变量（兼容旧版） ===
-    x = rm.tensor(2.0, requires_grad=True)
-    y = rm.tensor(3.0, requires_grad=True)
+    x = adnn.tensor(2.0, requires_grad=True)
+    y = adnn.tensor(3.0, requires_grad=True)
     f = x ** 3 * y ** 2
 
     print(f.d(x))                 # 一阶 df/dx = 3x²y² = 108
@@ -698,7 +698,7 @@ Riemann 支持通过设置 ``create_graph=True`` 来计算高阶导数：
     print(f.d((x, 2), y))         # 显式多阶 d³f/∂x²∂y = 12xy = 72
 
     # === 向量变量（核心能力） ===
-    x = rm.tensor([1., 2., 3.], requires_grad=True)
+    x = adnn.tensor([1., 2., 3.], requires_grad=True)
     f = (x ** 3).sum()
 
     print(f.d(x))                 # 梯度向量 [3, 12, 27]
@@ -706,15 +706,15 @@ Riemann 支持通过设置 ``create_graph=True`` 来计算高阶导数：
     print(f.d((x, 3)))            # 三阶张量 shape=(3,3,3)，对角线 [6, 6, 6]
 
     # === 多向量混合偏导 ===
-    x = rm.tensor([1., 2.], requires_grad=True)
-    y = rm.tensor([3., 4.], requires_grad=True)
+    x = adnn.tensor([1., 2.], requires_grad=True)
+    y = adnn.tensor([3., 4.], requires_grad=True)
     f = (x * y).sum() ** 2
 
     print(f.d(x, y))              # (2, 2) 交叉偏导矩阵 [[28, 12], [8, 38]]
 
     # === 标量 + 向量 ===
-    x = rm.tensor(2.0, requires_grad=True)
-    y = rm.tensor([1., 2., 3.], requires_grad=True)
+    x = adnn.tensor(2.0, requires_grad=True)
+    y = adnn.tensor([1., 2., 3.], requires_grad=True)
     f = x * (y ** 2).sum()
 
     print(f.d(x, y))              # d²f/∂x∂y = [2, 4, 6], shape=(3,)
@@ -744,11 +744,11 @@ Riemann 支持通过设置 ``create_graph=True`` 来计算高阶导数：
 
 .. code-block:: python
 
-    import riemann as rm
-    from riemann import func
+    import adnn
+    from adnn import func
 
     # f(x) = [x₀³, x₁³, x₂³]，逐元素三次方，向量输入/向量输出
-    x = rm.tensor([1., 2., 3.], requires_grad=True)
+    x = adnn.tensor([1., 2., 3.], requires_grad=True)
     print(x)
     f = lambda xv: xv ** 3   # shape: (3,) → (3,)
 
@@ -782,13 +782,13 @@ Riemann 支持通过设置 ``create_graph=True`` 来计算高阶导数：
 
 .. code-block:: python
 
-    import riemann as rm
-    from riemann import func
+    import adnn
+    from adnn import func
 
     # 最小二乘 f(x) = ||A·x - b||², x ∈ R², A ∈ R^{3×2}, b ∈ R³
-    A = rm.tensor([[1., 2.], [3., 4.], [5., 6.]], requires_grad=False)
-    b = rm.tensor([1., 2., 3.], requires_grad=False)
-    x = rm.tensor([1., 2.], requires_grad=True)
+    A = adnn.tensor([[1., 2.], [3., 4.], [5., 6.]], requires_grad=False)
+    b = adnn.tensor([1., 2., 3.], requires_grad=False)
+    x = adnn.tensor([1., 2.], requires_grad=True)
 
     def f_least_squares(xv):
         residual = A @ xv - b        # shape (3,)
@@ -806,12 +806,12 @@ Riemann 支持通过设置 ``create_graph=True`` 来计算高阶导数：
 
 .. code-block:: python
 
-    import riemann as rm
-    from riemann import func
+    import adnn
+    from adnn import func
 
-    x = rm.tensor(2.0, requires_grad=True)
+    x = adnn.tensor(2.0, requires_grad=True)
     print(x)
-    y = rm.tensor(3.0, requires_grad=True)
+    y = adnn.tensor(3.0, requires_grad=True)
     print(y)
 
     f = lambda xv, yv: xv ** 3 * yv ** 4
@@ -842,16 +842,16 @@ Riemann 支持通过设置 ``create_graph=True`` 来计算高阶导数：
 
 .. code-block:: python
 
-    import riemann as rm
-    from riemann import func
-    from riemann.autograd import grad
+    import adnn
+    from adnn import func
+    from adnn.autograd import grad
 
-    x = rm.tensor(2.0, requires_grad=True)
+    x = adnn.tensor(2.0, requires_grad=True)
     print(x)
 
     # f(x) = log(x), 辅助值是 1.0
     def f_with_aux(xv):
-        return rm.log(xv), rm.tensor(1.0)   # (value, aux)
+        return adnn.log(xv), adnn.tensor(1.0)   # (value, aux)
 
     # 构建带 has_aux 的高阶梯度函数
     grad_fn = func.grad(f_with_aux, has_aux=True)
@@ -871,11 +871,11 @@ Riemann 支持通过设置 ``create_graph=True`` 来计算高阶导数：
 
 .. code-block:: python
 
-    import riemann as rm
-    from riemann import func
+    import adnn
+    from adnn import func
 
     # f(x) = ||x||⁴ = Σ x_i⁴,  x ∈ R³
-    x = rm.tensor([1., 2., 3.], requires_grad=True)
+    x = adnn.tensor([1., 2., 3.], requires_grad=True)
     f = lambda xv: (xv ** 4).sum()
 
     # 梯度函数 g = ∇f
@@ -892,10 +892,10 @@ Riemann 支持通过设置 ``create_graph=True`` 来计算高阶导数：
 
 .. code-block:: python
 
-    import riemann as rm
-    from riemann import func
+    import adnn
+    from adnn import func
 
-    x = rm.tensor([1., 2., 3.], requires_grad=True)
+    x = adnn.tensor([1., 2., 3.], requires_grad=True)
     f = lambda xv: (xv ** 4).sum()
     H_fwd = func.jacfwd(func.grad(f))(x)
     print(H_fwd)
@@ -907,11 +907,11 @@ Riemann 支持通过设置 ``create_graph=True`` 来计算高阶导数：
 
 .. code-block:: python
 
-    import riemann as rm
-    from riemann import func
-    from riemann.autograd import grad
+    import adnn
+    from adnn import func
+    from adnn.autograd import grad
 
-    xs = rm.tensor([1., 2., 3., 4.], requires_grad=True)
+    xs = adnn.tensor([1., 2., 3., 4.], requires_grad=True)
     print(xs)
 
     # 标量版本的二阶导数函数: x → f''(x) = 12x²
@@ -930,14 +930,14 @@ Riemann 支持通过设置 ``create_graph=True`` 来计算高阶导数：
 
 .. code-block:: python
 
-    import riemann as rm
-    from riemann.autograd import grad
+    import adnn
+    from adnn.autograd import grad
 
-    xs = rm.tensor([1., 2., 3., 4.], requires_grad=True)
+    xs = adnn.tensor([1., 2., 3., 4.], requires_grad=True)
     f_sum = (xs ** 4).sum()
     g1 = grad(f_sum, xs, create_graph=True, allow_unused=True)[0]
     g2 = grad(g1, xs, allow_unused=True,
-              grad_outputs=rm.ones_like(g1))[0]   # 必须传 grad_outputs！
+              grad_outputs=adnn.ones_like(g1))[0]   # 必须传 grad_outputs！
     print(g2)
     # → 同样 [12, 48, 108, 192]
 
@@ -947,11 +947,11 @@ Riemann 支持通过设置 ``create_graph=True`` 来计算高阶导数：
 
 .. code-block:: python
 
-    import riemann as rm
-    from riemann import func
+    import adnn
+    from adnn import func
 
-    x = rm.tensor(2.0, requires_grad=True)
-    y = rm.tensor(3.0, requires_grad=True)
+    x = adnn.tensor(2.0, requires_grad=True)
+    y = adnn.tensor(3.0, requires_grad=True)
     f = x ** 3 * y ** 2
 
     # 方式 A: TN.d() —— 最简洁
@@ -1005,8 +1005,8 @@ Riemann 支持通过设置 ``create_graph=True`` 来计算高阶导数：
 autograd 模块求导函数
 ------------------------------
 
-``riemann.autograd`` 模块既提供底层反向传播与梯度计算函数，也通过
-``riemann.autograd.functional`` 子模块提供更高层的导数结构。本章按功能分组介绍：
+``adnn.autograd`` 模块既提供底层反向传播与梯度计算函数，也通过
+``adnn.autograd.functional`` 子模块提供更高层的导数结构。本章按功能分组介绍：
 
 - 反向传播与梯度：``backward()``、``grad()``、``diff()``
 - 梯度校验：``gradcheck()``
@@ -1037,14 +1037,14 @@ autograd 模块求导函数
 **与 torch.autograd.backward 的差异**
 
 - 接口一致，但移除了已废弃的 ``grad_variables``；
-- ``retain_graph`` 仅为兼容保留，Riemann 不依赖该参数，可重复反向传播；
+- ``retain_graph`` 仅为兼容保留，adnn 不依赖该参数，可重复反向传播；
 - 梯度累积到 ``.grad`` 的语义与 torch 一致。
 
 **函数签名**
 
 .. code-block:: python
 
-    riemann.autograd.backward(tensors, grad_tensors=None, retain_graph=None,
+    adnn.autograd.backward(tensors, grad_tensors=None, retain_graph=None,
                               create_graph=False, inputs=None)
 
 **参数**
@@ -1055,7 +1055,7 @@ autograd 模块求导函数
   （元素可为 TN 或 None）。当整体为 ``None`` 或某元素为 ``None`` 时，该位置隐式使用
   1.0，只有对应根是实标量时才允许这样省略；非标量根必须显式提供余切。
   重复根等价于余切相加。
-- ``retain_graph``：仅为兼容 PyTorch 保留；Riemann 的反向传播不依赖该参数。
+- ``retain_graph``：仅为兼容 PyTorch 保留；adnn 的反向传播不依赖该参数。
 - ``create_graph``：是否对梯度计算建图，用于高阶导数。
 - ``inputs``：单个 TN 或序列。提供时只向这些张量累积 ``.grad``；为 ``None`` 时，
   叶子节点总是累积，中间节点仅在 ``retains_grad=True`` 时累积。
@@ -1068,19 +1068,19 @@ autograd 模块求导函数
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
 
     # 单根
-    x = rm.tensor([1.0, 2.0], requires_grad=True)
+    x = adnn.tensor([1.0, 2.0], requires_grad=True)
     y = (x * x).sum()
-    rm.autograd.backward(y)
+    adnn.autograd.backward(y)
     print(x.grad)              # tensor([2., 4.])
 
     # 多根：各根的梯度传播后累加
-    x2 = rm.tensor([1.0, 2.0], requires_grad=True)
+    x2 = adnn.tensor([1.0, 2.0], requires_grad=True)
     y2 = (x2 * x2).sum()
     z2 = (x2 * 3.0).sum()
-    rm.autograd.backward([y2, z2])
+    adnn.autograd.backward([y2, z2])
     print(x2.grad)             # tensor([5., 7.])
 
 ``grad()`` 函数
@@ -1102,7 +1102,7 @@ autograd 模块求导函数
 
 .. code-block:: python
 
-    riemann.autograd.grad(outputs, inputs, retain_graph=False, grad_outputs=None,
+    adnn.autograd.grad(outputs, inputs, retain_graph=False, grad_outputs=None,
                           create_graph=False, allow_unused=False)
 
 **参数**
@@ -1128,18 +1128,18 @@ autograd 模块求导函数
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
 
-    x = rm.tensor([1.0, 2.0], requires_grad=True)
+    x = adnn.tensor([1.0, 2.0], requires_grad=True)
     y1 = x.sum()
     y2 = (x * x).sum()
 
     # 多根：返回 d(y1)/dx + d(y2)/dx
-    gx, = rm.autograd.grad([y1, y2], x)
+    gx, = adnn.autograd.grad([y1, y2], x)
     print(gx)                  # tensor([3., 5.])：1 + 2x
 
     # 重复输入：返回两个相同的梯度
-    g1, g2 = rm.autograd.grad(y1, [x, x])
+    g1, g2 = adnn.autograd.grad(y1, [x, x])
     print(g1, g2)              # tensor([1., 1.]) tensor([1., 1.])
 
 ``diff()`` 函数（``TN.d`` 的底层实现）
@@ -1148,16 +1148,16 @@ autograd 模块求导函数
 **功能**
 
 计算标量张量对指定变量的高阶偏导数或混合偏导数。``TN.d(...)`` 等价于
-``riemann.autograd.diff(tensor, ...)``。
+``adnn.autograd.diff(tensor, ...)``。
 
-``diff()`` 是 **Riemann 特有** 的接口，PyTorch 中没有同名函数；PyTorch 通常用
+``diff()`` 是 **adnn 特有** 的接口，PyTorch 中没有同名函数；PyTorch 通常用
 ``torch.autograd.grad`` 或 ``torch.func`` 组合实现高阶导数。
 
 **函数签名**
 
 .. code-block:: python
 
-    riemann.autograd.diff(tensor, *args, create_graph=False)
+    adnn.autograd.diff(tensor, *args, create_graph=False)
 
 **参数**
 
@@ -1175,19 +1175,19 @@ TN，形状为各变量形状按顺序重复对应阶数后拼接。例如 ``f.d
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
 
     # 标量高阶导
-    x = rm.tensor(3.0, requires_grad=True)
+    x = adnn.tensor(3.0, requires_grad=True)
     f = x ** 3
-    print(rm.autograd.diff(f, x))          # 27.0  (3x^2)
-    print(rm.autograd.diff(f, (x, 2)))     # 18.0  (6x)
+    print(adnn.autograd.diff(f, x))          # 27.0  (3x^2)
+    print(adnn.autograd.diff(f, (x, 2)))     # 18.0  (6x)
 
     # 多向量混合偏导
-    xv = rm.tensor([1.0, 2.0], requires_grad=True)
-    yv = rm.tensor([3.0, 4.0], requires_grad=True)
+    xv = adnn.tensor([1.0, 2.0], requires_grad=True)
+    yv = adnn.tensor([3.0, 4.0], requires_grad=True)
     fv = (xv * yv).sum() ** 2
-    print(rm.autograd.diff(fv, xv, yv).shape)   # (2, 2)
+    print(adnn.autograd.diff(fv, xv, yv).shape)   # (2, 2)
 
 ``gradcheck()`` 函数
 ~~~~~~~~~~~~~~~~~~~~
@@ -1201,7 +1201,7 @@ TN，形状为各变量形状按顺序重复对应阶数后拼接。例如 ``f.d
 
 .. code-block:: python
 
-    riemann.autograd.gradcheck(func, inputs, *, eps=1e-6, atol=1e-5, rtol=1e-3,
+    adnn.autograd.gradcheck(func, inputs, *, eps=1e-6, atol=1e-5, rtol=1e-3,
                                raise_exception=True, nondet_tol=0.0,
                                check_undefined_grad=True, check_grad_dtypes=False,
                                check_batched_grad=False,
@@ -1233,14 +1233,14 @@ TN，形状为各变量形状按顺序重复对应阶数后拼接。例如 ``f.d
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
 
     def f(x, y):
         return x * y
 
-    x = rm.tensor(2.0, requires_grad=True, dtype=rm.float64)
-    y = rm.tensor(3.0, requires_grad=True, dtype=rm.float64)
-    print(rm.autograd.gradcheck(f, (x, y)))   # True
+    x = adnn.tensor(2.0, requires_grad=True, dtype=adnn.float64)
+    y = adnn.tensor(3.0, requires_grad=True, dtype=adnn.float64)
+    print(adnn.autograd.gradcheck(f, (x, y)))   # True
 
 ``autograd.functional.jacobian()`` 函数
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -1254,7 +1254,7 @@ TN，形状为各变量形状按顺序重复对应阶数后拼接。例如 ``f.d
 
 .. code-block:: python
 
-    riemann.autograd.functional.jacobian(func, inputs, create_graph=False, strict=True)
+    adnn.autograd.functional.jacobian(func, inputs, create_graph=False, strict=True)
 
 **参数**
 
@@ -1277,17 +1277,17 @@ TN，形状为各变量形状按顺序重复对应阶数后拼接。例如 ``f.d
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
     
     # 定义函数 f = x^2
     def f(x):
         return x ** 2
     
     # 创建输入张量
-    x = rm.tensor([1.0, 2.0, 3.0], requires_grad=True)
+    x = adnn.tensor([1.0, 2.0, 3.0], requires_grad=True)
     
     # 计算雅可比矩阵
-    jac = rm.autograd.functional.jacobian(f, x)
+    jac = adnn.autograd.functional.jacobian(f, x)
     print(jac)
     print(jac.shape)  # (3, 3)  # 对于向量输入/向量输出，结果形状为 (n_outputs, n_inputs)
 
@@ -1303,7 +1303,7 @@ TN，形状为各变量形状按顺序重复对应阶数后拼接。例如 ``f.d
 
 .. code-block:: python
 
-    riemann.autograd.functional.hessian(func, inputs, create_graph=False, strict=True)
+    adnn.autograd.functional.hessian(func, inputs, create_graph=False, strict=True)
 
 **参数**
 
@@ -1322,17 +1322,17 @@ TN，形状为各变量形状按顺序重复对应阶数后拼接。例如 ``f.d
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
     
     # 定义函数 f = x^3
     def f(x):
         return x ** 3
     
     # 创建输入张量
-    x = rm.tensor(2.0, requires_grad=True)
+    x = adnn.tensor(2.0, requires_grad=True)
     
     # 计算 Hessian 矩阵
-    hess = rm.autograd.functional.hessian(f, x)
+    hess = adnn.autograd.functional.hessian(f, x)
     print(hess)
     print(hess.shape)  # ()  # 标量输入返回标量二阶导
 
@@ -1348,7 +1348,7 @@ TN，形状为各变量形状按顺序重复对应阶数后拼接。例如 ``f.d
 
 .. code-block:: python
 
-    riemann.autograd.functional.derivative(func, create_graph=False)
+    adnn.autograd.functional.derivative(func, create_graph=False)
 
 **参数**
 
@@ -1365,30 +1365,30 @@ TN，形状为各变量形状按顺序重复对应阶数后拼接。例如 ``f.d
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
     
     # 定义函数 f = x^2
     def f(x):
         return x ** 2
     
     # 创建导函数
-    df = rm.autograd.functional.derivative(f)
+    df = adnn.autograd.functional.derivative(f)
     
     # 测试导函数
-    x = rm.tensor(2.0, requires_grad=True)
+    x = adnn.tensor(2.0, requires_grad=True)
     print(df(x))  # (tensor(4.),) — 始终返回 tuple，标量输入的导数为 0 维张量
     
     # 多输入示例
     def g(x, y):
         return x * y + x ** 2
     
-    x = rm.tensor(2.0, requires_grad=True)
-    y = rm.tensor(3.0, requires_grad=True)
-    dg = rm.autograd.functional.derivative(g)
+    x = adnn.tensor(2.0, requires_grad=True)
+    y = adnn.tensor(3.0, requires_grad=True)
+    dg = adnn.autograd.functional.derivative(g)
     print(dg(x, y))  # (tensor(7.), tensor(2.)) — 依次为 ∂g/∂x = y + 2x、∂g/∂y = x
     
     # create_graph=True 可在此基础上继续求高阶导数
-    d2f = rm.autograd.functional.derivative(lambda t: t ** 3, create_graph=True)
+    d2f = adnn.autograd.functional.derivative(lambda t: t ** 3, create_graph=True)
     print(d2f(x))  # (tensor(12.),) — 3x^2，结果 requires_grad=True，可再次求导
 
 ``autograd.functional.jvp()`` 函数（雅可比向量积）
@@ -1402,7 +1402,7 @@ TN，形状为各变量形状按顺序重复对应阶数后拼接。例如 ``f.d
 
 .. code-block:: python
 
-    riemann.autograd.functional.jvp(func, inputs, v=None, create_graph=False, strict=False)
+    adnn.autograd.functional.jvp(func, inputs, v=None, create_graph=False, strict=False)
 
 **参数**
 
@@ -1422,20 +1422,20 @@ TN，形状为各变量形状按顺序重复对应阶数后拼接。例如 ``f.d
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
     
     # 定义函数 f = x^2
     def f(x):
         return x ** 2
     
     # 创建输入张量
-    x = rm.tensor([1.0, 2.0, 3.0], requires_grad=True)
+    x = adnn.tensor([1.0, 2.0, 3.0], requires_grad=True)
     
     # 定义 v 向量
-    v = rm.tensor([1.0, 1.0, 1.0])
+    v = adnn.tensor([1.0, 1.0, 1.0])
     
     # 计算 jvp
-    f_x, jvp_val = rm.autograd.functional.jvp(f, x, v)
+    f_x, jvp_val = adnn.autograd.functional.jvp(f, x, v)
     print(jvp_val)
 
 ``autograd.functional.vjp()`` 函数（向量雅可比积）
@@ -1449,7 +1449,7 @@ TN，形状为各变量形状按顺序重复对应阶数后拼接。例如 ``f.d
 
 .. code-block:: python
 
-    riemann.autograd.functional.vjp(func, inputs, v=None, create_graph=False, strict=False)
+    adnn.autograd.functional.vjp(func, inputs, v=None, create_graph=False, strict=False)
 
 **参数**
 
@@ -1469,20 +1469,20 @@ TN，形状为各变量形状按顺序重复对应阶数后拼接。例如 ``f.d
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
     
     # 定义函数 f = x^2
     def f(x):
         return x ** 2
     
     # 创建输入张量
-    x = rm.tensor([1.0, 2.0, 3.0], requires_grad=True)
+    x = adnn.tensor([1.0, 2.0, 3.0], requires_grad=True)
     
     # 定义 v 向量
-    v = rm.tensor([1.0, 1.0, 1.0])
+    v = adnn.tensor([1.0, 1.0, 1.0])
     
     # 计算 vjp
-    f_x, vjp_val = rm.autograd.functional.vjp(f, x, v)
+    f_x, vjp_val = adnn.autograd.functional.vjp(f, x, v)
     print(vjp_val)
 
 ``autograd.functional.hvp()`` 函数（Hessian-向量积）
@@ -1496,7 +1496,7 @@ TN，形状为各变量形状按顺序重复对应阶数后拼接。例如 ``f.d
 
 .. code-block:: python
 
-    riemann.autograd.functional.hvp(func, inputs, v, create_graph=False, strict=False)
+    adnn.autograd.functional.hvp(func, inputs, v, create_graph=False, strict=False)
 
 **参数**
 
@@ -1516,24 +1516,24 @@ TN，形状为各变量形状按顺序重复对应阶数后拼接。例如 ``f.d
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
     
     # 定义标量值函数
     def f(x):
         return (x ** 3).sum()
     
     # 创建输入张量
-    x = rm.tensor([1.0, 2.0, 3.0], requires_grad=True)
+    x = adnn.tensor([1.0, 2.0, 3.0], requires_grad=True)
     
     # 定义 v 向量
-    v = rm.tensor([1.0, 1.0, 1.0])
+    v = adnn.tensor([1.0, 1.0, 1.0])
     
     # 计算 hvp
-    f_x, hvp_val = rm.autograd.functional.hvp(f, x, v)
+    f_x, hvp_val = adnn.autograd.functional.hvp(f, x, v)
     print(hvp_val)
 
     # vhp 的计算方式与 hvp 相同
-    f_x, vhp_val = rm.autograd.functional.vhp(f, x, v)
+    f_x, vhp_val = adnn.autograd.functional.vhp(f, x, v)
     print(vhp_val)
 
 ``autograd.functional.vhp()`` 函数（向量-Hessian-积）
@@ -1548,7 +1548,7 @@ TN，形状为各变量形状按顺序重复对应阶数后拼接。例如 ``f.d
 
 .. code-block:: python
 
-    riemann.autograd.functional.vhp(func, inputs, v, create_graph=False, strict=False)
+    adnn.autograd.functional.vhp(func, inputs, v, create_graph=False, strict=False)
 
 **参数**
 
@@ -1568,15 +1568,15 @@ TN，形状为各变量形状按顺序重复对应阶数后拼接。例如 ``f.d
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
 
     def f(x):
         return (x ** 3).sum()
 
-    x = rm.tensor([1.0, 2.0, 3.0], requires_grad=True)
-    v = rm.tensor([1.0, 1.0, 1.0])
+    x = adnn.tensor([1.0, 2.0, 3.0], requires_grad=True)
+    v = adnn.tensor([1.0, 1.0, 1.0])
 
-    f_x, vhp_val = rm.autograd.functional.vhp(f, x, v)
+    f_x, vhp_val = adnn.autograd.functional.vhp(f, x, v)
     print(vhp_val)             # tensor([6., 12., 18.])：H = diag(6x)
 
 端到端示例：从定义函数到高阶导数
@@ -1588,37 +1588,37 @@ Hessian/高阶导数 → 数值校验 → 反向累积到 ``.grad``。函数取
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
 
     # 1. 定义前向函数
     def loss_fn(w, x):
         return (w * x).sum() ** 2
 
     # 2. 创建叶子张量；使用 float64 便于后续 gradcheck
-    w = rm.tensor([1.0, 2.0], requires_grad=True, dtype=rm.float64)
-    x = rm.tensor([3.0, 4.0], requires_grad=True, dtype=rm.float64)
+    w = adnn.tensor([1.0, 2.0], requires_grad=True, dtype=adnn.float64)
+    x = adnn.tensor([3.0, 4.0], requires_grad=True, dtype=adnn.float64)
 
     # 3. 前向计算：w·x = 11，loss = 121
     loss = loss_fn(w, x)
     print(loss)                    # tensor(121., dtype=float64, ...)
 
     # 4. 一阶梯度（返回元组，不修改 .grad）
-    gw, gx = rm.autograd.grad(loss, [w, x])
+    gw, gx = adnn.autograd.grad(loss, [w, x])
     print(gw)                      # tensor([66., 88.], dtype=float64)
     print(gx)                      # tensor([22., 44.], dtype=float64)
 
     # 5. 高阶导数：对 w 的 Hessian
-    hess_w = rm.autograd.functional.hessian(lambda wv: loss_fn(wv, x), w)
+    hess_w = adnn.autograd.functional.hessian(lambda wv: loss_fn(wv, x), w)
     print(hess_w)
     # tensor([[18., 24.],
     #         [24., 32.]], dtype=float64)
 
     # 6. 用 diff 一步得到同样的二阶导数
-    d2 = rm.autograd.diff(loss, (w, 2))
+    d2 = adnn.autograd.diff(loss, (w, 2))
     print(d2)                      # 与上面的 Hessian 相同
 
     # 7. 数值校验解析梯度
-    print(rm.autograd.gradcheck(lambda wv: loss_fn(wv, x), w))   # True
+    print(adnn.autograd.gradcheck(lambda wv: loss_fn(wv, x), w))   # True
 
     # 8. 训练式用法：反向传播把梯度累积到 .grad
     loss = loss_fn(w, x)
@@ -1635,7 +1635,7 @@ Hessian/高阶导数 → 数值校验 → 反向累积到 ``.grad``。函数取
 func 模块求导函数
 ------------------
 
-``riemann.func`` 模块提供了一套**函数式自动求导原语**，接口设计参考了 PyTorch 的 ``torch.func``。
+``adnn.func`` 模块提供了一套**函数式自动求导原语**，接口设计参考了 PyTorch 的 ``torch.func``。
 与底层的 ``autograd.functional`` 相比，``func`` 模块采用更现代的 **柯里化（curry）风格**: 
 先传入函数和参数配置，返回一个**包裹函数**；调用包裹函数时才真正执行前向和反向计算。
 
@@ -1675,10 +1675,10 @@ func 模块求导函数
 
 .. code-block:: python
 
-    import riemann as rm
-    from riemann import func
+    import adnn
+    from adnn import func
     # 或简写
-    from riemann.func import grad, jvp, vjp, jacrev, jacfwd, vmap, functional_call
+    from adnn.func import grad, jvp, vjp, jacrev, jacfwd, vmap, functional_call
 
 ``grad()`` — 标量值函数的梯度
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -1689,7 +1689,7 @@ func 模块求导函数
 
 .. code-block:: python
 
-    riemann.func.grad(func, argnums=0, has_aux=False) -> Callable
+    adnn.func.grad(func, argnums=0, has_aux=False) -> Callable
 
 **参数**: 
 
@@ -1717,15 +1717,15 @@ func 模块求导函数
 
 .. code-block:: python
 
-    import riemann as rm
-    from riemann import func
+    import adnn
+    from adnn import func
 
     # 基本用法
     def f(x, y):
         return (x ** 2).sum() + x @ y  # 标量输出
 
-    x = rm.tensor([1., 2.], requires_grad=True)
-    y = rm.tensor([3., 4.], requires_grad=True)
+    x = adnn.tensor([1., 2.], requires_grad=True)
+    y = adnn.tensor([3., 4.], requires_grad=True)
 
     g = func.grad(f, argnums=0)      # 只对 x 求导
     grad_x = g(x, y)
@@ -1742,7 +1742,7 @@ func 模块求导函数
         return (x ** 3).sum(), float((x ** 2).sum() ** 0.5)
 
     g_aux = func.grad(f_with_aux, has_aux=True)
-    grad, aux = g_aux(rm.tensor([1., 2., 3.], requires_grad=True))
+    grad, aux = g_aux(adnn.tensor([1., 2., 3.], requires_grad=True))
     print(grad)  # [3., 12., 27.]
     print(aux)   # sqrt(1+4+9) ≈ 3.7417
 
@@ -1750,7 +1750,7 @@ func 模块求导函数
     # 外层 grad 需要标量输出，因此对梯度做 .sum() 标量化
     grad_fn = func.grad(lambda x: (x ** 4).sum())
     g_higher = func.grad(lambda x: grad_fn(x).sum())
-    h = g_higher(rm.tensor([1., 2., 3.], requires_grad=True))
+    h = g_higher(adnn.tensor([1., 2., 3.], requires_grad=True))
     print(h)  # 二阶导 12*x² = [12., 48., 108.]
 
 **注意事项**: 
@@ -1767,7 +1767,7 @@ func 模块求导函数
 
 .. code-block:: python
 
-    riemann.func.grad_and_value(func, argnums=0, has_aux=False) -> Callable
+    adnn.func.grad_and_value(func, argnums=0, has_aux=False) -> Callable
 
 **参数**: 与 ``func.grad`` 相同，逐项说明如下：
 
@@ -1788,14 +1788,14 @@ func 模块求导函数
 
 .. code-block:: python
 
-    import riemann as rm
-    from riemann import func
+    import adnn
+    from adnn import func
 
     def loss(params):
         return (params ** 2).sum()
 
     gav = func.grad_and_value(loss)
-    grad, val = gav(rm.tensor([1., 2., 3.], requires_grad=True))
+    grad, val = gav(adnn.tensor([1., 2., 3.], requires_grad=True))
     # grad = [2., 4., 6.], val = 14.0
 
 ``jvp()`` — Jacobian-vector 积
@@ -1815,7 +1815,7 @@ func 模块求导函数
 
 .. code-block:: python
 
-    riemann.func.jvp(func, primals, tangents, *, strict=False, has_aux=False) -> (output, jvp_result[, aux])
+    adnn.func.jvp(func, primals, tangents, *, strict=False, has_aux=False) -> (output, jvp_result[, aux])
 
 **参数**: 
 
@@ -1838,14 +1838,14 @@ func 模块求导函数
 
 .. code-block:: python
 
-    import riemann as rm
-    from riemann import func
+    import adnn
+    from adnn import func
 
     def f(x):
         return x ** 3  # f: R^n -> R^n, 向量输出
 
-    x = rm.tensor([1., 2., 3.], requires_grad=True)
-    v = rm.tensor([0.5, 1., 0.5], requires_grad=False)
+    x = adnn.tensor([1., 2., 3.], requires_grad=True)
+    v = adnn.tensor([0.5, 1., 0.5], requires_grad=False)
 
     out, jvp_val = func.jvp(f, (x,), (v,))
     print(out)      # [1., 8., 27.] —— 前向输出 f(x)
@@ -1856,10 +1856,10 @@ func 模块求导函数
         return (x * y).sum()
 
     out2, jvp_result = func.jvp(g,
-                          (rm.tensor([1., 2.], requires_grad=True),
-                           rm.tensor([3., 4.], requires_grad=True)),
-                          (rm.tensor([1., 0.], requires_grad=False),
-                           rm.tensor([0., 1.], requires_grad=False)))
+                          (adnn.tensor([1., 2.], requires_grad=True),
+                           adnn.tensor([3., 4.], requires_grad=True)),
+                          (adnn.tensor([1., 0.], requires_grad=False),
+                           adnn.tensor([0., 1.], requires_grad=False)))
     print(jvp_result)  # 1*3 + 2*1 = 5.0  (∂g/∂x·vx + ∂g/∂y·vy)
 
 ``vjp()`` — vector-Jacobian 积
@@ -1872,7 +1872,7 @@ func 模块求导函数
 
 .. code-block:: python
 
-    riemann.func.vjp(func, *primals, has_aux=False) -> (output, vjp_fn[, aux])
+    adnn.func.vjp(func, *primals, has_aux=False) -> (output, vjp_fn[, aux])
 
 **参数**: 
 
@@ -1896,28 +1896,28 @@ func 模块求导函数
 
 .. code-block:: python
 
-    import riemann as rm
-    from riemann import func
+    import adnn
+    from adnn import func
 
     def f(x):
         return (x ** 2).sum() + x.sum()   # 标量输出
 
-    x = rm.tensor([1., 2., 3.], requires_grad=True)
+    x = adnn.tensor([1., 2., 3.], requires_grad=True)
 
     # 前向只执行一次，vjp_fn 可反复用不同 cotangent 调用
     out, vjp_fn = func.vjp(f, x)
     print(out)                         # 20.0 —— 前向输出 f(x)
-    print(vjp_fn(rm.tensor(1.0))[0])   # 2x + 1 = [3., 5., 7.]
+    print(vjp_fn(adnn.tensor(1.0))[0])   # 2x + 1 = [3., 5., 7.]
 
     # 自定义 cotangent（相当于把函数输出加权求和）
-    print(vjp_fn(rm.tensor(2.0))[0])   # 2 * (2x + 1) = [6., 10., 14.]
+    print(vjp_fn(adnn.tensor(2.0))[0])   # 2 * (2x + 1) = [6., 10., 14.]
 
     # 向量输出
     def g(x):
         return x ** 2   # R^3 -> R^3, 向量输出
 
     out3, vjp_fn_g = func.vjp(g, x)
-    print(vjp_fn_g(rm.ones_like(x, requires_grad=False))[0])  # J^T @ ones = [2., 4., 6.]
+    print(vjp_fn_g(adnn.ones_like(x, requires_grad=False))[0])  # J^T @ ones = [2., 4., 6.]
 
 ``linearize()`` — 一次前向的线性化
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -1931,12 +1931,12 @@ func 模块求导函数
 
 .. code-block:: python
 
-    riemann.func.linearize(func, *primals) -> tuple[output, Callable]
+    adnn.func.linearize(func, *primals) -> tuple[output, Callable]
 
 **参数**: 
 
 - func：待线性化的纯函数（无随机性或副作用），输入为张量，输出为单个张量或张量元组。前向只执行一次，副作用/随机数不会被后续 ``linear_fn`` 调用重复触发
-- primals：求值点输入，按 ``func`` 的位置参数顺序给出，必须都是张量；至少需要一个（``torch.func.linearize`` 允许零输入，Riemann 不支持）
+- primals：求值点输入，按 ``func`` 的位置参数顺序给出，必须都是张量；至少需要一个（``torch.func.linearize`` 允许零输入，adnn 不支持）
 
 **返回**: ``(primal_out, linear_fn)``。``primal_out`` 与 ``func`` 的返回结构一致；
 ``linear_fn(*tangents)`` 返回 ``J(x)·v``，tangent 的个数与形状必须和 ``primals`` 一一对应；
@@ -1944,21 +1944,21 @@ func 模块求导函数
 
 ``linear_fn`` 对 tangent 是线性映射：tangent 或 primals 本身可微时结果可继续求导，而对 tangents 再求二阶导恒为**零张量**（与 ``torch.func`` 一致）。注意：
 
-- 当 ``primals`` 本身 ``requires_grad=True`` 时，Riemann 的 ``linear_fn`` 输出仍与 primals 相连，可继续对 primals 求导得到 ``H(x)·v``；``torch.func.linearize`` 会切断这一依赖（对 primals 求导时报 unused）——这是与 torch 的行为差异
+- 当 ``primals`` 本身 ``requires_grad=True`` 时，adnn 的 ``linear_fn`` 输出仍与 primals 相连，可继续对 primals 求导得到 ``H(x)·v``；``torch.func.linearize`` 会切断这一依赖（对 primals 求导时报 unused）——这是与 torch 的行为差异
 - 需要真实的高阶导数（尤其是对 primals 的二阶及以上）请对原始 ``func`` 使用 ``grad`` / ``jvp``，不要把 ``linearize`` 当作通用高阶入口
 
 **示例**: 
 
 .. code-block:: python
 
-    import riemann as rm
-    from riemann import func
+    import adnn
+    from adnn import func
 
-    x = rm.tensor([1., 2., 3.], requires_grad=True)
+    x = adnn.tensor([1., 2., 3.], requires_grad=True)
     out, lin = func.linearize(lambda t: t * t, x)
     print(out)                  # [1., 4., 9.]
-    print(lin(rm.tensor([1., 0., 1.])))   # [2., 0., 6.] —— J(x)·v = 2x⊙v
-    print(lin(rm.tensor([1., 1., 1.])))   # [2., 4., 6.] —— 可复用同一张图
+    print(lin(adnn.tensor([1., 0., 1.])))   # [2., 0., 6.] —— J(x)·v = 2x⊙v
+    print(lin(adnn.tensor([1., 1., 1.])))   # [2., 4., 6.] —— 可复用同一张图
 
 ``jacrev()`` / ``jacfwd()`` — Jacobian 矩阵
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -1974,8 +1974,8 @@ func 模块求导函数
 
 .. code-block:: python
 
-    riemann.func.jacrev(func, argnums=0, *, has_aux=False, chunk_size=None) -> Callable
-    riemann.func.jacfwd(func, argnums=0, has_aux=False, *, randomness='error') -> Callable
+    adnn.func.jacrev(func, argnums=0, *, has_aux=False, chunk_size=None) -> Callable
+    adnn.func.jacfwd(func, argnums=0, has_aux=False, *, randomness='error') -> Callable
 
 **参数**: 
 
@@ -1995,23 +1995,23 @@ Jacobian 形状为 ``(y1, y2, ..., x1, x2, ...)``。
 
 .. code-block:: python
 
-    import riemann as rm
-    from riemann import func
+    import adnn
+    from adnn import func
 
     # 标量输出 f: R^3 -> R，Jacobian 形状为 (1, 3) — 等价于梯度
     f = lambda x: (x ** 3).sum()
-    jac = func.jacrev(f)(rm.tensor([1., 2., 3.], requires_grad=True))
+    jac = func.jacrev(f)(adnn.tensor([1., 2., 3.], requires_grad=True))
     print(jac.shape)  # (3,) —— 标量输出被 unwrap（去掉输出维度）
     print(jac)        # [3., 12., 27.]
 
     # 向量输出 f: R^3 -> R^2，Jacobian 形状为 (2, 3)
-    g = lambda x: rm.stack([x.sum(), (x ** 2).sum()])
-    jac_g = func.jacrev(g)(rm.tensor([1., 2., 3.], requires_grad=True))
+    g = lambda x: adnn.stack([x.sum(), (x ** 2).sum()])
+    jac_g = func.jacrev(g)(adnn.tensor([1., 2., 3.], requires_grad=True))
     print(jac_g.shape)  # (2, 3)
 
 **注意事项**: 
 
-- jacfwd 在 Riemann 中先记录一次 primal 图，再让每个基向量复用该图传播 tangent（linearize + ``vmap(jvp)`` 语义，不重复前向），时间复杂度正比于输入维度；若输出维度远大于输入维度，建议使用 ``jacrev``
+- jacfwd 在 adnn 中先记录一次 primal 图，再让每个基向量复用该图传播 tangent（linearize + ``vmap(jvp)`` 语义，不重复前向），时间复杂度正比于输入维度；若输出维度远大于输入维度，建议使用 ``jacrev``
 - 多输入场景（``argnums=(0, 1)``）下，返回值为元组，每个元素对应一个输入的 Jacobian
 
 ``hessian()`` — Hessian 矩阵
@@ -2026,7 +2026,7 @@ Jacobian 形状为 ``(y1, y2, ..., x1, x2, ...)``。
 
 .. code-block:: python
 
-    riemann.func.hessian(func, argnums=0) -> Callable
+    adnn.func.hessian(func, argnums=0) -> Callable
 
 **参数**: 
 
@@ -2042,11 +2042,11 @@ Jacobian 形状为 ``(y1, y2, ..., x1, x2, ...)``。
 
 .. code-block:: python
 
-    import riemann as rm
-    from riemann import func
+    import adnn
+    from adnn import func
 
     f = lambda x: (x ** 4).sum()
-    h = func.hessian(f)(rm.tensor([1., 2., 3.], requires_grad=True))
+    h = func.hessian(f)(adnn.tensor([1., 2., 3.], requires_grad=True))
     print(h.shape)  # (3, 3)
     # f''(x) = diag(12 * x^2) = diag([12, 48, 108])
 
@@ -2065,7 +2065,7 @@ Jacobian 形状为 ``(y1, y2, ..., x1, x2, ...)``。
 
 .. code-block:: python
 
-    riemann.func.vmap(func, in_dims=0, out_dims=0, randomness='error', *, chunk_size=None) -> Callable
+    adnn.func.vmap(func, in_dims=0, out_dims=0, randomness='error', *, chunk_size=None) -> Callable
 
 **参数**: 
 
@@ -2083,12 +2083,12 @@ Jacobian 形状为 ``(y1, y2, ..., x1, x2, ...)``。
 
 .. code-block:: python
 
-    import riemann as rm
-    from riemann import func
+    import adnn
+    from adnn import func
 
     # 基本用法：标量输出的批处理
     f = lambda x: (x ** 2).sum()
-    x_batch = rm.tensor([[1., 2., 3.], [4., 5., 6.]], requires_grad=True)
+    x_batch = adnn.tensor([[1., 2., 3.], [4., 5., 6.]], requires_grad=True)
     batched_f = func.vmap(f)
     result = batched_f(x_batch)
     print(result)  # [14., 77.]
@@ -2097,13 +2097,13 @@ Jacobian 形状为 ``(y1, y2, ..., x1, x2, ...)``。
     def g(x, y):
         return (x * y).sum()
 
-    x_batch = rm.tensor([[1., 2.], [3., 4.]], requires_grad=True)
-    y_batch = rm.tensor([[10., 20.], [30., 40.]], requires_grad=True)
+    x_batch = adnn.tensor([[1., 2.], [3., 4.]], requires_grad=True)
+    y_batch = adnn.tensor([[10., 20.], [30., 40.]], requires_grad=True)
     batched_g = func.vmap(g, in_dims=(0, 0))
     print(batched_g(x_batch, y_batch))  # [50., 250.]
 
     # 多输入 + in_dims=None 某输入不批处理（广播语义）
-    y_single = rm.tensor([10., 20.], requires_grad=True)
+    y_single = adnn.tensor([10., 20.], requires_grad=True)
     batched_g2 = func.vmap(g, in_dims=(0, None))
     print(batched_g2(x_batch, y_single))  # [50., 110.] —— y_single 被每个样本共享
 
@@ -2137,13 +2137,13 @@ Jacobian 形状为 ``(y1, y2, ..., x1, x2, ...)``。
 
 .. code-block:: python
 
-    riemann.func.functional_call(module, parameter_and_buffer_dicts,
+    adnn.func.functional_call(module, parameter_and_buffer_dicts,
                                  args=None, kwargs=None,
                                  *, tie_weights=True, strict=False) -> Any
 
 **参数**: 
 
-- module：带有 ``forward`` 和 ``named_parameters`` 方法的对象（通常是 ``riemann.nn.Module``）
+- module：带有 ``forward`` 和 ``named_parameters`` 方法的对象（通常是 ``adnn.nn.Module``）
 - parameter_and_buffer_dicts：``{名称: 张量}``，名称遵循 state_dict 约定（如 ``"weight"``、``"l1.bias"``），参数与缓冲区可放在同一个字典里，也可传入多个互不重叠的字典。为 ``None`` 时直接使用 Module 自身状态（退化为普通 ``forward`` 调用；``torch.func`` 不接受 ``None``）。为兼容旧用法，也接受按 ``named_parameters()`` 顺序排列的张量序列
 - args：传给 ``forward`` 的位置参数；``None`` 表示无参数。与 ``torch.func`` 一致，非 tuple 入参（单个张量、list 等）会整体作为**单个位置参数**传入，不会被展开
 - kwargs（dict，可选，默认 ``None``）：传给 ``forward`` 的关键字参数字典
@@ -2156,16 +2156,16 @@ Jacobian 形状为 ``(y1, y2, ..., x1, x2, ...)``。
 
 .. code-block:: python
 
-    import riemann as rm
-    from riemann import func
+    import adnn
+    from adnn import func
 
     # 使用框架内置的 Linear 层，weight / bias 自动注册到 _parameters
-    layer = rm.nn.Linear(3, 2)
-    x = rm.tensor([[1., 2., 3.], [4., 5., 6.]], requires_grad=False)
+    layer = adnn.nn.Linear(3, 2)
+    x = adnn.tensor([[1., 2., 3.], [4., 5., 6.]], requires_grad=False)
 
     # 用自定义参数调用（不修改 layer.weight 和 layer.bias）
-    alt_weight = rm.tensor([[1., 0., 0.], [0., 0., 1.]], requires_grad=True)
-    alt_bias = rm.tensor([0.5, -0.5], requires_grad=True)
+    alt_weight = adnn.tensor([[1., 0., 0.], [0., 0., 1.]], requires_grad=True)
+    alt_bias = adnn.tensor([0.5, -0.5], requires_grad=True)
 
     out = func.functional_call(layer, [alt_weight, alt_bias], x)
     print("out:", out)
@@ -2198,7 +2198,7 @@ Jacobian 形状为 ``(y1, y2, ..., x1, x2, ...)``。
 
 .. code-block:: python
 
-    riemann.func.stack_module_state(models) -> tuple[dict, dict]
+    adnn.func.stack_module_state(models) -> tuple[dict, dict]
 
 **参数**: 
 
@@ -2210,18 +2210,18 @@ Jacobian 形状为 ``(y1, y2, ..., x1, x2, ...)``。
 
 .. code-block:: python
 
-    import riemann as rm
-    from riemann import func
+    import adnn
+    from adnn import func
 
     # 以字典形式按名称替换参数与缓冲区
-    layer = rm.nn.Linear(3, 2)
-    x = rm.tensor([[1., 2., 3.]])
+    layer = adnn.nn.Linear(3, 2)
+    x = adnn.tensor([[1., 2., 3.]])
     y = func.functional_call(
-        layer, {"weight": rm.zeros(2, 3), "bias": rm.zeros(2)}, (x,))
+        layer, {"weight": adnn.zeros(2, 3), "bias": adnn.zeros(2)}, (x,))
     print(y)  # 全 0
 
     # 模型集成：堆叠参数后 vmap 批量前向
-    models = [rm.nn.Linear(3, 2) for _ in range(4)]
+    models = [adnn.nn.Linear(3, 2) for _ in range(4)]
     params, buffers = func.stack_module_state(models)
     print(params["weight"].shape)  # (4, 2, 3)
 
@@ -2241,13 +2241,13 @@ Jacobian 形状为 ``(y1, y2, ..., x1, x2, ...)``。
 
 .. code-block:: python
 
-    import riemann as rm
-    from riemann import func
+    import adnn
+    from adnn import func
 
     def loss(x):
         return (x ** 2).sum()
 
-    x_batch = rm.tensor([[1., 2.], [3., 4.], [5., 6.]], requires_grad=True)
+    x_batch = adnn.tensor([[1., 2.], [3., 4.], [5., 6.]], requires_grad=True)
     grads = func.vmap(func.jacrev(loss))(x_batch)
     print(grads.shape)  # (3, 2)
 
@@ -2255,13 +2255,13 @@ Jacobian 形状为 ``(y1, y2, ..., x1, x2, ...)``。
 
 .. code-block:: python
 
-    import riemann as rm
-    from riemann import func
+    import adnn
+    from adnn import func
 
     def f(x):
         return (x ** 4).sum()
 
-    x = rm.tensor([1., 2., 3.], requires_grad=True)
+    x = adnn.tensor([1., 2., 3.], requires_grad=True)
     h_via_jac = func.jacrev(func.jacrev(f))(x)
     print(h_via_jac)
     # 对角矩阵，对角元 [12·1², 12·2², 12·3²] = [12, 48, 108]
@@ -2270,13 +2270,13 @@ Jacobian 形状为 ``(y1, y2, ..., x1, x2, ...)``。
 
 .. code-block:: python
 
-    import riemann as rm
-    from riemann import func
+    import adnn
+    from adnn import func
 
-    layer = rm.nn.Linear(3, 2)
-    x = rm.tensor([1., 2., 3.])
-    alt_weight = rm.tensor([[0.1, 0.2, 0.3], [0.4, 0.5, 0.6]], requires_grad=True)
-    alt_bias = rm.tensor([0.01, 0.02], requires_grad=True)
+    layer = adnn.nn.Linear(3, 2)
+    x = adnn.tensor([1., 2., 3.])
+    alt_weight = adnn.tensor([[0.1, 0.2, 0.3], [0.4, 0.5, 0.6]], requires_grad=True)
+    alt_bias = adnn.tensor([0.01, 0.02], requires_grad=True)
 
     def param_loss(weight, bias):
         y = func.functional_call(layer, [weight, bias], x)
@@ -2289,11 +2289,11 @@ Jacobian 形状为 ``(y1, y2, ..., x1, x2, ...)``。
 
 .. code-block:: python
 
-    import riemann as rm
-    from riemann import func
+    import adnn
+    from adnn import func
 
     f = lambda x: (x ** 4).sum()
-    x = rm.tensor([1., 2., 3.], requires_grad=True)
+    x = adnn.tensor([1., 2., 3.], requires_grad=True)
 
     # 一阶
     g = func.grad(f)
@@ -2334,27 +2334,27 @@ Jacobian 形状为 ``(y1, y2, ..., x1, x2, ...)``。
 自定义梯度函数
 -------------------------
 
-Riemann 提供三种方式来实现带梯度跟踪的自定义函数：
+adnn 提供三种方式来实现带梯度跟踪的自定义函数：
 
-1. **使用 Riemann 张量函数（自动梯度）**
-   如果你的自定义函数使用现有的 Riemann 张量函数实现，你无需编写任何梯度代码即可自动获得梯度跟踪能力。
+1. **使用 adnn 张量函数（自动梯度）**
+   如果你的自定义函数使用现有的 adnn 张量函数实现，你无需编写任何梯度代码即可自动获得梯度跟踪能力。
    
    .. code-block:: python
 
-       import riemann as rm
+       import adnn
        
        def my_custom_function(x):
            """一个自动获得梯度支持的自定义函数"""
-           return rm.exp(rm.sin(x)) + x**2.
+           return adnn.exp(adnn.sin(x)) + x**2.
        
        # 测试自动梯度跟踪
-       x = rm.tensor(1.0, requires_grad=True)
+       x = adnn.tensor(1.0, requires_grad=True)
        y = my_custom_function(x)
        y.backward()
        print(f"梯度: {x.grad}")  # 将自动计算正确的梯度
 
 2. **使用 register_grad_rule 装饰器**
-   ``register_grad_rule`` 是 **Riemann 特有** 的算子梯度注册装饰器，PyTorch 中没有同名接口。
+   ``register_grad_rule`` 是 **adnn 特有** 的算子梯度注册装饰器，PyTorch 中没有同名接口。
    使用它来包装你的函数，并提供显式的梯度计算。
 
    **梯度函数接口要求：**
@@ -2374,7 +2374,7 @@ Riemann 提供三种方式来实现带梯度跟踪的自定义函数：
 
    .. code-block:: python
 
-       import riemann as rm
+       import adnn
        import numpy as np
        
        def sigmoid_derivative(result, x):
@@ -2382,13 +2382,13 @@ Riemann 提供三种方式来实现带梯度跟踪的自定义函数：
            # result 即 sigmoid 输出，直接复用可省去重复计算
            return (result._grad_value * result * (1. - result),)
        
-       @rm.register_grad_rule(sigmoid_derivative)
+       @adnn.register_grad_rule(sigmoid_derivative)
        def custom_sigmoid(x):
            """带梯度支持的自定义 sigmoid 函数"""
-           return rm.tensor(1. / (1. + np.exp(-x.array())))
+           return adnn.tensor(1. / (1. + np.exp(-x.array())))
        
        # 测试自定义 sigmoid 函数的梯度
-       x = rm.tensor(0.0, requires_grad=True)
+       x = adnn.tensor(0.0, requires_grad=True)
        y = custom_sigmoid(x)
        y.backward()
        print(f"Sigmoid 输出: {y}")  # 应为 0.5
@@ -2400,7 +2400,7 @@ Riemann 提供三种方式来实现带梯度跟踪的自定义函数：
 
    .. code-block:: python
 
-       import riemann as rm
+       import adnn
        
        def divide_derivative(result, x, y):
            """除法梯度：d(x/y)/dx = 1/y, d(x/y)/dy = -x/y²"""
@@ -2409,12 +2409,12 @@ Riemann 提供三种方式来实现带梯度跟踪的自定义函数：
                result._grad_value * (-x / y**2.),
            )
        
-       @rm.register_grad_rule(divide_derivative)
+       @adnn.register_grad_rule(divide_derivative)
        def custom_divide(x, y):
            return x / y
        
-       x = rm.tensor(5.0, requires_grad=True)
-       y = rm.tensor(2.0, requires_grad=True)
+       x = adnn.tensor(5.0, requires_grad=True)
+       y = adnn.tensor(2.0, requires_grad=True)
        # 关键字顺序与签名 (x, y) 相反，梯度仍能正确对应
        z = custom_divide(y=y, x=x)
        z.backward()
@@ -2428,18 +2428,18 @@ Riemann 提供三种方式来实现带梯度跟踪的自定义函数：
 
    .. code-block:: python
 
-       import riemann as rm
+       import adnn
        
        def scaled_pow_derivative(result, x, scale=1.0, exponent=2.0):
            """d(scale * x^n)/dx = scale * n * x^(n-1)"""
            local = exponent * x ** (exponent - 1.)
            return (result._grad_value * scale * local,)
        
-       @rm.register_grad_rule(scaled_pow_derivative)
+       @adnn.register_grad_rule(scaled_pow_derivative)
        def scaled_pow(x, scale=1.0, exponent=2.0):
            return scale * x ** exponent
        
-       x = rm.tensor(2.0, requires_grad=True)
+       x = adnn.tensor(2.0, requires_grad=True)
        y = scaled_pow(x, exponent=3.0)   # scale 使用默认值 1.0
        y.backward()
        print(f"y = {y}")        # 8.0
@@ -2451,18 +2451,18 @@ Riemann 提供三种方式来实现带梯度跟踪的自定义函数：
 
    .. code-block:: python
 
-       import riemann as rm
+       import adnn
        
        # *args：每个输入的梯度都是上游梯度
        def sum_derivative(result, *args):
            return tuple(result._grad_value for _ in args)
        
-       @rm.register_grad_rule(sum_derivative)
+       @adnn.register_grad_rule(sum_derivative)
        def custom_sum(*xs):
-           return rm.tensor(sum(x.array() for x in xs))
+           return adnn.tensor(sum(x.array() for x in xs))
        
-       a = rm.tensor(1.0, requires_grad=True)
-       b = rm.tensor(2.0, requires_grad=True)
+       a = adnn.tensor(1.0, requires_grad=True)
+       b = adnn.tensor(2.0, requires_grad=True)
        s = custom_sum(a, b)
        s.backward()
        print(f"da = {a.grad}, db = {b.grad}")  # 1.0, 1.0
@@ -2473,12 +2473,12 @@ Riemann 提供三种方式来实现带梯度跟踪的自定义函数：
        def weighted_sum_derivative(result, **kwargs):
            return tuple(result._grad_value * WEIGHTS[name] for name in kwargs)
        
-       @rm.register_grad_rule(weighted_sum_derivative)
+       @adnn.register_grad_rule(weighted_sum_derivative)
        def custom_weighted_sum(**kwargs):
-           return rm.tensor(sum(WEIGHTS[name] * v.array() for name, v in kwargs.items()))
+           return adnn.tensor(sum(WEIGHTS[name] * v.array() for name, v in kwargs.items()))
        
-       va = rm.tensor(1.0, requires_grad=True)
-       vb = rm.tensor(1.0, requires_grad=True)
+       va = adnn.tensor(1.0, requires_grad=True)
+       vb = adnn.tensor(1.0, requires_grad=True)
        w = custom_weighted_sum(a=va, b=vb)
        w.backward()
        print(f"dva = {va.grad}, dvb = {vb.grad}")  # 2.0, 3.0
@@ -2487,17 +2487,17 @@ Riemann 提供三种方式来实现带梯度跟踪的自定义函数：
 
    .. code-block:: python
 
-       import riemann as rm
+       import adnn
        
        def add_derivative(result, x, y):
            return (result._grad_value, result._grad_value)
        
-       @rm.register_grad_rule(add_derivative)
+       @adnn.register_grad_rule(add_derivative)
        def custom_add(x, y):
            return x + y
        
-       x = rm.tensor(2.0, requires_grad=True)
-       y = rm.tensor(3.0, requires_grad=False)  # 不需要梯度
+       x = adnn.tensor(2.0, requires_grad=True)
+       y = adnn.tensor(3.0, requires_grad=False)  # 不需要梯度
        z = custom_add(x, y)
        z.backward()
        print(f"dz/dx = {x.grad}")  # 1.0
@@ -2510,19 +2510,19 @@ Riemann 提供三种方式来实现带梯度跟踪的自定义函数：
 
    .. code-block:: python
 
-       import riemann as rm
+       import adnn
        
        def matmul_derivative(result, x, y):
            """矩阵乘反向：dL/dx = dL/dY @ Yᵀ, dL/dY = Xᵀ @ dL/dY"""
            g = result._grad_value
            return (g @ y.T, x.T @ g)
        
-       @rm.register_grad_rule(matmul_derivative)
+       @adnn.register_grad_rule(matmul_derivative)
        def custom_matmul(x, y):
-           return rm.matmul(x, y)
+           return adnn.matmul(x, y)
        
-       x = rm.tensor([[1., 2.], [3., 4.]], requires_grad=True)
-       y = rm.tensor([[5., 6.], [7., 8.]], requires_grad=True)
+       x = adnn.tensor([[1., 2.], [3., 4.]], requires_grad=True)
+       y = adnn.tensor([[5., 6.], [7., 8.]], requires_grad=True)
        z = custom_matmul(x, y)
        z.sum().backward()
        print(f"dx = {x.grad}")  # [[11., 15.], [11., 15.]]
@@ -2534,12 +2534,12 @@ Riemann 提供三种方式来实现带梯度跟踪的自定义函数：
    - 元组顺序只由 ``grad_func`` 签名决定，与调用时的传参顺序无关；非 TN 参数不占位
    - ``backward`` 每次调用都会按当前上游梯度重新计算 ``grad_func``，
      因此支持 ``retain_graph=True`` 下的重复反向传播
-   - 若前向函数完全由 Riemann 张量算子构成（已自动求导），通常无需使用 ``register_grad_rule``；
+   - 若前向函数完全由 adnn 张量算子构成（已自动求导），通常无需使用 ``register_grad_rule``；
      它主要用于包装外部算子或手动定义前向/反向的计算
 
 3. **使用 register_jvp_rule 装饰器（前向规则）**
    当算子无法用库内已有的 TN 运算表达，或需要为外部算子补充前向模式支持时，可用
-   ``@rm.register_jvp_rule(jvp_func)`` 登记直接前向规则。它与 ``register_grad_rule``
+   ``@adnn.register_jvp_rule(jvp_func)`` 登记直接前向规则。它与 ``register_grad_rule``
    完全独立：可以单独使用，也可以同时装饰同一个函数（顺序任意），
    前向与反向互不覆盖。
 
@@ -2561,7 +2561,7 @@ Riemann 提供三种方式来实现带梯度跟踪的自定义函数：
 
    .. code-block:: python
 
-       import riemann as rm
+       import adnn
 
        def _my_tanh_jvp(result, x):
            x, x_t = x                   # TN 实参 = (primal, tangent)
@@ -2570,12 +2570,12 @@ Riemann 提供三种方式来实现带梯度跟踪的自定义函数：
            # d(tanh(x))/dx = 1 - tanh(x)^2，直接复用前向输出
            return (1.0 - result * result) * x_t
 
-       @rm.register_jvp_rule(_my_tanh_jvp)
+       @adnn.register_jvp_rule(_my_tanh_jvp)
        def my_tanh(x):
-           return rm.tanh(x)
+           return adnn.tanh(x)
 
-       x = rm.tensor([1., 2.], requires_grad=True)
-       out, tan = rm.func.jvp(my_tanh, (x,), (rm.tensor([0.5, -0.5]),))
+       x = adnn.tensor([1., 2.], requires_grad=True)
+       out, tan = adnn.func.jvp(my_tanh, (x,), (adnn.tensor([0.5, -0.5]),))
        print(tan)  # (1 - tanh(x)^2) * v
 
    **注意事项：**
@@ -2644,10 +2644,10 @@ Riemann 提供三种方式来实现带梯度跟踪的自定义函数：
 
    .. code-block:: python
 
-       import riemann as rm
+       import adnn
        import numpy as np
        
-       class CustomSigmoid(rm.autograd.Function):
+       class CustomSigmoid(adnn.autograd.Function):
            @staticmethod
            def forward(ctx, x):
                """sigmoid 函数的前向计算
@@ -2660,8 +2660,8 @@ Riemann 提供三种方式来实现带梯度跟踪的自定义函数：
                    应用 sigmoid 后的输出张量
                """
                sig = 1. / (1. + np.exp(-x.detach().array()))
-               ctx.save_for_backward(rm.tensor(sig))  # 保存用于反向传播
-               return rm.tensor(sig)
+               ctx.save_for_backward(adnn.tensor(sig))  # 保存用于反向传播
+               return adnn.tensor(sig)
            
            @staticmethod
            def backward(ctx, grad_output):
@@ -2680,7 +2680,7 @@ Riemann 提供三种方式来实现带梯度跟踪的自定义函数：
                return grad_output * sig * (1. - sig)
        
        # 测试 CustomSigmoid
-       x = rm.tensor(0.0, requires_grad=True)
+       x = adnn.tensor(0.0, requires_grad=True)
        y = CustomSigmoid.apply(x)  # 使用 apply() 调用函数
        y.backward()
        print(f"Sigmoid 输出: {y}")  # 应为 0.5
@@ -2697,7 +2697,7 @@ Riemann 提供三种方式来实现带梯度跟踪的自定义函数：
 手动修改计算图
 --------------
 
-Riemann 提供了用于手动操作计算图的函数。这些函数专为特殊场景设计，用于在不影响前向计算值或反向传播梯度值的情况下将张量连接到计算图。这些函数是底层工具，通常用于框架内部（如 Riemann 的钩子处理机制），而非普通用户场景。
+adnn 提供了用于手动操作计算图的函数。这些函数专为特殊场景设计，用于在不影响前向计算值或反向传播梯度值的情况下将张量连接到计算图。这些函数是底层工具，通常用于框架内部（如 adnn 的钩子处理机制），而非普通用户场景。
 
 map_value_connect_grad 函数
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -2730,11 +2730,11 @@ map_value_connect_grad 函数
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
     
-    a = rm.tensor([1.0, 2.0], requires_grad=True)
-    b = rm.tensor([3.0, 4.0], requires_grad=True)
-    c = rm.tensor([5.0, 6.0], requires_grad=True)
+    a = adnn.tensor([1.0, 2.0], requires_grad=True)
+    b = adnn.tensor([3.0, 4.0], requires_grad=True)
+    c = adnn.tensor([5.0, 6.0], requires_grad=True)
     
     # 定义一个只使用 a 和 b 的函数
     def func(a, b, c):
@@ -2746,12 +2746,12 @@ map_value_connect_grad 函数
     print(f"c.grad = {c.grad}")  # 输出: None
     
     # 重置张量
-    a = rm.tensor([1.0, 2.0], requires_grad=True)
-    b = rm.tensor([3.0, 4.0], requires_grad=True)
-    c = rm.tensor([5.0, 6.0], requires_grad=True)
+    a = adnn.tensor([1.0, 2.0], requires_grad=True)
+    b = adnn.tensor([3.0, 4.0], requires_grad=True)
+    c = adnn.tensor([5.0, 6.0], requires_grad=True)
     
     # map_value_connect_grad 之后：所有张量连接，c 收到零梯度
-    a_new, b_new, c_new = rm.map_value_connect_grad((a, b, c))
+    a_new, b_new, c_new = adnn.map_value_connect_grad((a, b, c))
     y2 = func(a_new, b_new, c_new)
     y2.backward()
     # 注意：梯度回传到原始张量 a/b/c，克隆张量.grad 为 None
@@ -2759,13 +2759,13 @@ map_value_connect_grad 函数
     
     # 验证：前向值相同，a 和 b 的梯度不变
     assert y1.item() == y2.item()
-    assert (a.grad == rm.tensor([3., 4.])).all()
-    assert (b.grad == rm.tensor([1., 2.])).all()
-    assert (c.grad == rm.tensor([0., 0.])).all()
+    assert (a.grad == adnn.tensor([3., 4.])).all()
+    assert (b.grad == adnn.tensor([1., 2.])).all()
+    assert (c.grad == adnn.tensor([0., 0.])).all()
 
 **典型使用场景：**
 
-1. **模块钩子处理**: 在 Riemann 的模块钩子机制中，``map_value_connect_grad`` 用于产生新的模块输出张量，接替模块原有的输出张量。当模块只有部分张量参与或贡献损失函数计算时，``map_value_connect_grad`` 产生模块新的输出，不改变前向计算和反向梯度计算的数值，但可以确保原来不参与损失函数计算的输出张量现在可以接收到零梯度了，从而依赖该输出的模块输入张量也会收到零梯度。
+1. **模块钩子处理**: 在 adnn 的模块钩子机制中，``map_value_connect_grad`` 用于产生新的模块输出张量，接替模块原有的输出张量。当模块只有部分张量参与或贡献损失函数计算时，``map_value_connect_grad`` 产生模块新的输出，不改变前向计算和反向梯度计算的数值，但可以确保原来不参与损失函数计算的输出张量现在可以接收到零梯度了，从而依赖该输出的模块输入张量也会收到零梯度。
 
 2. **多任务学习**: 当某些参数不参与特定任务的损失计算，但你希望它们收到零梯度而不是 None，以便进行梯度累积。
 
@@ -2773,7 +2773,7 @@ map_value_connect_grad 函数
 
 4. **梯度监控**: 当你想要监控组中所有参数的梯度，即使那些不直接参与特定计算的参数。
 
-**注意：** 这是一个用于手动构建计算图的底层函数。大多数用户应该依赖 Riemann 的自动图构建，而不是直接使用此函数。
+**注意：** 这是一个用于手动构建计算图的底层函数。大多数用户应该依赖 adnn 的自动图构建，而不是直接使用此函数。
 
 辅助函数和方法
 ~~~~~~~~~~~~~~
@@ -2791,7 +2791,7 @@ map_value_connect_grad 函数
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
     import numpy as np
 
     # 手动数值梯度检查（类似 PyTorch 的 gradcheck 原理）
@@ -2803,19 +2803,19 @@ map_value_connect_grad 函数
             idx = it.multi_index
             old_val = x_flat[idx]
             x_flat[idx] = old_val + eps
-            f_plus = func(rm.tensor(x_flat)).item()
+            f_plus = func(adnn.tensor(x_flat)).item()
             x_flat[idx] = old_val - eps
-            f_minus = func(rm.tensor(x_flat)).item()
+            f_minus = func(adnn.tensor(x_flat)).item()
             x_flat[idx] = old_val
             grad_flat[idx] = (f_plus - f_minus) / (2 * eps)
             it.iternext()
-        return rm.tensor(grad_flat)
+        return adnn.tensor(grad_flat)
 
     # 定义一个简单函数测试
     def f(x):
         return (x ** 3).sum()
 
-    x = rm.tensor([1., 2., 3.], requires_grad=True, dtype=rm.float64)
+    x = adnn.tensor([1., 2., 3.], requires_grad=True, dtype=adnn.float64)
     y = f(x)
     y.backward()
 
@@ -2825,7 +2825,7 @@ map_value_connect_grad 函数
     print(f"最大误差: {(x.grad - num_grad).abs().max()}")
     # 最大误差应小于 1e-4
 
-Gradcheck 通过比较解析梯度和有限差分法计算的数值梯度来验证梯度计算的正确性。Riemann 提供了内置的 ``rm.autograd.gradcheck()``（见上文 ``gradcheck()`` 函数一节），实际使用请优先调用它；上面的手动实现仅用于说明有限差分的基本原理。
+Gradcheck 通过比较解析梯度和有限差分法计算的数值梯度来验证梯度计算的正确性。adnn 提供了内置的 ``adnn.autograd.gradcheck()``（见上文 ``gradcheck()`` 函数一节），实际使用请优先调用它；上面的手动实现仅用于说明有限差分的基本原理。
 
 梯度计算技巧
 -------------------------
@@ -2851,12 +2851,12 @@ Rosenbrock 函数优化 (香蕉函数)
 
 Rosenbrock 函数（也称为香蕉函数）是一个经典的非凸优化问题。该函数在 (1, 1) 处取得最小值 0。
 
-以下是使用 Riemann 的自动求导和 Adam 优化器来优化 Rosenbrock 函数的示例：
+以下是使用 adnn 的自动求导和 Adam 优化器来优化 Rosenbrock 函数的示例：
 
 .. code-block:: python
 
-    import riemann as rm
-    from riemann import optim
+    import adnn
+    from adnn import optim
 
     # 定义 Rosenbrock 函数（香蕉函数）
     def rosenbrock_2d(x, y):
@@ -2864,8 +2864,8 @@ Rosenbrock 函数（也称为香蕉函数）是一个经典的非凸优化问题
         return 100. * (y - x**2.)**2. + (1. - x)**2.
 
     # 初始化需要梯度跟踪的参数
-    x = rm.tensor(-1.2, requires_grad=True)  # 从点 (-1.2, 1.0) 开始
-    y = rm.tensor(1.0, requires_grad=True)
+    x = adnn.tensor(-1.2, requires_grad=True)  # 从点 (-1.2, 1.0) 开始
+    y = adnn.tensor(1.0, requires_grad=True)
     params = [x, y]
 
     # 设置优化器

@@ -7,9 +7,9 @@ import numpy as np
 # 添加项目根目录到Python路径
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..', 'src')))
 
-# 导入Riemann库
-import riemann as rm
-from riemann import tensor
+# 导入adnn库
+import adnn
+from adnn import tensor
 # 尝试导入PyTorch
 try:
     import torch
@@ -171,7 +171,7 @@ stats = StatisticsCollector()
 # ---------------------------------------------------------------------------
 
 def _np(x):
-    """把张量（Riemann 或 numpy）转为 numpy 数组。"""
+    """把张量（adnn 或 numpy）转为 numpy 数组。"""
     if hasattr(x, 'detach'):
         return x.detach().cpu().numpy()
     return np.asarray(x)
@@ -211,9 +211,9 @@ def _forward_cases():
     cases = []
 
     def add(name, A, B, left=True, vec=False, kind='matrix',
-            rm_only=False):
+            adnn_only=False):
         cases.append(dict(name=name, A=A, B=B, left=left, vec=vec,
-                          kind=kind, rm_only=rm_only))
+                          kind=kind, adnn_only=adnn_only))
 
     A2 = np.array([[2.0, 1.0], [1.0, 3.0]])
     Ab = np.array([[[2.0, 1.0], [1.0, 3.0]], [[1.0, 2.0], [3.0, 4.0]]])
@@ -237,12 +237,12 @@ def _forward_cases():
 
     # left=False：1D/2D 行向量、批量行向量、矩阵右端项、广播、复数
     add('right B(n,)', A2, np.array([1.0, 3.0]), left=False,
-        kind='row1d', rm_only=True)
+        kind='row1d', adnn_only=True)
     add('right B(1,n)', A2, np.array([[1.0, 3.0]]), left=False, kind='rowvec')
     add('right batch B(b,1,n)', Ab, np.array([[[5.0, 10.0]], [[7.0, 15.0]]]),
         left=False, kind='rowvec')
     add('right batch B(b,n)', Ab, np.array([[1.0, 3.0], [5.0, 7.0]]),
-        left=False, kind='batchrow', rm_only=True)
+        left=False, kind='batchrow', adnn_only=True)
     add('right B(m,n)', A4, rng.normal(size=(2, 4)), left=False)
     add('right B(n,n)', A4, rng.normal(size=(4, 4)), left=False)
     add('right batch B(b,n,n)', A4b, rng.normal(size=(2, 4, 4)), left=False)
@@ -401,12 +401,12 @@ class TestLinalgSolveForward(_SolveMixin, unittest.TestCase):
 
     def _check(self, case):
         A, B, left = case['A'], case['B'], case['left']
-        X = rm.linalg.solve(tensor(A), tensor(B), left=left)
+        X = adnn.linalg.solve(tensor(A), tensor(B), left=left)
         X_np = _np(X)
         lhs = (_lhs_left(A, X_np, case['vec']) if left
                else _lhs_right(A, X_np, case['kind']))
         self.assertLess(_rel(lhs, B), 1e-5, case['name'])
-        if TORCH_AVAILABLE and not case['rm_only']:
+        if TORCH_AVAILABLE and not case['adnn_only']:
             Xt = torch.linalg.solve(torch.tensor(A), torch.tensor(B), left=left)
             self.assertEqual(tuple(X.shape), tuple(Xt.shape))
             self.assertTrue(np.allclose(X_np, _torch_np(Xt),
@@ -424,7 +424,7 @@ class TestLinalgSolveGradients(_SolveMixin, unittest.TestCase):
         A, B, left = case['A'], case['B'], case['left']
         A_rm = tensor(A, requires_grad=True)
         B_rm = tensor(B, requires_grad=True)
-        X = rm.linalg.solve(A_rm, B_rm, left=left)
+        X = adnn.linalg.solve(A_rm, B_rm, left=left)
         rng = np.random.default_rng(case['seed'])
         G = rng.normal(size=X.shape)
         if case['complex']:
@@ -461,16 +461,16 @@ class TestLinalgSolveJVP(_SolveMixin, unittest.TestCase):
         dA = rng.normal(size=A.shape)
         dB = rng.normal(size=B.shape)
         if mode == 'both':
-            _, j = rm.func.jvp(
-                lambda a, b: rm.linalg.solve(a, b, left=left),
+            _, j = adnn.func.jvp(
+                lambda a, b: adnn.linalg.solve(a, b, left=left),
                 (tensor(A), tensor(B)), (tensor(dA), tensor(dB)))
         elif mode == 'only_a':
-            _, j = rm.func.jvp(
-                lambda a: rm.linalg.solve(a, tensor(B), left=left),
+            _, j = adnn.func.jvp(
+                lambda a: adnn.linalg.solve(a, tensor(B), left=left),
                 (tensor(A),), (tensor(dA),))
         else:
-            _, j = rm.func.jvp(
-                lambda b: rm.linalg.solve(tensor(A), b, left=left),
+            _, j = adnn.func.jvp(
+                lambda b: adnn.linalg.solve(tensor(A), b, left=left),
                 (tensor(B),), (tensor(dB),))
         if not TORCH_AVAILABLE:
             return
@@ -500,9 +500,9 @@ class TestLinalgSolveMisc(_SolveMixin, unittest.TestCase):
 
     def _check_out(self, case):
         A, B, left = case['A'], case['B'], case['left']
-        X_ref = rm.linalg.solve(tensor(A), tensor(B), left=left)
+        X_ref = adnn.linalg.solve(tensor(A), tensor(B), left=left)
         out = tensor(np.zeros(X_ref.shape))
-        X = rm.linalg.solve(tensor(A), tensor(B), left=left, out=out)
+        X = adnn.linalg.solve(tensor(A), tensor(B), left=left, out=out)
         self.assertIs(X, out)
         self.assertFalse(X.requires_grad)
         lhs = (_lhs_left(A, _np(out), case['vec']) if left
@@ -515,7 +515,7 @@ class TestLinalgSolveMisc(_SolveMixin, unittest.TestCase):
         b = np.array([1.0, 3.0])
         A_rm = tensor(A, requires_grad=True)
         b_rm = tensor(b, requires_grad=True)
-        X = rm.linalg.solve(A_rm, b_rm, left=False)
+        X = adnn.linalg.solve(A_rm, b_rm, left=False)
         self.assertTrue(X.requires_grad)
         X.sum().backward()
         self.assertIsNotNone(A_rm.grad)
@@ -529,7 +529,7 @@ class TestLinalgSolveMisc(_SolveMixin, unittest.TestCase):
 
     def _check_invalid(self, case):
         with self.assertRaises(case['exc']):
-            rm.linalg.solve(tensor(case['A']), tensor(case['B']))
+            adnn.linalg.solve(tensor(case['A']), tensor(case['B']))
 
 
 if __name__ == '__main__':

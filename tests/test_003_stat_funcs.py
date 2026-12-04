@@ -6,12 +6,12 @@ import sys, os
 # 添加项目根目录到sys.path
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..','src')))
 
-# 导入riemann模块
+# 导入adnn模块
 try:
-    import riemann as rm
-    from riemann.func import jvp
+    import adnn
+    from adnn.func import jvp
 except ImportError:
-    print("无法导入riemann模块，请确保项目路径设置正确")
+    print("无法导入adnn模块，请确保项目路径设置正确")
     sys.exit(1)
 
 # 尝试导入PyTorch进行比较
@@ -19,12 +19,12 @@ try:
     import torch
     TORCH_AVAILABLE = True
 except ImportError:
-    print("警告: 无法导入PyTorch，将只测试riemann的max/min函数")
+    print("警告: 无法导入PyTorch，将只测试adnn的max/min函数")
     TORCH_AVAILABLE = False
 
 # 检查CUDA是否可用
 try:
-    CUDA_AVAILABLE = rm.cuda.is_available()
+    CUDA_AVAILABLE = adnn.cuda.is_available()
 except Exception:
     CUDA_AVAILABLE = False
 
@@ -184,66 +184,66 @@ stats = StatisticsCollector()
 IS_RUNNING_AS_SCRIPT = False
 
 # 比较值的函数
-def compare_values(rm_result, torch_result, atol=1e-6, rtol=1e-6, check_dtype=True):
-    """比较Riemann和PyTorch的值是否接近"""
+def compare_values(adnn_result, torch_result, atol=1e-6, rtol=1e-6, check_dtype=True):
+    """比较adnn和PyTorch的值是否接近"""
     # 处理None值的情况
     if not TORCH_AVAILABLE:
-        # 如果没有PyTorch，只检查riemann结果是否存在
-        return rm_result is not None
+        # 如果没有PyTorch，只检查adnn结果是否存在
+        return adnn_result is not None
     
-    if rm_result is None and torch_result is None:
+    if adnn_result is None and torch_result is None:
         return True
-    if rm_result is None or torch_result is None:
+    if adnn_result is None or torch_result is None:
         return False
     
     # 比较形状
-    rm_shape = rm_result.shape
+    adnn_shape = adnn_result.shape
     torch_shape = torch_result.shape
-    if rm_shape != torch_shape:
+    if adnn_shape != torch_shape:
         return False
     
     # 获取数据
-    rm_data = rm_result.numpy()
+    adnn_data = adnn_result.numpy()
     torch_data = torch_result.numpy()
     
     # 比较数据类型
     if check_dtype:
-        rm_dtype = str(rm_data.dtype)
+        adnn_dtype = str(adnn_data.dtype)
         torch_dtype = str(torch_data.dtype)
-        if rm_dtype != torch_dtype:
+        if adnn_dtype != torch_dtype:
             return False
     
     # 比较值是否接近
     try:
-        np.testing.assert_allclose(rm_data, torch_data, rtol=rtol, atol=atol)
+        np.testing.assert_allclose(adnn_data, torch_data, rtol=rtol, atol=atol)
         return True
     except AssertionError:
         return False
 
 # 比较argmax/argmin结果（需要特殊处理，因为返回的是索引）
-def compare_arg_results(rm_result, torch_result):
+def compare_arg_results(adnn_result, torch_result):
     """比较argmax/argmin的结果"""
     # 处理None值的情况
     if not TORCH_AVAILABLE:
-        return rm_result is not None
+        return adnn_result is not None
     
-    if rm_result is None and torch_result is None:
+    if adnn_result is None and torch_result is None:
         return True
-    if rm_result is None or torch_result is None:
+    if adnn_result is None or torch_result is None:
         return False
     
     # 比较形状
-    rm_shape = rm_result.shape
+    adnn_shape = adnn_result.shape
     torch_shape = torch_result.shape
-    if rm_shape != torch_shape:
+    if adnn_shape != torch_shape:
         return False
     
     # 获取数据并转换为int64类型进行比较
-    rm_data = rm_result.numpy().astype(np.int64)
+    adnn_data = adnn_result.numpy().astype(np.int64)
     torch_data = torch_result.numpy().astype(np.int64)
     
     # 检查所有元素是否相等
-    return np.array_equal(rm_data, torch_data)
+    return np.array_equal(adnn_data, torch_data)
 
 class TestMaxMinFunctions(unittest.TestCase):
     def setUp(self):
@@ -284,9 +284,9 @@ class TestMaxMinFunctions(unittest.TestCase):
                     np_data = np.random.rand(*case["shape"]).astype(case["dtype"])
                 
                 # 前向计算测试
-                # 创建Riemann张量
-                rm_tensor = rm.tensor(np_data)
-                rm_result = rm_tensor.max(dim=case["dim"], keepdim=case["keepdim"])
+                # 创建adnn张量
+                adnn_tensor = adnn.tensor(np_data)
+                adnn_result = adnn_tensor.max(dim=case["dim"], keepdim=case["keepdim"])
                 
                 # 创建PyTorch张量作为参考
                 if TORCH_AVAILABLE:
@@ -305,24 +305,24 @@ class TestMaxMinFunctions(unittest.TestCase):
                 
                 # 比较结果
                 # 比较结果前处理MaxMinReturnType对象
-                rm_compare_result = rm_result.values if hasattr(rm_result, 'values') else rm_result
-                passed = compare_values(rm_compare_result, torch_result, check_dtype=False)  # max函数结果可能有数据类型差异
+                adnn_compare_result = adnn_result.values if hasattr(adnn_result, 'values') else adnn_result
+                passed = compare_values(adnn_compare_result, torch_result, check_dtype=False)  # max函数结果可能有数据类型差异
                 
                 # 梯度跟踪测试
                 try:
                     # 创建需要梯度的浮点张量
-                    rm_tensor_grad = rm.tensor(np_data.copy(), requires_grad=True)
+                    adnn_tensor_grad = adnn.tensor(np_data.copy(), requires_grad=True)
                     if TORCH_AVAILABLE:
                         torch_tensor_grad = torch.tensor(np_data.copy(), dtype=torch_dtype, requires_grad=True)
                     
                     # 计算max值
-                    rm_max_val = rm_tensor_grad.max(dim=case["dim"], keepdim=case["keepdim"])
+                    adnn_max_val = adnn_tensor_grad.max(dim=case["dim"], keepdim=case["keepdim"])
                     # 提取values用于计算损失
-                    rm_loss_val = rm_max_val.values if hasattr(rm_max_val, 'values') else rm_max_val
+                    adnn_loss_val = adnn_max_val.values if hasattr(adnn_max_val, 'values') else adnn_max_val
                     
                     # 计算损失并反向传播
-                    rm_loss = rm.sum(rm_loss_val)
-                    rm_loss.backward()
+                    adnn_loss = adnn.sum(adnn_loss_val)
+                    adnn_loss.backward()
                     
                     if TORCH_AVAILABLE:
                         # 特殊处理dim=None的情况
@@ -341,7 +341,7 @@ class TestMaxMinFunctions(unittest.TestCase):
                     passed_grad = True
                     grad_details = []
                     
-                    grad_shape = rm_tensor_grad.grad.shape
+                    grad_shape = adnn_tensor_grad.grad.shape
                     if grad_shape != case["shape"]:
                         passed_grad = False
                         grad_details.append(f"梯度形状不匹配: {grad_shape} vs {case['shape']}")
@@ -391,28 +391,28 @@ class TestMaxMinFunctions(unittest.TestCase):
                     try:
                         # 创建测试数据
                         # 使用rm.cuda.cp直接创建数组，提高效率
-                        cp_data = rm.cuda.cp.random.rand(*case["shape"]).astype(case["dtype"])
+                        cp_data = adnn.cuda.cp.random.rand(*case["shape"]).astype(case["dtype"])
                         
                         # 创建CUDA张量
-                        rm_tensor = rm.tensor(cp_data, device=device)
-                        rm_result = rm_tensor.max(dim=case["dim"], keepdim=case["keepdim"])
+                        adnn_tensor = adnn.tensor(cp_data, device=device)
+                        adnn_result = adnn_tensor.max(dim=case["dim"], keepdim=case["keepdim"])
                         
                         # 前向计算结果验证
-                        self.assertIsNotNone(rm_result)
+                        self.assertIsNotNone(adnn_result)
                         
                         # 梯度测试
                         if np.issubdtype(case["dtype"], np.floating):
                             # 创建梯度测试数据
-                            cp_data_grad = rm.cuda.cp.random.rand(*case["shape"]).astype(case["dtype"])
-                            rm_tensor_grad = rm.tensor(cp_data_grad, requires_grad=True, device=device)
-                            rm_max_val = rm_tensor_grad.max(dim=case["dim"], keepdim=case["keepdim"])
-                            rm_loss_val = rm_max_val.values if hasattr(rm_max_val, 'values') else rm_max_val
-                            rm_loss = rm.sum(rm_loss_val)
-                            rm_loss.backward()
+                            cp_data_grad = adnn.cuda.cp.random.rand(*case["shape"]).astype(case["dtype"])
+                            adnn_tensor_grad = adnn.tensor(cp_data_grad, requires_grad=True, device=device)
+                            adnn_max_val = adnn_tensor_grad.max(dim=case["dim"], keepdim=case["keepdim"])
+                            adnn_loss_val = adnn_max_val.values if hasattr(adnn_max_val, 'values') else adnn_max_val
+                            adnn_loss = adnn.sum(adnn_loss_val)
+                            adnn_loss.backward()
                             
                             # 验证梯度
-                            self.assertIsNotNone(rm_tensor_grad.grad)
-                            self.assertEqual(rm_tensor_grad.grad.shape, rm_tensor_grad.shape)
+                            self.assertIsNotNone(adnn_tensor_grad.grad)
+                            self.assertEqual(adnn_tensor_grad.grad.shape, adnn_tensor_grad.shape)
                         
                         if IS_RUNNING_AS_SCRIPT:
                             stats.add_result(case_name, True)
@@ -441,9 +441,9 @@ class TestMaxMinFunctions(unittest.TestCase):
                 np_data = np.random.rand(*case["shape"]).astype(case["dtype"])
                 
                 # 前向计算测试
-                # 创建Riemann张量
-                rm_tensor = rm.tensor(np_data)
-                rm_result = rm_tensor.min(dim=case["dim"], keepdim=case["keepdim"])
+                # 创建adnn张量
+                adnn_tensor = adnn.tensor(np_data)
+                adnn_result = adnn_tensor.min(dim=case["dim"], keepdim=case["keepdim"])
                 
                 # 创建PyTorch张量作为参考
                 if TORCH_AVAILABLE:
@@ -461,8 +461,8 @@ class TestMaxMinFunctions(unittest.TestCase):
                     torch_result = None
                 
                 # 比较结果前处理MaxMinReturnType对象
-                rm_compare_result = rm_result.values if hasattr(rm_result, 'values') else rm_result
-                passed = compare_values(rm_compare_result, torch_result, check_dtype=False)  # min函数结果可能有数据类型差异
+                adnn_compare_result = adnn_result.values if hasattr(adnn_result, 'values') else adnn_result
+                passed = compare_values(adnn_compare_result, torch_result, check_dtype=False)  # min函数结果可能有数据类型差异
                 time_taken = time.time() - start_time
                 
                 if IS_RUNNING_AS_SCRIPT:
@@ -478,16 +478,16 @@ class TestMaxMinFunctions(unittest.TestCase):
                 # 梯度跟踪测试
                 try:
                     # 创建需要梯度的张量
-                    rm_tensor_grad = rm.tensor(np_data, requires_grad=True)
+                    adnn_tensor_grad = adnn.tensor(np_data, requires_grad=True)
                     if TORCH_AVAILABLE:
                         torch_tensor_grad = torch.tensor(np_data.copy(), dtype=torch_dtype, requires_grad=True)
                     else:
                         torch_tensor_grad = None
                     
                     # 计算min值
-                    rm_min_val = rm_tensor_grad.min(dim=case["dim"], keepdim=case["keepdim"])
+                    adnn_min_val = adnn_tensor_grad.min(dim=case["dim"], keepdim=case["keepdim"])
                     # 提取values用于计算损失
-                    rm_loss_val = rm_min_val.values if hasattr(rm_min_val, 'values') else rm_min_val
+                    adnn_loss_val = adnn_min_val.values if hasattr(adnn_min_val, 'values') else adnn_min_val
                     
                     if TORCH_AVAILABLE:
                         # 特殊处理dim=None的情况
@@ -499,32 +499,32 @@ class TestMaxMinFunctions(unittest.TestCase):
                                 torch_min_val = torch_min_val.values
                     
                     # 计算损失并反向传播
-                    rm_loss = rm.sum(rm_loss_val)
+                    adnn_loss = adnn.sum(adnn_loss_val)
                     if TORCH_AVAILABLE:
                         torch_loss = torch.sum(torch_min_val)
                         torch_loss.backward()
                     
-                    rm_loss.backward()
+                    adnn_loss.backward()
                     
                     # 检查梯度是否存在且形状正确
                     passed_grad = True
                     grad_details = []
                     
-                    if rm_tensor_grad.grad is None:
+                    if adnn_tensor_grad.grad is None:
                         passed_grad = False
-                        grad_details.append("Riemann梯度未生成")
+                        grad_details.append("adnn梯度未生成")
                     
-                    if passed_grad and rm_tensor_grad.grad.shape != rm_tensor_grad.shape:
+                    if passed_grad and adnn_tensor_grad.grad.shape != adnn_tensor_grad.shape:
                         passed_grad = False
-                        grad_details.append(f"Riemann梯度形状不匹配: 期望 {rm_tensor_grad.shape}, 得到 {rm_tensor_grad.grad.shape}")
+                        grad_details.append(f"adnn梯度形状不匹配: 期望 {adnn_tensor_grad.shape}, 得到 {adnn_tensor_grad.grad.shape}")
                     
                     # 梯度值比较
                     if TORCH_AVAILABLE and passed_grad:
                         torch_grad = torch_tensor_grad.grad.numpy()
-                        rm_grad = rm_tensor_grad.grad.numpy()
-                        if not np.allclose(rm_grad, torch_grad, rtol=1e-5, atol=1e-5):
+                        adnn_grad = adnn_tensor_grad.grad.numpy()
+                        if not np.allclose(adnn_grad, torch_grad, rtol=1e-5, atol=1e-5):
                             passed_grad = False
-                            max_diff = np.max(np.abs(rm_grad - torch_grad))
+                            max_diff = np.max(np.abs(adnn_grad - torch_grad))
                             grad_details.append(f"梯度值不匹配，最大差异: {max_diff}")
                     
                     if IS_RUNNING_AS_SCRIPT:
@@ -569,28 +569,28 @@ class TestMaxMinFunctions(unittest.TestCase):
                     try:
                         # 创建测试数据
                         # 使用rm.cuda.cp直接创建数组，提高效率
-                        cp_data = rm.cuda.cp.random.rand(*case["shape"]).astype(case["dtype"])
+                        cp_data = adnn.cuda.cp.random.rand(*case["shape"]).astype(case["dtype"])
                         
                         # 创建CUDA张量
-                        rm_tensor = rm.tensor(cp_data, device=device)
-                        rm_result = rm_tensor.min(dim=case["dim"], keepdim=case["keepdim"])
+                        adnn_tensor = adnn.tensor(cp_data, device=device)
+                        adnn_result = adnn_tensor.min(dim=case["dim"], keepdim=case["keepdim"])
                         
                         # 前向计算结果验证
-                        self.assertIsNotNone(rm_result)
+                        self.assertIsNotNone(adnn_result)
                         
                         # 梯度测试
                         if np.issubdtype(case["dtype"], np.floating):
                             # 创建梯度测试数据
-                            cp_data_grad = rm.cuda.cp.random.rand(*case["shape"]).astype(case["dtype"])
-                            rm_tensor_grad = rm.tensor(cp_data_grad, requires_grad=True, device=device)
-                            rm_min_val = rm_tensor_grad.min(dim=case["dim"], keepdim=case["keepdim"])
-                            rm_loss_val = rm_min_val.values if hasattr(rm_min_val, 'values') else rm_min_val
-                            rm_loss = rm.sum(rm_loss_val)
-                            rm_loss.backward()
+                            cp_data_grad = adnn.cuda.cp.random.rand(*case["shape"]).astype(case["dtype"])
+                            adnn_tensor_grad = adnn.tensor(cp_data_grad, requires_grad=True, device=device)
+                            adnn_min_val = adnn_tensor_grad.min(dim=case["dim"], keepdim=case["keepdim"])
+                            adnn_loss_val = adnn_min_val.values if hasattr(adnn_min_val, 'values') else adnn_min_val
+                            adnn_loss = adnn.sum(adnn_loss_val)
+                            adnn_loss.backward()
                             
                             # 验证梯度
-                            self.assertIsNotNone(rm_tensor_grad.grad)
-                            self.assertEqual(rm_tensor_grad.grad.shape, rm_tensor_grad.shape)
+                            self.assertIsNotNone(adnn_tensor_grad.grad)
+                            self.assertEqual(adnn_tensor_grad.grad.shape, adnn_tensor_grad.shape)
                         
                         if IS_RUNNING_AS_SCRIPT:
                             stats.add_result(case_name, True)
@@ -618,9 +618,9 @@ class TestMaxMinFunctions(unittest.TestCase):
                 # 创建测试数据
                 np_data = np.random.rand(*case["shape"]).astype(case["dtype"])
                 
-                # 前向计算测试，创建Riemann张量
-                rm_tensor = rm.tensor(np_data)
-                rm_result = rm_tensor.argmax(dim=case["dim"], keepdim=case["keepdim"])
+                # 前向计算测试，创建adnn张量
+                adnn_tensor = adnn.tensor(np_data)
+                adnn_result = adnn_tensor.argmax(dim=case["dim"], keepdim=case["keepdim"])
                 
                 # 创建PyTorch张量作为参考
                 if TORCH_AVAILABLE:
@@ -631,7 +631,7 @@ class TestMaxMinFunctions(unittest.TestCase):
                     torch_result = None
                 
                 # 比较结果（argmax返回的是索引，需要特殊处理）
-                passed = compare_arg_results(rm_result, torch_result)
+                passed = compare_arg_results(adnn_result, torch_result)
                 time_taken = time.time() - start_time
                 
                 if IS_RUNNING_AS_SCRIPT:
@@ -671,14 +671,14 @@ class TestMaxMinFunctions(unittest.TestCase):
                     try:
                         # 创建测试数据
                         # 使用rm.cuda.cp直接创建数组，提高效率
-                        cp_data = rm.cuda.cp.random.rand(*case["shape"]).astype(case["dtype"])
+                        cp_data = adnn.cuda.cp.random.rand(*case["shape"]).astype(case["dtype"])
                         
                         # 创建CUDA张量
-                        rm_tensor = rm.tensor(cp_data, device=device)
-                        rm_result = rm_tensor.argmax(dim=case["dim"], keepdim=case["keepdim"])
+                        adnn_tensor = adnn.tensor(cp_data, device=device)
+                        adnn_result = adnn_tensor.argmax(dim=case["dim"], keepdim=case["keepdim"])
                         
                         # 前向计算结果验证
-                        self.assertIsNotNone(rm_result)
+                        self.assertIsNotNone(adnn_result)
                         
                         if IS_RUNNING_AS_SCRIPT:
                             stats.add_result(case_name, True)
@@ -712,9 +712,9 @@ class TestMaxMinFunctions(unittest.TestCase):
                     np_data = np.random.rand(*case["shape"]).astype(case["dtype"])
                 
                 # 前向计算测试
-                # 创建Riemann张量
-                rm_tensor = rm.tensor(np_data)
-                rm_result = rm_tensor.argmin(dim=case["dim"], keepdim=case["keepdim"])
+                # 创建adnn张量
+                adnn_tensor = adnn.tensor(np_data)
+                adnn_result = adnn_tensor.argmin(dim=case["dim"], keepdim=case["keepdim"])
                 
                 # 创建PyTorch张量作为参考
                 if TORCH_AVAILABLE:
@@ -725,7 +725,7 @@ class TestMaxMinFunctions(unittest.TestCase):
                     torch_result = None
                 
                 # 比较结果（argmin返回的是索引，需要特殊处理）
-                passed = compare_arg_results(rm_result, torch_result)
+                passed = compare_arg_results(adnn_result, torch_result)
                 time_taken = time.time() - start_time
                 
                 if IS_RUNNING_AS_SCRIPT:
@@ -765,14 +765,14 @@ class TestMaxMinFunctions(unittest.TestCase):
                     try:
                         # 创建测试数据
                         # 使用rm.cuda.cp直接创建数组，提高效率
-                        cp_data = rm.cuda.cp.random.rand(*case["shape"]).astype(case["dtype"])
+                        cp_data = adnn.cuda.cp.random.rand(*case["shape"]).astype(case["dtype"])
                         
                         # 创建CUDA张量
-                        rm_tensor = rm.tensor(cp_data, device=device)
-                        rm_result = rm_tensor.argmin(dim=case["dim"], keepdim=case["keepdim"])
+                        adnn_tensor = adnn.tensor(cp_data, device=device)
+                        adnn_result = adnn_tensor.argmin(dim=case["dim"], keepdim=case["keepdim"])
                         
                         # 前向计算结果验证
-                        self.assertIsNotNone(rm_result)
+                        self.assertIsNotNone(adnn_result)
                         
                         if IS_RUNNING_AS_SCRIPT:
                             stats.add_result(case_name, True)
@@ -816,9 +816,9 @@ class TestMaxMinFunctions(unittest.TestCase):
                     np_data = np.random.rand(*case["shape"]).astype(case["dtype"])
                 
                 # 前向计算测试
-                # 创建Riemann张量
-                rm_tensor = rm.tensor(np_data)
-                rm_result = rm_tensor.sum(dim=case["dim"], keepdim=case["keepdim"])
+                # 创建adnn张量
+                adnn_tensor = adnn.tensor(np_data)
+                adnn_result = adnn_tensor.sum(dim=case["dim"], keepdim=case["keepdim"])
                 
                 # 创建PyTorch张量作为参考
                 if TORCH_AVAILABLE:
@@ -833,7 +833,7 @@ class TestMaxMinFunctions(unittest.TestCase):
                     torch_result = None
                 
                 # 比较结果
-                passed = compare_values(rm_result, torch_result, check_dtype=False)
+                passed = compare_values(adnn_result, torch_result, check_dtype=False)
                 time_taken = time.time() - start_time
                 
                 if IS_RUNNING_AS_SCRIPT:
@@ -849,14 +849,14 @@ class TestMaxMinFunctions(unittest.TestCase):
                 # 梯度跟踪测试
                 try:
                     # 创建需要梯度的张量
-                    rm_tensor_grad = rm.tensor(np_data, requires_grad=True)
+                    adnn_tensor_grad = adnn.tensor(np_data, requires_grad=True)
                     if TORCH_AVAILABLE:
                         torch_tensor_grad = torch.tensor(np_data, dtype=torch_dtype, requires_grad=True)
                     else:
                         torch_tensor_grad = None
                     
                     # 计算sum值
-                    rm_sum_val = rm_tensor_grad.sum(dim=case["dim"], keepdim=case["keepdim"])
+                    adnn_sum_val = adnn_tensor_grad.sum(dim=case["dim"], keepdim=case["keepdim"])
                     
                     if TORCH_AVAILABLE:
                         torch_sum_val = torch_tensor_grad.sum(dim=case["dim"], keepdim=case["keepdim"])
@@ -864,37 +864,37 @@ class TestMaxMinFunctions(unittest.TestCase):
                     # 计算损失并反向传播
                     # 对于复数，我们需要创建实数值的损失函数以启用梯度计算
                     if np.issubdtype(case["dtype"], np.complexfloating):
-                        rm_loss = rm.sum(rm.mean(rm.abs(rm_sum_val)))
+                        adnn_loss = adnn.sum(adnn.mean(adnn.abs(adnn_sum_val)))
                         if TORCH_AVAILABLE:
                             torch_loss = torch.sum(torch.mean(torch.abs(torch_sum_val)))
                             torch_loss.backward()
                     else:
-                        rm_loss = rm.sum(rm_sum_val) if case["dim"] is not None else rm_sum_val
+                        adnn_loss = adnn.sum(adnn_sum_val) if case["dim"] is not None else adnn_sum_val
                         if TORCH_AVAILABLE:
                             torch_loss = torch.sum(torch_sum_val) if case["dim"] is not None else torch_sum_val
                             torch_loss.backward()
                     
-                    rm_loss.backward()
+                    adnn_loss.backward()
                     
                     # 检查梯度是否存在且形状正确
                     passed_grad = True
                     grad_details = []
                     
-                    if rm_tensor_grad.grad is None:
+                    if adnn_tensor_grad.grad is None:
                         passed_grad = False
-                        grad_details.append("Riemann梯度未生成")
+                        grad_details.append("adnn梯度未生成")
                     
-                    if passed_grad and rm_tensor_grad.grad.shape != rm_tensor_grad.shape:
+                    if passed_grad and adnn_tensor_grad.grad.shape != adnn_tensor_grad.shape:
                         passed_grad = False
-                        grad_details.append(f"Riemann梯度形状不匹配: 期望 {rm_tensor_grad.shape}, 得到 {rm_tensor_grad.grad.shape}")
+                        grad_details.append(f"adnn梯度形状不匹配: 期望 {adnn_tensor_grad.shape}, 得到 {adnn_tensor_grad.grad.shape}")
                     
                     # 梯度值比较
                     if TORCH_AVAILABLE and passed_grad:
                         torch_grad = torch_tensor_grad.grad.numpy()
-                        rm_grad = rm_tensor_grad.grad.numpy()
-                        if not np.allclose(rm_grad, torch_grad, rtol=1e-5, atol=1e-5):
+                        adnn_grad = adnn_tensor_grad.grad.numpy()
+                        if not np.allclose(adnn_grad, torch_grad, rtol=1e-5, atol=1e-5):
                             passed_grad = False
-                            max_diff = np.max(np.abs(rm_grad - torch_grad))
+                            max_diff = np.max(np.abs(adnn_grad - torch_grad))
                             grad_details.append(f"梯度值不匹配，最大差异: {max_diff}")
                     
                     if IS_RUNNING_AS_SCRIPT:
@@ -939,33 +939,33 @@ class TestMaxMinFunctions(unittest.TestCase):
                     try:
                         # 创建测试数据
                         # 使用rm.cuda.cp直接创建数组，提高效率
-                        cp_data = rm.cuda.cp.random.rand(*case["shape"]).astype(case["dtype"])
+                        cp_data = adnn.cuda.cp.random.rand(*case["shape"]).astype(case["dtype"])
                         
                         # 创建CUDA张量
-                        rm_tensor = rm.tensor(cp_data, device=device)
-                        rm_result = rm_tensor.sum(dim=case["dim"], keepdim=case["keepdim"])
+                        adnn_tensor = adnn.tensor(cp_data, device=device)
+                        adnn_result = adnn_tensor.sum(dim=case["dim"], keepdim=case["keepdim"])
                         
                         # 前向计算结果验证
-                        self.assertIsNotNone(rm_result)
+                        self.assertIsNotNone(adnn_result)
                         
                         # 梯度测试
                         if np.issubdtype(case["dtype"], np.floating) or np.issubdtype(case["dtype"], np.complexfloating):
                             # 创建梯度测试数据
-                            cp_data_grad = rm.cuda.cp.random.rand(*case["shape"]).astype(case["dtype"])
-                            rm_tensor_grad = rm.tensor(cp_data_grad, requires_grad=True, device=device)
-                            rm_sum_val = rm_tensor_grad.sum(dim=case["dim"], keepdim=case["keepdim"])
+                            cp_data_grad = adnn.cuda.cp.random.rand(*case["shape"]).astype(case["dtype"])
+                            adnn_tensor_grad = adnn.tensor(cp_data_grad, requires_grad=True, device=device)
+                            adnn_sum_val = adnn_tensor_grad.sum(dim=case["dim"], keepdim=case["keepdim"])
                             
                             # 计算损失并反向传播
                             if np.issubdtype(case["dtype"], np.complexfloating):
-                                rm_loss = rm.sum(rm.mean(rm.abs(rm_sum_val)))
+                                adnn_loss = adnn.sum(adnn.mean(adnn.abs(adnn_sum_val)))
                             else:
-                                rm_loss = rm.sum(rm_sum_val) if case["dim"] is not None else rm_sum_val
+                                adnn_loss = adnn.sum(adnn_sum_val) if case["dim"] is not None else adnn_sum_val
                             
-                            rm_loss.backward()
+                            adnn_loss.backward()
                             
                             # 验证梯度
-                            self.assertIsNotNone(rm_tensor_grad.grad)
-                            self.assertEqual(rm_tensor_grad.grad.shape, rm_tensor_grad.shape)
+                            self.assertIsNotNone(adnn_tensor_grad.grad)
+                            self.assertEqual(adnn_tensor_grad.grad.shape, adnn_tensor_grad.shape)
                         
                         if IS_RUNNING_AS_SCRIPT:
                             stats.add_result(case_name, True)
@@ -1013,9 +1013,9 @@ class TestMaxMinFunctions(unittest.TestCase):
                     np_data = np.random.rand(*case["shape"]).astype(case["dtype"])
                 
                 # 前向计算测试
-                # 创建Riemann张量
-                rm_tensor = rm.tensor(np_data)
-                rm_result = rm_tensor.mean(dim=case["dim"], keepdim=case["keepdim"])
+                # 创建adnn张量
+                adnn_tensor = adnn.tensor(np_data)
+                adnn_result = adnn_tensor.mean(dim=case["dim"], keepdim=case["keepdim"])
                 
                 # 创建PyTorch张量作为参考
                 if TORCH_AVAILABLE:
@@ -1030,7 +1030,7 @@ class TestMaxMinFunctions(unittest.TestCase):
                     torch_result = None
                 
                 # 比较结果
-                passed = compare_values(rm_result, torch_result, check_dtype=False)
+                passed = compare_values(adnn_result, torch_result, check_dtype=False)
                 time_taken = time.time() - start_time
                 
                 if IS_RUNNING_AS_SCRIPT:
@@ -1046,14 +1046,14 @@ class TestMaxMinFunctions(unittest.TestCase):
                 # 梯度跟踪测试
                 try:
                     # 创建需要梯度的张量
-                    rm_tensor_grad = rm.tensor(np_data, requires_grad=True)
+                    adnn_tensor_grad = adnn.tensor(np_data, requires_grad=True)
                     if TORCH_AVAILABLE:
                         torch_tensor_grad = torch.tensor(np_data, dtype=torch_dtype, requires_grad=True)
                     else:
                         torch_tensor_grad = None
                     
                     # 计算mean值
-                    rm_mean_val = rm_tensor_grad.mean(dim=case["dim"], keepdim=case["keepdim"])
+                    adnn_mean_val = adnn_tensor_grad.mean(dim=case["dim"], keepdim=case["keepdim"])
                     
                     if TORCH_AVAILABLE:
                         torch_mean_val = torch_tensor_grad.mean(dim=case["dim"], keepdim=case["keepdim"])
@@ -1061,37 +1061,37 @@ class TestMaxMinFunctions(unittest.TestCase):
                     # 计算损失并反向传播
                     # 对于复数，我们需要创建实数值的损失函数以启用梯度计算
                     if np.issubdtype(case["dtype"], np.complexfloating):
-                        rm_loss = rm.sum(rm.mean(rm.abs(rm_mean_val)))
+                        adnn_loss = adnn.sum(adnn.mean(adnn.abs(adnn_mean_val)))
                         if TORCH_AVAILABLE:
                             torch_loss = torch.sum(torch.mean(torch.abs(torch_mean_val)))
                             torch_loss.backward()
                     else:
-                        rm_loss = rm.sum(rm_mean_val) if case["dim"] is not None else rm_mean_val
+                        adnn_loss = adnn.sum(adnn_mean_val) if case["dim"] is not None else adnn_mean_val
                         if TORCH_AVAILABLE:
                             torch_loss = torch.sum(torch_mean_val) if case["dim"] is not None else torch_mean_val
                             torch_loss.backward()
                     
-                    rm_loss.backward()
+                    adnn_loss.backward()
                     
                     # 检查梯度是否存在且形状正确
                     passed_grad = True
                     grad_details = []
                     
-                    if rm_tensor_grad.grad is None:
+                    if adnn_tensor_grad.grad is None:
                         passed_grad = False
-                        grad_details.append("Riemann梯度未生成")
+                        grad_details.append("adnn梯度未生成")
                     
-                    if passed_grad and rm_tensor_grad.grad.shape != rm_tensor_grad.shape:
+                    if passed_grad and adnn_tensor_grad.grad.shape != adnn_tensor_grad.shape:
                         passed_grad = False
-                        grad_details.append(f"Riemann梯度形状不匹配: 期望 {rm_tensor_grad.shape}, 得到 {rm_tensor_grad.grad.shape}")
+                        grad_details.append(f"adnn梯度形状不匹配: 期望 {adnn_tensor_grad.shape}, 得到 {adnn_tensor_grad.grad.shape}")
                     
                     # 梯度值比较
                     if TORCH_AVAILABLE and passed_grad:
                         torch_grad = torch_tensor_grad.grad.numpy()
-                        rm_grad = rm_tensor_grad.grad.numpy()
-                        if not np.allclose(rm_grad, torch_grad, rtol=1e-5, atol=1e-5):
+                        adnn_grad = adnn_tensor_grad.grad.numpy()
+                        if not np.allclose(adnn_grad, torch_grad, rtol=1e-5, atol=1e-5):
                             passed_grad = False
-                            max_diff = np.max(np.abs(rm_grad - torch_grad))
+                            max_diff = np.max(np.abs(adnn_grad - torch_grad))
                             grad_details.append(f"梯度值不匹配，最大差异: {max_diff}")
                     
                     if IS_RUNNING_AS_SCRIPT:
@@ -1136,33 +1136,33 @@ class TestMaxMinFunctions(unittest.TestCase):
                     try:
                         # 创建测试数据
                         # 使用rm.cuda.cp直接创建数组，提高效率
-                        cp_data = rm.cuda.cp.random.rand(*case["shape"]).astype(case["dtype"])
+                        cp_data = adnn.cuda.cp.random.rand(*case["shape"]).astype(case["dtype"])
                         
                         # 创建CUDA张量
-                        rm_tensor = rm.tensor(cp_data, device=device)
-                        rm_result = rm_tensor.mean(dim=case["dim"], keepdim=case["keepdim"])
+                        adnn_tensor = adnn.tensor(cp_data, device=device)
+                        adnn_result = adnn_tensor.mean(dim=case["dim"], keepdim=case["keepdim"])
                         
                         # 前向计算结果验证
-                        self.assertIsNotNone(rm_result)
+                        self.assertIsNotNone(adnn_result)
                         
                         # 梯度测试
                         if np.issubdtype(case["dtype"], np.floating) or np.issubdtype(case["dtype"], np.complexfloating):
                             # 创建梯度测试数据
-                            cp_data_grad = rm.cuda.cp.random.rand(*case["shape"]).astype(case["dtype"])
-                            rm_tensor_grad = rm.tensor(cp_data_grad, requires_grad=True, device=device)
-                            rm_mean_val = rm_tensor_grad.mean(dim=case["dim"], keepdim=case["keepdim"])
+                            cp_data_grad = adnn.cuda.cp.random.rand(*case["shape"]).astype(case["dtype"])
+                            adnn_tensor_grad = adnn.tensor(cp_data_grad, requires_grad=True, device=device)
+                            adnn_mean_val = adnn_tensor_grad.mean(dim=case["dim"], keepdim=case["keepdim"])
                             
                             # 计算损失并反向传播
                             if np.issubdtype(case["dtype"], np.complexfloating):
-                                rm_loss = rm.sum(rm.mean(rm.abs(rm_mean_val)))
+                                adnn_loss = adnn.sum(adnn.mean(adnn.abs(adnn_mean_val)))
                             else:
-                                rm_loss = rm.sum(rm_mean_val) if case["dim"] is not None else rm_mean_val
+                                adnn_loss = adnn.sum(adnn_mean_val) if case["dim"] is not None else adnn_mean_val
                             
-                            rm_loss.backward()
+                            adnn_loss.backward()
                             
                             # 验证梯度
-                            self.assertIsNotNone(rm_tensor_grad.grad)
-                            self.assertEqual(rm_tensor_grad.grad.shape, rm_tensor_grad.shape)
+                            self.assertIsNotNone(adnn_tensor_grad.grad)
+                            self.assertEqual(adnn_tensor_grad.grad.shape, adnn_tensor_grad.shape)
                         
                         if IS_RUNNING_AS_SCRIPT:
                             stats.add_result(case_name, True)
@@ -1219,9 +1219,9 @@ class TestMaxMinFunctions(unittest.TestCase):
                     np_data = np.random.rand(*case["shape"]).astype(case["dtype"])
                 
                 # 前向计算测试
-                # 创建Riemann张量
-                rm_tensor = rm.tensor(np_data)
-                rm_result = rm_tensor.prod(dim=case["dim"], keepdim=case["keepdim"])
+                # 创建adnn张量
+                adnn_tensor = adnn.tensor(np_data)
+                adnn_result = adnn_tensor.prod(dim=case["dim"], keepdim=case["keepdim"])
                 
                 # 创建PyTorch张量作为参考
                 if TORCH_AVAILABLE:
@@ -1238,7 +1238,7 @@ class TestMaxMinFunctions(unittest.TestCase):
                     elif isinstance(case["dim"], tuple):
                         # 多轴情况，PyTorch不支持直接传递tuple，需要依次对每个维度应用prod
                         torch_result = torch_tensor
-                        # 为了保持与numpy和Riemann一致的行为，依次对每个维度应用prod
+                        # 为了保持与numpy和adnn一致的行为，依次对每个维度应用prod
                         for dim in case["dim"]:
                             torch_result = torch_result.prod(dim=dim, keepdim=case["keepdim"])
                     else:
@@ -1248,7 +1248,7 @@ class TestMaxMinFunctions(unittest.TestCase):
                     torch_result = None
                 
                 # 比较结果
-                passed = compare_values(rm_result, torch_result, check_dtype=False)
+                passed = compare_values(adnn_result, torch_result, check_dtype=False)
                 time_taken = time.time() - start_time
                 
                 if IS_RUNNING_AS_SCRIPT:
@@ -1264,14 +1264,14 @@ class TestMaxMinFunctions(unittest.TestCase):
                 # 梯度跟踪测试
                 try:
                     # 创建需要梯度的张量
-                    rm_tensor_grad = rm.tensor(np_data, requires_grad=True)
+                    adnn_tensor_grad = adnn.tensor(np_data, requires_grad=True)
                     if TORCH_AVAILABLE:
                         torch_tensor_grad = torch.tensor(np_data, dtype=torch_dtype, requires_grad=True)
                     else:
                         torch_tensor_grad = None
                     
                     # 计算prod值
-                    rm_prod_val = rm_tensor_grad.prod(dim=case["dim"], keepdim=case["keepdim"])
+                    adnn_prod_val = adnn_tensor_grad.prod(dim=case["dim"], keepdim=case["keepdim"])
                     
                     if TORCH_AVAILABLE:
                         # 处理不同类型的dim参数
@@ -1281,7 +1281,7 @@ class TestMaxMinFunctions(unittest.TestCase):
                         elif isinstance(case["dim"], tuple):
                             # 多轴情况，PyTorch不支持直接传递tuple，需要依次对每个维度应用prod
                             torch_prod_val = torch_tensor_grad
-                            # 为了保持与numpy和Riemann一致的行为，我们需要按照从高到低的顺序处理维度
+                            # 为了保持与numpy和adnn一致的行为，我们需要按照从高到低的顺序处理维度
                             # 或者按照原始顺序，取决于实现细节
                             for dim in case["dim"]:
                                 torch_prod_val = torch_prod_val.prod(dim=dim, keepdim=case["keepdim"])
@@ -1292,48 +1292,48 @@ class TestMaxMinFunctions(unittest.TestCase):
                     # 计算损失并反向传播
                     # 对于复数，我们需要创建实数值的损失函数以启用梯度计算
                     if np.issubdtype(case["dtype"], np.complexfloating):
-                        rm_loss = rm.sum(rm.mean(rm.abs(rm_prod_val)))
+                        adnn_loss = adnn.sum(adnn.mean(adnn.abs(adnn_prod_val)))
                         if TORCH_AVAILABLE:
                             torch_loss = torch.sum(torch.mean(torch.abs(torch_prod_val)))
                             torch_loss.backward()
                     else:
-                        rm_loss = rm.sum(rm_prod_val) if case["dim"] is not None else rm_prod_val
+                        adnn_loss = adnn.sum(adnn_prod_val) if case["dim"] is not None else adnn_prod_val
                         if TORCH_AVAILABLE:
                             # 对于PyTorch，无论dim是什么，都使用.sum()以保持一致性
                             torch_loss = torch.sum(torch_prod_val)
                             torch_loss.backward()
                     
-                    rm_loss.backward()
+                    adnn_loss.backward()
                     
                     # 检查梯度是否存在且形状正确
                     passed_grad = True
                     grad_details = []
                     
-                    if rm_tensor_grad.grad is None:
+                    if adnn_tensor_grad.grad is None:
                         passed_grad = False
-                        grad_details.append("Riemann梯度未生成")
+                        grad_details.append("adnn梯度未生成")
                     
-                    if passed_grad and rm_tensor_grad.grad.shape != rm_tensor_grad.shape:
+                    if passed_grad and adnn_tensor_grad.grad.shape != adnn_tensor_grad.shape:
                         passed_grad = False
-                        grad_details.append(f"Riemann梯度形状不匹配: 期望 {rm_tensor_grad.shape}, 得到 {rm_tensor_grad.grad.shape}")
+                        grad_details.append(f"adnn梯度形状不匹配: 期望 {adnn_tensor_grad.shape}, 得到 {adnn_tensor_grad.grad.shape}")
                     
                     # 梯度值比较
                     if TORCH_AVAILABLE and passed_grad:
                         torch_grad = torch_tensor_grad.grad.numpy()
-                        rm_grad = rm_tensor_grad.grad.numpy()
+                        adnn_grad = adnn_tensor_grad.grad.numpy()
                         # 对于包含0的情况，使用更大的容差
                         rtol, atol = (1e-5, 1e-5) if "数值稳定性" not in case["name"] else (1e-4, 1e-4)
-                        if not np.allclose(rm_grad, torch_grad, rtol=rtol, atol=atol):
+                        if not np.allclose(adnn_grad, torch_grad, rtol=rtol, atol=atol):
                             passed_grad = False
-                            max_diff = np.max(np.abs(rm_grad - torch_grad))
+                            max_diff = np.max(np.abs(adnn_grad - torch_grad))
                             grad_details.append(f"梯度值不匹配，最大差异: {max_diff}")
                     
                     # 检查是否有NaN或inf值
-                    if passed_grad and np.any(np.isnan(rm_tensor_grad.grad.numpy())):
+                    if passed_grad and np.any(np.isnan(adnn_tensor_grad.grad.numpy())):
                         passed_grad = False
                         grad_details.append("梯度中包含NaN值")
                     
-                    if passed_grad and np.any(np.isinf(rm_tensor_grad.grad.numpy())):
+                    if passed_grad and np.any(np.isinf(adnn_tensor_grad.grad.numpy())):
                         passed_grad = False
                         grad_details.append("梯度中包含无穷大值")
                     
@@ -1380,39 +1380,39 @@ class TestMaxMinFunctions(unittest.TestCase):
                         # 创建测试数据
                         if np.issubdtype(case["dtype"], np.complexfloating):
                             # 使用rm.cuda.cp直接创建复数数组，提高效率
-                            cp_data = (rm.cuda.cp.random.rand(*case["shape"]) + 1j * rm.cuda.cp.random.rand(*case["shape"])).astype(case["dtype"])
+                            cp_data = (adnn.cuda.cp.random.rand(*case["shape"]) + 1j * adnn.cuda.cp.random.rand(*case["shape"])).astype(case["dtype"])
                         else:
                             # 使用rm.cuda.cp直接创建实数数组，提高效率
-                            cp_data = rm.cuda.cp.random.rand(*case["shape"]).astype(case["dtype"])
+                            cp_data = adnn.cuda.cp.random.rand(*case["shape"]).astype(case["dtype"])
                         
                         # 创建CUDA张量
-                        rm_tensor = rm.tensor(cp_data, device=device)
-                        rm_result = rm_tensor.prod(dim=case["dim"], keepdim=case["keepdim"])
+                        adnn_tensor = adnn.tensor(cp_data, device=device)
+                        adnn_result = adnn_tensor.prod(dim=case["dim"], keepdim=case["keepdim"])
                         
                         # 前向计算结果验证
-                        self.assertIsNotNone(rm_result)
+                        self.assertIsNotNone(adnn_result)
                         
                         # 梯度测试
                         if np.issubdtype(case["dtype"], np.floating) or np.issubdtype(case["dtype"], np.complexfloating):
                             # 创建梯度测试数据
                             if np.issubdtype(case["dtype"], np.complexfloating):
-                                cp_data_grad = (rm.cuda.cp.random.rand(*case["shape"]) + 1j * rm.cuda.cp.random.rand(*case["shape"])).astype(case["dtype"])
+                                cp_data_grad = (adnn.cuda.cp.random.rand(*case["shape"]) + 1j * adnn.cuda.cp.random.rand(*case["shape"])).astype(case["dtype"])
                             else:
-                                cp_data_grad = rm.cuda.cp.random.rand(*case["shape"]).astype(case["dtype"])
-                            rm_tensor_grad = rm.tensor(cp_data_grad, requires_grad=True, device=device)
-                            rm_prod_val = rm_tensor_grad.prod(dim=case["dim"], keepdim=case["keepdim"])
+                                cp_data_grad = adnn.cuda.cp.random.rand(*case["shape"]).astype(case["dtype"])
+                            adnn_tensor_grad = adnn.tensor(cp_data_grad, requires_grad=True, device=device)
+                            adnn_prod_val = adnn_tensor_grad.prod(dim=case["dim"], keepdim=case["keepdim"])
                             
                             # 计算损失并反向传播
                             if np.issubdtype(case["dtype"], np.complexfloating):
-                                rm_loss = rm.sum(rm.mean(rm.abs(rm_prod_val)))
+                                adnn_loss = adnn.sum(adnn.mean(adnn.abs(adnn_prod_val)))
                             else:
-                                rm_loss = rm.sum(rm_prod_val) if case["dim"] is not None else rm_prod_val
+                                adnn_loss = adnn.sum(adnn_prod_val) if case["dim"] is not None else adnn_prod_val
                             
-                            rm_loss.backward()
+                            adnn_loss.backward()
                             
                             # 验证梯度
-                            self.assertIsNotNone(rm_tensor_grad.grad)
-                            self.assertEqual(rm_tensor_grad.grad.shape, rm_tensor_grad.shape)
+                            self.assertIsNotNone(adnn_tensor_grad.grad)
+                            self.assertEqual(adnn_tensor_grad.grad.shape, adnn_tensor_grad.shape)
                         
                         if IS_RUNNING_AS_SCRIPT:
                             stats.add_result(case_name, True)
@@ -1455,9 +1455,9 @@ class TestMaxMinFunctions(unittest.TestCase):
                     np_data = np.random.rand(*case["shape"]).astype(case["dtype"])
                 
                 # 前向计算测试
-                # 创建Riemann张量
-                rm_tensor = rm.tensor(np_data)
-                rm_result = rm_tensor.var(dim=case["dim"], unbiased=case["unbiased"], keepdim=case["keepdim"])
+                # 创建adnn张量
+                adnn_tensor = adnn.tensor(np_data)
+                adnn_result = adnn_tensor.var(dim=case["dim"], unbiased=case["unbiased"], keepdim=case["keepdim"])
                 
                 # 创建PyTorch张量作为参考
                 if TORCH_AVAILABLE:
@@ -1472,7 +1472,7 @@ class TestMaxMinFunctions(unittest.TestCase):
                     torch_result = None
                 
                 # 比较结果
-                passed = compare_values(rm_result, torch_result, check_dtype=False)
+                passed = compare_values(adnn_result, torch_result, check_dtype=False)
                 time_taken = time.time() - start_time
                 
                 if IS_RUNNING_AS_SCRIPT:
@@ -1488,14 +1488,14 @@ class TestMaxMinFunctions(unittest.TestCase):
                 # 梯度跟踪测试
                 try:
                     # 创建需要梯度的浮点张量
-                    rm_tensor_grad = rm.tensor(np_data, requires_grad=True)
+                    adnn_tensor_grad = adnn.tensor(np_data, requires_grad=True)
                     if TORCH_AVAILABLE:
                         torch_tensor_grad = torch.tensor(np_data, dtype=torch_dtype, requires_grad=True)
                     else:
                         torch_tensor_grad = None
                     
                     # 计算var值
-                    rm_var_val = rm_tensor_grad.var(dim=case["dim"], unbiased=case["unbiased"], keepdim=case["keepdim"])
+                    adnn_var_val = adnn_tensor_grad.var(dim=case["dim"], unbiased=case["unbiased"], keepdim=case["keepdim"])
                     
                     if TORCH_AVAILABLE:
                         torch_var_val = torch_tensor_grad.var(dim=case["dim"], unbiased=case["unbiased"], keepdim=case["keepdim"])
@@ -1503,37 +1503,37 @@ class TestMaxMinFunctions(unittest.TestCase):
                     # 计算损失并反向传播
                     # 对于复数，方差已经是实数，但为了保持一致性，我们也使用相同的处理方式
                     if np.issubdtype(case["dtype"], np.complexfloating):
-                        rm_loss = rm.sum(rm_var_val)
+                        adnn_loss = adnn.sum(adnn_var_val)
                         if TORCH_AVAILABLE:
                             torch_loss = torch.sum(torch_var_val)
                             torch_loss.backward()
                     else:
-                        rm_loss = rm.sum(rm_var_val) if case["dim"] is not None else rm_var_val
+                        adnn_loss = adnn.sum(adnn_var_val) if case["dim"] is not None else adnn_var_val
                         if TORCH_AVAILABLE:
                             torch_loss = torch.sum(torch_var_val) if case["dim"] is not None else torch_var_val
                             torch_loss.backward()
                     
-                    rm_loss.backward()
+                    adnn_loss.backward()
                     
                     # 检查梯度是否存在且形状正确
                     passed_grad = True
                     grad_details = []
                     
-                    if rm_tensor_grad.grad is None:
+                    if adnn_tensor_grad.grad is None:
                         passed_grad = False
-                        grad_details.append("Riemann梯度未生成")
+                        grad_details.append("adnn梯度未生成")
                     
-                    if passed_grad and rm_tensor_grad.grad.shape != rm_tensor_grad.shape:
+                    if passed_grad and adnn_tensor_grad.grad.shape != adnn_tensor_grad.shape:
                         passed_grad = False
-                        grad_details.append(f"Riemann梯度形状不匹配: 期望 {rm_tensor_grad.shape}, 得到 {rm_tensor_grad.grad.shape}")
+                        grad_details.append(f"adnn梯度形状不匹配: 期望 {adnn_tensor_grad.shape}, 得到 {adnn_tensor_grad.grad.shape}")
                     
                     # 梯度值比较
                     if TORCH_AVAILABLE and passed_grad:
                         torch_grad = torch_tensor_grad.grad.numpy()
-                        rm_grad = rm_tensor_grad.grad.numpy()
-                        if not np.allclose(rm_grad, torch_grad, rtol=1e-5, atol=1e-5):
+                        adnn_grad = adnn_tensor_grad.grad.numpy()
+                        if not np.allclose(adnn_grad, torch_grad, rtol=1e-5, atol=1e-5):
                             passed_grad = False
-                            max_diff = np.max(np.abs(rm_grad - torch_grad))
+                            max_diff = np.max(np.abs(adnn_grad - torch_grad))
                             grad_details.append(f"梯度值不匹配，最大差异: {max_diff}")
                     
                     if IS_RUNNING_AS_SCRIPT:
@@ -1579,39 +1579,39 @@ class TestMaxMinFunctions(unittest.TestCase):
                         # 创建测试数据
                         if np.issubdtype(case["dtype"], np.complexfloating):
                             # 使用rm.cuda.cp直接创建复数数组，提高效率
-                            cp_data = (rm.cuda.cp.random.rand(*case["shape"]) + 1j * rm.cuda.cp.random.rand(*case["shape"])).astype(case["dtype"])
+                            cp_data = (adnn.cuda.cp.random.rand(*case["shape"]) + 1j * adnn.cuda.cp.random.rand(*case["shape"])).astype(case["dtype"])
                         else:
                             # 使用rm.cuda.cp直接创建实数数组，提高效率
-                            cp_data = rm.cuda.cp.random.rand(*case["shape"]).astype(case["dtype"])
+                            cp_data = adnn.cuda.cp.random.rand(*case["shape"]).astype(case["dtype"])
                         
                         # 创建CUDA张量
-                        rm_tensor = rm.tensor(cp_data, device=device)
-                        rm_result = rm_tensor.var(dim=case["dim"], unbiased=case["unbiased"], keepdim=case["keepdim"])
+                        adnn_tensor = adnn.tensor(cp_data, device=device)
+                        adnn_result = adnn_tensor.var(dim=case["dim"], unbiased=case["unbiased"], keepdim=case["keepdim"])
                         
                         # 前向计算结果验证
-                        self.assertIsNotNone(rm_result)
+                        self.assertIsNotNone(adnn_result)
                         
                         # 梯度测试
                         if np.issubdtype(case["dtype"], np.floating) or np.issubdtype(case["dtype"], np.complexfloating):
                             # 创建梯度测试数据
                             if np.issubdtype(case["dtype"], np.complexfloating):
-                                cp_data_grad = (rm.cuda.cp.random.rand(*case["shape"]) + 1j * rm.cuda.cp.random.rand(*case["shape"])).astype(case["dtype"])
+                                cp_data_grad = (adnn.cuda.cp.random.rand(*case["shape"]) + 1j * adnn.cuda.cp.random.rand(*case["shape"])).astype(case["dtype"])
                             else:
-                                cp_data_grad = rm.cuda.cp.random.rand(*case["shape"]).astype(case["dtype"])
-                            rm_tensor_grad = rm.tensor(cp_data_grad, requires_grad=True, device=device)
-                            rm_var_val = rm_tensor_grad.var(dim=case["dim"], unbiased=case["unbiased"], keepdim=case["keepdim"])
+                                cp_data_grad = adnn.cuda.cp.random.rand(*case["shape"]).astype(case["dtype"])
+                            adnn_tensor_grad = adnn.tensor(cp_data_grad, requires_grad=True, device=device)
+                            adnn_var_val = adnn_tensor_grad.var(dim=case["dim"], unbiased=case["unbiased"], keepdim=case["keepdim"])
                             
                             # 计算损失并反向传播
                             if np.issubdtype(case["dtype"], np.complexfloating):
-                                rm_loss = rm.sum(rm_var_val)
+                                adnn_loss = adnn.sum(adnn_var_val)
                             else:
-                                rm_loss = rm.sum(rm_var_val) if case["dim"] is not None else rm_var_val
+                                adnn_loss = adnn.sum(adnn_var_val) if case["dim"] is not None else adnn_var_val
                             
-                            rm_loss.backward()
+                            adnn_loss.backward()
                             
                             # 验证梯度
-                            self.assertIsNotNone(rm_tensor_grad.grad)
-                            self.assertEqual(rm_tensor_grad.grad.shape, rm_tensor_grad.shape)
+                            self.assertIsNotNone(adnn_tensor_grad.grad)
+                            self.assertEqual(adnn_tensor_grad.grad.shape, adnn_tensor_grad.shape)
                         
                         if IS_RUNNING_AS_SCRIPT:
                             stats.add_result(case_name, True)
@@ -1661,9 +1661,9 @@ class TestMaxMinFunctions(unittest.TestCase):
                         np_data = np.random.rand(*case["shape"]).astype(case["dtype"])
                 
                 # 前向计算测试
-                # 创建Riemann张量
-                rm_tensor = rm.tensor(np_data)
-                rm_result = rm_tensor.std(dim=case["dim"], unbiased=case["unbiased"], keepdim=case["keepdim"])
+                # 创建adnn张量
+                adnn_tensor = adnn.tensor(np_data)
+                adnn_result = adnn_tensor.std(dim=case["dim"], unbiased=case["unbiased"], keepdim=case["keepdim"])
                 
                 # 创建PyTorch张量作为参考
                 if TORCH_AVAILABLE:
@@ -1678,7 +1678,7 @@ class TestMaxMinFunctions(unittest.TestCase):
                     torch_result = None
                 
                 # 比较结果
-                passed = compare_values(rm_result, torch_result, check_dtype=False)
+                passed = compare_values(adnn_result, torch_result, check_dtype=False)
                 time_taken = time.time() - start_time
                 
                 if IS_RUNNING_AS_SCRIPT:
@@ -1701,14 +1701,14 @@ class TestMaxMinFunctions(unittest.TestCase):
                         continue
                     
                     # 创建需要梯度的浮点张量
-                    rm_tensor_grad = rm.tensor(np_data.copy(), requires_grad=True)
+                    adnn_tensor_grad = adnn.tensor(np_data.copy(), requires_grad=True)
                     if TORCH_AVAILABLE:
                         torch_tensor_grad = torch.tensor(np_data.copy(), dtype=torch_dtype, requires_grad=True)
                     else:
                         torch_tensor_grad = None
                     
                     # 计算std值
-                    rm_std_val = rm_tensor_grad.std(dim=case["dim"], unbiased=case["unbiased"], keepdim=case["keepdim"])
+                    adnn_std_val = adnn_tensor_grad.std(dim=case["dim"], unbiased=case["unbiased"], keepdim=case["keepdim"])
                     
                     if TORCH_AVAILABLE:
                         torch_std_val = torch_tensor_grad.std(dim=case["dim"], unbiased=case["unbiased"], keepdim=case["keepdim"])
@@ -1716,44 +1716,44 @@ class TestMaxMinFunctions(unittest.TestCase):
                     # 计算损失并反向传播
                     # 对于复数，标准差已经是实数，但为了保持一致性，我们也使用相同的处理方式
                     if np.issubdtype(case["dtype"], np.complexfloating):
-                        rm_loss = rm.sum(rm_std_val)
+                        adnn_loss = adnn.sum(adnn_std_val)
                         if TORCH_AVAILABLE:
                             torch_loss = torch.sum(torch_std_val)
                             torch_loss.backward()
                     else:
                         # 对于0D标量，直接使用标量值作为损失；对于其他情况，使用sum
                         if case["shape"] == ():
-                            rm_loss = rm_std_val
+                            adnn_loss = adnn_std_val
                             if TORCH_AVAILABLE:
                                 torch_loss = torch_std_val
                                 torch_loss.backward()
                         else:
-                            rm_loss = rm.sum(rm_std_val) if case["dim"] is not None else rm_std_val
+                            adnn_loss = adnn.sum(adnn_std_val) if case["dim"] is not None else adnn_std_val
                             if TORCH_AVAILABLE:
                                 torch_loss = torch.sum(torch_std_val) if case["dim"] is not None else torch_std_val
                                 torch_loss.backward()
                     
-                    rm_loss.backward()
+                    adnn_loss.backward()
                     
                     # 检查梯度是否存在且形状正确
                     passed_grad = True
                     grad_details = []
                     
-                    if rm_tensor_grad.grad is None:
+                    if adnn_tensor_grad.grad is None:
                         passed_grad = False
-                        grad_details.append("Riemann梯度未生成")
+                        grad_details.append("adnn梯度未生成")
                     
-                    if passed_grad and rm_tensor_grad.grad.shape != rm_tensor_grad.shape:
+                    if passed_grad and adnn_tensor_grad.grad.shape != adnn_tensor_grad.shape:
                         passed_grad = False
-                        grad_details.append(f"Riemann梯度形状不匹配: 期望 {rm_tensor_grad.shape}, 得到 {rm_tensor_grad.grad.shape}")
+                        grad_details.append(f"adnn梯度形状不匹配: 期望 {adnn_tensor_grad.shape}, 得到 {adnn_tensor_grad.grad.shape}")
                     
                     # 梯度值比较
                     if TORCH_AVAILABLE and passed_grad:
                         torch_grad = torch_tensor_grad.grad.numpy()
-                        rm_grad = rm_tensor_grad.grad.numpy()
-                        if not np.allclose(rm_grad, torch_grad, rtol=1e-5, atol=1e-5):
+                        adnn_grad = adnn_tensor_grad.grad.numpy()
+                        if not np.allclose(adnn_grad, torch_grad, rtol=1e-5, atol=1e-5):
                             passed_grad = False
-                            max_diff = np.max(np.abs(rm_grad - torch_grad))
+                            max_diff = np.max(np.abs(adnn_grad - torch_grad))
                             grad_details.append(f"梯度值不匹配，最大差异: {max_diff}")
                     
                     if IS_RUNNING_AS_SCRIPT:
@@ -1799,39 +1799,39 @@ class TestMaxMinFunctions(unittest.TestCase):
                         # 创建测试数据
                         if np.issubdtype(case["dtype"], np.complexfloating):
                             # 使用rm.cuda.cp直接创建复数数组，提高效率
-                            cp_data = (rm.cuda.cp.random.rand(*case["shape"]) + 1j * rm.cuda.cp.random.rand(*case["shape"])).astype(case["dtype"])
+                            cp_data = (adnn.cuda.cp.random.rand(*case["shape"]) + 1j * adnn.cuda.cp.random.rand(*case["shape"])).astype(case["dtype"])
                         else:
                             # 使用rm.cuda.cp直接创建实数数组，提高效率
-                            cp_data = rm.cuda.cp.random.rand(*case["shape"]).astype(case["dtype"])
+                            cp_data = adnn.cuda.cp.random.rand(*case["shape"]).astype(case["dtype"])
                         
                         # 创建CUDA张量
-                        rm_tensor = rm.tensor(cp_data, device=device)
-                        rm_result = rm_tensor.std(dim=case["dim"], unbiased=case["unbiased"], keepdim=case["keepdim"])
+                        adnn_tensor = adnn.tensor(cp_data, device=device)
+                        adnn_result = adnn_tensor.std(dim=case["dim"], unbiased=case["unbiased"], keepdim=case["keepdim"])
                         
                         # 前向计算结果验证
-                        self.assertIsNotNone(rm_result)
+                        self.assertIsNotNone(adnn_result)
                         
                         # 梯度测试
                         if np.issubdtype(case["dtype"], np.floating) or np.issubdtype(case["dtype"], np.complexfloating):
                             # 创建梯度测试数据
                             if np.issubdtype(case["dtype"], np.complexfloating):
-                                cp_data_grad = (rm.cuda.cp.random.rand(*case["shape"]) + 1j * rm.cuda.cp.random.rand(*case["shape"])).astype(case["dtype"])
+                                cp_data_grad = (adnn.cuda.cp.random.rand(*case["shape"]) + 1j * adnn.cuda.cp.random.rand(*case["shape"])).astype(case["dtype"])
                             else:
-                                cp_data_grad = rm.cuda.cp.random.rand(*case["shape"]).astype(case["dtype"])
-                            rm_tensor_grad = rm.tensor(cp_data_grad, requires_grad=True, device=device)
-                            rm_std_val = rm_tensor_grad.std(dim=case["dim"], unbiased=case["unbiased"], keepdim=case["keepdim"])
+                                cp_data_grad = adnn.cuda.cp.random.rand(*case["shape"]).astype(case["dtype"])
+                            adnn_tensor_grad = adnn.tensor(cp_data_grad, requires_grad=True, device=device)
+                            adnn_std_val = adnn_tensor_grad.std(dim=case["dim"], unbiased=case["unbiased"], keepdim=case["keepdim"])
                             
                             # 计算损失并反向传播
                             if np.issubdtype(case["dtype"], np.complexfloating):
-                                rm_loss = rm.sum(rm.abs(rm_std_val))
+                                adnn_loss = adnn.sum(adnn.abs(adnn_std_val))
                             else:
-                                rm_loss = rm.sum(rm_std_val) if case["dim"] is not None else rm_std_val
+                                adnn_loss = adnn.sum(adnn_std_val) if case["dim"] is not None else adnn_std_val
                             
-                            rm_loss.backward()
+                            adnn_loss.backward()
                             
                             # 验证梯度
-                            self.assertIsNotNone(rm_tensor_grad.grad)
-                            self.assertEqual(rm_tensor_grad.grad.shape, rm_tensor_grad.shape)
+                            self.assertIsNotNone(adnn_tensor_grad.grad)
+                            self.assertEqual(adnn_tensor_grad.grad.shape, adnn_tensor_grad.shape)
                         
                         if IS_RUNNING_AS_SCRIPT:
                             stats.add_result(case_name, True)
@@ -1870,9 +1870,9 @@ class TestMaxMinFunctions(unittest.TestCase):
                     np_data = np.random.rand(*case["shape"]).astype(case["dtype"])
                 
                 # 前向计算测试
-                # 创建Riemann张量
-                rm_tensor = rm.tensor(np_data)
-                rm_result = rm_tensor.cumsum(dim=case["dim"])
+                # 创建adnn张量
+                adnn_tensor = adnn.tensor(np_data)
+                adnn_result = adnn_tensor.cumsum(dim=case["dim"])
                 
                 # 创建PyTorch张量作为参考
                 if TORCH_AVAILABLE:
@@ -1887,7 +1887,7 @@ class TestMaxMinFunctions(unittest.TestCase):
                     torch_result = None
                 
                 # 比较结果
-                passed = compare_values(rm_result, torch_result, check_dtype=False)
+                passed = compare_values(adnn_result, torch_result, check_dtype=False)
                 time_taken = time.time() - start_time
                 
                 if IS_RUNNING_AS_SCRIPT:
@@ -1903,14 +1903,14 @@ class TestMaxMinFunctions(unittest.TestCase):
                 # 梯度跟踪测试
                 try:
                     # 创建需要梯度的张量
-                    rm_tensor_grad = rm.tensor(np_data.copy(), requires_grad=True)
+                    adnn_tensor_grad = adnn.tensor(np_data.copy(), requires_grad=True)
                     if TORCH_AVAILABLE:
                         torch_tensor_grad = torch.tensor(np_data.copy(), dtype=torch_dtype, requires_grad=True)
                     else:
                         torch_tensor_grad = None
                     
                     # 计算cumsum值
-                    rm_cumsum_val = rm_tensor_grad.cumsum(dim=case["dim"])
+                    adnn_cumsum_val = adnn_tensor_grad.cumsum(dim=case["dim"])
                     
                     if TORCH_AVAILABLE:
                         torch_cumsum_val = torch_tensor_grad.cumsum(dim=case["dim"])
@@ -1918,37 +1918,37 @@ class TestMaxMinFunctions(unittest.TestCase):
                     # 计算损失并反向传播
                     # 对于复数，我们需要创建实数值的损失函数以启用梯度计算
                     if np.issubdtype(case["dtype"], np.complexfloating):
-                        rm_loss = rm.sum(rm.mean(rm.abs(rm_cumsum_val)))
+                        adnn_loss = adnn.sum(adnn.mean(adnn.abs(adnn_cumsum_val)))
                         if TORCH_AVAILABLE:
                             torch_loss = torch.sum(torch.mean(torch.abs(torch_cumsum_val)))
                             torch_loss.backward()
                     else:
-                        rm_loss = rm.sum(rm_cumsum_val)
+                        adnn_loss = adnn.sum(adnn_cumsum_val)
                         if TORCH_AVAILABLE:
                             torch_loss = torch.sum(torch_cumsum_val)
                             torch_loss.backward()
                     
-                    rm_loss.backward()
+                    adnn_loss.backward()
                     
                     # 检查梯度是否存在且形状正确
                     passed_grad = True
                     grad_details = []
                     
-                    if rm_tensor_grad.grad is None:
+                    if adnn_tensor_grad.grad is None:
                         passed_grad = False
-                        grad_details.append("Riemann梯度未生成")
+                        grad_details.append("adnn梯度未生成")
                     
-                    if passed_grad and rm_tensor_grad.grad.shape != rm_tensor_grad.shape:
+                    if passed_grad and adnn_tensor_grad.grad.shape != adnn_tensor_grad.shape:
                         passed_grad = False
-                        grad_details.append(f"Riemann梯度形状不匹配: 期望 {rm_tensor_grad.shape}, 得到 {rm_tensor_grad.grad.shape}")
+                        grad_details.append(f"adnn梯度形状不匹配: 期望 {adnn_tensor_grad.shape}, 得到 {adnn_tensor_grad.grad.shape}")
                     
                     # 梯度值比较
                     if TORCH_AVAILABLE and passed_grad:
                         torch_grad = torch_tensor_grad.grad.numpy()
-                        rm_grad = rm_tensor_grad.grad.numpy()
-                        if not np.allclose(rm_grad, torch_grad, rtol=1e-5, atol=1e-5):
+                        adnn_grad = adnn_tensor_grad.grad.numpy()
+                        if not np.allclose(adnn_grad, torch_grad, rtol=1e-5, atol=1e-5):
                             passed_grad = False
-                            max_diff = np.max(np.abs(rm_grad - torch_grad))
+                            max_diff = np.max(np.abs(adnn_grad - torch_grad))
                             grad_details.append(f"梯度值不匹配，最大差异: {max_diff}")
                     
                     if IS_RUNNING_AS_SCRIPT:
@@ -2004,12 +2004,12 @@ class TestMaxMinFunctions(unittest.TestCase):
                             np_data = np.random.rand(*case["shape"]).astype(case["dtype"])
                         
                         # 直接创建CUDA张量，不经过CuPy数组
-                        rm_tensor = rm.tensor(np_data, device=device)
-                        rm_result = rm_tensor.cumsum(dim=case["dim"])
+                        adnn_tensor = adnn.tensor(np_data, device=device)
+                        adnn_result = adnn_tensor.cumsum(dim=case["dim"])
                         
                         # 前向计算结果验证
-                        self.assertIsNotNone(rm_result)
-                        self.assertEqual(rm_result.shape, rm_tensor.shape)
+                        self.assertIsNotNone(adnn_result)
+                        self.assertEqual(adnn_result.shape, adnn_tensor.shape)
                         
                         # 梯度测试
                         if np.issubdtype(case["dtype"], np.floating) or np.issubdtype(case["dtype"], np.complexfloating):
@@ -2027,20 +2027,20 @@ class TestMaxMinFunctions(unittest.TestCase):
                                 np_data_grad = np.random.rand(*case["shape"]).astype(case["dtype"])
                             
                             # 直接创建CUDA张量，不经过CuPy数组
-                            rm_tensor_grad = rm.tensor(np_data_grad, requires_grad=True, device=device)
-                            rm_cumsum_val = rm_tensor_grad.cumsum(dim=case["dim"])
+                            adnn_tensor_grad = adnn.tensor(np_data_grad, requires_grad=True, device=device)
+                            adnn_cumsum_val = adnn_tensor_grad.cumsum(dim=case["dim"])
                             
                             # 计算损失并反向传播
                             if np.issubdtype(case["dtype"], np.complexfloating):
-                                rm_loss = rm.sum(rm.mean(rm.abs(rm_cumsum_val)))
+                                adnn_loss = adnn.sum(adnn.mean(adnn.abs(adnn_cumsum_val)))
                             else:
-                                rm_loss = rm.sum(rm_cumsum_val)
+                                adnn_loss = adnn.sum(adnn_cumsum_val)
                             
-                            rm_loss.backward()
+                            adnn_loss.backward()
                             
                             # 验证梯度
-                            self.assertIsNotNone(rm_tensor_grad.grad)
-                            self.assertEqual(rm_tensor_grad.grad.shape, rm_tensor_grad.shape)
+                            self.assertIsNotNone(adnn_tensor_grad.grad)
+                            self.assertEqual(adnn_tensor_grad.grad.shape, adnn_tensor_grad.shape)
                         
                         if IS_RUNNING_AS_SCRIPT:
                             stats.add_result(case_name, True)
@@ -2140,10 +2140,10 @@ class TestMaxMinFunctions(unittest.TestCase):
                             np_data2 = (np.random.rand(*case["shape"]) * 10).astype(case["dtype"])
                 
                 # 前向计算测试
-                # 创建Riemann张量
-                rm_tensor1 = rm.tensor(np_data1)
-                rm_tensor2 = rm.tensor(np_data2)
-                rm_result = rm.maximum(rm_tensor1, rm_tensor2)
+                # 创建adnn张量
+                adnn_tensor1 = adnn.tensor(np_data1)
+                adnn_tensor2 = adnn.tensor(np_data2)
+                adnn_result = adnn.maximum(adnn_tensor1, adnn_tensor2)
                 
                 # 创建PyTorch张量作为参考
                 if TORCH_AVAILABLE:
@@ -2166,7 +2166,7 @@ class TestMaxMinFunctions(unittest.TestCase):
                     torch_result = None
                 
                 # 比较前向计算结果
-                passed_forward = compare_values(rm_result, torch_result, check_dtype=False)
+                passed_forward = compare_values(adnn_result, torch_result, check_dtype=False)
                 
                 # 梯度跟踪测试（仅对浮点类型）
                 passed_grad = True
@@ -2175,58 +2175,58 @@ class TestMaxMinFunctions(unittest.TestCase):
                 if np.issubdtype(case["dtype"], np.floating):
                     try:
                         # 创建需要梯度的张量
-                        rm_tensor1_grad = rm.tensor(np_data1.copy(), requires_grad=True)
-                        rm_tensor2_grad = rm.tensor(np_data2.copy(), requires_grad=True)
+                        adnn_tensor1_grad = adnn.tensor(np_data1.copy(), requires_grad=True)
+                        adnn_tensor2_grad = adnn.tensor(np_data2.copy(), requires_grad=True)
                         
                         if TORCH_AVAILABLE:
                             torch_tensor1_grad = torch.tensor(np_data1.copy(), dtype=torch_dtype, requires_grad=True)
                             torch_tensor2_grad = torch.tensor(np_data2.copy(), dtype=torch_dtype, requires_grad=True)
                         
                         # 计算maximum
-                        rm_max_val = rm.maximum(rm_tensor1_grad, rm_tensor2_grad)
+                        adnn_max_val = adnn.maximum(adnn_tensor1_grad, adnn_tensor2_grad)
                         
                         if TORCH_AVAILABLE:
                             torch_max_val = torch.maximum(torch_tensor1_grad, torch_tensor2_grad)
                         
                         # 计算损失并反向传播
-                        rm_loss = rm.sum(rm_max_val)
-                        rm_loss.backward()
+                        adnn_loss = adnn.sum(adnn_max_val)
+                        adnn_loss.backward()
                         
                         if TORCH_AVAILABLE:
                             torch_loss = torch.sum(torch_max_val)
                             torch_loss.backward()
                         
                         # 检查梯度是否存在且形状正确
-                        if rm_tensor1_grad.grad is None:
+                        if adnn_tensor1_grad.grad is None:
                             passed_grad = False
-                            grad_details.append("Riemann第一个输入梯度未生成")
-                        elif rm_tensor1_grad.grad.shape != rm_tensor1_grad.shape:
+                            grad_details.append("adnn第一个输入梯度未生成")
+                        elif adnn_tensor1_grad.grad.shape != adnn_tensor1_grad.shape:
                             passed_grad = False
-                            grad_details.append(f"第一个输入梯度形状不匹配: 期望 {rm_tensor1_grad.shape}, 得到 {rm_tensor1_grad.grad.shape}")
+                            grad_details.append(f"第一个输入梯度形状不匹配: 期望 {adnn_tensor1_grad.shape}, 得到 {adnn_tensor1_grad.grad.shape}")
                         
-                        if rm_tensor2_grad.grad is None:
+                        if adnn_tensor2_grad.grad is None:
                             passed_grad = False
-                            grad_details.append("Riemann第二个输入梯度未生成")
-                        elif rm_tensor2_grad.grad.shape != rm_tensor2_grad.shape:
+                            grad_details.append("adnn第二个输入梯度未生成")
+                        elif adnn_tensor2_grad.grad.shape != adnn_tensor2_grad.shape:
                             passed_grad = False
-                            grad_details.append(f"第二个输入梯度形状不匹配: 期望 {rm_tensor2_grad.shape}, 得到 {rm_tensor2_grad.grad.shape}")
+                            grad_details.append(f"第二个输入梯度形状不匹配: 期望 {adnn_tensor2_grad.shape}, 得到 {adnn_tensor2_grad.grad.shape}")
                         
                         # 梯度值比较
                         if TORCH_AVAILABLE and passed_grad:
                             # 比较第一个输入的梯度
                             torch_grad1 = torch_tensor1_grad.grad.numpy()
-                            rm_grad1 = rm_tensor1_grad.grad.numpy()
-                            if not np.allclose(rm_grad1, torch_grad1, rtol=1e-4, atol=1e-4):
+                            adnn_grad1 = adnn_tensor1_grad.grad.numpy()
+                            if not np.allclose(adnn_grad1, torch_grad1, rtol=1e-4, atol=1e-4):
                                 passed_grad = False
-                                max_diff1 = np.max(np.abs(rm_grad1 - torch_grad1))
+                                max_diff1 = np.max(np.abs(adnn_grad1 - torch_grad1))
                                 grad_details.append(f"第一个输入梯度值不匹配，最大差异: {max_diff1}")
                             
                             # 比较第二个输入的梯度
                             torch_grad2 = torch_tensor2_grad.grad.numpy()
-                            rm_grad2 = rm_tensor2_grad.grad.numpy()
-                            if not np.allclose(rm_grad2, torch_grad2, rtol=1e-4, atol=1e-4):
+                            adnn_grad2 = adnn_tensor2_grad.grad.numpy()
+                            if not np.allclose(adnn_grad2, torch_grad2, rtol=1e-4, atol=1e-4):
                                 passed_grad = False
-                                max_diff2 = np.max(np.abs(rm_grad2 - torch_grad2))
+                                max_diff2 = np.max(np.abs(adnn_grad2 - torch_grad2))
                                 grad_details.append(f"第二个输入梯度值不匹配，最大差异: {max_diff2}")
                         
                     except Exception as e:
@@ -2284,52 +2284,52 @@ class TestMaxMinFunctions(unittest.TestCase):
                             # 广播场景
                             if case["other_shape"] == ():
                                 # 标量情况
-                                cp_data1 = rm.cuda.cp.random.rand(*case["shape"]).astype(case["dtype"])
-                                cp_data2 = rm.cuda.cp.array(rm.cuda.cp.random.rand()).astype(case["dtype"])
+                                cp_data1 = adnn.cuda.cp.random.rand(*case["shape"]).astype(case["dtype"])
+                                cp_data2 = adnn.cuda.cp.array(adnn.cuda.cp.random.rand()).astype(case["dtype"])
                             else:
                                 # 不同形状张量广播
-                                cp_data1 = rm.cuda.cp.random.rand(*case["shape"]).astype(case["dtype"])
-                                cp_data2 = rm.cuda.cp.random.rand(*case["other_shape"]).astype(case["dtype"])
+                                cp_data1 = adnn.cuda.cp.random.rand(*case["shape"]).astype(case["dtype"])
+                                cp_data2 = adnn.cuda.cp.random.rand(*case["other_shape"]).astype(case["dtype"])
                         else:
                             # 相同形状情况
-                            cp_data1 = rm.cuda.cp.random.rand(*case["shape"]).astype(case["dtype"])
-                            cp_data2 = rm.cuda.cp.random.rand(*case["shape"]).astype(case["dtype"])
+                            cp_data1 = adnn.cuda.cp.random.rand(*case["shape"]).astype(case["dtype"])
+                            cp_data2 = adnn.cuda.cp.random.rand(*case["shape"]).astype(case["dtype"])
                         
                         # 创建CUDA张量
-                        rm_tensor1 = rm.tensor(cp_data1, device=device)
-                        rm_tensor2 = rm.tensor(cp_data2, device=device)
-                        rm_result = rm.maximum(rm_tensor1, rm_tensor2)
+                        adnn_tensor1 = adnn.tensor(cp_data1, device=device)
+                        adnn_tensor2 = adnn.tensor(cp_data2, device=device)
+                        adnn_result = adnn.maximum(adnn_tensor1, adnn_tensor2)
                         
                         # 前向计算结果验证
-                        self.assertIsNotNone(rm_result)
+                        self.assertIsNotNone(adnn_result)
                         
                         # 梯度测试（仅对浮点类型）
                         if np.issubdtype(case["dtype"], np.floating):
                             # 创建需要梯度的张量
-                            cp_data1_grad = rm.cuda.cp.random.rand(*case["shape"]).astype(case["dtype"])
+                            cp_data1_grad = adnn.cuda.cp.random.rand(*case["shape"]).astype(case["dtype"])
                             if "other_shape" in case:
                                 if case["other_shape"] == ():
-                                    cp_data2_grad = rm.cuda.cp.array(rm.cuda.cp.random.rand()).astype(case["dtype"])
+                                    cp_data2_grad = adnn.cuda.cp.array(adnn.cuda.cp.random.rand()).astype(case["dtype"])
                                 else:
-                                    cp_data2_grad = rm.cuda.cp.random.rand(*case["other_shape"]).astype(case["dtype"])
+                                    cp_data2_grad = adnn.cuda.cp.random.rand(*case["other_shape"]).astype(case["dtype"])
                             else:
-                                cp_data2_grad = rm.cuda.cp.random.rand(*case["shape"]).astype(case["dtype"])
+                                cp_data2_grad = adnn.cuda.cp.random.rand(*case["shape"]).astype(case["dtype"])
                             
-                            rm_tensor1_grad = rm.tensor(cp_data1_grad, requires_grad=True, device=device)
-                            rm_tensor2_grad = rm.tensor(cp_data2_grad, requires_grad=True, device=device)
+                            adnn_tensor1_grad = adnn.tensor(cp_data1_grad, requires_grad=True, device=device)
+                            adnn_tensor2_grad = adnn.tensor(cp_data2_grad, requires_grad=True, device=device)
                             
                             # 计算maximum
-                            rm_max_val = rm.maximum(rm_tensor1_grad, rm_tensor2_grad)
+                            adnn_max_val = adnn.maximum(adnn_tensor1_grad, adnn_tensor2_grad)
                             
                             # 计算损失并反向传播
-                            rm_loss = rm.sum(rm_max_val)
-                            rm_loss.backward()
+                            adnn_loss = adnn.sum(adnn_max_val)
+                            adnn_loss.backward()
                             
                             # 验证梯度
-                            self.assertIsNotNone(rm_tensor1_grad.grad)
-                            self.assertEqual(rm_tensor1_grad.grad.shape, rm_tensor1_grad.shape)
-                            self.assertIsNotNone(rm_tensor2_grad.grad)
-                            self.assertEqual(rm_tensor2_grad.grad.shape, rm_tensor2_grad.shape)
+                            self.assertIsNotNone(adnn_tensor1_grad.grad)
+                            self.assertEqual(adnn_tensor1_grad.grad.shape, adnn_tensor1_grad.shape)
+                            self.assertIsNotNone(adnn_tensor2_grad.grad)
+                            self.assertEqual(adnn_tensor2_grad.grad.shape, adnn_tensor2_grad.shape)
                         
                         if IS_RUNNING_AS_SCRIPT:
                             stats.add_result(case_name, True)
@@ -2429,10 +2429,10 @@ class TestMaxMinFunctions(unittest.TestCase):
                             np_data2 = (np.random.rand(*case["shape"]) * 10).astype(case["dtype"])
                 
                 # 前向计算测试
-                # 创建Riemann张量
-                rm_tensor1 = rm.tensor(np_data1)
-                rm_tensor2 = rm.tensor(np_data2)
-                rm_result = rm.minimum(rm_tensor1, rm_tensor2)
+                # 创建adnn张量
+                adnn_tensor1 = adnn.tensor(np_data1)
+                adnn_tensor2 = adnn.tensor(np_data2)
+                adnn_result = adnn.minimum(adnn_tensor1, adnn_tensor2)
                 
                 # 创建PyTorch张量作为参考
                 if TORCH_AVAILABLE:
@@ -2455,7 +2455,7 @@ class TestMaxMinFunctions(unittest.TestCase):
                     torch_result = None
                 
                 # 比较前向计算结果
-                passed_forward = compare_values(rm_result, torch_result, check_dtype=False)
+                passed_forward = compare_values(adnn_result, torch_result, check_dtype=False)
                 
                 # 梯度跟踪测试（仅对浮点类型）
                 passed_grad = True
@@ -2464,58 +2464,58 @@ class TestMaxMinFunctions(unittest.TestCase):
                 if np.issubdtype(case["dtype"], np.floating):
                     try:
                         # 创建需要梯度的张量
-                        rm_tensor1_grad = rm.tensor(np_data1.copy(), requires_grad=True)
-                        rm_tensor2_grad = rm.tensor(np_data2.copy(), requires_grad=True)
+                        adnn_tensor1_grad = adnn.tensor(np_data1.copy(), requires_grad=True)
+                        adnn_tensor2_grad = adnn.tensor(np_data2.copy(), requires_grad=True)
                         
                         if TORCH_AVAILABLE:
                             torch_tensor1_grad = torch.tensor(np_data1.copy(), dtype=torch_dtype, requires_grad=True)
                             torch_tensor2_grad = torch.tensor(np_data2.copy(), dtype=torch_dtype, requires_grad=True)
                         
                         # 计算minimum
-                        rm_min_val = rm.minimum(rm_tensor1_grad, rm_tensor2_grad)
+                        adnn_min_val = adnn.minimum(adnn_tensor1_grad, adnn_tensor2_grad)
                         
                         if TORCH_AVAILABLE:
                             torch_min_val = torch.minimum(torch_tensor1_grad, torch_tensor2_grad)
                         
                         # 计算损失并反向传播
-                        rm_loss = rm.sum(rm_min_val)
-                        rm_loss.backward()
+                        adnn_loss = adnn.sum(adnn_min_val)
+                        adnn_loss.backward()
                         
                         if TORCH_AVAILABLE:
                             torch_loss = torch.sum(torch_min_val)
                             torch_loss.backward()
                         
                         # 检查梯度是否存在且形状正确
-                        if rm_tensor1_grad.grad is None:
+                        if adnn_tensor1_grad.grad is None:
                             passed_grad = False
-                            grad_details.append("Riemann第一个输入梯度未生成")
-                        elif rm_tensor1_grad.grad.shape != rm_tensor1_grad.shape:
+                            grad_details.append("adnn第一个输入梯度未生成")
+                        elif adnn_tensor1_grad.grad.shape != adnn_tensor1_grad.shape:
                             passed_grad = False
-                            grad_details.append(f"第一个输入梯度形状不匹配: 期望 {rm_tensor1_grad.shape}, 得到 {rm_tensor1_grad.grad.shape}")
+                            grad_details.append(f"第一个输入梯度形状不匹配: 期望 {adnn_tensor1_grad.shape}, 得到 {adnn_tensor1_grad.grad.shape}")
                         
-                        if rm_tensor2_grad.grad is None:
+                        if adnn_tensor2_grad.grad is None:
                             passed_grad = False
-                            grad_details.append("Riemann第二个输入梯度未生成")
-                        elif rm_tensor2_grad.grad.shape != rm_tensor2_grad.shape:
+                            grad_details.append("adnn第二个输入梯度未生成")
+                        elif adnn_tensor2_grad.grad.shape != adnn_tensor2_grad.shape:
                             passed_grad = False
-                            grad_details.append(f"第二个输入梯度形状不匹配: 期望 {rm_tensor2_grad.shape}, 得到 {rm_tensor2_grad.grad.shape}")
+                            grad_details.append(f"第二个输入梯度形状不匹配: 期望 {adnn_tensor2_grad.shape}, 得到 {adnn_tensor2_grad.grad.shape}")
                         
                         # 梯度值比较
                         if TORCH_AVAILABLE and passed_grad:
                             # 比较第一个输入的梯度
                             torch_grad1 = torch_tensor1_grad.grad.numpy()
-                            rm_grad1 = rm_tensor1_grad.grad.numpy()
-                            if not np.allclose(rm_grad1, torch_grad1, rtol=1e-4, atol=1e-4):
+                            adnn_grad1 = adnn_tensor1_grad.grad.numpy()
+                            if not np.allclose(adnn_grad1, torch_grad1, rtol=1e-4, atol=1e-4):
                                 passed_grad = False
-                                max_diff1 = np.max(np.abs(rm_grad1 - torch_grad1))
+                                max_diff1 = np.max(np.abs(adnn_grad1 - torch_grad1))
                                 grad_details.append(f"第一个输入梯度值不匹配，最大差异: {max_diff1}")
                             
                             # 比较第二个输入的梯度
                             torch_grad2 = torch_tensor2_grad.grad.numpy()
-                            rm_grad2 = rm_tensor2_grad.grad.numpy()
-                            if not np.allclose(rm_grad2, torch_grad2, rtol=1e-4, atol=1e-4):
+                            adnn_grad2 = adnn_tensor2_grad.grad.numpy()
+                            if not np.allclose(adnn_grad2, torch_grad2, rtol=1e-4, atol=1e-4):
                                 passed_grad = False
-                                max_diff2 = np.max(np.abs(rm_grad2 - torch_grad2))
+                                max_diff2 = np.max(np.abs(adnn_grad2 - torch_grad2))
                                 grad_details.append(f"第二个输入梯度值不匹配，最大差异: {max_diff2}")
                         
                     except Exception as e:
@@ -2573,52 +2573,52 @@ class TestMaxMinFunctions(unittest.TestCase):
                             # 广播场景
                             if case["other_shape"] == ():
                                 # 标量情况
-                                cp_data1 = rm.cuda.cp.random.rand(*case["shape"]).astype(case["dtype"])
-                                cp_data2 = rm.cuda.cp.array(rm.cuda.cp.random.rand()).astype(case["dtype"])
+                                cp_data1 = adnn.cuda.cp.random.rand(*case["shape"]).astype(case["dtype"])
+                                cp_data2 = adnn.cuda.cp.array(adnn.cuda.cp.random.rand()).astype(case["dtype"])
                             else:
                                 # 不同形状张量广播
-                                cp_data1 = rm.cuda.cp.random.rand(*case["shape"]).astype(case["dtype"])
-                                cp_data2 = rm.cuda.cp.random.rand(*case["other_shape"]).astype(case["dtype"])
+                                cp_data1 = adnn.cuda.cp.random.rand(*case["shape"]).astype(case["dtype"])
+                                cp_data2 = adnn.cuda.cp.random.rand(*case["other_shape"]).astype(case["dtype"])
                         else:
                             # 相同形状情况
-                            cp_data1 = rm.cuda.cp.random.rand(*case["shape"]).astype(case["dtype"])
-                            cp_data2 = rm.cuda.cp.random.rand(*case["shape"]).astype(case["dtype"])
+                            cp_data1 = adnn.cuda.cp.random.rand(*case["shape"]).astype(case["dtype"])
+                            cp_data2 = adnn.cuda.cp.random.rand(*case["shape"]).astype(case["dtype"])
                         
                         # 创建CUDA张量
-                        rm_tensor1 = rm.tensor(cp_data1, device=device)
-                        rm_tensor2 = rm.tensor(cp_data2, device=device)
-                        rm_result = rm.minimum(rm_tensor1, rm_tensor2)
+                        adnn_tensor1 = adnn.tensor(cp_data1, device=device)
+                        adnn_tensor2 = adnn.tensor(cp_data2, device=device)
+                        adnn_result = adnn.minimum(adnn_tensor1, adnn_tensor2)
                         
                         # 前向计算结果验证
-                        self.assertIsNotNone(rm_result)
+                        self.assertIsNotNone(adnn_result)
                         
                         # 梯度测试（仅对浮点类型）
                         if np.issubdtype(case["dtype"], np.floating):
                             # 创建需要梯度的张量
-                            cp_data1_grad = rm.cuda.cp.random.rand(*case["shape"]).astype(case["dtype"])
+                            cp_data1_grad = adnn.cuda.cp.random.rand(*case["shape"]).astype(case["dtype"])
                             if "other_shape" in case:
                                 if case["other_shape"] == ():
-                                    cp_data2_grad = rm.cuda.cp.array(rm.cuda.cp.random.rand()).astype(case["dtype"])
+                                    cp_data2_grad = adnn.cuda.cp.array(adnn.cuda.cp.random.rand()).astype(case["dtype"])
                                 else:
-                                    cp_data2_grad = rm.cuda.cp.random.rand(*case["other_shape"]).astype(case["dtype"])
+                                    cp_data2_grad = adnn.cuda.cp.random.rand(*case["other_shape"]).astype(case["dtype"])
                             else:
-                                cp_data2_grad = rm.cuda.cp.random.rand(*case["shape"]).astype(case["dtype"])
+                                cp_data2_grad = adnn.cuda.cp.random.rand(*case["shape"]).astype(case["dtype"])
                             
-                            rm_tensor1_grad = rm.tensor(cp_data1_grad, requires_grad=True, device=device)
-                            rm_tensor2_grad = rm.tensor(cp_data2_grad, requires_grad=True, device=device)
+                            adnn_tensor1_grad = adnn.tensor(cp_data1_grad, requires_grad=True, device=device)
+                            adnn_tensor2_grad = adnn.tensor(cp_data2_grad, requires_grad=True, device=device)
                             
                             # 计算minimum
-                            rm_min_val = rm.minimum(rm_tensor1_grad, rm_tensor2_grad)
+                            adnn_min_val = adnn.minimum(adnn_tensor1_grad, adnn_tensor2_grad)
                             
                             # 计算损失并反向传播
-                            rm_loss = rm.sum(rm_min_val)
-                            rm_loss.backward()
+                            adnn_loss = adnn.sum(adnn_min_val)
+                            adnn_loss.backward()
                             
                             # 验证梯度
-                            self.assertIsNotNone(rm_tensor1_grad.grad)
-                            self.assertEqual(rm_tensor1_grad.grad.shape, rm_tensor1_grad.shape)
-                            self.assertIsNotNone(rm_tensor2_grad.grad)
-                            self.assertEqual(rm_tensor2_grad.grad.shape, rm_tensor2_grad.shape)
+                            self.assertIsNotNone(adnn_tensor1_grad.grad)
+                            self.assertEqual(adnn_tensor1_grad.grad.shape, adnn_tensor1_grad.shape)
+                            self.assertIsNotNone(adnn_tensor2_grad.grad)
+                            self.assertEqual(adnn_tensor2_grad.grad.shape, adnn_tensor2_grad.shape)
                         
                         if IS_RUNNING_AS_SCRIPT:
                             stats.add_result(case_name, True)
@@ -2641,9 +2641,9 @@ class TestMaxMinFunctions(unittest.TestCase):
         print("\n测试1: 两个张量相加")
         start_time = time.time()
         try:
-            x = rm.tensor([1.0, 2.0, 3.0], requires_grad=True)
-            y = rm.tensor([4.0, 5.0, 6.0], requires_grad=True)
-            z = rm.sumall(x, y)
+            x = adnn.tensor([1.0, 2.0, 3.0], requires_grad=True)
+            y = adnn.tensor([4.0, 5.0, 6.0], requires_grad=True)
+            z = adnn.sumall(x, y)
             print(f"x + y = {z}")
             
             # 测试梯度 - 对于非标量张量，需要提供grad_outputs
@@ -2670,9 +2670,9 @@ class TestMaxMinFunctions(unittest.TestCase):
         print("\n测试2: 张量与标量相加")
         start_time = time.time()
         try:
-            x2 = rm.tensor([1.0, 2.0, 3.0], requires_grad=True)
+            x2 = adnn.tensor([1.0, 2.0, 3.0], requires_grad=True)
             scalar = 5.0
-            z2 = rm.sumall(x2, scalar)
+            z2 = adnn.sumall(x2, scalar)
             print(f"x2 + {scalar} = {z2}")
             
             # 测试梯度 - 对于非标量张量，需要提供grad_outputs
@@ -2697,10 +2697,10 @@ class TestMaxMinFunctions(unittest.TestCase):
         print("\n测试3: 多个张量相加")
         start_time = time.time()
         try:
-            a = rm.tensor([1.0, 2.0], requires_grad=True)
-            b = rm.tensor([3.0, 4.0], requires_grad=True)
-            c = rm.tensor([5.0, 6.0], requires_grad=True)
-            z3 = rm.sumall(a, b, c)
+            a = adnn.tensor([1.0, 2.0], requires_grad=True)
+            b = adnn.tensor([3.0, 4.0], requires_grad=True)
+            c = adnn.tensor([5.0, 6.0], requires_grad=True)
+            z3 = adnn.sumall(a, b, c)
             print(f"a + b + c = {z3}")
             
             # 测试梯度 - 对于非标量张量，需要提供grad_outputs
@@ -2729,10 +2729,10 @@ class TestMaxMinFunctions(unittest.TestCase):
         print("\n测试4: 混合张量和非张量相加")
         start_time = time.time()
         try:
-            x4 = rm.tensor([1.0, 2.0, 3.0], requires_grad=True)
+            x4 = adnn.tensor([1.0, 2.0, 3.0], requires_grad=True)
             y4 = 2.0
             z4 = 3.0
-            result4 = rm.sumall(x4, y4, z4)
+            result4 = adnn.sumall(x4, y4, z4)
             print(f"x4 + {y4} + {z4} = {result4}")
             
             # 测试梯度 - 对于非标量张量，需要提供grad_outputs
@@ -2757,12 +2757,12 @@ class TestMaxMinFunctions(unittest.TestCase):
         print("\n测试5: 广播兼容的情况（标量、1D向量、2D张量）")
         start_time = time.time()
         try:
-            a_scalar = rm.tensor(1.0, requires_grad=True)  # 标量张量
-            b_vector = rm.tensor([2.0, 3.0], requires_grad=True)  # 1D向量
-            c_matrix = rm.tensor([[4.0, 5.0], [6.0, 7.0]], requires_grad=True)  # 2D张量
+            a_scalar = adnn.tensor(1.0, requires_grad=True)  # 标量张量
+            b_vector = adnn.tensor([2.0, 3.0], requires_grad=True)  # 1D向量
+            c_matrix = adnn.tensor([[4.0, 5.0], [6.0, 7.0]], requires_grad=True)  # 2D张量
             
             # 计算和
-            result5 = rm.sumall(a_scalar, b_vector, c_matrix)
+            result5 = adnn.sumall(a_scalar, b_vector, c_matrix)
             print(f"a_scalar + b_vector + c_matrix = {result5}")
             print(f"Result shape: {result5.shape}")
             
@@ -2793,9 +2793,9 @@ class TestMaxMinFunctions(unittest.TestCase):
         print("\n测试6: 非张量参数为numpy数组")
         start_time = time.time()
         try:
-            x6 = rm.tensor([1.0, 2.0, 3.0], requires_grad=True)
+            x6 = adnn.tensor([1.0, 2.0, 3.0], requires_grad=True)
             numpy_arr = np.array([4.0, 5.0, 6.0], dtype=np.float32)
-            result6 = rm.sumall(x6, numpy_arr)
+            result6 = adnn.sumall(x6, numpy_arr)
             print(f"x6 + numpy_arr = {result6}")
             
             # 测试梯度
@@ -2822,9 +2822,9 @@ class TestMaxMinFunctions(unittest.TestCase):
         try:
             if CUDA_AVAILABLE:
                 try:
-                    x7 = rm.tensor([1.0, 2.0, 3.0], device='cuda', requires_grad=True)
-                    cupy_arr = rm.cuda.cp.array([4.0, 5.0, 6.0], dtype=np.float32)
-                    result7 = rm.sumall(x7, cupy_arr)
+                    x7 = adnn.tensor([1.0, 2.0, 3.0], device='cuda', requires_grad=True)
+                    cupy_arr = adnn.cuda.cp.array([4.0, 5.0, 6.0], dtype=np.float32)
+                    result7 = adnn.sumall(x7, cupy_arr)
                     print(f"x7 + cupy_arr = {result7}")
                     
                     # 测试梯度
@@ -2861,10 +2861,10 @@ class TestMaxMinFunctions(unittest.TestCase):
             # 假设我们有GPU支持
             if CUDA_AVAILABLE:
                 # 创建CPU张量和GPU张量
-                cpu_tensor = rm.tensor([1.0, 2.0])
-                gpu_tensor = rm.tensor([3.0, 4.0], device='cuda')
+                cpu_tensor = adnn.tensor([1.0, 2.0])
+                gpu_tensor = adnn.tensor([3.0, 4.0], device='cuda')
                 # 尝试相加，应该报错
-                result = rm.sumall(cpu_tensor, gpu_tensor)
+                result = adnn.sumall(cpu_tensor, gpu_tensor)
                 print("错误：应该报错但没有报错！")
                 if IS_RUNNING_AS_SCRIPT:
                     stats.add_result("设备一致性检查", False, ["设备不一致时应该报错"])
@@ -2891,11 +2891,11 @@ class TestMaxMinFunctions(unittest.TestCase):
         print("\n测试9: 所有参数都是标量")
         start_time = time.time()
         try:
-            result9 = rm.sumall(1.0, 2.0, 3.0, 4.0)
+            result9 = adnn.sumall(1.0, 2.0, 3.0, 4.0)
             print(f"1.0 + 2.0 + 3.0 + 4.0 = {result9}")
             
             # 验证结果
-            self.assertIsInstance(result9, rm.TN)
+            self.assertIsInstance(result9, adnn.TN)
             self.assertEqual(result9.numpy(), 10.0)
             
             if IS_RUNNING_AS_SCRIPT:
@@ -2913,13 +2913,13 @@ class TestMaxMinFunctions(unittest.TestCase):
         try:
             if CUDA_AVAILABLE:
                 # 创建各种类型的参数
-                tensor_param = rm.tensor([1.0, 2.0, 3.0], requires_grad=True)
+                tensor_param = adnn.tensor([1.0, 2.0, 3.0], requires_grad=True)
                 python_param = 10.0
                 numpy_param = np.array([4.0, 5.0, 6.0], dtype=np.float32)
-                cupy_param = rm.cuda.cp.array([7.0, 8.0, 9.0], dtype=np.float32)
+                cupy_param = adnn.cuda.cp.array([7.0, 8.0, 9.0], dtype=np.float32)
                 
                 # 计算和
-                result10 = rm.sumall(tensor_param, python_param, numpy_param, cupy_param)
+                result10 = adnn.sumall(tensor_param, python_param, numpy_param, cupy_param)
                 print(f"tensor + python + numpy + cupy = {result10}")
                 
                 # 测试梯度
@@ -2931,12 +2931,12 @@ class TestMaxMinFunctions(unittest.TestCase):
                 
             else:
                 # 没有GPU支持，使用python量、numpy数组和张量
-                tensor_param = rm.tensor([1.0, 2.0, 3.0], requires_grad=True)
+                tensor_param = adnn.tensor([1.0, 2.0, 3.0], requires_grad=True)
                 python_param = 10.0
                 numpy_param = np.array([4.0, 5.0, 6.0], dtype=np.float32)
                 
                 # 计算和
-                result10 = rm.sumall(tensor_param, python_param, numpy_param)
+                result10 = adnn.sumall(tensor_param, python_param, numpy_param)
                 print(f"tensor + python + numpy = {result10}")
                 
                 # 测试梯度
@@ -2967,13 +2967,13 @@ class TestMaxMinFunctions(unittest.TestCase):
         print("\n测试11: 广播场景的梯度数值正确性")
         start_time = time.time()
         try:
-            a_scalar = rm.tensor(1.0, requires_grad=True)                      # shape ()
-            b_vector = rm.tensor([2.0, 3.0], requires_grad=True)               # shape (2,)
-            c_matrix = rm.tensor([[4.0, 5.0], [6.0, 7.0]], requires_grad=True) # shape (2,2)
-            result = rm.sumall(a_scalar, b_vector, c_matrix)                   # shape (2,2)
+            a_scalar = adnn.tensor(1.0, requires_grad=True)                      # shape ()
+            b_vector = adnn.tensor([2.0, 3.0], requires_grad=True)               # shape (2,)
+            c_matrix = adnn.tensor([[4.0, 5.0], [6.0, 7.0]], requires_grad=True) # shape (2,2)
+            result = adnn.sumall(a_scalar, b_vector, c_matrix)                   # shape (2,2)
 
             # 使用非均匀上游梯度，验证梯度归约后的数值
-            upstream = rm.tensor([[1.0, 2.0], [3.0, 4.0]])
+            upstream = adnn.tensor([[1.0, 2.0], [3.0, 4.0]])
             result.backward(gradient=upstream)
 
             np.testing.assert_allclose(a_scalar.grad.numpy(), 10.0)
@@ -2993,18 +2993,18 @@ class TestMaxMinFunctions(unittest.TestCase):
         print("\n测试12: 部分张量不需要梯度")
         start_time = time.time()
         try:
-            x = rm.tensor([1.0, 2.0], requires_grad=True)
-            y = rm.tensor([3.0, 4.0], requires_grad=False)
-            z = rm.sumall(x, y)
+            x = adnn.tensor([1.0, 2.0], requires_grad=True)
+            y = adnn.tensor([3.0, 4.0], requires_grad=False)
+            z = adnn.sumall(x, y)
             self.assertTrue(z.requires_grad, "存在需要梯度的张量时结果应requires_grad")
             z.sum().backward()
             np.testing.assert_allclose(x.grad.numpy(), np.array([1.0, 1.0]))
             self.assertIsNone(y.grad, "不需要梯度的张量不应产生梯度")
 
             # 所有张量都不需要梯度时，结果不参与计算图
-            t1 = rm.tensor([1.0, 2.0], requires_grad=False)
-            t2 = rm.tensor([3.0, 4.0], requires_grad=False)
-            z2 = rm.sumall(t1, t2)
+            t1 = adnn.tensor([1.0, 2.0], requires_grad=False)
+            t2 = adnn.tensor([3.0, 4.0], requires_grad=False)
+            z2 = adnn.sumall(t1, t2)
             self.assertFalse(z2.requires_grad, "全部张量不需要梯度时结果不应requires_grad")
 
             if IS_RUNNING_AS_SCRIPT:
@@ -3020,8 +3020,8 @@ class TestMaxMinFunctions(unittest.TestCase):
         print("\n测试13: 同一张量重复传入")
         start_time = time.time()
         try:
-            x = rm.tensor([1.0, 2.0], requires_grad=True)
-            z = rm.sumall(x, x)
+            x = adnn.tensor([1.0, 2.0], requires_grad=True)
+            z = adnn.sumall(x, x)
             np.testing.assert_allclose(z.detach().numpy(), np.array([2.0, 4.0]))
             z.sum().backward()
             # 两个输入边指向同一张量，梯度应累加
@@ -3041,10 +3041,10 @@ class TestMaxMinFunctions(unittest.TestCase):
         start_time = time.time()
         try:
             with self.assertRaises(ValueError):
-                rm.sumall()
+                adnn.sumall()
 
-            result = rm.sumall(np.array([1.0, 2.0], dtype=np.float32), 3.0)
-            self.assertIsInstance(result, rm.TN)
+            result = adnn.sumall(np.array([1.0, 2.0], dtype=np.float32), 3.0)
+            self.assertIsInstance(result, adnn.TN)
             self.assertFalse(result.requires_grad, "纯非张量参数的结果不应requires_grad")
             np.testing.assert_allclose(result.numpy(), np.array([4.0, 5.0]))
 
@@ -3061,9 +3061,9 @@ class TestMaxMinFunctions(unittest.TestCase):
         print("\n测试15: 张量与numpy数组的非对称广播")
         start_time = time.time()
         try:
-            x = rm.tensor([[1.0], [2.0]], requires_grad=True)              # shape (2,1)
+            x = adnn.tensor([[1.0], [2.0]], requires_grad=True)              # shape (2,1)
             numpy_arr = np.array([[10.0, 20.0, 30.0]], dtype=np.float32)   # shape (1,3)
-            z = rm.sumall(x, numpy_arr)                                    # shape (2,3)
+            z = adnn.sumall(x, numpy_arr)                                    # shape (2,3)
             self.assertEqual(z.shape, (2, 3))
             np.testing.assert_allclose(z.detach().numpy(), np.array([[11.0, 21.0, 31.0], [12.0, 22.0, 32.0]]))
 
@@ -3084,11 +3084,11 @@ class TestMaxMinFunctions(unittest.TestCase):
         print("\n测试16: jvp 多输入全 TN")
         start_time = time.time()
         try:
-            a = rm.tensor([1.0, 2.0])
-            b = rm.tensor([3.0, 4.0])
-            va = rm.tensor([0.5, -0.25])
-            vb = rm.tensor([0.25, 0.5])
-            out, tan = jvp(lambda p, q: rm.sumall(p, q), (a, b), (va, vb))
+            a = adnn.tensor([1.0, 2.0])
+            b = adnn.tensor([3.0, 4.0])
+            va = adnn.tensor([0.5, -0.25])
+            vb = adnn.tensor([0.25, 0.5])
+            out, tan = jvp(lambda p, q: adnn.sumall(p, q), (a, b), (va, vb))
             # 前向值 = a + b；tangent = va + vb
             np.testing.assert_allclose(out.detach().numpy(), np.array([4.0, 6.0]))
             np.testing.assert_allclose(tan.detach().numpy(), np.array([0.75, 0.25]))
@@ -3106,10 +3106,10 @@ class TestMaxMinFunctions(unittest.TestCase):
         print("\n测试17: jvp 含非张量常量与广播")
         start_time = time.time()
         try:
-            x = rm.tensor([[1.0], [2.0]])                                   # shape (2,1)
-            v = rm.tensor([[0.5], [0.25]])                                  # shape (2,1)
+            x = adnn.tensor([[1.0], [2.0]])                                   # shape (2,1)
+            v = adnn.tensor([[0.5], [0.25]])                                  # shape (2,1)
             np_arr = np.array([[10.0, 20.0, 30.0]], dtype=np.float32)       # shape (1,3)
-            out, tan = jvp(lambda p: rm.sumall(p, 2.0, np_arr), (x,), (v,))
+            out, tan = jvp(lambda p: adnn.sumall(p, 2.0, np_arr), (x,), (v,))
             # 非张量常量只贡献前向值；tangent 只有 v，并补齐到输出形状 (2,3)
             np.testing.assert_allclose(out.detach().numpy(),
                                        np.array([[13.0, 23.0, 33.0], [14.0, 24.0, 34.0]]))
@@ -3129,11 +3129,11 @@ class TestMaxMinFunctions(unittest.TestCase):
         print("\n测试18: jvp 冻结实参带切线")
         start_time = time.time()
         try:
-            x = rm.tensor([1.0, 2.0], requires_grad=True)
-            const = rm.tensor([3.0, 4.0], requires_grad=False)
-            vx = rm.tensor([0.5, 0.25])
-            vc = rm.tensor([0.125, 0.25])
-            out, tan = jvp(lambda p, q: rm.sumall(p, q), (x, const), (vx, vc))
+            x = adnn.tensor([1.0, 2.0], requires_grad=True)
+            const = adnn.tensor([3.0, 4.0], requires_grad=False)
+            vx = adnn.tensor([0.5, 0.25])
+            vc = adnn.tensor([0.125, 0.25])
+            out, tan = jvp(lambda p, q: adnn.sumall(p, q), (x, const), (vx, vc))
             np.testing.assert_allclose(out.detach().numpy(), np.array([4.0, 6.0]))
             np.testing.assert_allclose(tan.detach().numpy(), np.array([0.625, 0.5]))
             # 冻结实参参与 tangent 传播，但不累计反向梯度
@@ -3154,9 +3154,9 @@ class TestMaxMinFunctions(unittest.TestCase):
         print("\n测试19: jvp 重复实参与单输入")
         start_time = time.time()
         try:
-            x = rm.tensor([1.0, 2.0], requires_grad=True)
-            v = rm.tensor([0.5, -0.25])
-            out, tan = jvp(lambda p: rm.sumall(p, p), (x,), (v,))
+            x = adnn.tensor([1.0, 2.0], requires_grad=True)
+            v = adnn.tensor([0.5, -0.25])
+            out, tan = jvp(lambda p: adnn.sumall(p, p), (x,), (v,))
             self.assertEqual(len(out.fromvars), 2, "重复实参应在 fromvars 中保留两份")
             np.testing.assert_allclose(out.detach().numpy(), np.array([2.0, 4.0]))
             np.testing.assert_allclose(tan.detach().numpy(), np.array([1.0, -0.5]))
@@ -3164,9 +3164,9 @@ class TestMaxMinFunctions(unittest.TestCase):
             np.testing.assert_allclose(x.grad.numpy(), np.array([2.0, 2.0]))
 
             # 单输入：tangent 直接透传，不额外构造累加节点
-            x2 = rm.tensor([1.0, 2.0])
-            v2 = rm.tensor([0.5, -0.25])
-            _, tan2 = jvp(lambda p: rm.sumall(p), (x2,), (v2,))
+            x2 = adnn.tensor([1.0, 2.0])
+            v2 = adnn.tensor([0.5, -0.25])
+            _, tan2 = jvp(lambda p: adnn.sumall(p), (x2,), (v2,))
             np.testing.assert_allclose(tan2.detach().numpy(), np.array([0.5, -0.25]))
 
             if IS_RUNNING_AS_SCRIPT:
@@ -3182,15 +3182,15 @@ class TestMaxMinFunctions(unittest.TestCase):
         print("\n测试20: jvp 零方向 tangent")
         start_time = time.time()
         try:
-            a = rm.tensor([1.0, 2.0])
-            b = rm.tensor([3.0, 4.0])
-            va = rm.tensor([0.5, 0.25])
-            vb = rm.tensor([0.25, 0.5])
-            zeros_a = rm.zeros_like(a)
-            zeros_b = rm.zeros_like(b)
-            _, t1 = jvp(lambda p, q: rm.sumall(p, q), (a, b), (zeros_a, vb))
-            _, t2 = jvp(lambda p, q: rm.sumall(p, q), (a, b), (va, zeros_b))
-            _, t3 = jvp(lambda p, q: rm.sumall(p, q), (a, b), (zeros_a, zeros_b))
+            a = adnn.tensor([1.0, 2.0])
+            b = adnn.tensor([3.0, 4.0])
+            va = adnn.tensor([0.5, 0.25])
+            vb = adnn.tensor([0.25, 0.5])
+            zeros_a = adnn.zeros_like(a)
+            zeros_b = adnn.zeros_like(b)
+            _, t1 = jvp(lambda p, q: adnn.sumall(p, q), (a, b), (zeros_a, vb))
+            _, t2 = jvp(lambda p, q: adnn.sumall(p, q), (a, b), (va, zeros_b))
+            _, t3 = jvp(lambda p, q: adnn.sumall(p, q), (a, b), (zeros_a, zeros_b))
             np.testing.assert_allclose(t1.detach().numpy(), np.array([0.25, 0.5]))
             np.testing.assert_allclose(t2.detach().numpy(), np.array([0.5, 0.25]))
             np.testing.assert_allclose(t3.detach().numpy(), np.zeros(2))
@@ -3219,7 +3219,7 @@ if __name__ == '__main__':
     
     print(f"{Colors.HEADER}{Colors.BOLD}===== 开始运行max/min函数测试 ====={Colors.ENDC}")
     print(f"{Colors.OKBLUE}测试时间: {time.strftime('%Y-%m-%d %H:%M:%S')}{Colors.ENDC}")
-    print(f"{Colors.OKBLUE}测试框架: Riemann vs PyTorch{Colors.ENDC}")
+    print(f"{Colors.OKBLUE}测试框架: adnn vs PyTorch{Colors.ENDC}")
     print()
     
     # 创建测试套件

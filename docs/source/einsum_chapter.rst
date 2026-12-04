@@ -26,7 +26,7 @@ Here, the index ``j`` appears twice on the right-hand side (in both ``A`` and ``
 
 **Core Concepts of einsum**
 
-The ``einsum`` function in Riemann implements this convention, allowing users to describe complex tensor operations through concise string equations. Its advantages include:
+The ``einsum`` function in adnn implements this convention, allowing users to describe complex tensor operations through concise string equations. Its advantages include:
 
 1. **Universality**: One function can replace many different tensor operations
 2. **Readability**: The equation string intuitively expresses the mathematical meaning of the operation
@@ -64,19 +64,19 @@ Where:
     # Matrix multiplication: ij,jk->ik
     # i: row index of A, j: column index of A/row index of B (summed), k: column index of B
     # Result C has dimensions (i, k)
-    C = rm.einsum('ij,jk->ik', A, B)
+    C = adnn.einsum('ij,jk->ik', A, B)
 
     # Batch matrix multiplication: ...ij,...jk->...ik
     # ... represents any batch dimensions
-    C = rm.einsum('...ij,...jk->...ik', A, B)
+    C = adnn.einsum('...ij,...jk->...ik', A, B)
 
     # Trace operation: ii->
     # i appears twice, indicating summation of diagonal elements
-    trace = rm.einsum('ii->', A)
+    trace = adnn.einsum('ii->', A)
 
     # Diagonal extraction: ii->i
     # Preserves diagonal elements, result is a vector
-    diag = rm.einsum('ii->i', A)
+    diag = adnn.einsum('ii->i', A)
 
 Classification of einsum Computation Scenarios
 -----------------------------------------------
@@ -96,23 +96,23 @@ The following tables detail the various computation scenarios that einsum can re
     * - Matrix Multiplication
       - :math:`C_{ik} = \sum_j A_{ij} B_{jk}`
       - ``ij,jk->ik``
-      - ``rm.matmul(A, B)``
+      - ``adnn.matmul(A, B)``
     * - Batch Matrix Multiplication
       - :math:`C_{bik} = \sum_j A_{bij} B_{bjk}`
       - ``bij,bjk->bik``
-      - ``rm.matmul(A, B)``
+      - ``adnn.matmul(A, B)``
     * - General Batch Matrix Multiplication
       - Supports arbitrary batch dimensions
       - ``...ij,...jk->...ik``
-      - ``rm.matmul(A, B)``
+      - ``adnn.matmul(A, B)``
     * - Vector Dot Product
       - :math:`c = \sum_i a_i b_i`
       - ``i,i->``
-      - ``rm.dot(a, b)``
+      - ``adnn.dot(a, b)``
     * - Vector Outer Product
       - :math:`C_{ij} = a_i b_j`
       - ``i,j->ij``
-      - ``rm.outer(a, b)``
+      - ``adnn.outer(a, b)``
 
 **Matrix Property Extraction**
 
@@ -127,19 +127,19 @@ The following tables detail the various computation scenarios that einsum can re
     * - Matrix Trace
       - :math:`\text{tr}(A) = \sum_i A_{ii}`
       - ``ii->``
-      - ``rm.trace(A)``
+      - ``adnn.trace(A)``
     * - Diagonal Extraction
       - :math:`\text{diag}(A)_i = A_{ii}`
       - ``ii->i``
-      - ``rm.diag(A)``
+      - ``adnn.diag(A)``
     * - Batch Matrix Trace
       - :math:`\text{tr}(A_b) = \sum_i A_{bii}`
       - ``bii->b``
-      - ``rm.trace(A)``
+      - ``adnn.trace(A)``
     * - Batch Diagonal Extraction
       - :math:`\text{diag}(A_b)_i = A_{bii}`
       - ``bii->bi``
-      - ``rm.diag(A)``
+      - ``adnn.diag(A)``
 
 **Transpose and Dimension Permutation**
 
@@ -154,11 +154,11 @@ The following tables detail the various computation scenarios that einsum can re
     * - Matrix Transpose
       - :math:`C_{ji} = A_{ij}`
       - ``ij->ji``
-      - ``A.T`` or ``rm.transpose(A)``
+      - ``A.T`` or ``adnn.transpose(A)``
     * - High-Dimensional Transpose
       - :math:`C_{jki} = A_{ijk}`
       - ``ijk->jki``
-      - ``rm.permute(A, (1, 2, 0))``
+      - ``adnn.permute(A, (1, 2, 0))``
     * - Batch Transpose
       - :math:`C_{bji} = A_{bij}`
       - ``...ij->...ji``
@@ -177,15 +177,15 @@ The following tables detail the various computation scenarios that einsum can re
     * - Sum All Elements
       - :math:`s = \sum_{i,j} A_{ij}`
       - ``ij->``
-      - ``rm.sum(A)``
+      - ``adnn.sum(A)``
     * - Sum Along Rows
       - :math:`s_i = \sum_j A_{ij}`
       - ``ij->i``
-      - ``rm.sum(A, dim=1)``
+      - ``adnn.sum(A, dim=1)``
     * - Sum Along Columns
       - :math:`s_j = \sum_i A_{ij}`
       - ``ij->j``
-      - ``rm.sum(A, dim=0)``
+      - ``adnn.sum(A, dim=0)``
     * - Tensor Contraction
       - :math:`C_{ijm} = \sum_{k,l} A_{ijkl} B_{jklm}`
       - ``ijkl,jklm->ijm``
@@ -216,7 +216,7 @@ The following tables detail the various computation scenarios that einsum can re
     * - Kronecker Product
       - :math:`C_{ikjl} = A_{ij} B_{kl}`
       - ``ij,kl->ikjl``
-      - ``rm.kron(A, B)``
+      - ``adnn.kron(A, B)``
     * - Identity Copy
       - :math:`C_{ij} = A_{ij}`
       - ``ij->ij``
@@ -285,23 +285,23 @@ The following tables detail the various computation scenarios that einsum can re
     * - Vector Dot Product
       - :math:`c = \sum_i a_i b_i`
       - ``i,i->``
-      - ``rm.dot(a, b)``
+      - ``adnn.dot(a, b)``
     * - Vector Outer Product
       - :math:`C_{ij} = a_i b_j`
       - ``i,j->ij``
-      - ``rm.outer(a, b)``
+      - ``adnn.outer(a, b)``
     * - Matrix-Vector Multiplication
       - :math:`c_i = \sum_j A_{ij} b_j`
       - ``ij,j->i``
-      - ``rm.matmul(A, b)``
+      - ``adnn.matmul(A, b)``
     * - Vector-Matrix Multiplication
       - :math:`c_j = \sum_i a_i A_{ij}`
       - ``i,ij->j``
-      - ``rm.matmul(a, A)``
+      - ``adnn.matmul(a, A)``
     * - Batch Matrix-Vector Multiplication
       - :math:`C_{bi} = \sum_j A_{bij} b_{bj}`
       - ``bij,bj->bi``
-      - ``rm.matmul(A, b.unsqueeze(-1)).squeeze(-1)``
+      - ``adnn.matmul(A, b.unsqueeze(-1)).squeeze(-1)``
 
 einsum Usage Examples
 ----------------------
@@ -310,14 +310,14 @@ einsum Usage Examples
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
 
     # Create matrices
-    A = rm.tensor([[1, 2], [3, 4], [5, 6]])  # 3x2
-    B = rm.tensor([[7, 8, 9], [10, 11, 12]])  # 2x3
+    A = adnn.tensor([[1, 2], [3, 4], [5, 6]])  # 3x2
+    B = adnn.tensor([[7, 8, 9], [10, 11, 12]])  # 2x3
 
     # Matrix multiplication: (3x2) @ (2x3) = (3x3)
-    C = rm.einsum('ij,jk->ik', A, B)
+    C = adnn.einsum('ij,jk->ik', A, B)
     print("Matrix multiplication result:")
     print(C)
     # Output:
@@ -329,59 +329,59 @@ einsum Usage Examples
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
 
     # Create batch matrices (2 matrices of 3x4)
-    A = rm.randn(2, 3, 4)
+    A = adnn.randn(2, 3, 4)
     # Create batch matrices (2 matrices of 4x5)
-    B = rm.randn(2, 4, 5)
+    B = adnn.randn(2, 4, 5)
 
     # Batch matrix multiplication
-    C = rm.einsum('bij,bjk->bik', A, B)
+    C = adnn.einsum('bij,bjk->bik', A, B)
     print(f"Batch matrix multiplication result shape: {C.shape}")  # (2, 3, 5)
 
     # Use ellipsis to support more batch dimensions
-    A = rm.randn(2, 3, 4, 5)  # 2x3 matrices of 4x5
-    B = rm.randn(2, 3, 5, 6)  # 2x3 matrices of 5x6
-    C = rm.einsum('...ij,...jk->...ik', A, B)
+    A = adnn.randn(2, 3, 4, 5)  # 2x3 matrices of 4x5
+    B = adnn.randn(2, 3, 5, 6)  # 2x3 matrices of 5x6
+    C = adnn.einsum('...ij,...jk->...ik', A, B)
     print(f"General batch multiplication result shape: {C.shape}")  # (2, 3, 4, 6)
 
 **Example 3: Trace and Diagonal Operations**
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
 
     # Create square matrix
-    A = rm.tensor([[1, 2, 3],
+    A = adnn.tensor([[1, 2, 3],
                    [4, 5, 6],
                    [7, 8, 9]])
 
     # Compute trace (sum of diagonal elements)
-    trace = rm.einsum('ii->', A)
+    trace = adnn.einsum('ii->', A)
     print(f"Matrix trace: {trace}")  # 1 + 5 + 9 = 15
 
     # Extract diagonal elements
-    diag = rm.einsum('ii->i', A)
+    diag = adnn.einsum('ii->i', A)
     print(f"Diagonal elements: {diag}")  # [1, 5, 9]
 
     # Batch matrix trace
-    batch_A = rm.randn(4, 3, 3)  # 4 matrices of 3x3
-    batch_trace = rm.einsum('bii->b', batch_A)
+    batch_A = adnn.randn(4, 3, 3)  # 4 matrices of 3x3
+    batch_trace = adnn.einsum('bii->b', batch_A)
     print(f"Batch trace shape: {batch_trace.shape}")  # (4,)
 
 **Example 4: Transpose and Dimension Permutation**
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
 
     # Create matrix
-    A = rm.tensor([[1, 2, 3],
+    A = adnn.tensor([[1, 2, 3],
                    [4, 5, 6]])
 
     # Matrix transpose
-    A_T = rm.einsum('ij->ji', A)
+    A_T = adnn.einsum('ij->ji', A)
     print("Transpose result:")
     print(A_T)
     # Output:
@@ -390,26 +390,26 @@ einsum Usage Examples
     #         [3, 6]])
 
     # High-dimensional transpose
-    B = rm.randn(2, 3, 4)
-    B_perm = rm.einsum('ijk->jki', B)
+    B = adnn.randn(2, 3, 4)
+    B_perm = adnn.einsum('ijk->jki', B)
     print(f"High-dimensional transpose shape: {B_perm.shape}")  # (3, 4, 2)
 
 **Example 5: Vector Operations**
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
 
     # Create vectors
-    a = rm.tensor([1, 2, 3])
-    b = rm.tensor([4, 5, 6])
+    a = adnn.tensor([1, 2, 3])
+    b = adnn.tensor([4, 5, 6])
 
     # Vector dot product
-    dot_product = rm.einsum('i,i->', a, b)
+    dot_product = adnn.einsum('i,i->', a, b)
     print(f"Dot product: {dot_product}")  # 1*4 + 2*5 + 3*6 = 32
 
     # Vector outer product
-    outer_product = rm.einsum('i,j->ij', a, b)
+    outer_product = adnn.einsum('i,j->ij', a, b)
     print("Outer product result:")
     print(outer_product)
     # Output:
@@ -418,45 +418,45 @@ einsum Usage Examples
     #         [12, 15, 18]])
 
     # Matrix-vector multiplication
-    A = rm.tensor([[1, 2, 3],
+    A = adnn.tensor([[1, 2, 3],
                    [4, 5, 6]])
-    c = rm.einsum('ij,j->i', A, a)
+    c = adnn.einsum('ij,j->i', A, a)
     print(f"Matrix-vector multiplication: {c}")  # [14, 32]
 
 **Example 6: Tensor Contraction**
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
 
     # Create 3D tensors
-    A = rm.randn(2, 3, 4)
-    B = rm.randn(3, 4, 5)
+    A = adnn.randn(2, 3, 4)
+    B = adnn.randn(3, 4, 5)
 
     # Tensor contraction: sum over dimensions 1 and 2
-    C = rm.einsum('ijk,jkl->il', A, B)
+    C = adnn.einsum('ijk,jkl->il', A, B)
     print(f"Tensor contraction result shape: {C.shape}")  # (2, 5)
 
     # More complex contraction
-    D = rm.randn(2, 3, 4, 5)
-    E = rm.randn(3, 4, 5, 6)
-    F = rm.einsum('ijkl,jklm->im', D, E)
+    D = adnn.randn(2, 3, 4, 5)
+    E = adnn.randn(3, 4, 5, 6)
+    F = adnn.einsum('ijkl,jklm->im', D, E)
     print(f"Complex contraction result shape: {F.shape}")  # (2, 6)
 
 **Example 7: Hadamard Product and Frobenius Inner Product**
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
 
     # Create matrices
-    A = rm.tensor([[1, 2],
+    A = adnn.tensor([[1, 2],
                    [3, 4]])
-    B = rm.tensor([[5, 6],
+    B = adnn.tensor([[5, 6],
                    [7, 8]])
 
     # Hadamard product (element-wise multiplication)
-    hadamard = rm.einsum('ij,ij->ij', A, B)
+    hadamard = adnn.einsum('ij,ij->ij', A, B)
     print("Hadamard product:")
     print(hadamard)
     # Output:
@@ -464,42 +464,42 @@ einsum Usage Examples
     #         [21, 32]])
 
     # Frobenius inner product
-    frobenius = rm.einsum('ij,ij->', A, B)
+    frobenius = adnn.einsum('ij,ij->', A, B)
     print(f"Frobenius inner product: {frobenius}")  # 5 + 12 + 21 + 32 = 70
 
 **Example 8: Multi-Operand Operations**
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
 
     # Create multiple matrices
-    A = rm.randn(3, 4)
-    B = rm.randn(4, 5)
-    C = rm.randn(5, 6)
-    D = rm.randn(6, 7)
+    A = adnn.randn(3, 4)
+    B = adnn.randn(4, 5)
+    C = adnn.randn(5, 6)
+    D = adnn.randn(6, 7)
 
     # Four-operand chain multiplication
-    result = rm.einsum('ij,jk,kl,lm->im', A, B, C, D)
+    result = adnn.einsum('ij,jk,kl,lm->im', A, B, C, D)
     print(f"Four-operand chain result shape: {result.shape}")  # (3, 7)
 
     # Equivalent to:
-    # temp1 = rm.matmul(A, B)
-    # temp2 = rm.matmul(temp1, C)
-    # result = rm.matmul(temp2, D)
+    # temp1 = adnn.matmul(A, B)
+    # temp2 = adnn.matmul(temp1, C)
+    # result = adnn.matmul(temp2, D)
 
 **Example 9: einsum with Gradient Tracking**
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
 
     # Create tensors requiring gradients
-    A = rm.tensor([[1.0, 2.0], [3.0, 4.0]], requires_grad=True)
-    B = rm.tensor([[5.0, 6.0], [7.0, 8.0]], requires_grad=True)
+    A = adnn.tensor([[1.0, 2.0], [3.0, 4.0]], requires_grad=True)
+    B = adnn.tensor([[5.0, 6.0], [7.0, 8.0]], requires_grad=True)
 
     # Perform einsum operation
-    C = rm.einsum('ij,jk->ik', A, B)
+    C = adnn.einsum('ij,jk->ik', A, B)
 
     # Compute loss and backpropagate
     loss = C.sum()
@@ -514,27 +514,27 @@ einsum Usage Examples
 
 .. code-block:: python
 
-    import riemann as rm
+    import adnn
 
-    A = rm.tensor([[1, 2], [3, 4]])
-    B = rm.tensor([[5, 6], [7, 8]])
+    A = adnn.tensor([[1, 2], [3, 4]])
+    B = adnn.tensor([[5, 6], [7, 8]])
 
     # Implicit output: omit the part after ->
     # Result indices are arranged in alphabetical order
-    C = rm.einsum('ij,jk', A, B)  # Equivalent to 'ij,jk->ik'
+    C = adnn.einsum('ij,jk', A, B)  # Equivalent to 'ij,jk->ik'
     print("Implicit output result:")
     print(C)
 
     # Batch implicit output
-    A = rm.randn(2, 3, 4)
-    B = rm.randn(2, 4, 5)
-    C = rm.einsum('...ij,...jk', A, B)  # Equivalent to '...ij,...jk->...ik'
+    A = adnn.randn(2, 3, 4)
+    B = adnn.randn(2, 4, 5)
+    C = adnn.einsum('...ij,...jk', A, B)  # Equivalent to '...ij,...jk->...ik'
     print(f"Batch implicit output shape: {C.shape}")  # (2, 3, 5)
 
 einsum Performance Optimization Tips
 -------------------------------------
 
-1. **Prefer simple equations**: For common matrix multiplications, using ``rm.matmul`` directly may be more efficient
+1. **Prefer simple equations**: For common matrix multiplications, using ``adnn.matmul`` directly may be more efficient
 2. **Avoid unnecessary copies**: einsum returns views rather than copies whenever possible
 3. **Batch operations over loops**: Use ``...`` to represent batch dimensions instead of explicit loops
 4. **Chain operation fusion**: Multiple matrix multiplications can be combined into one einsum call, reducing intermediate results

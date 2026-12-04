@@ -5,14 +5,14 @@ import sys, os
 
 # 添加项目根目录到sys.path
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..','src')))
-from riemann.nn.functional import mse_loss, l1_loss, smooth_l1_loss, cross_entropy
-from riemann.nn.functional import binary_cross_entropy_with_logits, huber_loss, nll_loss
-from riemann import tensor
-import riemann as rm
+from adnn.nn.functional import mse_loss, l1_loss, smooth_l1_loss, cross_entropy
+from adnn.nn.functional import binary_cross_entropy_with_logits, huber_loss, nll_loss
+from adnn import tensor
+import adnn
 
 # 从rm.cuda获取cupy引用和CUDA可用性
-CUDA_AVAILABLE = rm.cuda.CUPY_AVAILABLE
-cp = rm.cuda.cp
+CUDA_AVAILABLE = adnn.cuda.CUPY_AVAILABLE
+cp = adnn.cuda.cp
 
 # 尝试导入PyTorch进行比较
 try:
@@ -34,7 +34,7 @@ try:
     print(f"PyTorch预热完成，耗时: {time.time() - warmup_start:.4f}秒")
     
 except ImportError:
-    print("警告: 无法导入PyTorch，将只测试riemann的损失函数")
+    print("警告: 无法导入PyTorch，将只测试adnn的损失函数")
     TORCH_AVAILABLE = False
 
 # 定义颜色类用于美化输出
@@ -121,25 +121,25 @@ stats = StatisticsCollector()
 IS_RUNNING_AS_SCRIPT = False
 
 # 比较值的函数
-def compare_values(riemann_val, torch_val, atol=1e-3, rtol=1e-3):
-    """比较Riemann和PyTorch的值是否接近"""
+def compare_values(adnn_val, torch_val, atol=1e-3, rtol=1e-3):
+    """比较adnn和PyTorch的值是否接近"""
     # 处理None值的情况
     if not TORCH_AVAILABLE:
-        # 如果没有PyTorch，只检查riemann结果是否存在
-        return riemann_val is not None
+        # 如果没有PyTorch，只检查adnn结果是否存在
+        return adnn_val is not None
     
-    if riemann_val is None and torch_val is None:
+    if adnn_val is None and torch_val is None:
         return True
-    if riemann_val is None or torch_val is None:
+    if adnn_val is None or torch_val is None:
         return False
     
     # 处理嵌套元组/列表的情况
-    if isinstance(riemann_val, (list, tuple)) and isinstance(torch_val, (list, tuple)):
-        if len(riemann_val) != len(torch_val):
+    if isinstance(adnn_val, (list, tuple)) and isinstance(torch_val, (list, tuple)):
+        if len(adnn_val) != len(torch_val):
             return False
         
         all_passed = True
-        for i, (r, t) in enumerate(zip(riemann_val, torch_val)):
+        for i, (r, t) in enumerate(zip(adnn_val, torch_val)):
             if not compare_values(r, t, atol, rtol):
                 all_passed = False
                 break
@@ -148,8 +148,8 @@ def compare_values(riemann_val, torch_val, atol=1e-3, rtol=1e-3):
     
     # 转换为numpy数组
     try:
-        # 处理Riemann结果
-        riemann_np = riemann_val.detach().cpu().numpy()
+        # 处理adnn结果
+        adnn_np = adnn_val.detach().cpu().numpy()
         
         # 处理PyTorch结果
         torch_np = torch_val.detach().cpu().numpy()
@@ -160,15 +160,15 @@ def compare_values(riemann_val, torch_val, atol=1e-3, rtol=1e-3):
     # 处理形状不匹配的情况
     try:
         # 增加容差参数，特别是对于梯度比较
-        np.testing.assert_allclose(riemann_np, torch_np, rtol=rtol, atol=atol)
+        np.testing.assert_allclose(adnn_np, torch_np, rtol=rtol, atol=atol)
         return True
     except AssertionError as e:
         # 打印错误信息以便调试
         print(f"比较失败: {e}")
-        print(f"Riemann值形状: {riemann_np.shape}, PyTorch值形状: {torch_np.shape}")
+        print(f"adnn值形状: {adnn_np.shape}, PyTorch值形状: {torch_np.shape}")
         # 打印部分值进行比较
-        if riemann_np.size > 0:
-            print(f"Riemann样本值: {riemann_np.flat[:3]}")
+        if adnn_np.size > 0:
+            print(f"adnn样本值: {adnn_np.flat[:3]}")
             print(f"PyTorch样本值: {torch_np.flat[:3]}")
         return False
 
@@ -223,28 +223,28 @@ class TestLossFunctions(unittest.TestCase):
                     
                     # 生成测试数据
                     np.random.seed(42)
-                    input_data = np.random.randn(*input_shape).astype(rm.get_default_dtype())
-                    target_data = np.random.randn(*input_shape).astype(rm.get_default_dtype())
+                    input_data = np.random.randn(*input_shape).astype(adnn.get_default_dtype())
+                    target_data = np.random.randn(*input_shape).astype(adnn.get_default_dtype())
                     
-                    # Riemann计算
+                    # adnn计算
                     if device == "cpu":
-                        riemann_input = tensor(input_data, requires_grad=True)
-                        riemann_target = tensor(target_data, requires_grad=False)
+                        adnn_input = tensor(input_data, requires_grad=True)
+                        adnn_target = tensor(target_data, requires_grad=False)
                     else:  # cuda
-                        riemann_input = tensor(input_data, requires_grad=True, device=device)
-                        riemann_target = tensor(target_data, requires_grad=False, device=device)
-                    riemann_loss = mse_loss(riemann_input, riemann_target, reduction=reduction)
+                        adnn_input = tensor(input_data, requires_grad=True, device=device)
+                        adnn_target = tensor(target_data, requires_grad=False, device=device)
+                    adnn_loss = mse_loss(adnn_input, adnn_target, reduction=reduction)
                     
                     # 反向传播
                     if reduction == 'none':
                         # 对于none reduction，我们需要先求和再反向传播
-                        riemann_loss_sum = riemann_loss.sum()
-                        riemann_loss_sum.backward()
+                        adnn_loss_sum = adnn_loss.sum()
+                        adnn_loss_sum.backward()
                     else:
-                        riemann_loss.backward()
+                        adnn_loss.backward()
                     
                     # 使用grad属性获取梯度
-                    riemann_grad = riemann_input.grad
+                    adnn_grad = adnn_input.grad
                     
                     # PyTorch计算
                     if device == "cpu":
@@ -263,11 +263,11 @@ class TestLossFunctions(unittest.TestCase):
                     torch_grad = torch_input.grad
                     
                     # 比较结果
-                    values_match = compare_values(riemann_loss, torch_loss)
-                    grads_match = compare_values(riemann_grad, torch_grad)
+                    values_match = compare_values(adnn_loss, torch_loss)
+                    grads_match = compare_values(adnn_grad, torch_grad)
                     
                     # 清理梯度
-                    riemann_input.grad = None
+                    adnn_input.grad = None
                     
                     # 判断是否通过
                     passed = values_match and grads_match
@@ -325,28 +325,28 @@ class TestLossFunctions(unittest.TestCase):
                     
                     # 生成测试数据
                     np.random.seed(42)
-                    input_data = np.random.randn(*input_shape).astype(rm.get_default_dtype())
-                    target_data = np.random.randn(*input_shape).astype(rm.get_default_dtype())
+                    input_data = np.random.randn(*input_shape).astype(adnn.get_default_dtype())
+                    target_data = np.random.randn(*input_shape).astype(adnn.get_default_dtype())
                     
-                    # Riemann计算
+                    # adnn计算
                     if device == "cpu":
-                        riemann_input = tensor(input_data, requires_grad=True)
-                        riemann_target = tensor(target_data, requires_grad=False)
+                        adnn_input = tensor(input_data, requires_grad=True)
+                        adnn_target = tensor(target_data, requires_grad=False)
                     else:  # cuda
-                        riemann_input = tensor(input_data, requires_grad=True, device=device)
-                        riemann_target = tensor(target_data, requires_grad=False, device=device)
-                    riemann_loss = l1_loss(riemann_input, riemann_target, reduction=reduction)
+                        adnn_input = tensor(input_data, requires_grad=True, device=device)
+                        adnn_target = tensor(target_data, requires_grad=False, device=device)
+                    adnn_loss = l1_loss(adnn_input, adnn_target, reduction=reduction)
                     
                     # 反向传播
                     if reduction == 'none':
                         # 对于none reduction，我们需要先求和再反向传播
-                        riemann_loss_sum = riemann_loss.sum()
-                        riemann_loss_sum.backward()
+                        adnn_loss_sum = adnn_loss.sum()
+                        adnn_loss_sum.backward()
                     else:
-                        riemann_loss.backward()
+                        adnn_loss.backward()
                     
                     # 使用grad属性获取梯度
-                    riemann_grad = riemann_input.grad
+                    adnn_grad = adnn_input.grad
                     
                     # PyTorch计算
                     if device == "cpu":
@@ -365,11 +365,11 @@ class TestLossFunctions(unittest.TestCase):
                     torch_grad = torch_input.grad
                     
                     # 比较结果
-                    values_match = compare_values(riemann_loss, torch_loss)
-                    grads_match = compare_values(riemann_grad, torch_grad)
+                    values_match = compare_values(adnn_loss, torch_loss)
+                    grads_match = compare_values(adnn_grad, torch_grad)
                     
                     # 清理梯度
-                    riemann_input.grad = None
+                    adnn_input.grad = None
                     
                     # 判断是否通过
                     passed = values_match and grads_match
@@ -431,45 +431,45 @@ class TestLossFunctions(unittest.TestCase):
                     
                     # 生成测试数据
                     np.random.seed(42)
-                    input_data = np.random.randn(*input_shape).astype(rm.get_default_dtype())
-                    target_data = np.random.randn(*input_shape).astype(rm.get_default_dtype())
+                    input_data = np.random.randn(*input_shape).astype(adnn.get_default_dtype())
+                    target_data = np.random.randn(*input_shape).astype(adnn.get_default_dtype())
                     
                     # 处理权重
-                    riemann_weight = None
+                    adnn_weight = None
                     torch_weight = None
                     
                     if case.get("use_weight", False):
-                        weight_data = np.random.rand(*input_shape).astype(rm.get_default_dtype())
+                        weight_data = np.random.rand(*input_shape).astype(adnn.get_default_dtype())
                         if device == "cpu":
-                            riemann_weight = tensor(weight_data, requires_grad=False)
+                            adnn_weight = tensor(weight_data, requires_grad=False)
                             torch_weight = torch.tensor(weight_data, requires_grad=False)
                         else:  # cuda
-                            riemann_weight = tensor(weight_data, requires_grad=False, device=device)
+                            adnn_weight = tensor(weight_data, requires_grad=False, device=device)
                             torch_weight = torch.tensor(weight_data, requires_grad=False, device=device)
                     
-                    # Riemann计算
+                    # adnn计算
                     if device == "cpu":
-                        riemann_input = tensor(input_data, requires_grad=True)
-                        riemann_target = tensor(target_data, requires_grad=False)
+                        adnn_input = tensor(input_data, requires_grad=True)
+                        adnn_target = tensor(target_data, requires_grad=False)
                     else:  # cuda
-                        riemann_input = tensor(input_data, requires_grad=True, device=device)
-                        riemann_target = tensor(target_data, requires_grad=False, device=device)
-                    riemann_loss = smooth_l1_loss(riemann_input, riemann_target, beta=beta, reduction=reduction)
+                        adnn_input = tensor(input_data, requires_grad=True, device=device)
+                        adnn_target = tensor(target_data, requires_grad=False, device=device)
+                    adnn_loss = smooth_l1_loss(adnn_input, adnn_target, beta=beta, reduction=reduction)
                     
                     # 应用权重
-                    if riemann_weight is not None:
-                        riemann_loss = riemann_loss * riemann_weight
+                    if adnn_weight is not None:
+                        adnn_loss = adnn_loss * adnn_weight
                     
                     # 反向传播
-                    if reduction == 'none' or riemann_weight is not None:
+                    if reduction == 'none' or adnn_weight is not None:
                         # 对于none reduction或有权重的情况，需要先求和再反向传播
-                        riemann_loss_sum = riemann_loss.sum()
-                        riemann_loss_sum.backward()
+                        adnn_loss_sum = adnn_loss.sum()
+                        adnn_loss_sum.backward()
                     else:
-                        riemann_loss.backward()
+                        adnn_loss.backward()
                     
                     # 使用grad属性获取梯度
-                    riemann_grad = riemann_input.grad
+                    adnn_grad = adnn_input.grad
                     
                     # PyTorch计算
                     if device == "cpu":
@@ -492,11 +492,11 @@ class TestLossFunctions(unittest.TestCase):
                     torch_grad = torch_input.grad
                     
                     # 比较结果
-                    values_match = compare_values(riemann_loss, torch_loss)
-                    grads_match = compare_values(riemann_grad, torch_grad)
+                    values_match = compare_values(adnn_loss, torch_loss)
+                    grads_match = compare_values(adnn_grad, torch_grad)
                     
                     # 清理梯度
-                    riemann_input.grad = None
+                    adnn_input.grad = None
                     
                     # 判断是否通过
                     passed = values_match and grads_match
@@ -564,7 +564,7 @@ class TestLossFunctions(unittest.TestCase):
                     
                     # 生成测试数据
                     np.random.seed(42)
-                    input_data = np.random.randn(*input_shape).astype(rm.get_default_dtype())
+                    input_data = np.random.randn(*input_shape).astype(adnn.get_default_dtype())
                     target_data = np.random.randint(0, num_classes, size=target_shape).astype(np.int64)
                     
                     # 处理忽略索引
@@ -579,44 +579,44 @@ class TestLossFunctions(unittest.TestCase):
                             target_data[mask] = ignore_index
                     
                     # 处理权重
-                    riemann_weight = None
+                    adnn_weight = None
                     torch_weight = None
                     
                     if case.get("use_weight", False):
-                        weight_data = np.random.rand(num_classes).astype(rm.get_default_dtype())
+                        weight_data = np.random.rand(num_classes).astype(adnn.get_default_dtype())
                         if device == "cpu":
-                            riemann_weight = tensor(weight_data, requires_grad=False)
+                            adnn_weight = tensor(weight_data, requires_grad=False)
                             torch_weight = torch.tensor(weight_data, requires_grad=False)
                         else:  # cuda
-                            riemann_weight = tensor(weight_data, requires_grad=False, device=device)
+                            adnn_weight = tensor(weight_data, requires_grad=False, device=device)
                             torch_weight = torch.tensor(weight_data, requires_grad=False, device=device)
                     else:
-                        riemann_weight = None
+                        adnn_weight = None
                         torch_weight = None
                     
-                    # Riemann计算
+                    # adnn计算
                     if device == "cpu":
-                        riemann_input = tensor(input_data, requires_grad=True)
-                        riemann_target = tensor(target_data, requires_grad=False)
+                        adnn_input = tensor(input_data, requires_grad=True)
+                        adnn_target = tensor(target_data, requires_grad=False)
                     else:  # cuda
-                        riemann_input = tensor(input_data, requires_grad=True, device=device)
-                        riemann_target = tensor(target_data, requires_grad=False, device=device)
-                    riemann_loss = cross_entropy(riemann_input, riemann_target, weight=riemann_weight,
+                        adnn_input = tensor(input_data, requires_grad=True, device=device)
+                        adnn_target = tensor(target_data, requires_grad=False, device=device)
+                    adnn_loss = cross_entropy(adnn_input, adnn_target, weight=adnn_weight,
                                                 ignore_index=ignore_index, reduction=reduction,
                                                 label_smoothing=label_smoothing)
                     
                     # 反向传播 - 添加all_ignore处理逻辑
                     if case.get("all_ignore", False):
                         # 当所有目标都被忽略时，可能无法计算梯度，跳过反向传播
-                        riemann_grad = None
+                        adnn_grad = None
                     elif reduction == 'none':
                         # 对于none reduction，需要先求和再反向传播
-                        riemann_loss_sum = riemann_loss.sum()
-                        riemann_loss_sum.backward()
-                        riemann_grad = riemann_input.grad
+                        adnn_loss_sum = adnn_loss.sum()
+                        adnn_loss_sum.backward()
+                        adnn_grad = adnn_input.grad
                     else:
-                        riemann_loss.backward()
-                        riemann_grad = riemann_input.grad
+                        adnn_loss.backward()
+                        adnn_grad = adnn_input.grad
                     
                     # PyTorch计算
                     if device == "cpu":
@@ -641,8 +641,8 @@ class TestLossFunctions(unittest.TestCase):
                         torch_grad = torch_input.grad
                     
                     # 比较结果
-                    values_match = compare_values(riemann_loss, torch_loss)
-                    grads_match = compare_values(riemann_grad, torch_grad)
+                    values_match = compare_values(adnn_loss, torch_loss)
+                    grads_match = compare_values(adnn_grad, torch_grad)
                     
                     # 判断是否通过
                     passed = values_match and grads_match
@@ -654,8 +654,8 @@ class TestLossFunctions(unittest.TestCase):
                         # 修改为一行输出，包含测试用例名称和结果
                         print(f"测试用例: {case_name} - {Colors.OKGREEN if passed else Colors.FAIL}{status}{Colors.ENDC} ({time_taken:.4f}秒)")
                         if not passed:
-                            print(f"    损失值: {riemann_loss} \n    (PyTorch: {torch_loss})")
-                            print(f"    梯度值: {riemann_grad} \n    (PyTorch: {torch_grad})")
+                            print(f"    损失值: {adnn_loss} \n    (PyTorch: {torch_loss})")
+                            print(f"    梯度值: {adnn_grad} \n    (PyTorch: {torch_grad})")
                             print(f"    值比较: {'通过' if values_match else '失败'}")
                             print(f"    梯度比较: {'通过' if grads_match else '失败'}")
                     
@@ -702,60 +702,60 @@ class TestLossFunctions(unittest.TestCase):
                     
                     # 生成测试数据
                     np.random.seed(42)
-                    input_data = np.random.randn(*input_shape).astype(rm.get_default_dtype())
+                    input_data = np.random.randn(*input_shape).astype(adnn.get_default_dtype())
                     
                     # 生成目标数据
                     if case.get("binary_target", False):
                         # 二值目标 (0或1)
-                        target_data = np.random.randint(0, 2, size=input_shape).astype(rm.get_default_dtype())
+                        target_data = np.random.randint(0, 2, size=input_shape).astype(adnn.get_default_dtype())
                     else:
                         # 概率目标 (0-1之间的浮点数)
-                        target_data = np.random.rand(*input_shape).astype(rm.get_default_dtype())
+                        target_data = np.random.rand(*input_shape).astype(adnn.get_default_dtype())
                     
                     # 处理权重
-                    riemann_weight = None
+                    adnn_weight = None
                     torch_weight = None
-                    riemann_pos_weight = None
+                    adnn_pos_weight = None
                     torch_pos_weight = None
                     
                     if case.get("use_weight", False):
-                        weight_data = np.random.rand(*input_shape).astype(rm.get_default_dtype())
+                        weight_data = np.random.rand(*input_shape).astype(adnn.get_default_dtype())
                         if device == "cpu":
-                            riemann_weight = tensor(weight_data, requires_grad=False)
+                            adnn_weight = tensor(weight_data, requires_grad=False)
                             torch_weight = torch.tensor(weight_data, requires_grad=False)
                         else:  # cuda
-                            riemann_weight = tensor(weight_data, requires_grad=False, device=device)
+                            adnn_weight = tensor(weight_data, requires_grad=False, device=device)
                             torch_weight = torch.tensor(weight_data, requires_grad=False, device=device)
                     
                     if case.get("use_pos_weight", False):
-                        pos_weight_data = np.random.rand(features).astype(rm.get_default_dtype()) + 0.5  # 确保为正数
+                        pos_weight_data = np.random.rand(features).astype(adnn.get_default_dtype()) + 0.5  # 确保为正数
                         if device == "cpu":
-                            riemann_pos_weight = tensor(pos_weight_data, requires_grad=False)
+                            adnn_pos_weight = tensor(pos_weight_data, requires_grad=False)
                             torch_pos_weight = torch.tensor(pos_weight_data, requires_grad=False)
                         else:  # cuda
-                            riemann_pos_weight = tensor(pos_weight_data, requires_grad=False, device=device)
+                            adnn_pos_weight = tensor(pos_weight_data, requires_grad=False, device=device)
                             torch_pos_weight = torch.tensor(pos_weight_data, requires_grad=False, device=device)
                     
-                    # 1. Riemann计算部分
+                    # 1. adnn计算部分
                     if device == "cpu":
-                        riemann_input = tensor(input_data, requires_grad=True)
-                        riemann_target = tensor(target_data, requires_grad=False)
+                        adnn_input = tensor(input_data, requires_grad=True)
+                        adnn_target = tensor(target_data, requires_grad=False)
                     else:  # cuda
-                        riemann_input = tensor(input_data, requires_grad=True, device=device)
-                        riemann_target = tensor(target_data, requires_grad=False, device=device)
-                    riemann_loss = binary_cross_entropy_with_logits(riemann_input, riemann_target, 
-                                                                  weight=riemann_weight, pos_weight=riemann_pos_weight,
+                        adnn_input = tensor(input_data, requires_grad=True, device=device)
+                        adnn_target = tensor(target_data, requires_grad=False, device=device)
+                    adnn_loss = binary_cross_entropy_with_logits(adnn_input, adnn_target, 
+                                                                  weight=adnn_weight, pos_weight=adnn_pos_weight,
                                                                   reduction=reduction)
                     
-                    # Riemann反向传播
-                    if reduction == 'none' or riemann_weight is not None or riemann_pos_weight is not None:
-                        riemann_loss_sum = riemann_loss.sum()
-                        riemann_loss_sum.backward()
+                    # adnn反向传播
+                    if reduction == 'none' or adnn_weight is not None or adnn_pos_weight is not None:
+                        adnn_loss_sum = adnn_loss.sum()
+                        adnn_loss_sum.backward()
                     else:
-                        riemann_loss.backward()
+                        adnn_loss.backward()
                     
-                    # 获取Riemann梯度
-                    riemann_grad = riemann_input.grad
+                    # 获取adnn梯度
+                    adnn_grad = adnn_input.grad
                     
                     # 2. PyTorch计算部分
                     if device == "cpu":
@@ -781,8 +781,8 @@ class TestLossFunctions(unittest.TestCase):
                     torch_grad = torch_input.grad
                     
                     # 比较结果
-                    values_match = compare_values(riemann_loss, torch_loss)
-                    grads_match = compare_values(riemann_grad, torch_grad)
+                    values_match = compare_values(adnn_loss, torch_loss)
+                    grads_match = compare_values(adnn_grad, torch_grad)
                     
                     # 判断是否通过
                     passed = values_match and grads_match
@@ -843,28 +843,28 @@ class TestLossFunctions(unittest.TestCase):
                     
                     # 生成测试数据
                     np.random.seed(42)
-                    input_data = np.random.randn(*input_shape).astype(rm.get_default_dtype())
-                    target_data = np.random.randn(*input_shape).astype(rm.get_default_dtype())
+                    input_data = np.random.randn(*input_shape).astype(adnn.get_default_dtype())
+                    target_data = np.random.randn(*input_shape).astype(adnn.get_default_dtype())
                     
-                    # Riemann计算
+                    # adnn计算
                     if device == "cpu":
-                        riemann_input = tensor(input_data, requires_grad=True)
-                        riemann_target = tensor(target_data, requires_grad=False)
+                        adnn_input = tensor(input_data, requires_grad=True)
+                        adnn_target = tensor(target_data, requires_grad=False)
                     else:  # cuda
-                        riemann_input = tensor(input_data, requires_grad=True, device=device)
-                        riemann_target = tensor(target_data, requires_grad=False, device=device)
-                    riemann_loss = huber_loss(riemann_input, riemann_target, delta=delta, reduction=reduction)
+                        adnn_input = tensor(input_data, requires_grad=True, device=device)
+                        adnn_target = tensor(target_data, requires_grad=False, device=device)
+                    adnn_loss = huber_loss(adnn_input, adnn_target, delta=delta, reduction=reduction)
                     
                     # 反向传播
                     if reduction == 'none':
                         # 对于none reduction，需要先求和再反向传播
-                        riemann_loss_sum = riemann_loss.sum()
-                        riemann_loss_sum.backward()
+                        adnn_loss_sum = adnn_loss.sum()
+                        adnn_loss_sum.backward()
                     else:
-                        riemann_loss.backward()
+                        adnn_loss.backward()
                     
                     # 使用grad属性获取梯度
-                    riemann_grad = riemann_input.grad
+                    adnn_grad = adnn_input.grad
                     
                     # PyTorch计算
                     if device == "cpu":
@@ -880,11 +880,11 @@ class TestLossFunctions(unittest.TestCase):
                     torch_grad = torch_input.grad
                     
                     # 比较结果
-                    values_match = compare_values(riemann_loss, torch_loss)
-                    grads_match = compare_values(riemann_grad, torch_grad)
+                    values_match = compare_values(adnn_loss, torch_loss)
+                    grads_match = compare_values(adnn_grad, torch_grad)
                     
                     # 清理梯度
-                    riemann_input.grad = None
+                    adnn_input.grad = None
                     
                     # 判断是否通过
                     passed = values_match and grads_match
@@ -952,7 +952,7 @@ class TestLossFunctions(unittest.TestCase):
                     # 生成测试数据 - 注意：NLLLoss期望输入是log probabilities
                     np.random.seed(42)
                     # 生成随机值然后归一化以模拟log probabilities
-                    raw_data = np.random.randn(*input_shape).astype(rm.get_default_dtype())
+                    raw_data = np.random.randn(*input_shape).astype(adnn.get_default_dtype())
                     input_data = raw_data - np.max(raw_data, axis=1, keepdims=True)  # 数值稳定化
                     
                     target_data = np.random.randint(0, num_classes, size=target_shape).astype(np.int64)
@@ -969,43 +969,43 @@ class TestLossFunctions(unittest.TestCase):
                             target_data[mask] = ignore_index
                     
                     # 处理权重
-                    riemann_weight = None
+                    adnn_weight = None
                     torch_weight = None
                     
                     if case.get("use_weight", False):
-                        weight_data = np.random.rand(num_classes).astype(rm.get_default_dtype())
+                        weight_data = np.random.rand(num_classes).astype(adnn.get_default_dtype())
                         if device == "cpu":
-                            riemann_weight = tensor(weight_data, requires_grad=False)
+                            adnn_weight = tensor(weight_data, requires_grad=False)
                             torch_weight = torch.tensor(weight_data, requires_grad=False)
                         else:  # cuda
-                            riemann_weight = tensor(weight_data, requires_grad=False, device=device)
+                            adnn_weight = tensor(weight_data, requires_grad=False, device=device)
                             torch_weight = torch.tensor(weight_data, requires_grad=False, device=device)
                     else:
-                        riemann_weight = None
+                        adnn_weight = None
                         torch_weight = None
                     
-                    # Riemann计算
+                    # adnn计算
                     if device == "cpu":
-                        riemann_input = tensor(input_data, requires_grad=True)
-                        riemann_target = tensor(target_data, requires_grad=False)
+                        adnn_input = tensor(input_data, requires_grad=True)
+                        adnn_target = tensor(target_data, requires_grad=False)
                     else:  # cuda
-                        riemann_input = tensor(input_data, requires_grad=True, device=device)
-                        riemann_target = tensor(target_data, requires_grad=False, device=device)
-                    riemann_loss = nll_loss(riemann_input, riemann_target, weight=riemann_weight,
+                        adnn_input = tensor(input_data, requires_grad=True, device=device)
+                        adnn_target = tensor(target_data, requires_grad=False, device=device)
+                    adnn_loss = nll_loss(adnn_input, adnn_target, weight=adnn_weight,
                                           ignore_index=ignore_index, reduction=reduction)
                     
                     # 反向传播 - 修改为：检查是否所有目标都被忽略
                     if case.get("all_ignore", False):
                         # 当所有目标都被忽略时，可能无法计算梯度，跳过反向传播
-                        riemann_grad = None
+                        adnn_grad = None
                     elif reduction == 'none':
                         # 对于none reduction，需要先求和再反向传播
-                        riemann_loss_sum = riemann_loss.sum()
-                        riemann_loss_sum.backward()
-                        riemann_grad = riemann_input.grad
+                        adnn_loss_sum = adnn_loss.sum()
+                        adnn_loss_sum.backward()
+                        adnn_grad = adnn_input.grad
                     else:
-                        riemann_loss.backward()
-                        riemann_grad = riemann_input.grad
+                        adnn_loss.backward()
+                        adnn_grad = adnn_input.grad
                     
                     # PyTorch计算
                     if device == "cpu":
@@ -1017,7 +1017,7 @@ class TestLossFunctions(unittest.TestCase):
                     torch_loss = torch.nn.functional.nll_loss(torch_input, torch_target, weight=torch_weight,
                                                            ignore_index=ignore_index, reduction=reduction)
                     
-                    # 反向传播 - 修改PyTorch侧使其与Riemann侧一致
+                    # 反向传播 - 修改PyTorch侧使其与adnn侧一致
                     if case.get("all_ignore", False):
                         # 当所有目标都被忽略时，跳过反向传播
                         torch_grad = None
@@ -1027,8 +1027,8 @@ class TestLossFunctions(unittest.TestCase):
                         torch_grad = torch_input.grad
                     
                     # 比较结果
-                    values_match = compare_values(riemann_loss, torch_loss)
-                    grads_match = compare_values(riemann_grad, torch_grad)
+                    values_match = compare_values(adnn_loss, torch_loss)
+                    grads_match = compare_values(adnn_grad, torch_grad)
                     
                     # 判断是否通过
                     passed = values_match and grads_match
@@ -1059,7 +1059,7 @@ if __name__ == '__main__':
     # 设置为独立脚本运行模式
     IS_RUNNING_AS_SCRIPT = True
     
-    # rm.set_default_dtype(rm.float64)
+    # adnn.set_default_dtype(adnn.float64)
     # torch.set_default_dtype(torch.float64)
 
     # 清屏
@@ -1067,7 +1067,7 @@ if __name__ == '__main__':
     
     print(f"{Colors.HEADER}{Colors.BOLD}===== 开始运行损失函数测试 ====={Colors.ENDC}")
     print(f"{Colors.OKBLUE}测试时间: {time.strftime('%Y-%m-%d %H:%M:%S')}{Colors.ENDC}")
-    print(f"{Colors.OKBLUE}测试框架: Riemann vs PyTorch{Colors.ENDC}")
+    print(f"{Colors.OKBLUE}测试框架: adnn vs PyTorch{Colors.ENDC}")
     print()
     
     # 创建测试套件

@@ -6,12 +6,12 @@ import sys, os
 # 添加项目根目录到sys.path
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..','src')))
 
-# 导入riemann模块
+# 导入adnn模块
 try:
-    import riemann as rm
-    from riemann.core import clamp
+    import adnn
+    from adnn.core import clamp
 except ImportError:
-    print("无法导入riemann模块，请确保项目路径设置正确")
+    print("无法导入adnn模块，请确保项目路径设置正确")
     sys.exit(1)
 
 # 尝试导入PyTorch进行比较
@@ -19,7 +19,7 @@ try:
     import torch
     TORCH_AVAILABLE = True
 except ImportError:
-    print("警告: 无法导入PyTorch，将只测试riemann的clamp函数")
+    print("警告: 无法导入PyTorch，将只测试adnn的clamp函数")
     TORCH_AVAILABLE = False
 
 # 定义颜色类用于美化输出
@@ -173,27 +173,27 @@ stats = StatisticsCollector()
 IS_RUNNING_AS_SCRIPT = False
 
 # 比较值的函数
-def compare_values(rm_result, torch_result, atol=1e-6, rtol=1e-6):
-    """比较Riemann和PyTorch的值是否接近"""
+def compare_values(adnn_result, torch_result, atol=1e-6, rtol=1e-6):
+    """比较adnn和PyTorch的值是否接近"""
     # 处理None值的情况
     if not TORCH_AVAILABLE:
-        # 如果没有PyTorch，只检查riemann结果是否存在
-        return rm_result is not None
+        # 如果没有PyTorch，只检查adnn结果是否存在
+        return adnn_result is not None
     
-    if rm_result is None and torch_result is None:
+    if adnn_result is None and torch_result is None:
         return True
-    if rm_result is None or torch_result is None:
+    if adnn_result is None or torch_result is None:
         return False
     
-    if rm_result.shape != torch_result.shape:
+    if adnn_result.shape != torch_result.shape:
         return False
 
-    rm_data = rm_result.detach().cpu().numpy()
+    adnn_data = adnn_result.detach().cpu().numpy()
     torch_data = torch_result.detach().numpy()
 
     try:
         # 增加容差参数
-        np.testing.assert_allclose(rm_data, torch_data, rtol=rtol, atol=atol)
+        np.testing.assert_allclose(adnn_data, torch_data, rtol=rtol, atol=atol)
         return True
     except AssertionError:
         return False
@@ -227,33 +227,33 @@ class TestClampFunctions(unittest.TestCase):
         
         try:
             # 准备输入数据
-            rm_x = rm.tensor(x_data)
+            adnn_x = adnn.tensor(x_data)
             
             # 处理min和max是张量的情况
-            rm_min = None
-            rm_max = None
+            adnn_min = None
+            adnn_max = None
             if isinstance(min_val, dict) and 'data' in min_val:
                 # min是张量数据
-                rm_min = rm.tensor(min_val['data'], requires_grad=min_val.get('requires_grad', False))
-                min_val = rm_min
+                adnn_min = adnn.tensor(min_val['data'], requires_grad=min_val.get('requires_grad', False))
+                min_val = adnn_min
             if isinstance(max_val, dict) and 'data' in max_val:
                 # max是张量数据
-                rm_max = rm.tensor(max_val['data'], requires_grad=max_val.get('requires_grad', False))
-                max_val = rm_max
+                adnn_max = adnn.tensor(max_val['data'], requires_grad=max_val.get('requires_grad', False))
+                max_val = adnn_max
             
             # 执行clamp操作
             if is_inplace:
                 # 执行原地操作
-                rm_result = rm_x.clamp_(min_val, max_val) if min_val is not None and max_val is not None else \
-                           rm_x.clamp_(min=min_val) if min_val is not None else \
-                           rm_x.clamp_(max=max_val)
+                adnn_result = adnn_x.clamp_(min_val, max_val) if min_val is not None and max_val is not None else \
+                           adnn_x.clamp_(min=min_val) if min_val is not None else \
+                           adnn_x.clamp_(max=max_val)
                 # 对于原地操作，结果就是输入张量
-                rm_result_data = rm_x
+                adnn_result_data = adnn_x
             else:
                 # 处理out参数
                 if 'out' in test_case:
                     out_shape = x_data.shape
-                    rm_out = rm.zeros(out_shape)
+                    adnn_out = adnn.zeros(out_shape)
                     
                     # 处理min和max是张量的情况
                     # 对于out参数的情况，需要使用标量
@@ -261,12 +261,12 @@ class TestClampFunctions(unittest.TestCase):
                     scalar_max = max_val.item() if hasattr(max_val, 'item') else max_val
                     
                     # 非原地操作支持标量作为参数
-                    rm_result = rm.clamp(rm_x, scalar_min, scalar_max, out=rm_out)
-                    rm_result_data = rm_out
+                    adnn_result = adnn.clamp(adnn_x, scalar_min, scalar_max, out=adnn_out)
+                    adnn_result_data = adnn_out
                 else:
                     # 非原地操作支持张量作为位置参数
-                    rm_result = rm_x.clamp(min_val, max_val)
-                    rm_result_data = rm_result
+                    adnn_result = adnn_x.clamp(min_val, max_val)
+                    adnn_result_data = adnn_result
             
             # 使用PyTorch进行比较
             if TORCH_AVAILABLE:
@@ -305,7 +305,7 @@ class TestClampFunctions(unittest.TestCase):
                 t_result_data = None
             
             # 比较结果
-            passed = compare_values(rm_result_data, t_result_data)
+            passed = compare_values(adnn_result_data, t_result_data)
             
             # 梯度测试
             grad_passed = True
@@ -316,15 +316,15 @@ class TestClampFunctions(unittest.TestCase):
                 else:
                     x_data_float = x_data
                 
-                # Riemann梯度计算
+                # adnn梯度计算
                 if is_inplace:
                     # 原地操作不能对需要梯度的叶子节点张量执行
-                    rm_x_leaf = rm.tensor(x_data_float, requires_grad=True)
-                    rm_x_non_leaf = rm_x_leaf * 1.0  # 生成非叶子节点张量
+                    adnn_x_leaf = adnn.tensor(x_data_float, requires_grad=True)
+                    adnn_x_non_leaf = adnn_x_leaf * 1.0  # 生成非叶子节点张量
                     
                     # 处理min和max是张量的情况
-                    rm_min_grad = None
-                    rm_max_grad = None
+                    adnn_min_grad = None
+                    adnn_max_grad = None
                     if isinstance(test_case.get('min'), dict) and 'data' in test_case.get('min'):
                         # min是张量数据，取第一个元素作为标量
                         min_val_grad = test_case['min']['data'].flatten()[0]
@@ -337,36 +337,36 @@ class TestClampFunctions(unittest.TestCase):
                         max_val_grad = test_case.get('max')
                     
                     if min_val_grad is not None and max_val_grad is not None:
-                        rm_x_non_leaf.clamp_(min_val_grad, max_val_grad)
+                        adnn_x_non_leaf.clamp_(min_val_grad, max_val_grad)
                     elif min_val_grad is not None:
-                        rm_x_non_leaf.clamp_(min=min_val_grad)
+                        adnn_x_non_leaf.clamp_(min=min_val_grad)
                     else:
-                        rm_x_non_leaf.clamp_(max=max_val_grad)
-                    rm_sum = rm.sum(rm_x_non_leaf)
-                    rm_sum.backward()
-                    rm_grad = rm_x_leaf.grad
+                        adnn_x_non_leaf.clamp_(max=max_val_grad)
+                    adnn_sum = adnn.sum(adnn_x_non_leaf)
+                    adnn_sum.backward()
+                    adnn_grad = adnn_x_leaf.grad
                 else:
-                    rm_x_grad = rm.tensor(x_data_float, requires_grad=True)
+                    adnn_x_grad = adnn.tensor(x_data_float, requires_grad=True)
                     
                     # 处理min和max是张量的情况
-                    rm_min_grad = None
-                    rm_max_grad = None
+                    adnn_min_grad = None
+                    adnn_max_grad = None
                     if isinstance(test_case.get('min'), dict) and 'data' in test_case.get('min'):
                         # min是张量数据
-                        rm_min_grad = rm.tensor(test_case['min']['data'], requires_grad=test_case['min'].get('requires_grad', False))
+                        adnn_min_grad = adnn.tensor(test_case['min']['data'], requires_grad=test_case['min'].get('requires_grad', False))
                     else:
-                        rm_min_grad = test_case.get('min')
+                        adnn_min_grad = test_case.get('min')
                     if isinstance(test_case.get('max'), dict) and 'data' in test_case.get('max'):
                         # max是张量数据
-                        rm_max_grad = rm.tensor(test_case['max']['data'], requires_grad=test_case['max'].get('requires_grad', False))
+                        adnn_max_grad = adnn.tensor(test_case['max']['data'], requires_grad=test_case['max'].get('requires_grad', False))
                     else:
-                        rm_max_grad = test_case.get('max')
+                        adnn_max_grad = test_case.get('max')
                     
                     # 非原地操作支持张量作为位置参数
-                    rm_result_grad = rm_x_grad.clamp(rm_min_grad, rm_max_grad)
-                    rm_sum = rm.sum(rm_result_grad)
-                    rm_sum.backward()
-                    rm_grad = rm_x_grad.grad
+                    adnn_result_grad = adnn_x_grad.clamp(adnn_min_grad, adnn_max_grad)
+                    adnn_sum = adnn.sum(adnn_result_grad)
+                    adnn_sum.backward()
+                    adnn_grad = adnn_x_grad.grad
                 
                 # PyTorch梯度计算
                 if is_inplace:
@@ -419,18 +419,18 @@ class TestClampFunctions(unittest.TestCase):
                     t_sum.backward()
                     t_grad = t_x_grad.grad
                 
-                grad_passed = compare_values(rm_grad, t_grad)
+                grad_passed = compare_values(adnn_grad, t_grad)
             
             # 特殊测试：out参数返回值验证
             if not is_inplace and 'out' in test_case:
-                out_passed = (rm_result is rm_out)
+                out_passed = (adnn_result is adnn_out)
                 if IS_RUNNING_AS_SCRIPT:
                     print(f"  子用例: {name} - out返回值验证 - {Colors.OKGREEN if out_passed else Colors.FAIL}{'通过' if out_passed else '失败'}{Colors.ENDC}")
                 return passed and out_passed, grad_passed
             
             # 特殊测试：原地操作返回值验证
             if is_inplace:
-                return_passed = (rm_result is rm_x)
+                return_passed = (adnn_result is adnn_x)
                 if IS_RUNNING_AS_SCRIPT:
                     print(f"  子用例: {name} - 原地返回 - {Colors.OKGREEN if return_passed else Colors.FAIL}{'通过' if return_passed else '失败'}{Colors.ENDC}")
                 return passed and return_passed, grad_passed
