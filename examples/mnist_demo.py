@@ -7,7 +7,6 @@ MNIST手写数字识别GUI程序
 2. 保存、恢复模型的参数和超参数
 3. 鼠标手写数字，用已训练模型识别并动态显示预测结果
 """
-import sys
 import os
 import tkinter as tk
 from tkinter import ttk, messagebox, filedialog
@@ -16,8 +15,6 @@ import time
 import numpy as np
 from PIL import Image, ImageDraw
 
-# 添加项目根目录到Python路径
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..', 'src')))
 
 # 导入adnn库模块
 import adnn

@@ -163,7 +163,13 @@ The `examples/` directory contains various example codes that demonstrate how to
 
 ## Installation
 
-adnn is **not** published on PyPI, so `pip install adnn` will not work. Install it from source.
+Install adnn from PyPI:
+
+```bash
+pip install adnn
+```
+
+To use the latest development version or to contribute, install from source as described below.
 
 **Python Version**: adnn requires Python >= 3.9, supports Python 3.9 ~ 3.14.
 
@@ -190,6 +196,18 @@ pip install -e .[tests]
 # Optional: CUDA dependencies (defaults to CUDA 12.x; or cuda13 / cuda11 / cuda10)
 pip install -e .[cuda]
 ```
+
+### Running Tests and Examples
+
+```bash
+# Run the test suite (requires the test dependencies above)
+python -m pytest tests
+
+# Run an example (adnn must be installed, e.g. via `pip install -e .`)
+python examples/backward_demo.py
+```
+
+If `adnn` is not installed, the test suite automatically falls back to the local `src` directory.
 
 ### Installing Dependencies Manually
 

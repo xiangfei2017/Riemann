@@ -14,9 +14,8 @@ Hessian矩阵是二阶偏导数组成的矩阵，在优化和牛顿法中有重�
 7. 向量-Hessian积(VHP)计算
 """
 
-import sys,os,time
+import os, time
 # 添加time模块以进行效率对比
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..','src')))  # 添加父目录到路径
 
 # 清屏函数
 def clear_screen():

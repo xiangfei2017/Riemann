@@ -12,8 +12,7 @@ Jacobian矩阵是一阶偏导数组成的矩阵，描述了向量函数的局部
 5. 向量-Jacobian积(VJP)计算
 """
 
-import sys,os,time
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..','src')))  # 添加父目录到路径
+import os, time
 
 # 清屏函数
 def clear_screen():

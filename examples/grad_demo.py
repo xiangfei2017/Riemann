@@ -13,9 +13,8 @@
 6. 复杂计算图与矩阵运算的梯度计算
 """
 
-import sys, os
+import os
 import numpy as np
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..','src')))  # 添加父目录到路径
 
 # 清屏函数
 def clear_screen():

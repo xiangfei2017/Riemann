@@ -5,8 +5,6 @@ import sys
 import os
 import time
 
-# 添加src目录到Python路径
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..', 'src')))
 
 # 导入adnn模块
 try:

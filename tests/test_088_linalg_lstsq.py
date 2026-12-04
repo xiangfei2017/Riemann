@@ -5,8 +5,6 @@ import sys, os
 
 from torch import set_default_device
 
-# 添加项目根目录到sys.path
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..','src')))
 
 # 导入adnn模块
 try:

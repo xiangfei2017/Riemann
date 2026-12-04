@@ -3,8 +3,6 @@ import numpy as np
 import time
 import sys, os
 
-# 添加项目路径
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..', 'src')))
 
 try:
     import adnn

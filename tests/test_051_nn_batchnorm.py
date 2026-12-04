@@ -17,14 +17,11 @@ adnn nn.BatchNorm 批量归一化模块测试脚本
 测试代码结构清晰、简洁，重复代码设计为函数以便重用
 """
 
-import sys
 import os
 import time
 import numpy as np
 from typing import Tuple, Dict, Any
 
-# 添加adnn库路径
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'src'))
 
 # 导入adnn库
 import adnn

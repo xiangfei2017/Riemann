@@ -4,7 +4,7 @@
 adnn 是什么？
 ----------------
 
-**adnn**（AD + NN）是一个轻量级的开源自动微分与神经网络框架，支持前向模式与反向模式自动微分，API 设计参考 PyTorch，便于开发者快速上手，专为深度学习领域的学习、教学与科研而设计。项目已在 GitHub 和 Gitee 开源：
+**adnn** (AD + NN) 是一个轻量级的开源自动微分与神经网络框架，支持前向模式与反向模式自动微分，API 设计参考 PyTorch，便于开发者快速上手，专为深度学习领域的学习、教学与科研而设计。项目已在 GitHub 和 Gitee 开源：
 
 - `GitHub 仓库 <https://github.com/xiangfei2017/Riemann>`_
 - `Gitee 仓库 <https://gitee.com/xfcode2021/Riemann>`_
@@ -273,7 +273,13 @@ adnn 提供了一些 PyTorch 没有的功能：
 安装指南
 --------
 
-adnn 尚未发布到 PyPI，**不支持** ``pip install adnn`` 安装方式，请从源码安装。
+直接从 PyPI 安装 adnn：
+
+.. code-block:: bash
+
+    pip install adnn
+
+如需使用最新开发版本或参与贡献，可按下方说明从源码安装。
 
 **Python 版本**：adnn 要求 Python >= 3.9，支持 Python 3.9 ~ 3.14。
 

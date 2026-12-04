@@ -28,12 +28,9 @@ MNIST手写数字识别神经网络示例（Adam优化器版）
 作者: adnn框架示例
 日期: 2025
 """
-import sys,os,time
+import os, time
 from tqdm import tqdm
 
-# 添加项目根目录到Python路径，确保可以导入adnn模块
-project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), '..','src'))
-sys.path.append(project_root)
 
 # 导入adnn包中的模块
 import adnn.nn as nn

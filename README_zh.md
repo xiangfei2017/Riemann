@@ -162,7 +162,13 @@ Riemann/
 
 ## 安装方法
 
-adnn 尚未发布到 PyPI，**无法**通过 `pip install adnn` 安装，请从源码安装。
+直接从 PyPI 安装 adnn：
+
+```bash
+pip install adnn
+```
+
+如需使用最新开发版本或参与贡献，可按下方说明从源码安装。
 
 **Python版本**: adnn 要求 Python >= 3.9，支持 Python 3.9 ~ 3.14。
 
@@ -189,6 +195,18 @@ pip install -e .[tests]
 # 可选：CUDA 依赖（默认 CUDA 12.x，也可指定 cuda13 / cuda11 / cuda10）
 pip install -e .[cuda]
 ```
+
+### 运行测试与示例
+
+```bash
+# 运行测试（需先安装上面的测试依赖）
+python -m pytest tests
+
+# 运行示例（需先安装 adnn，例如 pip install -e .）
+python examples/backward_demo.py
+```
+
+未安装 adnn 时，测试会自动回退到本地 `src` 目录。
 
 ### 手动安装依赖
 

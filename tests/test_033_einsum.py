@@ -6,8 +6,6 @@ import numpy as np
 import time
 import sys, os
 
-# 添加项目根目录到sys.path
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..','src')))
 
 # 导入adnn模块
 try:

@@ -3,8 +3,6 @@ import numpy as np
 import time
 import sys, os
 
-# 添加项目根目录到sys.path
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..','src')))
 from adnn.nn.functional import mse_loss, l1_loss, smooth_l1_loss, cross_entropy
 from adnn.nn.functional import binary_cross_entropy_with_logits, huber_loss, nll_loss
 from adnn import tensor

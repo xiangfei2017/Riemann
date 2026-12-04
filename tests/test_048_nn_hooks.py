@@ -15,11 +15,7 @@ adnn nn.Module 钩子处理测试套件（重构版）
 import numpy as np
 import time
 import sys
-import os
 import pytest
-
-# 添加项目根目录到sys.path
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..', 'src')))
 
 
 # ==================== pytest fixtures ====================

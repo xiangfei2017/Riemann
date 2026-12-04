@@ -15,8 +15,7 @@
 7. 矩阵和张量运算的反向传播
 """
 
-import sys, os
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..','src')))  # 添加父目录到路径
+import os
 
 # 清屏函数
 def clear_screen():

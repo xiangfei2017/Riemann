@@ -26,8 +26,6 @@ except ImportError:
     print("警告: 无法导入PyTorch，将只测试adnn的对角线操作函数")
     TORCH_AVAILABLE = False
 
-# 添加项目根目录到Python路径
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..','src')))
 
 import adnn
 

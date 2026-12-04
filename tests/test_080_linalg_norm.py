@@ -4,8 +4,6 @@ import torch
 import sys, os
 import time
 
-# 添加项目根目录到sys.path
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..', 'src')))
 from adnn.linalg import norm
 from adnn.core import tensor
 import adnn

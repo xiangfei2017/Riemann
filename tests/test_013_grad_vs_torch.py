@@ -39,7 +39,6 @@ import warnings
 
 import numpy as np
 
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..', 'src')))
 
 import adnn
 from adnn import tensor

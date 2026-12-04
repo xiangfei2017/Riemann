@@ -16,7 +16,6 @@ adnn vision模块测试脚本
 测试代码结构清晰、简洁，重复代码设计为函数以便重用
 """
 
-import sys
 import os
 import time
 import tempfile
@@ -24,8 +23,6 @@ import numpy as np
 from PIL import Image
 import pytest
 
-# 添加adnn库路径
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'src'))
 
 import adnn
 from adnn.vision.datasets import MNIST, EasyMNIST, CIFAR10, DatasetFolder, ImageFolder, default_loader
@@ -305,7 +302,6 @@ def compare_transforms(adnn_transform, torch_transform, test_image, test_name, s
     
     except Exception as e:
         stats.add_result(f"{test_name}", False, f"测试异常: {str(e)}")
-
 
 
 # ==================== 测试函数 ====================

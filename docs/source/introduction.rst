@@ -272,7 +272,13 @@ adnn provides some features that PyTorch does not have:
 Installation Guide
 ------------------
 
-adnn has **not** been published on PyPI, so ``pip install adnn`` does **not** work. Please install from source.
+Install adnn from PyPI:
+
+.. code-block:: bash
+
+    pip install adnn
+
+To use the latest development version or to contribute, install from source as described below.
 
 **Python version**: adnn requires Python >= 3.9 and supports Python 3.9 ~ 3.14.
 

@@ -11,12 +11,9 @@
 """
 
 import os
-import sys
 import time
 import numpy as np
 
-# 添加项目根目录到Python路径
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..','src')))
 
 import adnn
 from adnn import optim

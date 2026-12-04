@@ -11,9 +11,7 @@ scatter函数是深度学习中常用的操作之一，用于根据索引将源�
 4. one-hot编码等应用场景
 """
 
-import sys,os
-# 添加项目根目录到sys.path
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..','src')))
+import os
 
 # 清屏函数
 def clear_screen():

@@ -3,7 +3,7 @@ adnn 文档
 
 **English documentation**: https://riemann-en.readthedocs.io/en/latest/
 
-**adnn**（AD + NN）是一个轻量级的开源自动微分与神经网络框架，支持前向模式与反向模式自动微分，API 设计参考 PyTorch，便于开发者快速上手。
+**adnn** (AD + NN) 是一个轻量级的开源自动微分与神经网络框架，支持前向模式与反向模式自动微分，API 设计参考 PyTorch，便于开发者快速上手。
 
 .. toctree::
    :maxdepth: 2

@@ -25,8 +25,6 @@ import time
 import numpy as np
 from typing import Tuple, Dict, Any
 
-# 添加adnn库路径
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'src'))
 
 # 导入adnn模块
 try:
