@@ -54,16 +54,40 @@ Cross Product
 
 **Function**: ``linalg.cross(input, other, *, dim=-1, out=None)``
 
-**Description**: Computes the cross product of 3-dimensional vectors along ``dim``.
-The two inputs are broadcast to a common shape.
+**Description**: Computes the cross product of two 3-dimensional vectors along ``dim``.
+The result is perpendicular to both inputs, follows the right-hand rule, and has magnitude
+``|a| * |b| * sin(theta)``. The component formula is::
+
+    (a x b)[0] = a[1] * b[2] - a[2] * b[1]
+    (a x b)[1] = a[2] * b[0] - a[0] * b[2]
+    (a x b)[2] = a[0] * b[1] - a[1] * b[0]
+
+Inputs are aligned by broadcasting; the size along ``dim`` must be 3 for both tensors,
+while the remaining dimensions may differ as long as they are broadcastable. For example,
+``(2, 1, 3)`` and ``(1, 4, 3)`` along ``dim=-1`` produce ``(2, 4, 3)``.
 
 **Parameters**:
 
-- ``input``, ``other``: Input tensors whose size along ``dim`` must be 3.
-- ``dim``: Dimension containing the 3D vectors, default ``-1``.
-- ``out``: Optional output tensor.
+- ``input``, ``other``: Input tensors whose size along ``dim`` must be 3. Both tensors must be
+  on the same device.
+- ``dim``: Dimension containing the 3D vectors, default ``-1``. Negative values are supported.
+- ``out``: Optional output tensor whose shape must match the broadcast result.
 
 **Returns**: Cross product with the broadcast shape.
+
+**Raises**:
+
+- ``TypeError``: An input is not a ``TN`` tensor.
+- ``RuntimeError``: The size along ``dim`` is not 3, or the inputs are on different devices.
+- ``IndexError``: ``dim`` is out of range for the input dimensions.
+
+**Notes**:
+
+- Anti-commutativity: ``cross(a, b) == -cross(b, a)``; a vector crossed with itself is zero.
+- The operation is differentiable. Given an upstream gradient ``g``,
+  ``grad_input = other x g`` and ``grad_other = g x input``.
+- Commonly used in 3D geometry (normal vectors, rotation axes), rigid-body mechanics, and
+  computer graphics.
 
 .. code-block:: python
 
@@ -72,19 +96,37 @@ The two inputs are broadcast to a common shape.
 
     a = adnn.tensor([1.0, 2.0, 3.0])
     b = adnn.tensor([4.0, 5.0, 6.0])
-    print(linalg.cross(a, b))  # tensor([-3., 6., -3.])
 
-    # Batched cross product
-    a_batch = adnn.tensor([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]])
-    b_batch = adnn.tensor([[7.0, 8.0, 9.0], [10.0, 11.0, 12.0]])
-    print(linalg.cross(a_batch, b_batch).shape)  # (2, 3)
+    print(linalg.cross(a, b))  # tensor([-3.,  6., -3.])
+    print(linalg.cross(b, a))  # tensor([ 3., -6.,  3.])
+
+    # Cross product of column vectors in a (3, 2) tensor
+    a_col = adnn.tensor([[1.0, 2.0], [3.0, 4.0], [5.0, 6.0]])
+    b_col = adnn.tensor([[7.0, 8.0], [9.0, 10.0], [11.0, 12.0]])
+    print(linalg.cross(a_col, b_col, dim=0).shape)  # (3, 2)
+
+    # Broadcasting: (2, 1, 3) x (1, 4, 3) -> (2, 4, 3)
+    a_batch = adnn.tensor([[[1.0, 2.0, 3.0]], [[4.0, 5.0, 6.0]]])
+    b_batch = adnn.tensor([[[7.0, 8.0, 9.0], [10.0, 11.0, 12.0],
+                            [1.0, 0.0, 1.0], [2.0, 1.0, 0.0]]])
+    print(linalg.cross(a_batch, b_batch).shape)  # (2, 4, 3)
+
+    # Automatic differentiation
+    a = adnn.tensor([1.0, 2.0, 3.0], requires_grad=True)
+    b = adnn.tensor([4.0, 5.0, 6.0], requires_grad=True)
+    c = linalg.cross(a, b)
+    c.sum().backward()
+    print(a.grad)  # tensor([-1.,  2., -1.])
+    print(b.grad)  # tensor([ 1., -2.,  1.])
 
 Matrix Inverse
 ~~~~~~~~~~~~~~
 
 **Function**: ``linalg.inv(A)``
 
-**Description**: Computes the inverse of square matrices. Batched inputs are supported.
+**Description**: Computes the inverse ``A_inv`` of non-singular square matrices, satisfying
+``A @ A_inv == A_inv @ A == I``. The input must have shape ``(..., n, n)``; leading
+dimensions are treated as batch dimensions and inverted independently.
 
 **Parameters**:
 
@@ -92,69 +134,203 @@ Matrix Inverse
 
 **Returns**: The inverse with the same shape as ``A``.
 
+**Raises**:
+
+- ``ValueError``: The input has fewer than 2 dimensions, or its last two dimensions differ.
+- ``RuntimeError``: The matrix is singular (zero determinant) or numerically not invertible.
+
+**Notes**:
+
+- ``inv`` raises an error for singular matrices. For rank-deficient, overdetermined, or
+  underdetermined problems, use ``linalg.pinv`` or ``linalg.lstsq`` instead.
+- Ill-conditioned matrices amplify numerical error. Use ``linalg.cond`` to inspect the
+  condition number, and consider double precision or regularization when needed.
+- To solve ``A @ X == B``, prefer ``linalg.solve``; it is more stable and faster than
+  forming the inverse explicitly.
+- Differentiable: ``d(A_inv) = -A_inv @ dA @ A_inv``. The backward rule is
+  ``grad_A = -A_inv^H @ grad_A_inv @ A_inv^H``.
+
 .. code-block:: python
 
     import adnn
     import adnn.linalg as linalg
 
-    A = adnn.randn(3, 3)
+    A = adnn.tensor([[2.0, 1.0], [1.0, 3.0]])
     A_inv = linalg.inv(A)
-    print(A_inv.shape)  # (3, 3)
-    print(adnn.allclose(A @ A_inv, adnn.eye(3), rtol=1e-4, atol=1e-4))  # True
+    print(A_inv)  # tensor([[ 0.6000, -0.2000],
+                  #        [-0.2000,  0.4000]])
+    print(adnn.allclose(A @ A_inv, adnn.eye(2), rtol=1e-5, atol=1e-5))  # True
+
+    # Inverse of a diagonal matrix: reciprocals of the diagonal entries
+    D = adnn.diag(adnn.tensor([2.0, 4.0, 0.5]))
+    print(linalg.inv(D))  # diagonal entries are [0.5000, 0.2500, 2.0000]
+
+    # Batched inverse: (2, 2, 2) -> (2, 2, 2)
+    A_batch = adnn.tensor([[[2.0, 1.0], [1.0, 3.0]],
+                           [[4.0, 0.0], [0.0, 2.0]]])
+    A_batch_inv = linalg.inv(A_batch)
+    print(A_batch_inv.shape)  # (2, 2, 2)
+    print(adnn.allclose((A_batch @ A_batch_inv)[0], adnn.eye(2),
+                        rtol=1e-5, atol=1e-5))  # True
+
+    # Automatic differentiation
+    A = adnn.tensor([[2.0, 1.0], [1.0, 3.0]], requires_grad=True)
+    loss = linalg.inv(A)[0, 0]
+    loss.backward()
+    print(A.grad.shape)  # (2, 2)
 
 Moore-Penrose Pseudoinverse
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 **Function**: ``linalg.pinv(A, atol=None, rtol=None, hermitian=False, out=None)``
 
-**Description**: Computes the Moore-Penrose pseudoinverse. By default it uses the SVD;
-``hermitian=True`` assumes a real symmetric or complex Hermitian input and uses ``eigh``.
-Singular values below ``atol + rtol * sigma_max`` are treated as zero.
+**Description**: Computes the Moore-Penrose pseudoinverse ``A_pinv``. The pseudoinverse is
+defined for any ``(..., m, n)`` matrix, including non-square, singular, and rank-deficient
+matrices, and satisfies the four conditions::
+
+    A @ A_pinv @ A == A
+    A_pinv @ A @ A_pinv == A_pinv
+    (A @ A_pinv)^H == A @ A_pinv
+    (A_pinv @ A)^H == A_pinv @ A
+
+By default it uses the SVD: ``A = U @ diag(S) @ Vh``, so
+``A_pinv = Vh^H @ diag(1/S) @ U^H``. With ``hermitian=True`` the input is assumed to be a
+real symmetric or complex Hermitian matrix and an ``eigh`` decomposition is used instead.
+That path is faster but requires the input to actually be symmetric.
 
 **Parameters**:
 
 - ``A``: Input tensor with shape ``(..., m, n)``.
 - ``atol``: Absolute threshold, default ``0``.
-- ``rtol``: Relative threshold, default ``max(m, n) * eps``.
+- ``rtol``: Relative threshold, default ``max(m, n) * eps``, where ``eps`` is the machine
+  epsilon of the input dtype.
 - ``hermitian``: Whether the input is Hermitian, default ``False``.
 - ``out``: Optional output tensor.
 
 **Returns**: Pseudoinverse with shape ``(..., n, m)``.
+
+**Threshold rule**: Singular values (or absolute eigenvalues when ``hermitian=True``) with
+``sigma <= atol + rtol * sigma_max`` are treated as zero, and their reciprocals are set to 0.
+This rule determines the numerical rank.
+
+**Notes**:
+
+- For a full-rank square matrix, ``pinv(A)`` matches ``inv(A)`` numerically but costs more.
+- For an overdetermined matrix ``m > n``, ``pinv(A) @ A == I_n`` and the pseudoinverse gives
+  the least-squares solution.
+- For an underdetermined matrix ``m < n``, ``A @ pinv(A) == I_m`` and the pseudoinverse gives
+  the minimum-norm solution.
+- For a rank-deficient matrix, ``A @ pinv(A) @ A == A`` still holds, which is useful for
+  inconsistent systems.
+- Implemented via SVD/eigh and differentiable. The SVD cost grows quickly for large matrices.
 
 .. code-block:: python
 
     import adnn
     import adnn.linalg as linalg
 
-    A = adnn.randn(3, 4)
-    A_pinv = linalg.pinv(A)
-    print(A_pinv.shape)  # (4, 3)
-    print(adnn.allclose(A @ A_pinv @ A, A, rtol=1e-4, atol=1e-4))  # True
+    # Full-rank square matrix: the pseudoinverse equals the inverse
+    A = adnn.tensor([[1.0, 2.0], [3.0, 4.0]])
+    print(adnn.allclose(linalg.pinv(A), linalg.inv(A), rtol=1e-5, atol=1e-5))  # True
+
+    # Overdetermined m > n: A_pinv @ A == I_n
+    A_tall = adnn.tensor([[1.0, 0.0], [0.0, 1.0], [1.0, 1.0]])  # (3, 2)
+    A_tall_pinv = linalg.pinv(A_tall)                            # (2, 3)
+    print(A_tall_pinv.shape)  # (2, 3)
+    print(A_tall_pinv @ A_tall)  # approximately the identity (2, 2)
+
+    # Underdetermined m < n: A @ A_pinv == I_m
+    A_wide = adnn.tensor([[1.0, 0.0, 1.0], [0.0, 1.0, 1.0]])  # (2, 3)
+    A_wide_pinv = linalg.pinv(A_wide)                         # (3, 2)
+    print(A_wide_pinv.shape)  # (3, 2)
+    print(A_wide @ A_wide_pinv)  # approximately the identity (2, 2)
+
+    # Rank-deficient matrix: the pseudoinverse still exists and A @ A_pinv @ A == A
+    R = adnn.tensor([[1.0, 2.0], [2.0, 4.0]])  # rank == 1
+    R_pinv = linalg.pinv(R)
+    print(R_pinv)  # tensor([[0.0400, 0.0800],
+                   #        [0.0800, 0.1600]])
+    print(adnn.allclose(R @ R_pinv @ R, R))  # True
+
+    # Threshold: singular values below atol are treated as zero
+    D = adnn.tensor([[1.0, 0.0], [0.0, 1e-5]])
+    print(linalg.pinv(D))                # second diagonal entry is about 1e5
+    print(linalg.pinv(D, atol=1e-3))     # second diagonal entry becomes 0
+
+    # Hermitian input uses the eigh path
+    H = adnn.tensor([[2.0, 1.0], [1.0, 2.0]])
+    print(linalg.pinv(H, hermitian=True))
+
+    # Batched input and automatic differentiation
+    A_batch = adnn.tensor([[[1.0, 0.0], [0.0, 1.0], [1.0, 1.0]]])
+    print(linalg.pinv(A_batch).shape)  # (1, 2, 3)
+
+    A = adnn.tensor([[1.0, 2.0], [3.0, 4.0]], requires_grad=True)
+    linalg.pinv(A).sum().backward()
+    print(A.grad.shape)  # (2, 2)
 
 Matrix Determinant
 ~~~~~~~~~~~~~~~~~~
 
 **Function**: ``linalg.det(A)``
 
-**Description**: Computes the determinant of square matrices. Batched inputs are supported.
+**Description**: Computes the determinant of square matrices. The determinant is the signed
+volume scaling factor of the linear transformation: ``|det(A)|`` is the factor by which unit
+volume is scaled, and the sign indicates whether orientation is flipped. ``det(A) == 0``
+if and only if ``A`` is singular. The input must have shape ``(..., n, n)``; leading
+dimensions are treated as batch dimensions.
 
 **Parameters**:
 
 - ``A``: Square matrix (or batch of square matrices) with shape ``(..., n, n)``.
 
-**Returns**: Determinant with shape ``(...)``; a scalar for a single matrix.
+**Returns**: Determinant with shape ``(...)``; a 0-dimensional tensor for a single matrix.
+
+**Raises**:
+
+- ``ValueError``: The input has fewer than 2 dimensions, or its last two dimensions differ.
+
+**Notes**:
+
+- Useful identities: ``det(I) == 1``, ``det(A @ B) == det(A) * det(B)``, and
+  ``det(inv(A)) == 1 / det(A)``.
+- For singular matrices the determinant is 0; ``inv(A)`` raises an error in that case, but
+  ``det`` still returns a valid result.
+- Differentiable: ``d(det(A)) = det(A) * tr(inv(A) @ dA)``, equivalently
+  ``grad_A = det(A) * inv(A)^T`` for real matrices. At singular points the implementation
+  falls back to the pseudoinverse so that gradients remain finite.
+- Determinants can overflow or underflow quickly as the matrix size grows; for numerically
+  sensitive problems, prefer singular-value or eigenvalue analysis.
 
 .. code-block:: python
 
     import adnn
     import adnn.linalg as linalg
 
-    A = adnn.randn(3, 3)
+    A = adnn.tensor([[1.0, 2.0], [3.0, 4.0]])
+    print(linalg.det(A))        # tensor(-2.)
     print(linalg.det(A).shape)  # ()
+
     print(linalg.det(adnn.eye(3)))  # tensor(1.)
 
+    # Batched: (10, 3, 3) -> (10,)
     A_batch = adnn.randn(10, 3, 3)
     print(linalg.det(A_batch).shape)  # (10,)
+
+    # Multiplicative property and relation to the inverse
+    B = adnn.tensor([[2.0, 0.0], [0.0, 3.0]])
+    print(linalg.det(A @ B))              # tensor(-12.)
+    print(linalg.det(A) * linalg.det(B))  # tensor(-12.)
+
+    print(linalg.det(linalg.inv(adnn.tensor([[2.0, 1.0], [1.0, 3.0]]))))  # tensor(0.2000)
+
+    # Automatic differentiation: for A = [[2, 1], [1, 3]], grad = det(A) * inv(A)^T
+    A = adnn.tensor([[2.0, 1.0], [1.0, 3.0]], requires_grad=True)
+    d = linalg.det(A)
+    d.backward()
+    print(d)       # tensor(5.)
+    print(A.grad)  # tensor([[ 3., -1.],
+                   #        [-1.,  2.]])
 
 Skew-Symmetric Part
 ~~~~~~~~~~~~~~~~~~~

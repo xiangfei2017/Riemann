@@ -52,15 +52,35 @@ adnn 通过 ``adnn.linalg`` 模块提供全面的线性代数运算。所有函�
 
 **函数**: ``linalg.cross(input, other, *, dim=-1, out=None)``
 
-**描述**: 沿 ``dim`` 计算三维向量的叉积，两个输入会先广播到相同形状。
+**描述**: 沿 ``dim`` 计算两个三维向量的叉积。结果向量同时垂直于两个输入向量，方向遵循
+右手定则，模长为 ``|a| * |b| * sin(theta)``。分量公式为::
+
+    (a x b)[0] = a[1] * b[2] - a[2] * b[1]
+    (a x b)[1] = a[2] * b[0] - a[0] * b[2]
+    (a x b)[2] = a[0] * b[1] - a[1] * b[0]
+
+两个输入按广播规则对齐；``dim`` 指定的维度长度必须为 3，其余维度可以不同，但必须能够
+广播。例如 ``(2, 1, 3)`` 与 ``(1, 4, 3)`` 沿 ``dim=-1`` 计算得到 ``(2, 4, 3)``。
 
 **参数**:
 
-- ``input``、``other``: 输入张量，``dim`` 维的长度必须为 3。
-- ``dim``: 三维向量所在的维度，默认 ``-1``。
-- ``out``: 可选的输出张量。
+- ``input``、``other``: 输入张量，指定维度长度必须为 3，且两个张量须位于同一设备。
+- ``dim``: 三维向量所在的维度，默认 ``-1``；支持负数。
+- ``out``: 可选的输出张量，形状须与广播后的结果一致。
 
-**返回值**: 广播后形状的叉积。
+**返回值**: 形状为广播结果的叉积张量。
+
+**异常**:
+
+- ``TypeError``: 输入不是 ``TN`` 张量。
+- ``RuntimeError``: 指定维度长度不为 3，或两个输入设备不一致。
+- ``IndexError``: ``dim`` 超出输入维度范围。
+
+**说明**:
+
+- 反交换性: ``cross(a, b) == -cross(b, a)``；向量与自身叉积为零。
+- 叉积可微。给定上游梯度 ``g``，有 ``grad_input = other x g``、``grad_other = g x input``。
+- 常用于三维几何（法向量、旋转轴）、刚体力学和计算机图形学。
 
 .. code-block:: python
 
@@ -69,19 +89,36 @@ adnn 通过 ``adnn.linalg`` 模块提供全面的线性代数运算。所有函�
 
     a = adnn.tensor([1.0, 2.0, 3.0])
     b = adnn.tensor([4.0, 5.0, 6.0])
-    print(linalg.cross(a, b))  # tensor([-3., 6., -3.])
 
-    # 批量叉积
-    a_batch = adnn.tensor([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]])
-    b_batch = adnn.tensor([[7.0, 8.0, 9.0], [10.0, 11.0, 12.0]])
-    print(linalg.cross(a_batch, b_batch).shape)  # (2, 3)
+    print(linalg.cross(a, b))  # tensor([-3.,  6., -3.])
+    print(linalg.cross(b, a))  # tensor([ 3., -6.,  3.])
+
+    # 沿 dim=0 计算 (3, 2) 张量中的列向量叉积
+    a_col = adnn.tensor([[1.0, 2.0], [3.0, 4.0], [5.0, 6.0]])
+    b_col = adnn.tensor([[7.0, 8.0], [9.0, 10.0], [11.0, 12.0]])
+    print(linalg.cross(a_col, b_col, dim=0).shape)  # (3, 2)
+
+    # 广播: (2, 1, 3) x (1, 4, 3) -> (2, 4, 3)
+    a_batch = adnn.tensor([[[1.0, 2.0, 3.0]], [[4.0, 5.0, 6.0]]])
+    b_batch = adnn.tensor([[[7.0, 8.0, 9.0], [10.0, 11.0, 12.0],
+                            [1.0, 0.0, 1.0], [2.0, 1.0, 0.0]]])
+    print(linalg.cross(a_batch, b_batch).shape)  # (2, 4, 3)
+
+    # 自动微分
+    a = adnn.tensor([1.0, 2.0, 3.0], requires_grad=True)
+    b = adnn.tensor([4.0, 5.0, 6.0], requires_grad=True)
+    c = linalg.cross(a, b)
+    c.sum().backward()
+    print(a.grad)  # tensor([-1.,  2., -1.])
+    print(b.grad)  # tensor([ 1., -2.,  1.])
 
 矩阵求逆
 ~~~~~~~~
 
 **函数**: ``linalg.inv(A)``
 
-**描述**: 计算方阵的逆矩阵，支持批量输入。
+**描述**: 计算非奇异方阵的逆矩阵 ``A_inv``，满足 ``A @ A_inv == A_inv @ A == I``。
+输入形状必须为 ``(..., n, n)``，前导维度视为批量维，逐矩阵求逆。
 
 **参数**:
 
@@ -89,68 +126,190 @@ adnn 通过 ``adnn.linalg`` 模块提供全面的线性代数运算。所有函�
 
 **返回值**: 与 ``A`` 形状相同的逆矩阵。
 
+**异常**:
+
+- ``ValueError``: 输入维度小于 2，或最后两维不相等。
+- ``RuntimeError``: 矩阵奇异（行列式为 0）或数值上不可逆。
+
+**说明**:
+
+- 矩阵奇异时 ``inv`` 会报错；若需要稳健处理秩亏、超定或欠定问题，请改用
+  ``linalg.pinv`` 或 ``linalg.lstsq``。
+- 病态矩阵（条件数很大）会放大数值误差。可先用 ``linalg.cond`` 检查条件数，
+  必要时使用双精度或正则化方法。
+- 求解 ``A @ X == B`` 时优先使用 ``linalg.solve``，它比显式计算逆矩阵更稳定、更快。
+- 可微：``d(A_inv) = -A_inv @ dA @ A_inv``；反向传播中
+  ``grad_A = -A_inv^H @ grad_A_inv @ A_inv^H``。
+
 .. code-block:: python
 
     import adnn
     import adnn.linalg as linalg
 
-    A = adnn.randn(3, 3)
+    A = adnn.tensor([[2.0, 1.0], [1.0, 3.0]])
     A_inv = linalg.inv(A)
-    print(A_inv.shape)  # (3, 3)
-    print(adnn.allclose(A @ A_inv, adnn.eye(3), rtol=1e-4, atol=1e-4))  # True
+    print(A_inv)  # tensor([[ 0.6000, -0.2000],
+                  #        [-0.2000,  0.4000]])
+    print(adnn.allclose(A @ A_inv, adnn.eye(2), rtol=1e-5, atol=1e-5))  # True
+
+    # 对角矩阵的逆: 对角线元素取倒数
+    D = adnn.diag(adnn.tensor([2.0, 4.0, 0.5]))
+    print(linalg.inv(D))  # 对角线为 [0.5000, 0.2500, 2.0000]
+
+    # 批量求逆: (2, 2, 2) -> (2, 2, 2)
+    A_batch = adnn.tensor([[[2.0, 1.0], [1.0, 3.0]],
+                           [[4.0, 0.0], [0.0, 2.0]]])
+    A_batch_inv = linalg.inv(A_batch)
+    print(A_batch_inv.shape)  # (2, 2, 2)
+    print(adnn.allclose((A_batch @ A_batch_inv)[0], adnn.eye(2),
+                        rtol=1e-5, atol=1e-5))  # True
+
+    # 自动微分
+    A = adnn.tensor([[2.0, 1.0], [1.0, 3.0]], requires_grad=True)
+    loss = linalg.inv(A)[0, 0]
+    loss.backward()
+    print(A.grad.shape)  # (2, 2)
 
 Moore-Penrose 伪逆
 ~~~~~~~~~~~~~~~~~~
 
 **函数**: ``linalg.pinv(A, atol=None, rtol=None, hermitian=False, out=None)``
 
-**描述**: 计算 Moore-Penrose 伪逆。默认使用 SVD；``hermitian=True`` 时假定输入为实对称或复
-Hermitian 矩阵并使用 ``eigh``。小于 ``atol + rtol * sigma_max`` 的奇异值按零处理。
+**描述**: 计算矩阵的 Moore-Penrose 伪逆 ``A_pinv``。伪逆对任意 ``(..., m, n)`` 矩阵都有
+定义，包括非方阵、奇异矩阵和秩亏矩阵，并满足四个条件::
+
+    A @ A_pinv @ A == A
+    A_pinv @ A @ A_pinv == A_pinv
+    (A @ A_pinv)^H == A @ A_pinv
+    (A_pinv @ A)^H == A_pinv @ A
+
+默认通过 SVD 计算: ``A = U @ diag(S) @ Vh``，则 ``A_pinv = Vh^H @ diag(1/S) @ U^H``。
+``hermitian=True`` 时假定输入为实对称或复 Hermitian 矩阵，改用 ``eigh`` 特征分解，
+速度更快，但要求输入确实满足对称性。
 
 **参数**:
 
 - ``A``: 形状为 ``(..., m, n)`` 的输入张量。
 - ``atol``: 绝对阈值，默认 ``0``。
-- ``rtol``: 相对阈值，默认 ``max(m, n) * eps``。
+- ``rtol``: 相对阈值，默认 ``max(m, n) * eps``，其中 ``eps`` 是输入 dtype 的机器精度。
 - ``hermitian``: 输入是否为 Hermitian 矩阵，默认 ``False``。
 - ``out``: 可选的输出张量。
 
 **返回值**: 形状为 ``(..., n, m)`` 的伪逆。
+
+**阈值规则**: 奇异值（``hermitian=True`` 时为特征值绝对值）满足
+``sigma <= atol + rtol * sigma_max`` 时被视为零，其倒数置为 0。该规则决定了数值秩。
+
+**说明**:
+
+- 对满秩方阵，``pinv(A)`` 与 ``inv(A)`` 数值一致，但计算成本更高。
+- 对超定矩阵 ``m > n``，``pinv(A) @ A == I_n``，伪逆给出最小二乘解。
+- 对欠定矩阵 ``m < n``，``A @ pinv(A) == I_m``，伪逆给出最小范数解。
+- 对秩亏矩阵，``A @ pinv(A) @ A == A`` 仍成立，可用于求解不相容方程组。
+- 伪逆通过 SVD/eigh 实现，支持自动微分；大矩阵的 SVD 开销较高。
 
 .. code-block:: python
 
     import adnn
     import adnn.linalg as linalg
 
-    A = adnn.randn(3, 4)
-    A_pinv = linalg.pinv(A)
-    print(A_pinv.shape)  # (4, 3)
-    print(adnn.allclose(A @ A_pinv @ A, A, rtol=1e-4, atol=1e-4))  # True
+    # 满秩方阵: 伪逆等于逆
+    A = adnn.tensor([[1.0, 2.0], [3.0, 4.0]])
+    print(adnn.allclose(linalg.pinv(A), linalg.inv(A), rtol=1e-5, atol=1e-5))  # True
+
+    # 超定矩阵 m > n: A_pinv @ A == I_n
+    A_tall = adnn.tensor([[1.0, 0.0], [0.0, 1.0], [1.0, 1.0]])  # (3, 2)
+    A_tall_pinv = linalg.pinv(A_tall)                            # (2, 3)
+    print(A_tall_pinv.shape)  # (2, 3)
+    print(A_tall_pinv @ A_tall)  # 近似单位矩阵 (2, 2)
+
+    # 欠定矩阵 m < n: A @ A_pinv == I_m
+    A_wide = adnn.tensor([[1.0, 0.0, 1.0], [0.0, 1.0, 1.0]])  # (2, 3)
+    A_wide_pinv = linalg.pinv(A_wide)                         # (3, 2)
+    print(A_wide_pinv.shape)  # (3, 2)
+    print(A_wide @ A_wide_pinv)  # 近似单位矩阵 (2, 2)
+
+    # 秩亏矩阵: 伪逆仍然存在，且 A @ A_pinv @ A == A
+    R = adnn.tensor([[1.0, 2.0], [2.0, 4.0]])  # rank == 1
+    R_pinv = linalg.pinv(R)
+    print(R_pinv)  # tensor([[0.0400, 0.0800],
+                   #        [0.0800, 0.1600]])
+    print(adnn.allclose(R @ R_pinv @ R, R))  # True
+
+    # 阈值: 小于 atol 的奇异值被当作零
+    D = adnn.tensor([[1.0, 0.0], [0.0, 1e-5]])
+    print(linalg.pinv(D))                # 第二个对角元约为 1e5
+    print(linalg.pinv(D, atol=1e-3))     # 第二个对角元被置为 0
+
+    # Hermitian 输入使用 eigh 路径
+    H = adnn.tensor([[2.0, 1.0], [1.0, 2.0]])
+    print(linalg.pinv(H, hermitian=True))
+
+    # 批量输入与自动微分
+    A_batch = adnn.tensor([[[1.0, 0.0], [0.0, 1.0], [1.0, 1.0]]])
+    print(linalg.pinv(A_batch).shape)  # (1, 2, 3)
+
+    A = adnn.tensor([[1.0, 2.0], [3.0, 4.0]], requires_grad=True)
+    linalg.pinv(A).sum().backward()
+    print(A.grad.shape)  # (2, 2)
 
 矩阵行列式
 ~~~~~~~~~~
 
 **函数**: ``linalg.det(A)``
 
-**描述**: 计算方阵的行列式，支持批量输入。
+**描述**: 计算方阵的行列式。行列式是线性变换对体积的带符号缩放因子：``|det(A)|`` 表示
+单位体积经 ``A`` 变换后的体积倍数，符号表示是否翻转方向。``det(A) == 0`` 当且仅当
+``A`` 奇异。输入形状必须为 ``(..., n, n)``，前导维度视为批量维。
 
 **参数**:
 
 - ``A``: 形状为 ``(..., n, n)`` 的方阵或批量方阵。
 
-**返回值**: 形状为 ``(...)`` 的行列式；单个矩阵时返回标量。
+**返回值**: 形状为 ``(...)`` 的行列式张量；单个矩阵时返回 0 维张量。
+
+**异常**:
+
+- ``ValueError``: 输入维度小于 2，或最后两维不相等。
+
+**说明**:
+
+- 常用性质: ``det(I) == 1``、``det(A @ B) == det(A) * det(B)``、
+  ``det(inv(A)) == 1 / det(A)``。
+- 对奇异矩阵，行列式为 0；此时 ``inv(A)`` 会报错，但 ``det`` 仍可正常计算。
+- 可微：``d(det(A)) = det(A) * tr(inv(A) @ dA)``，等价地 ``grad_A = det(A) * inv(A)^T``
+  （实矩阵）。奇异点处实现会回退到伪逆，以保证梯度有限。
+- 行列式可能随矩阵规模快速上溢或下溢；数值敏感场景建议改用奇异值或特征值分析。
 
 .. code-block:: python
 
     import adnn
     import adnn.linalg as linalg
 
-    A = adnn.randn(3, 3)
+    A = adnn.tensor([[1.0, 2.0], [3.0, 4.0]])
+    print(linalg.det(A))        # tensor(-2.)
     print(linalg.det(A).shape)  # ()
+
     print(linalg.det(adnn.eye(3)))  # tensor(1.)
 
+    # 批量: (10, 3, 3) -> (10,)
     A_batch = adnn.randn(10, 3, 3)
     print(linalg.det(A_batch).shape)  # (10,)
+
+    # 乘法性质与逆矩阵关系
+    B = adnn.tensor([[2.0, 0.0], [0.0, 3.0]])
+    print(linalg.det(A @ B))              # tensor(-12.)
+    print(linalg.det(A) * linalg.det(B))  # tensor(-12.)
+
+    print(linalg.det(linalg.inv(adnn.tensor([[2.0, 1.0], [1.0, 3.0]]))))  # tensor(0.2000)
+
+    # 自动微分: 对 A = [[2, 1], [1, 3]]，grad = det(A) * inv(A)^T
+    A = adnn.tensor([[2.0, 1.0], [1.0, 3.0]], requires_grad=True)
+    d = linalg.det(A)
+    d.backward()
+    print(d)       # tensor(5.)
+    print(A.grad)  # tensor([[ 3., -1.],
+                   #        [-1.,  2.]])
 
 反对称部分
 ~~~~~~~~~~
