@@ -2,8 +2,11 @@
 
 **Language**: [English](https://github.com/xiangfei2017/Riemann/blob/master/README.md) | [中文](https://github.com/xiangfei2017/Riemann/blob/master/README_zh.md)
 
-**adnn** (AD + NN) is a lightweight autodiff and neural network framework supporting forward-mode and backward-mode AD. It provides components for building neural networks, and its API is inspired by PyTorch for a familiar developer experience. The project is designed for learning, education, and research related to neural networks.
+**adnn** is a lightweight framework for automatic differentiation (AD) and neural networks (NN). It supports both forward- and reverse-mode automatic differentiation and includes a set of neural network components. Its PyTorch-compatible API keeps the learning curve short, and the project is designed for learning, education, and research on neural networks.
 
+**Naming**:
+- GitHub / Gitee repository: **Riemann**
+- PyPI package and Python import: **adnn**
 
 ## Documentation and Books
 
@@ -20,14 +23,14 @@ The `books` directory contains two books, one in Chinese and one in English, tha
 
 ### 1. Tensor Computation and Automatic Differentiation
 - Supports mathematical operations on zero- to multi-dimensional tensors, including operations on complex-valued tensors and CUDA support.
-- Linear algebra module supports matrix operations, including batch matrix multiplication, matrix decomposition, eigenvalues and determinants, matrix inverse and pseudoinverse, linear system solving, norms and ranks, etc.
+- Linear algebra module supports matrix operations, including batch matrix multiplication, matrix decomposition, eigenvalues and determinants, matrix inverse and pseudoinverse, linear system solving, norms, etc.
 - Supports tensor shape reshaping, dimension expansion/contraction, indexing and slicing, gather/scatter operations, concatenation/splitting, etc.
 - Supports dual-mode automatic differentiation: reverse-mode gradients via backpropagation (the core training mechanism for neural networks) and forward-mode directional derivatives (JVP), with both modes supporting higher-order differentiation
 - Supports differentiating functions with respect to inputs, Jacobian/Hessian matrix computation, and user-defined reverse gradient rules and forward JVP rules
 - Supports tensor serialization/deserialization for convenient model training and deployment.
 
 ### 2. Neural Network Module
-- Basic layers (Linear, Dropout, BatchNorm, LayerNorm, Embedding, etc.)
+- Basic layers (Linear, Dropout, BatchNorm1d/2d/3d, LayerNorm, Embedding, etc.)
 - Activation functions (ReLU, Sigmoid, Softmax, etc.)
 - Loss functions (MSE, CrossEntropy, etc.)
 - Convolution and pooling layers (Conv1d/2d/3d, MaxPool1d/2d/3d, AvgPool1d/2d/3d, etc.)
@@ -49,13 +52,13 @@ The `books` directory contains two books, one in Chinese and one in English, tha
 
 adnn library is designed with a focus on compatibility with PyTorch interfaces, with consistent interfaces for functions and classes with the same names, making it easy for PyTorch users to get started:
 
-- **Tensor operations**: Supports tensor operation functions and methods with the same names as PyTorch, such as `tensor()`, `grad()`, `backward()`, etc.
+- **Tensor operations**: Supports tensor operation functions and methods with the same names as PyTorch, such as `tensor()`, `reshape()`, `backward()`, etc.
 - **Neural network components**: Layers, activation functions and loss functions in the `nn` module are interface-compatible with PyTorch
 - **Optimizers**: Optimizers (such as SGD, Adam, etc.) in the `optim` module have consistent interfaces with PyTorch
 - **Automatic differentiation mechanism**: `requires_grad` and backpropagation are similar to PyTorch; forward-mode directional derivatives (`jvp`) follow the `torch.func` style
 - **torch.func compatibility**: The top-level ``func`` module mirrors `torch.func` API — curried ``grad``, ``jacrev``/``jacfwd``, ``jvp``/``vjp``, ``linearize``, ``hessian``, ``vmap``, ``functional_call``, ``stack_module_state``
 - **Computer vision**: Datasets and transforms in the `vision` module are interface-compatible with torchvision
-- **Cross-framework interoperability**: adnn tensors can be converted to and from NumPy arrays, CuPy arrays and other tensor frameworks such as PyTorch, or share data with them, through `adnn.tensor()`, `adnn.as_tensor()`, `adnn.from_dlpack()`, `TN.array()` and `TN.numpy()`, built on the `__array__`, `__cuda_array_interface__`, `__dlpack__` and `__buffer__` protocols. Conversion is zero-copy when device and dtype match
+- **Cross-framework interoperability**: adnn tensors can be converted to and from NumPy arrays, CuPy arrays and other tensor frameworks such as PyTorch, or share data with them, through `adnn.tensor()`, `adnn.as_tensor()`, `adnn.from_dlpack()`, `TN.array()` and `TN.numpy()`, built on the `__array__`, `__cuda_array_interface__`, `__dlpack__` and `__buffer__` protocols. `as_tensor()`, `from_dlpack()`, `TN.array()` and `TN.numpy()` (CPU tensors) are zero-copy when device and dtype match, while `tensor()` always copies
 
 This design allows users familiar with PyTorch to easily migrate to the adnn library for development work.
 
@@ -65,7 +68,7 @@ This design allows users familiar with PyTorch to easily migrate to the adnn lib
 ```
 Riemann/
 ├── src/
-│   └── adnn/              # Core source code
+│   └── adnn/                 # Core source code
 │       ├── autograd/         # Automatic differentiation related modules
 │       ├── core/             # Core tensor subpackage (tensor definition, functional ops, dtype, grad mode, serialization)
 │       │   ├── __init__.py       # Aggregated exports of the core subpackage
@@ -291,7 +294,7 @@ chmod +x make.sh      # first-time only
 ### adnn Package Module Structure
 
 ```
-adnn                  # Main package
+adnn                     # Main package
 ├── autograd             # Automatic differentiation module
 │   └── functional       # Automatic differentiation functional interface
 ├── func                 # torch.func-style functional autodiff API
@@ -485,7 +488,7 @@ test_transform = Compose([
 train_dataset = CIFAR10(root='data', train=True, transform=train_transform, download=True)
 test_dataset = CIFAR10(root='data', train=False, transform=test_transform, download=True)
 
-# Reduce batch size and data volume to speed up testing
+# Set the batch size
 train_loader = adnn.utils.DataLoader(train_dataset, batch_size=100, shuffle=True)
 test_loader = adnn.utils.DataLoader(test_dataset, batch_size=1, shuffle=False)
 
@@ -671,7 +674,7 @@ pytest tests/test_008_autograd.py
 # Run specific test classes or methods
 pytest tests/test_008_autograd.py::TestAutograd::test_jacobian
 
-# Run tests and generate coverage report
+# Run tests and generate coverage report (requires pytest-cov)
 pytest --cov=adnn tests/
 
 # Run vision module tests

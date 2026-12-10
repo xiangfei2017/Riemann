@@ -1456,7 +1456,8 @@ class TN:
         # 如果需要梯度，设置梯度跟踪信息
         if requires_grad or forward_ad_trace_active():
             newobj.fromvars = (self,)
-            newobj.parms = (dims,)
+            # 保存归一化后的非负排列，反向求逆排列时才能正确处理负数维度
+            newobj.parms = (tuple(pos_dims),)
             newobj._grad_rule = _permute_grad
             newobj._jvp_rule = _permute_jvp
         
@@ -2520,7 +2521,7 @@ class TN:
             TN: 重复后的新张量
         
         异常:
-            ValueError: 当repeats长度不等于张量维度时抛出
+            ValueError: 当repeats长度小于张量维度时抛出；长度大于张量维度时会在前面补维
         """
         repeats = _validate_shape(repeats)
         return api_registry.repeat(self, repeats)
@@ -2607,8 +2608,8 @@ class TN:
     def argsort(self,dim:int=-1,descending:bool=False):  # type: ignore
         return argsort(self,dim=dim,descending=descending)
 
-    def sort(self,dim:int=-1,descending:bool=False):  # type: ignore
-        return api_registry.sort(self, dim=dim, descending=descending)
+    def sort(self,dim:int=-1,descending:bool=False,stable:bool=False):  # type: ignore
+        return api_registry.sort(self, dim=dim, descending=descending, stable=stable)
 
     def topk(self, k:int, dim:int=-1, largest:bool=True, sorted:bool=True):  # type: ignore
         return api_registry.topk(self, k, dim=dim, largest=largest, sorted=sorted)
@@ -5189,13 +5190,14 @@ def flip(input: TN, dims:list[int]|tuple[int,...]) -> TN:
             [[2 3]
              [0 1]]], requires_grad=False)
     """
-    # 确保dims是列表或元组
+    # 确保dims是列表或元组，并转为不可变元组（避免外部修改列表影响后续梯度计算）
     if not isinstance(dims, (list, tuple)):
         dims = (dims,)
+    dims = tuple(dims)
     
     # 使用numpy.flip或cupy.flip执行翻转操作
     arrlib = input._get_array_lib()
-    data = arrlib.flip(input._array, tuple(dims)).copy()
+    data = arrlib.flip(input._array, dims).copy()
     
     # 创建新的张量
     result = TN(data, requires_grad = (is_grad_enabled() and input.requires_grad))

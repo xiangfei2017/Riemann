@@ -22,7 +22,7 @@ copyright = '2025, Fei Xiang'
 author = 'Fei Xiang'
 
 # The full version, including alpha/beta/rc tags
-release = '0.7.15'
+release = '0.7.20'
 
 # 设置语言为中文
 language = 'zh_CN'

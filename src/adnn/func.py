@@ -649,6 +649,12 @@ def _call_jvp_rule(frame: JVPFrame, node: TN, inplace_steps, has_tangent: bool):
             return None
         rule = node._jvp_rule
         if rule is None:
+            # 只对“常量基座 + 原地累加/覆盖”放行（如 fold 从全零张量累加窗口）：
+            # 剥离本次原地步骤的来源后 fromvars 为空，说明节点由常量构成，切线为零，
+            # 重放原地步骤即可得到 tangent。若仍有来源，则是缺少 JVP 规则的自定义
+            # 算子被原地修改，必须保持报错，不能悄悄按零处理。
+            if inplace_steps and not node.fromvars:
+                return zeros_like(node)
             # 与 torch.func.jvp 一致：不支持前向 AD 的节点直接报错，不做局部
             # VJP 回退。内置算子均已登记规则，只有仅实现反向的自定义算子需要
             # register_jvp_rule 或 Function.jvp。

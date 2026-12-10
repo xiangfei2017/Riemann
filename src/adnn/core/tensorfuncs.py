@@ -1553,69 +1553,94 @@ def _exp_jvp(frame, result_tensor: TN):
     return None
 
 
-def _maximum_jvp(frame, result_tensor: TN):
-    """maximum JVP：前向取较大值，并列时两侧各取一半（与前向规则一致）。"""
+def _binary_extreme_jvp(frame, result_tensor: TN, keep_left: bool):
+    """maximum/minimum 共用 JVP。
+
+    胜出一侧取自身切向，并列各取一半；NaN 时取另一侧的切向（与 torch 一致）。
+    用 where 选择而非掩码加权，避免落败侧切向中的 NaN 经“0 × NaN”传播。
+    """
     left, right = result_tensor.fromvars
     left_t = frame.tangent(left)
     right_t = frame.tangent(right)
     if left_t is None and right_t is None:
         return None
-    left_mask = where(left > right, 1.0, where(left < right, 0.0, 0.5))
-    right_mask = 1.0 - left_mask
-    total = None
-    if left_t is not None:
-        # 掩码形状即输出形状，乘法自动广播到输出形状
-        total = left_t * left_mask
-    if right_t is not None:
-        term = right_t * right_mask
-        total = term if total is None else total + term
-    return total
+
+    wins = left > right if keep_left else left < right
+    tie = left == right
+    if right_t is None:
+        return where(wins, left_t, where(tie, left_t * 0.5, 0.0)).type(result_tensor.dtype)
+    if left_t is None:
+        return where(wins, 0.0, where(tie, right_t * 0.5, right_t)).type(result_tensor.dtype)
+
+    return where(tie, (left_t + right_t) * 0.5,
+                 where(wins, left_t, right_t)).type(result_tensor.dtype)
+
+
+def _maximum_jvp(frame, result_tensor: TN):
+    """maximum JVP。"""
+    return _binary_extreme_jvp(frame, result_tensor, True)
 
 
 def _minimum_jvp(frame, result_tensor: TN):
-    """minimum JVP：前向取较小值，并列时两侧各取一半。"""
-    left, right = result_tensor.fromvars
-    left_t = frame.tangent(left)
-    right_t = frame.tangent(right)
-    if left_t is None and right_t is None:
-        return None
-    left_mask = where(left < right, 1.0, where(left > right, 0.0, 0.5))
-    right_mask = 1.0 - left_mask
-    total = None
-    if left_t is not None:
-        total = left_t * left_mask
-    if right_t is not None:
-        term = right_t * right_mask
-        total = term if total is None else total + term
-    return total
+    """minimum JVP。"""
+    return _binary_extreme_jvp(frame, result_tensor, False)
+
+
+def _prod_dims(dim, ndim: int) -> tuple:
+    """把 prod 的 dim 参数归一化为非负维度元组；None 表示全部维度。"""
+    if dim is None:
+        return tuple(range(ndim))
+    if not ndim:
+        return ()
+    if isinstance(dim, int):
+        return (dim % ndim,)
+    return tuple(d % ndim for d in dim)
+
+
+def _prod_derivative(x: TN, dim) -> TN:
+    """∂(prod 沿 dim 的结果)/∂x 的逐元素局部导数，形状与 x 相同。
+
+    无零切片：prod/x；恰有一个零的切片：该零位置为其余元素之积，其余位置为 0；
+    多个零的切片：全为 0。使用精确零判定，不引入容差。
+    """
+    dims = _prod_dims(dim, len(x.shape))
+    if not dims:
+        return ones_like(x)
+
+    is_zero = x == 0
+    safe_x = where(is_zero, ones_like(x), x)
+    # 无零时即 prod/x；含零切片的 prod 为 0，故该处导数先置 0
+    deriv = prod(x, dim=dims, keepdim=True) / safe_x
+
+    if bool(is_zero._array.any()):
+        # 单零切片修正：该零位置的导数为其余元素之积（多零切片时其余元素中仍有零，结果天然为 0）
+        # 保留维度后求和，保证 zero_counts 与 x 按位置正确对齐
+        zero_counts = sum(is_zero.type(int), dim=dims, keepdim=True)
+        single_zero = is_zero & (zero_counts == 1)
+        other_prod = prod(where(is_zero, ones_like(x), x), dim=dims, keepdim=True)
+        deriv = where(single_zero, other_prod, deriv)
+
+    return deriv
 
 
 def _prod_jvp(frame, result_tensor: TN):
-    """连乘 JVP：y = ∏x → y_t = y · Σ(x_t / x)。
-
-    该形式要求所有元素非零；含零元素时显式报错（C9：不做静默错误/静默零）。
-    """
+    """连乘 JVP：y_t = Σ (∂prod/∂x) · x_t，复用反向的局部导数，支持含零输入。"""
     x = result_tensor.fromvars[0]
     x_t = frame.tangent(x)
     if x_t is None:
         return None
-    if bool((x._array == 0).any()):
-        # 含零元素时 Σ(x_t/x) 形式失效；显式报错而非返回静默错误值（C9）
-        raise RuntimeError(
-            "prod JVP rule does not support inputs containing zero elements yet; "
-            "use the fallback path or a rule with prefix/suffix products")
     dim, keepdim = result_tensor.parms[0]
-    ratio_sum = sum(x_t / x, dim=dim, keepdim=keepdim)
-    return result_tensor * ratio_sum
+    return sum(_prod_derivative(x, dim) * x_t, dim=dim, keepdim=keepdim)
 
 
 def _cumsum_jvp(frame, result_tensor: TN):
-    """累积和 JVP：y = cumsum(x, dim) → y_t = cumsum(x_t, dim)。"""
+    """累积和 JVP：y = cumsum(x, dim, dtype) → y_t = cumsum(x_t, dim)，并对齐输出 dtype。"""
     x_t = frame.tangent(result_tensor.fromvars[0])
-    if x_t is not None:
-        dim = result_tensor.parms[0][0]
-        return cumsum(x_t, dim=dim)
-    return None
+    if x_t is None:
+        return None
+    dim = result_tensor.parms[0][0]
+    tangent = cumsum(x_t, dim=dim)
+    return tangent.type(result_tensor.dtype) if tangent.dtype != result_tensor.dtype else tangent
 
 
 def _stack_jvp(frame, result_tensor: TN):
@@ -1869,6 +1894,33 @@ def exp(x:TN)->TN:
     return ret
 
 
+def _binary_extreme(input: TN, other, name: str, grad_rule, jvp_rule) -> TN:
+    """maximum/minimum 共享前向：逐元素取极值并注册反向/JVP 规则。"""
+    if not isinstance(input, TN):
+        raise TypeError(f"Expected input to be TN tensor, got {type(input)}")
+
+    dev = input.device
+    if not isinstance(other, TN):
+        other = as_tensor(other, device=dev)
+
+    _reject_complex(name, input, other)
+
+    if not _same_device(input, other):
+        raise RuntimeError('Expected all tensors to be on the same device, but found at least two devices, cuda:0 and cpu!')
+
+    # 前向计算：使用底层数组库的 maximum/minimum
+    arrlib = input._get_array_lib()
+    ret = TN(getattr(arrlib, name)(input._array, other._array),
+             requires_grad=(is_grad_enabled() and (input.requires_grad or other.requires_grad)))
+
+    if ret.requires_grad or forward_ad_trace_active():
+        ret.fromvars = (input, other)
+        ret._grad_rule = grad_rule
+        ret._jvp_rule = jvp_rule
+
+    return ret
+
+
 @api_registry.register
 def maximum(input: TN, other: TN) -> TN:
     """
@@ -1891,95 +1943,46 @@ def maximum(input: TN, other: TN) -> TN:
         tensor([[2, 2],
                 [3, 5]])
     """
-    if not isinstance(input, TN):
-        raise TypeError(f"Expected input to be TN tensor, got {type(input)}")
-    
-    arrlib = input._get_array_lib()
-    dev = input.device
+    return _binary_extreme(input, other, 'maximum', _maximum_grad, _maximum_jvp)
 
-    if not isinstance(other, TN):
-        other = as_tensor(other,device=dev)
 
-    _reject_complex("maximum", input, other)
-    
-    if not _same_device(input, other):
-        raise RuntimeError('Expected all tensors to be on the same device, but found at least two devices, cuda:0 and cpu!')
-    
-    # 前向计算：使用numpy的maximum
-    value = arrlib.maximum(input._array, other._array)
-    ret = TN(value, requires_grad=(is_grad_enabled() and (input.requires_grad or other.requires_grad)))
-    
-    # 注册梯度函数
-    if ret.requires_grad or forward_ad_trace_active():
-        ret.fromvars = (input, other)
-        ret._grad_rule = _maximum_grad
-        ret._jvp_rule = _maximum_jvp
-    
-    return ret
+def _reduce_broadcast_grad(grad: TN, target_shape: tuple, result_shape: tuple) -> TN:
+    """把按输出形状算出的梯度沿广播轴求和，还原到操作数原形状。"""
+    if target_shape == result_shape:
+        return grad
+    axes = _get_broadcast_axis(result_shape, target_shape)
+    return sum(grad, dim=axes, keepdim=False)._reshape(target_shape)
+
+
+def _binary_extreme_grad(result_tensor: TN, keep_left: bool):
+    """maximum/minimum 共用反向，fromvars=(input, other) 对齐。
+
+    梯度语义与 torch 一致：胜出一侧取上游梯度，并列各取一半；任一侧含 NaN 时
+    两侧都取全量梯度（NaN 参与的比较全为 False，自然落入 1.0 分支）。
+    只对 requires_grad 的操作数计算，广播轴求和还原。
+    """
+    left, right = result_tensor.fromvars
+    result_shape = result_tensor.shape
+    upstream = result_tensor._grad_value
+    grads = [None, None]
+
+    if left.requires_grad or right.requires_grad:
+        eq = left == right
+        if left.requires_grad:
+            loses = right > left if keep_left else right < left
+            mask = where(eq, 0.5, where(loses, 0.0, 1.0))
+            grads[0] = _reduce_broadcast_grad(upstream * mask.type(left.dtype), left.shape, result_shape)
+        if right.requires_grad:
+            loses = left > right if keep_left else left < right
+            mask = where(eq, 0.5, where(loses, 0.0, 1.0))
+            grads[1] = _reduce_broadcast_grad(upstream * mask.type(right.dtype), right.shape, result_shape)
+
+    return tuple(grads)
+
 
 def _maximum_grad(result_tensor: TN):
-    """
-    maximum函数的融合梯度计算，返回值与 fromvars=(input, other) 对齐。
-
-    梯度规则：
-    - 当 input > other 时，input 梯度为 1（传递梯度）
-    - 当 input < other 时，input 梯度为 0（阻断梯度）
-    - 当 input == other 时，input 梯度为 0.5（与PyTorch行为一致，平均分配）
-    other 的梯度按对称规则计算。
-    """
-    input_tensor = result_tensor.fromvars[0]
-    other_tensor = result_tensor.fromvars[1]
-    result_shape = result_tensor.shape
-
-    # 计算 input 的梯度掩码
-    # input > other: 1.0
-    # input == other: 0.5  # 与PyTorch一致
-    # input < other: 0.0
-    # 使用adnn的where函数，自动处理设备上下文
-    input_mask = where(
-        input_tensor > other_tensor, 
-        1.0, 
-        where(input_tensor < other_tensor, 0.0, 0.5)
-    ).type(input_tensor.dtype)
-
-    # 应用梯度掩码
-    grad = result_tensor._grad_value * input_mask
-
-    # 处理广播情况
-    input_shape = input_tensor.shape
-
-    if input_shape != result_shape:
-        # 获取需要缩减的广播轴
-        broadcast_axes = _get_broadcast_axis(result_shape, input_shape)
-        grad = sum(grad, dim=broadcast_axes, keepdim=False)._reshape(input_shape)
-
-    input_grad = grad
-
-    # 计算 other 的梯度掩码
-    # other > input: 1.0
-    # other == input: 0.5  # 与PyTorch一致
-    # other < input: 0.0
-    # 使用adnn的where函数，自动处理设备上下文
-    other_mask = where(
-        other_tensor > input_tensor, 
-        1.0,
-        where(other_tensor < input_tensor, 0.0, 0.5)
-    ).type(other_tensor.dtype)
-
-    # 应用梯度掩码
-    grad = result_tensor._grad_value * other_mask
-
-    # 处理广播情况
-    other_shape = other_tensor.shape
-
-    if other_shape != result_shape:
-        # 获取需要缩减的广播轴
-        broadcast_axes = _get_broadcast_axis(result_shape, other_shape)
-        grad = sum(grad, dim=broadcast_axes, keepdim=False)._reshape(other_shape)
-
-    other_grad = grad
-
-    return input_grad, other_grad
+    """maximum 反向。"""
+    return _binary_extreme_grad(result_tensor, True)
 
 
 @api_registry.register
@@ -2004,95 +2007,12 @@ def minimum(input: TN, other: TN) -> TN:
         tensor([[1, 1],
                 [1, 4]])
     """
-    if not isinstance(input, TN):
-        raise TypeError(f"Expected input to be TN tensor, got {type(input)}")
-    
-    arrlib = input._get_array_lib()
-    dev = input.device
+    return _binary_extreme(input, other, 'minimum', _minimum_grad, _minimum_jvp)
 
-    if not isinstance(other, TN):
-        other = as_tensor(other,device=dev)
-
-    _reject_complex("minimum", input, other)
-    
-    if not _same_device(input, other):
-        raise RuntimeError('Expected all tensors to be on the same device, but found at least two devices, cuda:0 and cpu!')
-        
-    # 前向计算：使用numpy的minimum
-    value = arrlib.minimum(input._array, other._array)
-    ret = TN(value, requires_grad=(is_grad_enabled() and (input.requires_grad or other.requires_grad)))
-    
-    # 注册梯度函数
-    if ret.requires_grad or forward_ad_trace_active():
-        ret.fromvars = (input, other)
-        ret._grad_rule = _minimum_grad
-        ret._jvp_rule = _minimum_jvp
-    
-    return ret
 
 def _minimum_grad(result_tensor: TN):
-    """
-    minimum函数的融合梯度计算，返回值与 fromvars=(input, other) 对齐。
-
-    梯度规则：
-    - 当 input < other 时，input 梯度为 1（传递梯度）
-    - 当 input >= other 时，input 梯度为 0（阻断梯度）
-    - 当 input == other 时，input 梯度为 0.5（平均分配）
-    other 的梯度按对称规则计算。
-    """
-    input_tensor = result_tensor.fromvars[0]
-    other_tensor = result_tensor.fromvars[1]
-    result_shape = result_tensor.shape
-
-    # 计算 input 的梯度掩码
-    # input < other: 1.0
-    # input == other: 0.5  
-    # input > other: 0.0
-    # 使用adnn的where函数，自动处理设备上下文
-    input_mask = where(
-        input_tensor < other_tensor, 
-        1.0, 
-        where(input_tensor > other_tensor, 0.0, 0.5)
-    ).type(input_tensor.dtype)
-
-    # 应用梯度掩码
-    grad = result_tensor._grad_value * input_mask
-
-    # 处理广播情况
-    input_shape = input_tensor.shape
-
-    if input_shape != result_shape:
-        # 获取需要缩减的广播轴
-        broadcast_axes = _get_broadcast_axis(result_shape, input_shape)
-        grad = sum(grad, dim=broadcast_axes, keepdim=False)._reshape(input_shape)
-
-    input_grad = grad
-
-    # 计算 other 的梯度掩码
-    # other < input: 1.0
-    # other == input: 0.5
-    # other > input: 0.0
-    # 使用adnn的where函数，自动处理设备上下文
-    other_mask = where(
-        other_tensor < input_tensor, 
-        1.0,
-        where(other_tensor > input_tensor, 0.0, 0.5)
-    ).type(other_tensor.dtype)
-
-    # 应用梯度掩码
-    grad = result_tensor._grad_value * other_mask
-
-    # 处理广播情况
-    other_shape = other_tensor.shape
-
-    if other_shape != result_shape:
-        # 获取需要缩减的广播轴
-        broadcast_axes = _get_broadcast_axis(result_shape, other_shape)
-        grad = sum(grad, dim=broadcast_axes, keepdim=False)._reshape(other_shape)
-
-    other_grad = grad
-
-    return input_grad, other_grad
+    """minimum 反向。"""
+    return _binary_extreme_grad(result_tensor, False)
 
 
 @api_registry.register
@@ -2513,140 +2433,24 @@ def isum(*args, **kwargs):
     return builtins.sum(*args, **kwargs)
 
 
-def _prod_grad(result_tensor:TN):
-    dim, keepdims = result_tensor.parms[0]
+def _prod_grad(result_tensor: TN):
+    """prod 反向：upstream × conj(∂prod/∂x)（复数按 Wirtinger 约定取共轭）。
 
-    # 如果prod计算时结果张量做过维度精简，需要将缩减的维度暂时恢复
-    if keepdims == False:
-        new_result_grad = result_tensor._grad_value.unsqueeze(dim)
-    else:
-        new_result_grad = result_tensor._grad_value
-    
+    逐元素局部导数由 _prod_derivative 给出，因此无需再沿维度归约；
+    keepdim=False 时按升序补回被压缩的维度即可广播。
+    """
     x = result_tensor.fromvars[0]
-    
-    # 创建一个与x相同形状的结果张量 - 保持计算图连续性
-    if dim is None:
-        # 对于全局乘积（标量结果），我们需要将结果广播到x的形状
-        expanded_result = ones_like(x) * result_tensor
-    else:
-        # 对于指定维度的乘积
-        if isinstance(dim, int):
-            # 单维度情况
-            # 当keepdims=False时，我们需要先unsqueeze恢复维度
-            if not keepdims:
-                # 先添加被移除的维度
-                expanded_result = result_tensor.unsqueeze(dim)
-                # 使用ones_like和乘法进行广播
-                expanded_result = expanded_result * ones_like(x)
-            else:
-                # keepdims=True的情况，直接广播
-                expanded_result = ones_like(x) * result_tensor
-        elif isinstance(dim, tuple):
-            # 多维度情况
-            expanded_result = result_tensor
-            # 对于每个缩减的维度，恢复它
-            for d in sorted(dim, reverse=True):  # 反向排序以避免维度索引变化问题
-                if not keepdims:
-                    expanded_result = expanded_result.unsqueeze(d)
-            # 使用ones_like和乘法进行广播
-            expanded_result = expanded_result * ones_like(x)
-        else:
-            raise TypeError(f"dim must be int, tuple or None, got {type(dim)}")
-    
-    # 关键改进：使用Tensor方法而不是直接操作numpy数组，保持计算图连续性
-    # 同时确保数值稳定性
-    
-    # 创建一个安全的掩码，使用Tensor操作
-    # 对于非零元素，使用常规梯度；对于零元素，特殊处理
-    # 使用Tensor的where方法避免除零操作
-    
-    # 更精确地检测零值
-    # 对于复数和实数，都使用绝对值进行零检测
-    abs_x = abs(x)
-    non_zero_x = where(abs_x > 1e-10, ones_like(x), zeros_like(x))
-    is_zero = where(abs_x <= 1e-10, ones_like(x), zeros_like(x)).type(bool)
-    
-    # 创建安全除数：仅当x不为零时使用x，否则使用1（但会被where过滤掉）
-    safe_divisor = where(non_zero_x, x, ones_like(x))
-    
-    # 常规梯度计算，但使用安全除数
-    regular_grad = where(non_zero_x, expanded_result / safe_divisor, zeros_like(x))
-    
-    # 特殊处理：当x为0时，梯度计算逻辑是
-    # 如果沿着指定维度，该元素所在切片中只有它一个为0，则梯度为其他元素的乘积
-    # 否则，梯度为0
-    
-    # 对于全局乘积的特殊处理（dim=None）
-    if dim is None:
-        # 计算张量中零元素的总数
-        zero_count = sum(is_zero.type(int))
-        # 如果只有一个零元素，则对应该位置的梯度为其他所有元素的乘积
-        if zero_count == 1:
-            # 创建一个临时张量，将零元素位置设为1，其他位置保持不变
-            temp_x = where(is_zero, ones_like(x), x)
-            # 计算所有元素的乘积
-            other_prod = temp_x.prod()
-            # 将结果广播到x的形状
-            other_prod_expanded = ones_like(x) * other_prod
-            # 只在零元素位置设置特殊梯度
-            regular_grad = where(is_zero, other_prod_expanded, regular_grad)
-    elif isinstance(dim, int) or (isinstance(dim, tuple) and len(dim) > 0):
-        # 对于指定维度的情况
-        # 计算每个维度切片中有多少个0元素
-        if isinstance(dim, int):
-            # 单维度情况
-            # 创建维度掩码，排除当前维度
-            other_dims = tuple(i for i in range(x.ndim) if i != dim)
-            # 计算每个切片中的0元素数量
-            zero_counts = sum(is_zero.type(int), dim=other_dims)
-            # 确保zero_counts被正确地广播到x的形状
-            expanded_zero_counts = zero_counts
-            for i in other_dims:
-                expanded_zero_counts = expanded_zero_counts.unsqueeze(i)
-            # 当且仅当元素为0且切片中只有它一个0时，梯度为其他元素的乘积
-            single_zero_mask = is_zero & (expanded_zero_counts == 1)
-            
-            # 对于满足条件的位置，计算其他元素的乘积
-            # 创建一个临时张量，将当前位置的元素设为1，其他位置保持不变
-            temp_x = where(single_zero_mask, ones_like(x), x)
-            # 计算沿着指定维度的乘积
-            other_prod = temp_x.prod(dim=dim, keepdim=True)
-            # 扩展结果到x的形状
-            other_prod_expanded = other_prod * ones_like(x)
-            
-            # 根据条件选择常规梯度或特殊处理的梯度
-            regular_grad = where(single_zero_mask, other_prod_expanded, regular_grad)
-        elif isinstance(dim, tuple):
-            # 多维度情况，采用类似的逻辑
-            other_dims = tuple(i for i in range(x.ndim) if i not in dim)
-            if len(other_dims) > 0:
-                # 计算每个切片中的0元素数量
-                zero_counts = sum(is_zero.type(int), dim=other_dims)
-                # 确保zero_counts被正确地广播到x的形状
-                expanded_zero_counts = zero_counts
-                for i in other_dims:
-                    expanded_zero_counts = expanded_zero_counts.unsqueeze(i)
-                # 当且仅当元素为0且切片中只有它一个0时，梯度为其他元素的乘积
-                single_zero_mask = is_zero & (expanded_zero_counts == 1)
-                
-                # 对于满足条件的位置，计算其他元素的乘积
-                temp_x = where(single_zero_mask, ones_like(x), x)
-                # 计算沿着指定维度的乘积
-                other_prod = temp_x.prod(dim=dim, keepdim=True)
-                # 扩展结果到x的形状
-                for d in sorted(dim, reverse=True):
-                    if not keepdims:
-                        other_prod = other_prod.unsqueeze(d)
-                other_prod_expanded = other_prod * ones_like(x)
-                
-                # 根据条件选择常规梯度或特殊处理的梯度
-                regular_grad = where(single_zero_mask, other_prod_expanded, regular_grad)
-    
-    # 计算最终梯度
-    # 对regular_grad取共轭以支持复数张量的Wirtinger梯度
-    grad = new_result_grad * regular_grad.conj()
-    
-    return (grad,)
+    dim, keepdim = result_tensor.parms[0]
+    grad = result_tensor._grad_value
+
+    if not keepdim:
+        for d in sorted(_prod_dims(dim, len(x.shape))):
+            grad = grad.unsqueeze(d)
+
+    deriv = _prod_derivative(x, dim)
+    if x.dtype.kind == 'c':
+        deriv = deriv.conj()
+    return (grad * deriv,)
 
 
 @api_registry.register
@@ -2663,7 +2467,7 @@ def prod(x:TN, dim:int|tuple|None=None, keepdim:bool=False)->TN:
         计算乘积后的张量
     """
     if not isinstance(x,TN):
-        raise SyntaxError('x must be a tensor')
+        raise TypeError('x must be a tensor')
     
     if dim == ():
         dim = None
@@ -2682,25 +2486,19 @@ def prod(x:TN, dim:int|tuple|None=None, keepdim:bool=False)->TN:
 
 
 def _cumsum_grad(result_tensor: TN):
+    """cumsum 反向：上游梯度的反向累积和（前向导数恒为 1）。
+
+    前向可能通过 dtype 参数提升过精度，梯度需转回输入 dtype（与 torch 一致）。
     """
-    cumsum函数的融合梯度规则。
-    累积和的梯度是反向累积和。
-    """
-    dim, dtype_param = result_tensor.parms[0]  # 直接使用转换后的dtype
-    
-    # 获取梯度值，使用adnn的张量操作保持计算图
+    x = result_tensor.fromvars[0]
+    dim = result_tensor.parms[0][0]
     grad_value = result_tensor._grad_value
-    
-    # 反向累积和：从后向前累积
-    # 例如：[g1, g2, g3, g4] -> [g1+g2+g3+g4, g2+g3+g4, g3+g4, g4]
-    reversed_grad = flip(grad_value, [dim])
-    reversed_cumsum = cumsum(reversed_grad, dim=dim)  # 使用adnn的cumsum函数，不是递归调用
-    input_grad = flip(reversed_cumsum, [dim])
-    
-    # 如果指定了dtype，转换回原始数据类型
-    if dtype_param != input_grad.dtype:
-        input_grad = input_grad.type(dtype_param)
-    
+
+    # 反向累积和：flip → cumsum → flip，例如 [g1,g2,g3] → [g1+g2+g3, g2+g3, g3]
+    input_grad = flip(cumsum(flip(grad_value, [dim]), dim=dim), [dim])
+
+    if input_grad.dtype != x.dtype:
+        input_grad = input_grad.type(x.dtype)
     return (input_grad,)
 
 
@@ -2742,10 +2540,13 @@ def cumsum(input: TN, dim: int, *, dtype: str | np.dtype | None = None, out: TN 
     else:
         result_dtype = dtype
     
-    # 处理0D标量情况
+    # 处理0D标量情况：0 维累积和是恒等映射，但 dim 仍需校验，且不能返回输入本身（避免别名）
     if input.ndim == 0:
-        # 0D标量的累积和就是它自身
+        if dim not in (0, -1):
+            raise IndexError(f"Dimension out of range (expected to be in range of [-1, 0], but got {dim})")
         ret = input.type(result_dtype)
+        if ret is input:
+            ret = input.clone()
         return _apply_out(out, ret, (input,), "cumsum")
 
     # 处理1D向量情况，验证dim参数的有效性
@@ -2805,6 +2606,17 @@ def _sort_grad(result_tensor: TN):
     return (grad,)
 
 
+def _argsort_stable(arrlib, data, axis: int):
+    """稳定升序 argsort。
+
+    NumPy 默认是不稳定排序，需显式传 kind='stable'；CuPy 的 argsort 只有稳定实现，
+    且其 kind 参数只接受 None（传 'stable' 会报错），因此仅在 NumPy 下传 kind。
+    """
+    if arrlib is np:
+        return arrlib.argsort(data, axis=axis, kind='stable')
+    return arrlib.argsort(data, axis=axis)
+
+
 @api_registry.register
 def sort(input: TN, dim: int = -1, descending: bool = False, stable: bool = False, *, out = None) -> tuple[TN, TN]:
     """
@@ -2823,6 +2635,17 @@ def sort(input: TN, dim: int = -1, descending: bool = False, stable: bool = Fals
     注意: 当使用out参数时，不支持自动微分
     """
     _reject_complex('sort', input)
+    
+    arrlib = input._get_array_lib()
+    
+    # 0 维张量：torch 允许在 dim=0/-1 上排序，返回自身副本与索引 0
+    if input.ndim == 0:
+        if dim not in (0, -1):
+            raise IndexError(f"Dimension out of range (expected to be in range of [-1, 0], but got {dim})")
+        values = input.clone()
+        indices = TN(arrlib.zeros((), dtype='int64'), requires_grad=False)
+        return _apply_out_tuple(out, (values, indices), (input,), "sort")
+    
     # 确保dim在有效范围内
     if dim < -input.ndim or dim >= input.ndim:
         raise IndexError(f"Dimension out of range (expected to be in range of [-{input.ndim}, {input.ndim-1}], got {dim})")
@@ -2831,46 +2654,23 @@ def sort(input: TN, dim: int = -1, descending: bool = False, stable: bool = Fals
     if dim < 0:
         dim += input.ndim
     
-    arrlib = input._get_array_lib()
-    # 使用numpy进行排序
-    # numpy的sort不支持stable参数，所以这里忽略stable参数
-    sorted_indices = arrlib.argsort(input._array, axis=dim)
+    data = input._array
     
-    # 创建用于索引的坐标网格（确保在输入张量的设备上创建）
-    with device_context(input):
-        coords = list(arrlib.ogrid[tuple(slice(0, size) for size in input._array.shape)])
-    # 用排序后的索引替换指定维度的坐标
-    coords[dim] = sorted_indices
+    if stable and descending:
+        # 稳定降序：对翻转后的数据做稳定升序排序，再把索引映射回原位置，
+        # 相等元素因此仍保持原始先后顺序（与 torch 的 stable=True 一致）
+        n = data.shape[dim]
+        asc_on_reversed = _argsort_stable(arrlib, arrlib.flip(data, axis=dim), dim)
+        sorted_indices = (n - 1) - arrlib.flip(asc_on_reversed, axis=dim)
+    else:
+        # stable=True 时使用稳定排序，保证相等元素的顺序与 torch 一致
+        sorted_indices = _argsort_stable(arrlib, data, dim) if stable else arrlib.argsort(data, axis=dim)
+        if descending:
+            # 升序索引沿 dim 翻转即得降序索引，无需逐元素重排
+            sorted_indices = arrlib.flip(sorted_indices, axis=dim)
     
-    # 获取排序后的值
-    sorted_values_data = input._array[tuple(coords)]
-    
-    # 如果需要降序，反转排序结果
-    if descending:
-        # 创建反转索引
-        reverse_slice = [slice(None)] * input._array.ndim
-        reverse_slice[dim] = slice(None, None, -1)
-        sorted_values_data = sorted_values_data[tuple(reverse_slice)]
-        # 调整索引以反映降序
-        # 对于每个子数组，计算原始位置的反转
-        # 这部分比较复杂，需要根据具体维度处理
-        # 创建一个与sorted_indices形状相同的数组，用于存储反转后的索引
-        with device_context(input):
-            reverse_indices = arrlib.empty_like(sorted_indices)
-        # 对每个子数组进行处理
-        # 注意：nditer在CPU上执行，但操作的是已有数组
-        it = np.nditer(sorted_indices, flags=['multi_index', 'refs_ok'])
-        while not it.finished:
-            # 获取当前元素的多维索引
-            idx = list(it.multi_index)
-            # 获取当前子数组
-            sub_array = sorted_indices[tuple(idx[:dim] + [slice(None)] + idx[dim+1:])]  # type: ignore
-            # 创建反转后的子数组索引
-            reverse_sub_array = sub_array[::-1].copy()
-            # 将反转后的子数组放回原位置
-            reverse_indices[tuple(idx[:dim] + [slice(None)] + idx[dim+1:])] = reverse_sub_array
-            it.iternext()
-        sorted_indices = reverse_indices
+    # 用排序索引一次性收集排序后的值
+    sorted_values_data = arrlib.take_along_axis(data, sorted_indices, axis=dim)
     
     # 创建排序值张量
     sorted_values = TN(sorted_values_data, requires_grad=(is_grad_enabled() and input.requires_grad))
@@ -6884,7 +6684,11 @@ def unfold(tensor_obj: TN, dimension: int, size: int, step: int = None) -> 'TN':
     input_shape = list(tensor_obj.shape)
     dim_size = input_shape[dim]
     
-    # 检查参数合法性
+    # 检查参数合法性（size=0 与 torch 一致，允许生成空窗口）
+    if size < 0:
+        raise ValueError(f"Size {size} must be non-negative")
+    if step <= 0:
+        raise ValueError(f"Step {step} must be greater than zero")
     if size > dim_size:
         raise ValueError(f"Size {size} is larger than dimension size {dim_size}")
     
@@ -6898,41 +6702,49 @@ def unfold(tensor_obj: TN, dimension: int, size: int, step: int = None) -> 'TN':
     output_shape[dim] = num_windows
     output_shape.append(size)
     
-    # 创建所有窗口
-    windows = []
-    for i in range(num_windows):
-        # 计算当前窗口的起始和结束索引
-        start = i * step
-        end = start + size
-        
-        # 创建切片索引
-        idx = [slice(None)] * tensor_obj.ndim
-        idx[dim] = slice(start, end)
-        
-        # 获取窗口
-        window = tensor_obj[tuple(idx)]
-        
-        # 调整窗口形状：将展开维度移动到最后
-        # 例如：对于形状(a, size, b)，转换为(a, b, size)
-        perm = list(range(tensor_obj.ndim))
-        perm.append(perm.pop(dim))
-        window = window.permute(perm)
-        
-        # 在原dim位置插入1，形成窗口数量维度
-        window_shape = list(window.shape)
-        window_shape.insert(dim, 1)
-        window = window._reshape(tuple(window_shape))
-        
-        # 将窗口添加到列表中
-        windows.append(window)
+    # 一次性构造所有窗口的索引，用单次 index_select 取出全部窗口。
+    # 索引形状 (num_windows, size)：窗口 i 覆盖 [i*step, i*step+size)。
+    # 相比逐窗口切片，反向只需一次散射，避免每个窗口各分配一整块输入梯度。
+    arrlib = tensor_obj._get_array_lib()
+    with device_context(tensor_obj):
+        win_idx = (arrlib.arange(num_windows, dtype='int64')[:, None] * step
+                   + arrlib.arange(size, dtype='int64'))
+    result = index_select(tensor_obj, dim, TN(win_idx.reshape(-1), requires_grad=False))
     
-    # 沿窗口数量维度堆叠所有窗口
-    result = concatenate(windows, dim=dim)
+    # 一维窗口索引按 (num_windows, size) 拆开，再把窗口元素维移到最后
+    split_shape = input_shape[:dim] + [num_windows, size] + input_shape[dim + 1:]
+    result = result._reshape(tuple(split_shape))
+    if dim != tensor_obj.ndim - 1:
+        # 元素维当前紧跟在窗口维之后（dim+1），移到最后一维
+        perm = list(range(result.ndim))
+        perm.append(perm.pop(dim + 1))
+        result = result.permute(perm)._reshape(tuple(output_shape))
     
     # 确保输出形状正确
     assert result.shape == tuple(output_shape), f"Expected shape {output_shape}, got {result.shape}"
     
     return result
+
+
+def _repeat_grad(result_tensor: TN):
+    """repeat 反向：沿重复维累加上游梯度。
+
+    前向 tile 使每个维度的重复块连续排列，故把该维拆成 (repeat, size) 两维后
+    对 repeat 维求和即可还原；从最后一维开始逐维归约，保持每步访问连续。
+    """
+    x = result_tensor.fromvars[0]
+    repeats = result_tensor.parms[0]
+    # repeats 可能比输入多出前导维（前向以 1 维对齐），这些维大小为 1
+    sizes = (1,) * (len(repeats) - len(x.shape)) + x.shape
+
+    grad_value = result_tensor._grad_value
+    for j in reversed(range(len(repeats))):
+        shape = list(grad_value.shape)
+        shape[j] = repeats[j]
+        shape.insert(j + 1, sizes[j])
+        grad_value = grad_value._reshape(tuple(shape)).sum(dim=j)
+
+    return (grad_value._reshape(x.shape),)
 
 
 def _repeat_jvp(frame, result_tensor: TN):
@@ -6957,7 +6769,7 @@ def repeat(input: TN, repeats: tuple[int, ...]) -> TN:
     
     Args:
         input (TN): 要重复的输入张量
-        repeats (tuple[int, ...]): 每个维度的重复次数，可以是整数元组或多个整数参数
+        repeats (tuple[int, ...]): 每个维度的重复次数；张量方法 ``a.repeat(...)`` 也支持传多个整数参数
             - 如果长度小于输入张量维度，会抛出异常
             - 如果长度大于输入张量维度，会在前面添加新的维度
             - 所有元素必须是正整数
@@ -6978,8 +6790,8 @@ def repeat(input: TN, repeats: tuple[int, ...]) -> TN:
         >>> z = tensor([[1, 2], [3, 4]])  # 形状(2, 2)
         >>> w = repeat(z, (2, 3))  # 形状(4, 6)，结果为[[1, 2, 1, 2, 1, 2], [3, 4, 3, 4, 3, 4], [1, 2, 1, 2, 1, 2], [3, 4, 3, 4, 3, 4]]
         >>> 
-        >>> # repeats长度小于输入张量维度
-        >>> v = repeat(z, (3,))  # 形状(2, 6)，结果为[[1, 2, 1, 2, 1, 2], [3, 4, 3, 4, 3, 4]]
+        >>> # repeats长度小于输入张量维度：报错
+        >>> repeat(z, (3,))  # ValueError
         >>> 
         >>> # repeats长度大于输入张量维度
         >>> u = repeat(x, (2, 3))  # 形状(2, 9)，结果为[[1, 2, 3, 1, 2, 3, 1, 2, 3], [1, 2, 3, 1, 2, 3, 1, 2, 3]]
@@ -6991,88 +6803,39 @@ def repeat(input: TN, repeats: tuple[int, ...]) -> TN:
     # 验证输入
     if not isinstance(input, TN):
         raise TypeError(f"Expected input type to be TN tensor, but received type: {type(input)}")
-    
+
     # 使用_validate_shape处理repeats参数
-    repeats = _validate_shape(repeats)
-    
-    # 验证所有重复次数都是正整数
+    repeats = tuple(_validate_shape(repeats))
+
+    # 验证所有重复次数都是正整数（接受 Python / NumPy 整数，与 torch 一致）
     for r in repeats:
-        if not isinstance(r, int) or r <= 0:
+        if not isinstance(r, (int, np.integer)) or r <= 0:
             raise ValueError(f"All elements in repeats must be positive integers, got {r}")
-    
+
     # 获取底层数组库
     arrlib = input._get_array_lib()
-    
-    # 保存输入张量的原始形状
-    original_shape = input._array.shape
-    
+    data = input._array
+
     # 处理repeats长度与输入张量维度的关系
-    ndim = input._array.ndim
-    if len(repeats) < ndim:
-        # 如果repeats长度小于输入张量维度，抛出异常，与PyTorch行为一致
-        raise ValueError(f"Number of dimensions of repeat dims ({len(repeats)}) can not be smaller than number of dimensions of tensor ({ndim})")
-    elif len(repeats) > ndim:
-        # 如果repeats长度大于输入张量维度，在前面添加新的维度
-        # 首先计算需要添加的维度数
-        new_dims = len(repeats) - ndim
-        # 在输入张量前面添加新的维度，每个新维度的大小为1
-        for _ in range(new_dims):
-            input._array = arrlib.expand_dims(input._array, axis=0)
-        # 更新ndim值
-        ndim = input._array.ndim
-    
-    # 使用NumPy的repeat功能实现
-    
-    # 对于每个维度，从最后一个维度开始重复，只处理需要重复的轴
-    # 注意：使用tile函数而不是repeat函数，以实现与PyTorch一致的行为
-    # PyTorch的repeat是对整个维度的内容进行重复，而NumPy的repeat是对每个元素进行重复
-    repeated_data = input._array
-    
-    # 计算每个维度的重复次数，对于不需要重复的维度，设置为1
-    tile_repeats = []
-    for i in range(ndim):
-        if repeats[i] > 1:
-            tile_repeats.append(repeats[i])
-        else:
-            tile_repeats.append(1)
-    
-    # 使用tile函数进行重复
-    repeated_data = arrlib.tile(repeated_data, tuple(tile_repeats))
-    
+    if len(repeats) < data.ndim:
+        raise ValueError(f"Number of dimensions of repeat dims ({len(repeats)}) can not be smaller than number of dimensions of tensor ({data.ndim})")
+    if len(repeats) > data.ndim:
+        # 前面补 1 维：reshape 只生成视图，不会改动输入张量的形状
+        data = data.reshape((1,) * (len(repeats) - data.ndim) + data.shape)
+
+    # 用 tile 实现“整维重复”（torch.repeat 语义）；numpy.repeat 是逐元素重复，语义不同
+    repeated_data = arrlib.tile(data, repeats)
+
     # 创建结果张量
     result = TN(repeated_data, requires_grad = (is_grad_enabled() and input.requires_grad))
-    
+
     # 设置梯度传播
     if result.requires_grad or forward_ad_trace_active():
-        def _repeat_grad(result_tensor: TN):
-            # 重复操作的梯度是将结果的梯度在重复的维度上求和
-            grad_value = result_tensor._grad_value
-            
-            # 对于每个维度，从最后一个维度开始求和
-            for j in reversed(range(ndim)):
-                # 计算步长和大小
-                size = input._array.shape[j]
-                repeat = repeats[j]
-                
-                # 重塑梯度张量，以便在重复的维度上求和
-                shape = list(grad_value.shape)
-                shape[j] = repeat
-                shape.insert(j+1, size)
-                grad_reshaped = grad_value._reshape(tuple(shape))
-                
-                # 在重复的维度上求和
-                grad_value = grad_reshaped.sum(dim=j)
-            
-            # 将梯度的形状调整为输入张量的原始形状
-            grad_value = grad_value._reshape(original_shape)
-            
-            return (grad_value,)
-        
         result.fromvars = (input,)
         result.parms = (repeats,)
         result._grad_rule = _repeat_grad
         result._jvp_rule = _repeat_jvp
-    
+
     return result
 
 
@@ -7100,6 +6863,12 @@ def fold(tensor_obj:TN, dimension: int, size: int, step: int = None, output_size
     # 处理默认步长
     if step is None:
         step = size
+    
+    # 检查参数合法性
+    if size <= 0:
+        raise ValueError(f"Size {size} must be greater than zero")
+    if step <= 0:
+        raise ValueError(f"Step {step} must be greater than zero")
 
     # 处理负数维度索引
     dim = dimension if dimension >= 0 else tensor_obj.ndim + dimension
@@ -7109,6 +6878,10 @@ def fold(tensor_obj:TN, dimension: int, size: int, step: int = None, output_size
     # 检查输入张量是否符合预期格式（最后一维应包含窗口元素）
     if tensor_obj.ndim < 2:
         raise ValueError(f"Input tensor must have at least 2 dimensions, got {tensor_obj.ndim}")
+    if dim == tensor_obj.ndim - 1:
+        raise ValueError(
+            f"Dim {dimension} must not be the last dimension; fold expects unfold output "
+            "whose last dimension holds window elements")
 
     # 获取输入形状
     input_shape = list(tensor_obj.shape)
@@ -7120,42 +6893,32 @@ def fold(tensor_obj:TN, dimension: int, size: int, step: int = None, output_size
         raise ValueError(f"Window size mismatch: expected {size}, got {window_size}")
 
     # 计算输出维度大小
+    required_size = (num_windows - 1) * step + size
     if output_size is None:
-        output_size = (num_windows - 1) * step + size
+        output_size = required_size
+    elif output_size < required_size:
+        raise ValueError(f"Output size {output_size} is too small, need at least {required_size}")
 
     # 构建输出形状
     output_shape = list(input_shape)
     output_shape[dim] = output_size
     output_shape.pop()  # 移除最后一维（窗口元素）
 
-    # 创建一个形状为output_shape的零张量作为基础，与输入张量在同一设备上
-    output = zeros(output_shape, dtype=tensor_obj.dtype, device=tensor_obj.device) 
-
-    # 对于每个窗口，将其内容添加到输出张量的对应位置
-    for i in range(num_windows):
-        # 计算当前窗口在输出张量中的起始和结束位置
-        start = i * step
-        end = start + size
-
-        # 创建输出张量的切片索引
-        output_idx = [slice(None)] * output.ndim
-        output_idx[dim] = slice(start, end)
-
-        # 获取当前窗口内容
-        # 输入形状: [batch, channels, num_windows, window_size] 或类似
-        window_idx = [slice(None)] * tensor_obj.ndim
-        window_idx[dim] = i  # type: ignore
-        window_idx[-1] = slice(None)  # 选择所有窗口元素
-        window = tensor_obj[tuple(window_idx)]
-
-        # 确保窗口形状与输出切片形状匹配
-        # 窗口形状应该是: output_shape[:dim] + (size,) + output_shape[dim+1:]
-        window_shape = list(output_shape)
-        window_shape[dim] = size
-        window = window.view(tuple(window_shape))
-
-        # 将窗口贡献添加到输出张量（原地操作）
-        addat_(output, tuple(output_idx),window)
+    # 用一次 index_add 完成散射累加：把窗口维与元素维合并为一维索引，
+    # 重叠窗口产生的重复索引由 index_add 自动累加。全程无原地操作，
+    # 梯度与 JVP 直接由既有算子规则组合得到。
+    arrlib = tensor_obj._get_array_lib()
+    with device_context(tensor_obj):
+        index = (arrlib.arange(num_windows, dtype='int64')[:, None] * step
+                 + arrlib.arange(size, dtype='int64')).reshape(-1)
+    # 将窗口元素维（最后一维）移到窗口维之后，再把两者合并成 num_windows*size
+    perm = list(range(tensor_obj.ndim - 1))
+    perm.insert(dim + 1, tensor_obj.ndim - 1)
+    source = tensor_obj.permute(perm)._reshape(
+        input_shape[:dim] + [num_windows * size] + input_shape[dim + 1:-1])
+    output = index_add(
+        zeros(output_shape, dtype=tensor_obj.dtype, device=tensor_obj.device),
+        dim, TN(index, requires_grad=False), source)
 
     return output
 

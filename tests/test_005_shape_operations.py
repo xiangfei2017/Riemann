@@ -652,6 +652,11 @@ class TestShapeOperations(unittest.TestCase):
             {"name": "二维张量重复", "shape": (2, 2), "repeats": (2, 3)},
             {"name": "二维张量多维度重复", "shape": (2, 2), "repeats": (2, 1, 2)},
             {"name": "三维张量重复", "shape": (2, 2, 2), "repeats": (1, 2, 3)},
+            {"name": "标量张量重复", "shape": (), "repeats": (2, 3)},
+            {"name": "含1维度张量重复", "shape": (1, 3), "repeats": (2, 3)},
+            {"name": "单轴重复", "shape": (2, 3), "repeats": (1, 4)},
+            {"name": "大量前置维度重复", "shape": (2,), "repeats": (2, 3, 4)},
+            {"name": "numpy整数重复", "shape": (3,), "repeats": (np.int64(2), np.int64(2))},
         ]
         
         # 定义要测试的设备列表
@@ -697,6 +702,9 @@ class TestShapeOperations(unittest.TestCase):
                     # 检查设备一致性
                     device_passed = adnn_result.device == adnn_x.device
                     
+                    # 前向不得改动输入张量（repeats 比输入维度多时曾经会原地补维）
+                    input_shape_kept = adnn_x.shape == tuple(case["shape"])
+                    
                     # 反向传播测试
                     backward_passed = True
                     if TORCH_AVAILABLE:
@@ -709,7 +717,7 @@ class TestShapeOperations(unittest.TestCase):
                         # 比较梯度
                         backward_passed = compare_values(adnn_x.grad, torch_x.grad)
                     
-                    passed = forward_passed and backward_passed and device_passed
+                    passed = forward_passed and backward_passed and device_passed and input_shape_kept
                     
                     time_taken = time.time() - start_time
                     
@@ -720,6 +728,7 @@ class TestShapeOperations(unittest.TestCase):
                         if not passed and TORCH_AVAILABLE:
                             print(f"  前向传播比较: {'通过' if forward_passed else '失败'}")
                             print(f"  反向传播比较: {'通过' if backward_passed else '失败'}")
+                            print(f"  输入形状未被修改: {'通过' if input_shape_kept else '失败'}")
                             print(f"  adnn形状: {adnn_result.shape}, PyTorch形状: {torch_result.shape if torch_result is not None else 'N/A'}")
                     
                     # 断言确保测试通过

@@ -4177,10 +4177,11 @@ class TestConvFunctions(unittest.TestCase):
                 window_idx[-1] = slice(None)
                 window = input_tensor[tuple(window_idx)]
 
-                # 确保窗口形状与输出切片形状匹配
-                window_shape = list(output_shape)
-                window_shape[dimension] = size
-                window = window.reshape(tuple(window_shape))
+                # 确保窗口形状与输出切片形状匹配：把窗口元素维（最后一维）移回 dimension 位置。
+                # 这里不能用 reshape 直接改形状，否则会在元素维与原维度间重排内存语义。
+                perm = (list(range(dimension)) + [window.ndim - 1]
+                        + list(range(dimension, window.ndim - 1)))
+                window = window.transpose(tuple(perm))
 
                 # 将窗口内容添加到输出张量的对应位置
                 output_idx = [slice(None)] * output.ndim

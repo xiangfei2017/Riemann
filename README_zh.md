@@ -2,8 +2,11 @@
 
 **语言**: [中文](https://github.com/xiangfei2017/Riemann/blob/master/README_zh.md) | [English](https://github.com/xiangfei2017/Riemann/blob/master/README.md)
 
-**adnn**（AD + NN）是一个轻量的自动微分与神经网络框架，同时支持前向模式与反向模式自动微分，提供搭建神经网络所需的组件，API 设计参考 PyTorch，便于开发者快速上手，为神经网络相关的学习、教育和研究目的而设计。
+**adnn** 是一个轻量的自动微分（AD）框架与神经网络（NN）框架，同时支持前向与反向模式自动微分，提供神经网络组件，API 兼容 PyTorch，便于开发者快速上手，为神经网络相关的学习、教育和研究目的而设计。
 
+**名称说明**：
+- GitHub / Gitee 仓库名：**Riemann**
+- PyPI 包名与 Python 导入名：**adnn**
 
 ## 文档与书籍
 
@@ -20,14 +23,14 @@ adnn的详细使用指南已在线发布：
 
 ### 1. 张量计算及自动求导
 - 支持0到多维张量的数学运算，支持复数张量运算，支持CUDA
-- 线性代数模块支持矩阵运算,包括：批量矩阵乘法、矩阵分解、特征值与行列式、矩阵逆与伪逆、线性方程组求解、范数与秩等
+- 线性代数模块支持矩阵运算,包括：批量矩阵乘法、矩阵分解、特征值与行列式、矩阵逆与伪逆、线性方程组求解、范数等
 - 支持张量形状重塑、维度扩缩、索引和切片、元素收集/散射、拼接/分割等操作
 - 支持双模式自动求导：反向模式（反向传播梯度，神经网络训练的核心机制）与前向模式（前向传播方向导数，JVP），二者均支持高阶求导
 - 支持函数对输入求导、雅可比/海森矩阵计算，支持用户自定义反向梯度规则与前向 JVP 规则
 - 支持张量序列化/反序列化，方便模型训练和部署
 
 ### 2. 神经网络模块
-- 基本层（Linear, Dropout, BatchNorm, LayerNorm, Embedding等）
+- 基本层（Linear, Dropout, BatchNorm1d/2d/3d, LayerNorm, Embedding等）
 - 激活函数（ReLU, Sigmoid, Softmax等）
 - 损失函数（MSE, CrossEntropy等）
 - 卷积池化层（Conv1d/2d/3d, MaxPool1d/2d/3d, AvgPool1d/2d/3d等）
@@ -48,13 +51,13 @@ adnn的详细使用指南已在线发布：
 
 adnn库设计时注重与PyTorch接口的兼容性，同名的函数和类接口保持一致，方便PyTorch用户快速上手：
 
-- **张量操作**：支持与PyTorch同名的张量操作函数和方法，如`tensor()`、`grad()`、`backward()`等
+- **张量操作**：支持与PyTorch同名的张量操作函数和方法，如`tensor()`、`reshape()`、`backward()`等
 - **神经网络组件**：`nn`模块中的层、激活函数和损失函数与PyTorch保持接口兼容
 - **优化器**：`optim`模块中的优化器（如SGD、Adam等）接口与PyTorch保持一致
 - **自动求导机制**：`requires_grad`、反向传播机制与PyTorch相似；前向模式方向导数（`jvp`）对齐 `torch.func` 风格
 - **torch.func兼容**：顶层 ``func`` 模块对齐 `torch.func` 接口——柯里化的 ``grad``、``jacrev``/``jacfwd``、``jvp``/``vjp``、``linearize``、``hessian``、``vmap``、``functional_call``、``stack_module_state``
 - **计算机视觉**：`vision`模块中的数据集和变换与torchvision保持接口兼容
-- **跨框架互操作**：adnn 张量可与 NumPy 数组、CuPy 数组以及 PyTorch 等其它张量框架互相转换或共享数据，入口包括 `adnn.tensor()`、`adnn.as_tensor()`、`adnn.from_dlpack()`、`TN.array()`、`TN.numpy()`，底层依托 `__array__`、`__cuda_array_interface__`、`__dlpack__`、`__buffer__` 协议；设备与 dtype 一致时为零拷贝
+- **跨框架互操作**：adnn 张量可与 NumPy 数组、CuPy 数组以及 PyTorch 等其它张量框架互相转换或共享数据，入口包括 `adnn.tensor()`、`adnn.as_tensor()`、`adnn.from_dlpack()`、`TN.array()`、`TN.numpy()`，底层依托 `__array__`、`__cuda_array_interface__`、`__dlpack__`、`__buffer__` 协议；其中 `as_tensor()`、`from_dlpack()`、`TN.array()` 与 CPU 张量的 `TN.numpy()` 在设备与 dtype 一致时零拷贝，`tensor()` 则总是复制
 
 这种设计使得熟悉PyTorch的用户可以轻松迁移到adnn库进行开发工作。
 
@@ -64,7 +67,7 @@ adnn库设计时注重与PyTorch接口的兼容性，同名的函数和类接口
 ```
 Riemann/
 ├── src/
-│   └── adnn/              # 核心源代码
+│   └── adnn/                 # 核心源代码
 │       ├── autograd/         # 自动求导相关模块
 │       ├── core/             # 核心张量子包（张量定义、函数式运算、数据类型、梯度模式、序列化）
 │       │   ├── __init__.py       # core 子包聚合导出
@@ -288,7 +291,7 @@ chmod +x make.sh      # 首次使用需赋予执行权限
 ### adnn包的模块结构
 
 ```
-adnn                  # 主包
+adnn                     # 主包
 ├── autograd             # 自动求导模块
 │   └── functional       # 自动求导函数式接口
 ├── func                 # torch.func 风格函数式自动求导 API
@@ -482,7 +485,7 @@ test_transform = Compose([
 train_dataset = CIFAR10(root='data', train=True, transform=train_transform, download=True)
 test_dataset = CIFAR10(root='data', train=False, transform=test_transform, download=True)
 
-# 减小批次大小和数据量以加快测试
+# 设置批次大小
 train_loader = adnn.utils.DataLoader(train_dataset, batch_size=100, shuffle=True)
 test_loader = adnn.utils.DataLoader(test_dataset, batch_size=1, shuffle=False)
 
@@ -668,7 +671,7 @@ pytest tests/test_008_autograd.py
 # 运行特定测试类或方法
 pytest tests/test_008_autograd.py::TestAutograd::test_jacobian
 
-# 运行测试并生成覆盖率报告
+# 运行测试并生成覆盖率报告（需先安装 pytest-cov）
 pytest --cov=adnn tests/
 
 # 运行vision模块测试

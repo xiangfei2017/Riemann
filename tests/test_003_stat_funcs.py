@@ -1184,6 +1184,16 @@ class TestMaxMinFunctions(unittest.TestCase):
             {"name": "沿轴1，保留维度", "shape": (2, 3, 4), "dim": 1, "keepdim": True, "dtype": np.float32},
             {"name": "沿多轴，保留维度", "shape": (4, 2, 3), "dim": (0, 1), "keepdim": True, "dtype": np.float64},
             {"name": "包含0元素，测试数值稳定性", "shape": (2, 3), "dim": 0, "keepdim": False, "dtype": np.float32},  # 测试数值稳定性
+            # 多轴/负轴/零元素边界用例
+            {"name": "全部维度元组归约，不保留维度", "shape": (2, 3), "dim": (0, 1), "keepdim": False, "dtype": np.float64},
+            {"name": "多轴不保留维度", "shape": (2, 3, 4), "dim": (0, 2), "keepdim": False, "dtype": np.float32},
+            {"name": "负轴", "shape": (2, 3), "dim": -1, "keepdim": False, "dtype": np.float32},
+            {"name": "全维度含单个0", "shape": (2, 3), "dim": None, "keepdim": False, "dtype": np.float32, "zero_pos": [(1, 1)]},
+            {"name": "全部维度元组归约含0", "shape": (2, 3), "dim": (0, 1), "keepdim": False, "dtype": np.float64, "zero_pos": [(0, 2)]},
+            {"name": "同一切片多个0", "shape": (2, 3), "dim": 0, "keepdim": False, "dtype": np.float32, "zero_pos": [(0, 0), (1, 0)]},
+            {"name": "负轴含0", "shape": (2, 3), "dim": -1, "keepdim": False, "dtype": np.float64, "zero_pos": [(0, 1)]},
+            {"name": "多轴含0不保留维度", "shape": (2, 3, 4), "dim": (0, 1), "keepdim": False, "dtype": np.float32, "zero_pos": [(1, 2, 3)]},
+            {"name": "复数含0，沿轴0", "shape": (2, 3), "dim": 0, "keepdim": False, "dtype": np.complex64, "zero_pos": [(0, 1)]},
             # 复数场景测试用例
             {"name": "复数0D标量，无维度", "shape": (), "dim": None, "keepdim": False, "dtype": np.complex64},
             {"name": "复数1D向量，无维度", "shape": (3,), "dim": None, "keepdim": False, "dtype": np.complex128},
@@ -1216,6 +1226,10 @@ class TestMaxMinFunctions(unittest.TestCase):
                 else:
                     np_data = np.random.rand(*case["shape"]).astype(case["dtype"])
                 
+                # 按用例指定位置置零，覆盖单零/多零切片的梯度分支
+                for pos in case.get("zero_pos", ()):
+                    np_data[pos] = 0
+                
                 # 前向计算测试
                 # 创建adnn张量
                 adnn_tensor = adnn.tensor(np_data)
@@ -1234,11 +1248,13 @@ class TestMaxMinFunctions(unittest.TestCase):
                         # 无维度情况，直接调用prod()
                         torch_result = torch_tensor.prod()
                     elif isinstance(case["dim"], tuple):
-                        # 多轴情况，PyTorch不支持直接传递tuple，需要依次对每个维度应用prod
+                        # 多轴情况，PyTorch不支持直接传递tuple：逐轴 keepdim 归约后再压缩维度
                         torch_result = torch_tensor
-                        # 为了保持与numpy和adnn一致的行为，依次对每个维度应用prod
-                        for dim in case["dim"]:
-                            torch_result = torch_result.prod(dim=dim, keepdim=case["keepdim"])
+                        for d in sorted(case["dim"], reverse=True):
+                            torch_result = torch_result.prod(dim=d, keepdim=True)
+                        if not case["keepdim"]:
+                            for d in sorted(case["dim"], reverse=True):
+                                torch_result = torch_result.squeeze(d)
                     else:
                         # 单轴情况
                         torch_result = torch_tensor.prod(dim=case["dim"], keepdim=case["keepdim"])
@@ -1277,12 +1293,13 @@ class TestMaxMinFunctions(unittest.TestCase):
                             # 无维度情况，直接调用prod()
                             torch_prod_val = torch_tensor_grad.prod()
                         elif isinstance(case["dim"], tuple):
-                            # 多轴情况，PyTorch不支持直接传递tuple，需要依次对每个维度应用prod
+                            # 多轴情况：逐轴 keepdim 归约后再压缩维度，确保与 adnn/numpy 语义一致
                             torch_prod_val = torch_tensor_grad
-                            # 为了保持与numpy和adnn一致的行为，我们需要按照从高到低的顺序处理维度
-                            # 或者按照原始顺序，取决于实现细节
-                            for dim in case["dim"]:
-                                torch_prod_val = torch_prod_val.prod(dim=dim, keepdim=case["keepdim"])
+                            for dim in sorted(case["dim"], reverse=True):
+                                torch_prod_val = torch_prod_val.prod(dim=dim, keepdim=True)
+                            if not case["keepdim"]:
+                                for dim in sorted(case["dim"], reverse=True):
+                                    torch_prod_val = torch_prod_val.squeeze(dim)
                         else:
                             # 单轴情况
                             torch_prod_val = torch_tensor_grad.prod(dim=case["dim"], keepdim=case["keepdim"])
@@ -1849,6 +1866,10 @@ class TestMaxMinFunctions(unittest.TestCase):
             {"name": "沿轴0，累积求和", "shape": (3, 4), "dim": 0, "dtype": np.float32},
             {"name": "沿轴1，累积求和", "shape": (5, 6), "dim": 1, "dtype": np.float64},
             {"name": "沿轴2，累积求和", "shape": (2, 3, 4), "dim": 2, "dtype": np.float32},
+            {"name": "2D负轴，累积求和", "shape": (3, 4), "dim": -1, "dtype": np.float32},
+            {"name": "3D负轴，累积求和", "shape": (2, 3, 4), "dim": -2, "dtype": np.float64},
+            {"name": "dtype提升为float64", "shape": (2, 3), "dim": 1, "dtype": np.float32, "cumsum_dtype": np.float64},
+            {"name": "dtype降为float32", "shape": (2, 3), "dim": 0, "dtype": np.float64, "cumsum_dtype": np.float32},
             # 复数场景测试用例
             {"name": "复数0D标量，累积求和", "shape": (), "dim": 0, "dtype": np.complex64},
             {"name": "复数1D向量，累积求和", "shape": (4,), "dim": 0, "dtype": np.complex128},
@@ -1870,7 +1891,7 @@ class TestMaxMinFunctions(unittest.TestCase):
                 # 前向计算测试
                 # 创建adnn张量
                 adnn_tensor = adnn.tensor(np_data)
-                adnn_result = adnn_tensor.cumsum(dim=case["dim"])
+                adnn_result = adnn_tensor.cumsum(dim=case["dim"], dtype=case.get("cumsum_dtype"))
                 
                 # 创建PyTorch张量作为参考
                 if TORCH_AVAILABLE:
@@ -1879,8 +1900,12 @@ class TestMaxMinFunctions(unittest.TestCase):
                         torch_dtype = torch.complex64 if case["dtype"] == np.complex64 else torch.complex128
                     else:
                         torch_dtype = torch.float32 if case["dtype"] == np.float32 else torch.float64
+                    cumsum_dtype = case.get("cumsum_dtype")
+                    torch_cumsum_dtype = None
+                    if cumsum_dtype is not None:
+                        torch_cumsum_dtype = torch.float32 if np.dtype(cumsum_dtype) == np.float32 else torch.float64
                     torch_tensor = torch.tensor(np_data, dtype=torch_dtype)
-                    torch_result = torch_tensor.cumsum(dim=case["dim"])
+                    torch_result = torch_tensor.cumsum(dim=case["dim"], dtype=torch_cumsum_dtype)
                 else:
                     torch_result = None
                 
@@ -1908,10 +1933,10 @@ class TestMaxMinFunctions(unittest.TestCase):
                         torch_tensor_grad = None
                     
                     # 计算cumsum值
-                    adnn_cumsum_val = adnn_tensor_grad.cumsum(dim=case["dim"])
+                    adnn_cumsum_val = adnn_tensor_grad.cumsum(dim=case["dim"], dtype=case.get("cumsum_dtype"))
                     
                     if TORCH_AVAILABLE:
-                        torch_cumsum_val = torch_tensor_grad.cumsum(dim=case["dim"])
+                        torch_cumsum_val = torch_tensor_grad.cumsum(dim=case["dim"], dtype=torch_cumsum_dtype)
                     
                     # 计算损失并反向传播
                     # 对于复数，我们需要创建实数值的损失函数以启用梯度计算
@@ -1969,6 +1994,20 @@ class TestMaxMinFunctions(unittest.TestCase):
                     print(f"测试用例: {case['name']}(梯度) - {Colors.FAIL}错误{Colors.ENDC} ({time.time() - start_time:.4f}秒) - {str(e)}")
                 raise
         
+        # dtype 参数与 0D 边界行为
+        x_dtype = adnn.tensor(np.random.rand(3).astype(np.float32), requires_grad=True)
+        y_dtype = adnn.cumsum(x_dtype, dim=0, dtype=np.float64)
+        self.assertEqual(y_dtype.dtype, np.dtype(np.float64), "cumsum 前向未按 dtype 提升精度")
+        y_dtype.sum().backward()
+        self.assertEqual(x_dtype.grad.dtype, np.dtype(np.float32), "cumsum 梯度应转回输入 dtype")
+        self.assertTrue(np.allclose(x_dtype.grad.numpy(), [3.0, 2.0, 1.0]))
+
+        x0 = adnn.tensor(1.0, requires_grad=True)
+        y0 = adnn.cumsum(x0, 0)
+        self.assertIsNot(y0, x0, "0 维 cumsum 不应返回输入本身（避免别名）")
+        with self.assertRaises(IndexError):
+            adnn.cumsum(x0, 5)
+
         # 添加CUDA张量测试用例
         if CUDA_AVAILABLE:
             print(f"\n{Colors.HEADER}开始测试CUDA张量的cumsum函数{Colors.ENDC}")

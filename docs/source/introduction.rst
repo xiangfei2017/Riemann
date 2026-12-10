@@ -4,10 +4,15 @@ Introduction
 What is adnn?
 ----------------
 
-**adnn** (AD + NN) is a lightweight, open-source automatic differentiation and neural network framework supporting forward-mode and backward-mode AD, with a PyTorch-inspired API for a familiar developer experience. It is designed for learning, teaching, and research in deep learning. The project is open source on GitHub and Gitee:
+**adnn** is a lightweight framework for automatic differentiation (AD) and neural networks (NN). It supports both forward- and reverse-mode automatic differentiation and includes a set of neural network components. Its PyTorch-compatible API keeps the learning curve short, and it is designed for learning, education, and research on neural networks. The project is open source on GitHub and Gitee:
 
 - `GitHub repository <https://github.com/xiangfei2017/Riemann>`_
 - `Gitee repository <https://gitee.com/xfcode2021/Riemann>`_
+
+.. note::
+
+   - GitHub / Gitee repository: **Riemann**
+   - PyPI package and Python import: **adnn**
 
 What Can adnn Do?
 ~~~~~~~~~~~~~~~~~~~~

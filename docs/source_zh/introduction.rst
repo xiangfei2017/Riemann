@@ -4,10 +4,15 @@
 adnn 是什么？
 ----------------
 
-**adnn** (AD + NN) 是一个轻量级的开源自动微分与神经网络框架，支持前向模式与反向模式自动微分，API 设计参考 PyTorch，便于开发者快速上手，专为深度学习领域的学习、教学与科研而设计。项目已在 GitHub 和 Gitee 开源：
+**adnn** 是一个轻量的自动微分（AD）框架与神经网络（NN）框架，同时支持前向与反向模式自动微分，提供神经网络组件，API 兼容 PyTorch，便于开发者快速上手，为神经网络相关的学习、教育和研究目的而设计。项目已在 GitHub 和 Gitee 开源：
 
 - `GitHub 仓库 <https://github.com/xiangfei2017/Riemann>`_
 - `Gitee 仓库 <https://gitee.com/xfcode2021/Riemann>`_
+
+.. note::
+
+   - GitHub / Gitee 仓库名：**Riemann**
+   - PyPI 包名与 Python 导入名：**adnn**
 
 adnn 能做什么？
 ~~~~~~~~~~~~~~~~~~
@@ -98,7 +103,7 @@ adnn包的模块结构
 
 .. code-block:: text
 
-    adnn                  # 主包；张量 API（TN、tensor、zeros 等）直接在顶层提供
+    adnn                     # 主包；张量 API 直接在顶层提供
     ├── autograd             # 自动求导模块
     │   └── functional       # 自动求导函数式接口
     ├── func                 # torch.func 风格函数式自动求导 API
