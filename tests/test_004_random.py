@@ -792,6 +792,7 @@ class TestRandomFunctions(unittest.TestCase):
             ("k too large raises", lambda: adnn.topk(adnn.tensor(x1d), 100), RuntimeError),
             ("scalar raises", lambda: adnn.topk(adnn.tensor(3.0), 1), RuntimeError),
             ("bad dim raises", lambda: adnn.topk(adnn.tensor(x1d), 1, dim=5), IndexError),
+            ("non-int dim raises", lambda: adnn.topk(adnn.tensor(x1d), 1, dim=None), TypeError),
         ]
         for sub_name, fn, exc_type in error_cases:
             case_name = f"topk({sub_name})"
@@ -890,6 +891,101 @@ class TestRandomFunctions(unittest.TestCase):
             try:
                 vm, im = adnn.tensor(x1d, device=device).topk(2)
                 self.assertEqual(vm.shape, (2,))
+                passed = True
+                time_taken = time.time() - start_time
+                if IS_RUNNING_AS_SCRIPT:
+                    stats.add_result(case_name, passed)
+                    print(f"测试用例: {case_name} - {Colors.OKGREEN}通过{Colors.ENDC} ({time_taken:.4f}秒)")
+            except Exception as e:
+                time_taken = time.time() - start_time
+                if IS_RUNNING_AS_SCRIPT:
+                    stats.add_result(case_name, False, [str(e)])
+                    print(f"测试用例: {case_name} - {Colors.FAIL}错误{Colors.ENDC} ({time_taken:.4f}秒) - {str(e)}")
+                raise
+
+        # JVP / out / NaN / 高阶梯度子用例
+        for device in device_list:
+            device_name = get_device_name(device)
+            # JVP：values 的切向等于输入切向在选中位置的取值
+            if TORCH_AVAILABLE:
+                case_name = f"topk jvp match - 设备:{device_name}"
+                start_time = time.time()
+                try:
+                    from adnn.func import jvp
+                    tangent = rng.randn(*x2d.shape)
+                    _, a_tan = jvp(lambda z: adnn.topk(z, 3)[0],
+                                   (adnn.tensor(x2d, device=device),),
+                                   (adnn.tensor(tangent, device=device),))
+                    _, t_tan = torch.func.jvp(lambda z: torch.topk(z, 3)[0],
+                                              (torch.tensor(x2d),), (torch.tensor(tangent),))
+                    self.assertTrue(np.allclose(self._to_np(a_tan), t_tan.numpy()),
+                                    f"{case_name} 切向不匹配")
+                    passed = True
+                    time_taken = time.time() - start_time
+                    if IS_RUNNING_AS_SCRIPT:
+                        stats.add_result(case_name, passed)
+                        print(f"测试用例: {case_name} - {Colors.OKGREEN}通过{Colors.ENDC} ({time_taken:.4f}秒)")
+                except Exception as e:
+                    time_taken = time.time() - start_time
+                    if IS_RUNNING_AS_SCRIPT:
+                        stats.add_result(case_name, False, [str(e)])
+                        print(f"测试用例: {case_name} - {Colors.FAIL}错误{Colors.ENDC} ({time_taken:.4f}秒) - {str(e)}")
+                    raise
+            # out 参数：写入外部缓冲区且结果与返回值一致
+            case_name = f"topk out - 设备:{device_name}"
+            start_time = time.time()
+            try:
+                out_vals = adnn.zeros((x2d.shape[0], 3), device=device, dtype=x2d.dtype)
+                out_idx = adnn.zeros((x2d.shape[0], 3), device=device, dtype=np.int64)
+                rv, ri = adnn.topk(adnn.tensor(x2d, device=device), 3, out=(out_vals, out_idx))
+                expected_vals = np.sort(x2d, axis=-1)[:, -3:][:, ::-1]
+                self.assertTrue(np.allclose(self._to_np(out_vals), expected_vals),
+                                f"{case_name} 值未写入 out")
+                self.assertTrue(np.array_equal(self._to_np(out_idx), self._to_np(ri)),
+                                f"{case_name} 索引未写入 out")
+                passed = True
+                time_taken = time.time() - start_time
+                if IS_RUNNING_AS_SCRIPT:
+                    stats.add_result(case_name, passed)
+                    print(f"测试用例: {case_name} - {Colors.OKGREEN}通过{Colors.ENDC} ({time_taken:.4f}秒)")
+            except Exception as e:
+                time_taken = time.time() - start_time
+                if IS_RUNNING_AS_SCRIPT:
+                    stats.add_result(case_name, False, [str(e)])
+                    print(f"测试用例: {case_name} - {Colors.FAIL}错误{Colors.ENDC} ({time_taken:.4f}秒) - {str(e)}")
+                raise
+            # NaN 语义：largest=True 视为最大，largest=False 排除
+            case_name = f"topk nan - 设备:{device_name}"
+            start_time = time.time()
+            try:
+                xnan = adnn.tensor(np.array([1.0, np.nan, 3.0, 2.0]), device=device)
+                vn, _ = adnn.topk(xnan, 2)
+                self.assertTrue(np.isnan(self._to_np(vn)[0]), f"{case_name} NaN 未作为最大值")
+                vs, _ = adnn.topk(xnan, 2, largest=False)
+                self.assertFalse(np.any(np.isnan(self._to_np(vs))), f"{case_name} 最小值不应包含 NaN")
+                passed = True
+                time_taken = time.time() - start_time
+                if IS_RUNNING_AS_SCRIPT:
+                    stats.add_result(case_name, passed)
+                    print(f"测试用例: {case_name} - {Colors.OKGREEN}通过{Colors.ENDC} ({time_taken:.4f}秒)")
+            except Exception as e:
+                time_taken = time.time() - start_time
+                if IS_RUNNING_AS_SCRIPT:
+                    stats.add_result(case_name, False, [str(e)])
+                    print(f"测试用例: {case_name} - {Colors.FAIL}错误{Colors.ENDC} ({time_taken:.4f}秒) - {str(e)}")
+                raise
+            # create_graph=True 时梯度对 values 梯度仍可微（setat 保留连接）
+            case_name = f"topk create_graph grad - 设备:{device_name}"
+            start_time = time.time()
+            try:
+                xg3 = adnn.tensor(x2d, device=device, requires_grad=True)
+                wg = adnn.tensor(np.ones((x2d.shape[0], 3)), device=device, requires_grad=True)
+                vg3 = adnn.topk(xg3, 3)[0]
+                (vg3 * wg).sum().backward(create_graph=True)
+                (xg3.grad * 2.0).sum().backward()
+                # wg.grad 两次反向累积：第一次为 values，第二次为 2
+                expected = 2.0 + self._to_np(vg3)
+                self.assertTrue(np.allclose(self._to_np(wg.grad), expected), f"{case_name} 高阶梯度不匹配")
                 passed = True
                 time_taken = time.time() - start_time
                 if IS_RUNNING_AS_SCRIPT:

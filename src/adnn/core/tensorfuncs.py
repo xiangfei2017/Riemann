@@ -191,9 +191,10 @@ def from_numpy(arr: np.ndarray | cp.ndarray) -> TN:
     return TN(arr)
 
 
-def from_dlpack(ext_tensor) -> TN:
+def from_dlpack(ext_tensor, *, device: str|int|Device|None = None,
+                copy: bool | None = None) -> TN:
     """
-    通过 DLPack 协议从外部张量/数组创建 adnn 张量，零拷贝、共享底层存储。
+    通过 DLPack 协议从外部张量/数组创建 adnn 张量，默认零拷贝、共享底层存储。
 
     DLPack 是跨框架张量交换的通用协议，torch.Tensor、numpy.ndarray（2.x）、
     cupy.ndarray、jax.Array、TVM / Paddle 等框架的张量/数组都实现了该协议
@@ -204,14 +205,18 @@ def from_dlpack(ext_tensor) -> TN:
         ext_tensor: 实现了 __dlpack__ 和 __dlpack_device__ 协议的对象，可以是张量
             或数组（ndarray）。典型来源包括 torch.Tensor、numpy.ndarray、
             cupy.ndarray、jax.Array 等。adnn TN 自身也实现了该协议，可以互转。
+        device: 目标设备。为 None 时沿用 ext_tensor 所在设备；与源设备不同时
+            必须复制（copy=False 会报错）。
+        copy: None（默认）表示仅在指定了不同 device 时复制；True 表示总是复制；
+            False 表示禁止复制，需要复制时抛 RuntimeError。
 
     返回值:
-        TN: 新创建的张量对象，与 ext_tensor 共享底层存储。
-            ext_tensor 在哪个设备上，返回的 TN 就在哪个设备上。
+        TN: 新创建的张量对象；未复制时与 ext_tensor 共享底层存储。
 
     异常:
-        TypeError: 当输入不支持 DLPack 协议时抛出
-        RuntimeError: 当输入设备类型无法识别，或 CUDA 张量到达但 CUDA 不可用时抛出
+        TypeError: 当输入不支持 DLPack 协议，或 copy 不是 bool/None 时抛出
+        RuntimeError: 当输入设备类型无法识别，或 CUDA 张量到达但 CUDA 不可用，
+            或 copy=False 但必须复制时抛出
 
     示例:
         >>> # 从 PyTorch CUDA 张量零拷贝创建 adnn 张量
@@ -228,15 +233,17 @@ def from_dlpack(ext_tensor) -> TN:
         >>> gpu_arr = cp.array([1.0, 2.0])
         >>> z = adnn.from_dlpack(gpu_arr)  # CUDA 上，type(z.array()) is cp.ndarray
 
+        >>> # 复制到指定设备（不再是零拷贝）
+        >>> c = adnn.from_dlpack(cpu_arr, device='cuda:0')
+
         >>> # 反向：把 adnn 张量交给 PyTorch / CuPy / NumPy
         >>> t = adnn.tensor([1.0, 2.0], device='cuda')
         >>> torch_t = torch.from_dlpack(t)   # PyTorch 零拷贝接入
         >>> cupy_a  = cp.from_dlpack(t)     # CuPy 零拷贝接入
 
     注意事项:
-        1. DLPack 零拷贝共享底层存储，修改一方会影响另一方
-        2. 跨设备（CPU↔CUDA）转换不属于 DLPack 的设计目标，
-           请使用 adnn.tensor / adnn.as_tensor 处理需要设备迁移的场景
+        1. 未复制时 DLPack 零拷贝共享底层存储，修改一方会影响另一方
+        2. 指定不同 device 或 copy=True 时会复制，不再共享存储
         3. 创建的张量默认 requires_grad=False，不追踪梯度
     """
     if not hasattr(ext_tensor, '__dlpack__'):
@@ -245,6 +252,8 @@ def from_dlpack(ext_tensor) -> TN:
             "DLPack protocol (missing __dlpack__ method). "
             "Use adnn.tensor / adnn.as_tensor for non-DLPack inputs."
         )
+    if copy is not None and not isinstance(copy, bool):
+        raise TypeError(f"from_dlpack(): copy must be a bool or None, but got {type(copy).__name__}")
     
     # 通过 __dlpack_device__ 判断设备类型（DLPack 标准约定）
     # dev_type: 1=CPU (kDLCPU), 2=CUDA (kDLCUDA), 3=ROCM, 4=OpenCL, 5=Metal
@@ -272,7 +281,21 @@ def from_dlpack(ext_tensor) -> TN:
             "adnn currently supports CPU (kDLCPU=1) and CUDA (kDLCUDA=2)."
         )
     
-    return TN(arr)
+    result = TN(arr)
+    # copy/device 语义与 torch.from_dlpack 一致：只有显式要求（copy=True 或
+    # 目标设备不同）才复制，否则保持零拷贝共享存储
+    if device is None:
+        return result.clone() if copy else result
+    target = _get_device(device)
+    same_device = (result.device.type == target.type
+                   and result.device.index == target.index)
+    if same_device:
+        return result.clone() if copy else result
+    if copy is False:
+        raise RuntimeError(
+            f"from_dlpack(): a copy is required to move the tensor from "
+            f"{result.device} to {target}, but copy=False was given")
+    return result.to(device)
 
 
 def arange(start: float, end: float | None = None, step: float = 1.0, dtype: np.dtype | None = None, device: str|int|Device|None = None, requires_grad: bool = False) -> TN:
@@ -509,21 +532,22 @@ def randint(low: int, high = None, size = None, dtype = int64,device:str|int|Dev
     return TN(data, requires_grad=bool(requires_grad))
 
 
-def randperm(n: int, requires_grad=False, dtype=int64,device:str|int|Device|None=None) -> TN:
+def randperm(n: int, *, dtype=int64, device:str|int|Device|None=None,
+             requires_grad=False) -> TN:
     """
     创建一个包含0到n-1随机排列的张量。
-    
+
     返回一个长度为n的一维张量，包含从0到n-1的整数，这些整数以随机顺序排列。
-    
+
     Args:
         n (int): 排列的长度，生成的张量将包含从0到n-1的整数
-        requires_grad (bool, optional): 是否需要计算梯度，默认为False
         dtype (np.dtype, optional): 张量的数据类型，默认为int64
         device(str|int|Device,optional): 可选，指定张量所在的设备，可以是'cpu'、'cuda'、CUDA设备索引、device对象或None
-        
+        requires_grad (bool, optional): 是否需要计算梯度，默认为False
+
     Returns:
         TN: 包含0到n-1随机排列的一维张量
-        
+
     Examples:
         >>> randperm(5)  # 可能返回[3, 1, 4, 0, 2]这样的随机排列
         >>> randperm(10)  # 返回长度为10的0到9的随机排列
@@ -2694,6 +2718,10 @@ def _topk_grad(result_tensor: TN):
     topk操作的融合梯度规则。
     将输出位置上的梯度按照topk索引散射回输入张量的对应位置，
     未被选中的输入位置梯度为0。
+
+    与 torch 的 topk_backward 一致：在新建的 zeros 缓冲区上原地散射
+    （不涉及用户张量的原地修改），既避免整张量复制，也能记录计算图，
+    使 create_graph=True 时的高阶导正常工作。
     """
     # 获取原始输入张量
     input_tensor = result_tensor.fromvars[0]
@@ -2702,24 +2730,20 @@ def _topk_grad(result_tensor: TN):
     # 获取梯度值
     grad_value = result_tensor._grad_value
 
-    # 创建与输入形状相同的零张量
+    # 与输入同形状的零张量，再把梯度散射到被选中的位置
     grad = zeros_like(input_tensor)
 
-    # 将梯度按照topk索引放置到正确的位置
     if topk_indices.ndim == 1:
-        # 1D情况
-        grad[topk_indices] = grad_value
-    else:
-        # 多维情况，根据topk维度创建正确的坐标网格
-        arrlib = input_tensor._get_array_lib()
-        with device_context(input_tensor):
-            # 创建坐标网格（确保在源张量的设备上创建）
-            coords = list(arrlib.ogrid[tuple(slice(0, size) for size in topk_indices.shape)])
-        # 用topk的索引替换该维度的坐标
-        coords[topk_dim] = topk_indices._array
-        # 使用这些坐标将梯度值分配回原始位置
-        grad[tuple(coords)] = grad_value
+        # 1D情况：索引本身即完整坐标
+        grad.setat_(topk_indices, grad_value)
+        return (grad,)
 
+    # 多维情况：除 topk 维度外，其余维度按原位置展开成坐标网格
+    arrlib = input_tensor._get_array_lib()
+    with device_context(input_tensor):
+        coords = list(arrlib.ogrid[tuple(slice(0, size) for size in topk_indices.shape)])
+    coords[topk_dim] = topk_indices
+    grad.setat_(tuple(coords), grad_value)
     return (grad,)
 
 
@@ -2769,6 +2793,9 @@ def topk(input: TN, k: int, dim: int = -1, largest: bool = True, sorted: bool = 
     # torch要求输入至少1维
     if input.ndim == 0:
         raise RuntimeError("topk: input must have at least 1 dimension")
+    # dim 必须是整数（排除 bool），与 torch 的报错行为对齐
+    if isinstance(dim, bool) or not isinstance(dim, (int, np.integer)):
+        raise TypeError(f"topk: dim must be an integer, but got {type(dim).__name__}")
 
     # 确保dim在有效范围内
     if dim < -input.ndim or dim >= input.ndim:
@@ -8835,6 +8862,124 @@ def map_value_connect_grad(tensors:tuple|list):
             target_list.append(t)
 
     return type(tensors)(target_list)
+
+
+def _contiguous_strides(shape) -> tuple:
+    """按 C 连续布局计算形状对应的元素步长（与 torch 的 stride 语义一致）。"""
+    strides = []
+    acc = 1
+    for dim in reversed(tuple(shape)):
+        strides.append(acc)
+        acc *= int(dim)
+    return tuple(reversed(strides))
+
+
+def _strided_view(base, storage_offset: int, size, stride):
+    """在 base 的连续存储上按 (offset, size, stride) 构造共享内存的可写视图。
+
+    storage_offset 与 stride 均以元素个数为单位（与 torch 一致）；视图与原数组
+    共享底层内存，写入会双向可见。
+    """
+    if not base.flags.c_contiguous:
+        raise ValueError(
+            "set_(): source must be contiguous when size/stride/storage_offset are given")
+    # 视图必须完整落在 source 的存储内：torch 对此不做检查（越界属未定义行为），
+    # adnn 显式报错，避免读到缓冲区之外的内存
+    span = 0 if builtins.any(int(d) == 0 for d in size) else \
+        1 + builtins.sum((int(d) - 1) * int(s) for d, s in zip(size, stride))
+    if int(storage_offset) + span > base.size:
+        raise ValueError(
+            f"set_(): view of size {size} with stride {stride} at storage_offset "
+            f"{storage_offset} exceeds the storage of {base.size} elements")
+    itemsize = base.dtype.itemsize
+    flat = base.reshape(-1)                     # 连续存储下 ravel 是零拷贝视图
+    byte_offset = int(storage_offset) * itemsize
+    byte_strides = tuple(int(s) * itemsize for s in stride)
+    if isinstance(base, np.ndarray):
+        # buffer 复用 flat 的内存，offset/strides 直接落到 numpy 的 ndarray 构造上
+        return np.ndarray(size, dtype=base.dtype, buffer=flat,
+                          offset=byte_offset, strides=byte_strides)
+    return cp.ndarray(size, dtype=base.dtype, memptr=flat.data + byte_offset,
+                      strides=byte_strides)
+
+
+def _set_undefined_grad_rule(result: TN):
+    """set_ 之后节点没有可用的反向规则：与 torch 一致，反向传播时显式报错。"""
+    raise RuntimeError("derivative for set_ is not implemented")
+
+
+@api_registry.register
+def set_(input: TN, source: TN = None, storage_offset: int = 0,
+         size=None, stride=None) -> TN:
+    """原地改写底层存储、形状与步长，等价于 torch.Tensor.set_。
+
+    set_ 只重绑存储视图，不复制元素：调用后 input 与 source 共享同一块内存，
+    任一侧的元素修改都会同步反映到另一侧。
+
+    参数:
+        input: 被改写的张量
+        source: 提供存储的张量；None 表示清空为长度 0 的张量
+        storage_offset: 相对 source 存储起点的元素偏移，默认 0
+        size: 新形状，默认取 source 的形状
+        stride: 新步长（以元素个数为单位），默认取 C 连续步长
+
+    返回:
+        TN: input 自身
+
+    异常:
+        RuntimeError: input 是需要梯度的叶子节点、source 与 input 设备不一致，
+            或 source 非连续却指定了 size/stride/storage_offset
+        NotImplementedError: 前向 AD 追踪中调用（torch 同样未实现）
+
+    注意:
+        与 torch 一致，source 与 input 的 dtype 必须相同，否则报错。
+    """
+    # 与 torch 一致：需要梯度的叶子张量禁止原地改写存储
+    if is_grad_enabled() and not forward_ad_trace_active() and input.is_leaf and input.requires_grad:
+        raise RuntimeError('a leaf Variable that requires grad is being used in an in-place operation.')
+
+    # 前向 AD 无法重放存储改写（torch 同样未实现）
+    if forward_ad_trace_active():
+        raise NotImplementedError(
+            "Trying to use forward AD with set_ that does not support it because it "
+            "has not been implemented yet.")
+
+    if source is None:
+        if size is not None or stride is not None:
+            raise ValueError("set_(): size/stride cannot be specified without a source tensor")
+        with device_context(input):
+            new_array = input._get_array_lib().empty(0, dtype=input.dtype)
+    else:
+        if not isinstance(source, TN):
+            raise TypeError(
+                f"set_(): Expected source to be a TN tensor, but got {type(source).__name__}")
+        if source._get_array_lib() is not input._get_array_lib():
+            raise RuntimeError("set_(): source and input must be on the same device")
+        if source.dtype != input.dtype:
+            # 与 torch 一致：源与目标的 dtype 必须相同
+            raise RuntimeError(
+                f"Could not set tensor of type {source.dtype} to a tensor of type {input.dtype}")
+        if int(storage_offset) < 0:
+            raise ValueError(f"set_(): storage_offset must be non-negative, got {storage_offset}")
+        if size is None and stride is None and int(storage_offset) == 0:
+            # 直接复用 source 的数组对象：形状、步长、内存全部共享
+            new_array = source._array
+        else:
+            size = tuple(int(d) for d in (source.shape if size is None else size))
+            stride = (_contiguous_strides(size) if stride is None
+                      else tuple(int(s) for s in stride))
+            if len(size) != len(stride):
+                raise ValueError(
+                    f"set_(): size {size} and stride {stride} must have the same length")
+            new_array = _strided_view(source._array, storage_offset, size, stride)
+
+    input._array = new_array
+    input._inplace_ops = ()     # 旧存储上的原地步骤记录已随存储改写失效
+    if input.requires_grad and is_grad_enabled():
+        # 与 torch 一致：set_ 后节点失去可微性，反向传播时显式报错
+        input._grad_rule = _set_undefined_grad_rule
+        input._jvp_rule = None
+    return input
 
 
 # ---------------------------------------------------------------------------

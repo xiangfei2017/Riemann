@@ -1869,6 +1869,39 @@ class TN:
         
         return self
     
+    def set_(self, source: 'TN' = None, storage_offset: int = 0,
+             size=None, stride=None):
+        """
+        原地改写底层存储、形状与步长，等价于 torch.Tensor.set_。
+
+        set_ 只重绑存储视图，不复制元素：调用后 self 与 source 共享同一块内存，
+        任一侧的元素修改都会同步反映到另一侧。
+
+        - source 为 None 时，self 变为长度 0 的空张量；
+        - 不指定 size/stride 时，self 直接采用 source 的形状与步长；
+        - 指定时按 (storage_offset, size, stride) 在 source 存储上构造视图，
+          缺省的 size 取 source 形状，缺省的 stride 取该形状的 C 连续步长。
+
+        参数:
+            source: 提供存储的张量；None 表示清空为长度 0 的张量
+            storage_offset: 相对 source 存储起点的元素偏移，默认 0
+            size: 新形状，默认取 source 的形状
+            stride: 新步长（以元素个数为单位），默认取 C 连续步长
+
+        返回:
+            TN: self 自身
+
+        异常:
+            RuntimeError: self 是需要梯度的叶子节点、source 与 self 的设备或 dtype
+                不一致，或 source 非连续却指定了 size/stride/storage_offset
+            NotImplementedError: 前向 AD 追踪中调用（torch 同样未实现）
+
+        注意:
+            - 与 torch 一致，source 与 self 的 dtype 必须相同
+            - 与 torch 一致，计算图中的节点在 set_ 后不可微，反向传播时报错
+        """
+        return api_registry.set_(self, source, storage_offset, size, stride)
+
     def copy_to(self,target:TN|np.ndarray|None=None):
         '''将self数据复制到target'''
         arrtype = (np.ndarray,cp.ndarray) if cp else (np.ndarray,)
@@ -2781,87 +2814,64 @@ class TN:
     def det(self):
         return api_registry.det(self)
 
-    def norm(self, ord:int|float|str|None = "fro", dim: int|tuple|None = None, keepdim: bool = False):  # type: ignore
-        return api_registry.norm(self, ord=ord, dim=dim, keepdim=keepdim)
+    def norm(self, p:int|float|str|None = "fro", dim: int|tuple|None = None,
+             keepdim: bool = False, dtype: np.dtype|None = None):  # type: ignore
+        """计算张量的向量/矩阵范数，参数名与默认值对齐 torch.Tensor.norm。
+
+        p 即 linalg.norm 的 ord（兼容 torch 的命名），dtype 用于指定输出计算类型。
+        """
+        return api_registry.norm(self, ord=p, dim=dim, keepdim=keepdim, dtype=dtype)
 
     def backward(self, gradient: TN|None = None,
-                 retain_graph: bool = False,
-                 create_graph: bool = False):
+                 retain_graph: bool | None = None,
+                 create_graph: bool = False,
+                 inputs: TN|tuple|list|None = None):
         """执行自动微分的反向传播计算。
 
-        该函数从当前张量开始，沿计算图反向传播梯度，计算并存储所有
-        叶子节点或设置了retains_grad=True的中间节点的梯度。
-
-        实现结构：
-        1. 参数验证和梯度准备
-           - 验证当前张量需要梯度
-           - 准备初始梯度值（标量隐式为1.0，或用户提供的外部梯度）
-        2. 初始化计算图
-           - 遍历计算图初始化所有节点的rcv_grad_count和grad_value
-           - 检查是否需要钩子处理（计算图中是否存在注册了钩子的模块）
-        3. 执行反向传播
-           - 根据need_hook_processing选择执行路径：
-             * True: 调用_backward_with_hooks，处理反向预处理钩子和反向钩子
-             * False: 调用_backward_without_hooks，标准反向传播无额外开销
-
-        钩子处理机制（仅在need_hook_processing为True时启用）：
-        - 反向预处理钩子：在模块所有输出梯度就绪时调用，可修改输出梯度
-        - 反向钩子：在模块所有输入梯度就绪时调用，可修改输入梯度
-        - 由_BackwardHookManager统一管理钩子调用时机和状态
-
-        性能优化：
-        - 无钩子场景使用快速路径，避免钩子管理开销
-        - 钩子场景只处理模块相关节点，避免不必要的检查
+        与 torch.Tensor.backward 接口一致；核心实现复用模块级 backward
+        （即 adnn.autograd.backward），本方法只把 self 作为反向根传入。
 
         参数:
             gradient (TN | None, 可选): 输出张量的梯度，默认为None
                                        标量张量可省略，隐式使用1.0
                                        非标量张量必须提供与自身形状相同的梯度
-            retain_graph (bool, 可选):  本参数为兼容Pytorch的设计，adnn反向传播不依赖该参数，
-                                       无论True还是False，adnn都支持多次反向传播，默认为False
-            create_graph (bool, 可选):  是否在梯度计算中创建计算图，
+            retain_graph (bool | None, 可选): 仅为兼容 PyTorch 保留；
+                                       adnn 始终支持多次反向传播，默认为None
+            create_graph (bool, 可选): 是否在梯度计算中创建计算图，
                                        设为True时可用于高阶导数计算，默认为False
+            inputs (TN | tuple | list | None, 可选): 只向这些张量累积 .grad，
+                                       其余节点（含叶子）不写入梯度，默认为None表示不限制
 
         返回:
             None: 该函数不返回值，梯度结果直接存储在各节点的.grad属性中
 
         异常:
-            RuntimeError: 当当前张量不需要梯度、非标量且无外部梯度、
-                        或外部梯度形状不匹配时抛出
-            TypeError: 当gradient参数类型不正确时抛出
+            RuntimeError: 当前张量不需要梯度、非标量且无外部梯度、外部梯度形状
+                        或设备不匹配、inputs 中有张量不需要梯度时抛出
+            TypeError: gradient 类型不正确时抛出
         """
-                
-        # 参数验证和梯度准备
-        if not self.requires_grad:
-            raise RuntimeError('Only a tensor require grad can call backward()')
-
-        if gradient is None:
-            if self._array.ndim > 0:
-                raise RuntimeError('Only a scalar can call backward() without argument grad_outputs')
-            if self.is_complex():
-                raise RuntimeError(f'grad can be implicitly created only for real scalar outputs but got {self.dtype}')
-
-            # _init_calc_graph 返回是否需要钩子处理
+        # 快速路径：单根实标量、隐式 seed、不过滤 inputs —— 即最常见的
+        # `loss.backward()` 训练场景。语义与通用路径完全一致，但省去
+        # _normalize_roots / _build_seeds / _merge_seeds_and_ready_roots 的中间开销
+        # （单样本训练时每步都会调用，这里的常数开销会被放大）。
+        # 各类非法输入（不要求梯度、复数、非标量、带 gradient/inputs）继续交给
+        # _backward 的通用路径，以复用其校验与错误信息。
+        if (gradient is None and inputs is None
+                and self.requires_grad
+                and self._array.ndim == 0 and not self.is_complex()):
             need_hook_processing = _init_calc_graph(self)
             self._grad_value = tensor(1.0, dtype=self.dtype, device=self.device,
-                                    requires_grad=create_graph)
+                                      requires_grad=create_graph)
+            with set_grad_enabled(create_graph):
+                if need_hook_processing:
+                    _backward_with_hooks([self], None)
+                else:
+                    _backward_without_hooks([self], None)
+            return
 
-        elif isinstance(gradient, TN):
-            if gradient._array.shape == self._array.shape:
-                need_hook_processing = _init_calc_graph(self)
-                self._grad_value = gradient.to(self.device).detach().requires_grad_(create_graph)
-            else:
-                raise RuntimeError('shape of gradient need to be same as the shape of outputs')
-        else:
-            raise TypeError(f'gradient can be either tensor or None, but got {type(gradient)}')
+        return _backward(self, grad_tensors=gradient, retain_graph=retain_graph,
+                         create_graph=create_graph, inputs=inputs)
 
-        # 执行反向传播
-        with set_grad_enabled(create_graph):
-            if need_hook_processing:
-                _backward_with_hooks([self])
-            else:
-                _backward_without_hooks([self])
-    
     def d(self, *args, create_graph=False):
         r"""
         计算当前标量张量对指定变量的高阶偏导数或混合偏导数。
@@ -3920,6 +3930,188 @@ def _backward_without_hooks(stack, input_ids=None) -> None:
 
         # 将收到梯度的节点入栈
         stack.extend(vars_received_grad)
+
+
+def _normalize_roots(outputs, arg_name):
+    """把单个 TN 或 TN 序列统一规范化为 list，并校验可作为反向根。
+
+    规则（与 torch 对齐）：
+      - 单个 TN 视为只含一个根的序列；
+      - 序列不能为空（没有根就无法进行反向传播）；
+      - 每个元素都必须是 requires_grad=True 的 TN。
+
+    统一返回 list：后续 _merge_seeds_and_ready_roots 需要按位置与 seeds 对齐。
+    arg_name 仅用于拼接错误信息。
+    """
+    roots = [outputs] if not isinstance(outputs, (list, tuple)) else list(outputs)
+    if not roots:
+        raise RuntimeError(f'{arg_name} must contain at least one tensor')
+    if any(not isinstance(out, TN) or not out.requires_grad for out in roots):
+        raise RuntimeError(f'all elements of {arg_name} must be TN and require grad')
+    return roots
+
+
+def _normalize_inputs(inputs):
+    """规范化 inputs，返回 (input_list, input_ids)；inputs 为 None 时返回 (None, None)。
+
+    返回的 id 集合用于反向遍历时 O(1) 判断某节点是否属于 inputs；
+    inputs 为 None 表示“不过滤”，由 _save_grad 走叶子/retains_grad 默认规则。
+    与 torch 一致，inputs 中的每个张量都必须 requires_grad=True。
+
+    用 id 而不是张量本身建集合：TN.__eq__ 是逐元素比较，不能用于成员判断。
+    """
+    if inputs is None:
+        return None, None
+    input_list = [inputs] if not isinstance(inputs, (list, tuple)) else list(inputs)
+    for i, inp in enumerate(input_list):
+        if not isinstance(inp, TN):
+            raise TypeError('inputs must contain only TN tensors')
+        if not inp.requires_grad:
+            raise RuntimeError(f"Input {i} must be a tensor that requires grad")
+    return input_list, {id(t) for t in input_list}
+
+
+def _build_seeds(roots, grad_outputs, *, grads_name, create_graph,
+                 scalar_error, shape_error, type_error):
+    """生成与 roots 按位置对齐的初始余切（seed）列表。
+
+    grad_outputs 支持三种形态：
+      - None         : 每个根都必须能提供隐式种子（值为 1.0）；
+      - 单个 TN      : 仅当只有一个根时合法；
+      - TN/None 序列 : 长度必须与 roots 相等，逐位置对应。
+
+    scalar_error / shape_error / type_error 是带 {i}/{shape}/{expected}/
+    {got}/{type} 命名占位符的模板，用于保留 backward 与 grad 各自的文案。
+
+    关键点：
+      - 隐式种子只在根是实标量时合法；create_graph=True 时该 1.0 参与建图；
+      - 显式余切不 detach（与 torch 一致，VJP 关于余切线性）；
+      - 显式余切必须与对应根同形状、同设备，否则直接抛错。
+    """
+    if grad_outputs is None:
+        grad_list = [None] * len(roots)
+    elif isinstance(grad_outputs, TN):
+        if len(roots) != 1:
+            raise RuntimeError(
+                f'{grads_name} must have length {len(roots)}, but got 1')
+        grad_list = [grad_outputs]
+    else:
+        grad_list = list(grad_outputs)
+        if len(grad_list) != len(roots):
+            raise RuntimeError(
+                f'{grads_name} must have length {len(roots)}, '
+                f'but got {len(grad_list)}')
+
+    seeds = []
+    for i, (out, g) in enumerate(zip(roots, grad_list)):
+        if g is None:
+            if out._array.ndim > 0:
+                raise RuntimeError(scalar_error.format(i=i, shape=out.shape))
+            if out.is_complex():
+                raise RuntimeError(
+                    'grad can be implicitly created only for real scalar outputs '
+                    f'but got {out.dtype}')
+            seeds.append(tensor(1.0, dtype=out.dtype, device=out.device,
+                                requires_grad=create_graph))
+        elif isinstance(g, TN):
+            if g._array.shape != out._array.shape:
+                raise RuntimeError(
+                    shape_error.format(i=i, expected=out.shape, got=g.shape))
+            if not _same_device(g, out):
+                raise RuntimeError(
+                    f'invalid gradient at index {i} - expected device {out.device} '
+                    f'but got {g.device}')
+            # 与 torch 一致，不对余切做 detach
+            seeds.append(g)
+        else:
+            raise TypeError(type_error.format(i=i, type=type(g)))
+    return seeds
+
+
+def _merge_seeds_and_ready_roots(roots, seeds):
+    """写入根的初始余切，并返回当前即可执行反向传播的根列表（栈初值）。
+
+    两个关键处理：
+      1. 去重合并：同一张量在 roots 中多次出现时按 id 合并其 seed，
+         与 torch 一致（重复根等价于 seed 相加，而非各自独立传播）；
+      2. 就绪判定：只有 _rcv_grad_count == 0 的根才能立即入栈。
+         被其它根依赖的根计数 > 0，必须等上游根的梯度传到后再入栈。
+
+    前置条件：_init_calc_graph 已重置所有可达节点的 _grad_value 并重建
+    _rcv_grad_count。本函数只做赋值与入栈，不重复初始化图。
+    """
+    merged = {}
+    for root, seed in zip(roots, seeds):
+        key = id(root)
+        entry = merged.get(key)
+        merged[key] = (root, seed) if entry is None else (root, entry[1] + seed)
+
+    stack = []
+    for root, seed in merged.values():
+        root._grad_value = seed
+        if root._rcv_grad_count == 0:
+            stack.append(root)
+    return stack
+
+
+def _backward(tensors,
+             grad_tensors=None,
+             retain_graph: bool|None = None,
+             create_graph: bool = False,
+             inputs=None) -> None:
+    """计算给定张量对图叶子节点的梯度之和，并累积到 .grad。
+
+    反向传播的唯一实现：TN.backward 与 adnn.autograd.backward 都委托到这里，
+    接口与 torch.autograd.backward 一致（去掉了已废弃的 grad_variables）。
+
+    参数：
+        tensors: 求导的起点，单个 TN 或 TN 序列。
+        grad_tensors: 各输出对应的“向量”，单个 TN、TN/None 序列或 None。
+                      为 None 时要求每个输出都是实标量，隐式使用 1.0。
+        retain_graph: 仅为与 PyTorch 兼容保留。adnn 的反向传播不依赖
+                      此参数，始终支持多次调用。
+        create_graph: 是否为梯度计算建图，用于高阶导数。
+        inputs: 单个 TN 或 TN 序列。提供时只向这些张量累积 .grad，
+                其余叶子节点不接收梯度。
+
+    返回：
+        None: 梯度结果直接累积到相关张量的 .grad 属性中。
+
+    关键点：
+        - grad_tensors 是各根的初始余切，直接赋给根的 _grad_value，不做累加；
+          .grad 的累加发生在反向遍历的 _save_grad 阶段。
+        - 多根时若某根同时是另一个根的前驱，其 _rcv_grad_count > 0，
+          要等上游根传播到达后才入栈，由 _merge_seeds_and_ready_roots 处理。
+        - 重复根等价于 seed 相加（由 _merge_seeds_and_ready_roots 去重合并）。
+        - inputs=None 时：叶子总是累积 .grad，中间节点仅 retains_grad=True 时累积；
+          提供 inputs 时只向这些张量累积，其余节点不写 .grad。
+        - 与 grad 共用 _init_calc_graph / _merge_seeds_and_ready_roots，
+          区别只是用 _save_grad 累积 .grad，而不是返回梯度元组。
+    """
+    roots = _normalize_roots(tensors, 'tensors')
+    seeds = _build_seeds(
+        roots, grad_tensors,
+        grads_name='grad_tensors',
+        create_graph=create_graph,
+        scalar_error='grad can be implicitly created only for scalar outputs, '
+                     'but tensors[{i}] has shape {shape}',
+        shape_error='invalid gradient at index {i} - expected shape {expected} '
+                    'but got {got}',
+        type_error='grad_tensors[{i}] must be a TN or None, but got {type}',
+    )
+
+    _, input_ids = _normalize_inputs(inputs)
+
+    need_hook_processing = _init_calc_graph(roots)
+    stack = _merge_seeds_and_ready_roots(roots, seeds)
+
+    # create_graph 决定梯度计算本身是否被追踪
+    with set_grad_enabled(create_graph):
+        if need_hook_processing:
+            _backward_with_hooks(stack, input_ids)
+        else:
+            _backward_without_hooks(stack, input_ids)
+
 
 def _getitem(t: TN, index):
     """TN.__getitem__ 的实现：执行索引并建立视图与梯度依赖。"""
@@ -7152,14 +7344,71 @@ def argsort(input: TN, dim: int = -1, descending: bool = False, stable: bool = F
     
     return _apply_out(out, sorted_indices_tensor, (input,), "argsort")
 
-def unique(input: TN, sorted: bool = True, return_inverse: bool = False, 
-           return_counts: bool = False, return_indices: bool = False) -> TN | tuple:
+def unique(input: TN, sorted: bool = True, return_inverse: bool = False,
+           return_counts: bool = False, dim: int | None = None) -> TN | tuple:
     """
-    返回输入张量中所有唯一的元素。
+    返回张量中的唯一元素或唯一切片，接口与 torch.unique 一致。
+
+    参数:
+        input: 输入张量
+        sorted: 兼容 torch 的排序参数；adnn 的结果始终按升序（切片按字典序）返回
+        return_inverse: 如果为True，还返回逆索引，使输入可由 output[inverse] 重构
+        return_counts: 如果为True，还返回每个唯一值/切片在输入中出现的次数
+        dim: 为None时按展平后的一维元素取唯一值；否则沿该维度取唯一切片
+
+    返回:
+        output: 唯一值（dim 为 None 时为一维张量）或唯一切片（沿 dim 排列）
+        指定 return_inverse / return_counts 时按 (output, inverse, counts) 顺序返回元组
+
+    异常:
+        TypeError: input 不是 TN，或 dim 不是整数
+        ValueError: dim 超出范围
+    """
+    if not isinstance(input, TN):
+        raise TypeError("input must be a TN tensor")
+
+    if dim is None:
+        return _unique_flat(input, return_inverse=return_inverse,
+                            return_counts=return_counts)
+
+    if not isinstance(dim, int):
+        raise TypeError(f"dim must be an int or None, but got {type(dim).__name__}")
+    ndim = input.ndim
+    d = dim if dim >= 0 else ndim + dim
+    if d < 0 or d >= ndim:
+        raise ValueError(f"dim {dim} out of range for tensor with {ndim} dimensions")
+
+    # 沿 dim 取唯一切片：NumPy/CuPy 的 axis 语义与 torch 一致（字典序比较），
+    # 返回顺序同样是 (values, inverse, counts)
+    arrlib = input._get_array_lib()
+    dev = input.device
+    kwargs = {}
+    if return_inverse:
+        kwargs['return_inverse'] = True
+    if return_counts:
+        kwargs['return_counts'] = True
+    outs = arrlib.unique(input._array, axis=d, **kwargs)
+    if not kwargs:
+        return as_tensor(outs, device=dev)
+
+    outs = outs if isinstance(outs, tuple) else (outs,)
+    unpacked = [as_tensor(outs[0], device=dev)]
+    pos = 1
+    if return_inverse:
+        unpacked.append(as_tensor(outs[pos], dtype=int64, device=dev))
+        pos += 1
+    if return_counts:
+        unpacked.append(as_tensor(outs[pos], dtype=int64, device=dev))
+    return tuple(unpacked)
+
+
+def _unique_flat(input: TN, return_inverse: bool = False,
+                 return_counts: bool = False, return_indices: bool = False) -> TN | tuple:
+    """
+    返回展平后的输入张量中所有唯一的元素（unique 的内部实现）。
     
     参数:
         input: 输入张量
-        sorted: 如果为True，返回的唯一值将按升序排序
         return_inverse: 如果为True，还返回一个索引张量，使得input可以通过output[inverse_indices]重构
         return_counts: 如果为True，还返回每个唯一值在输入中出现的次数
         return_indices: 如果为True，还返回输入张量中每个唯一值首次出现的索引

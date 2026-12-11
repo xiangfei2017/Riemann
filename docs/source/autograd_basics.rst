@@ -67,19 +67,19 @@ The ``backward()`` method is suitable for computing gradients of multiple tensor
 
 .. code-block:: python
 
-    tensor_object.backward(gradient=None, retain_graph=False, create_graph=False)
+    tensor_object.backward(gradient=None, retain_graph=None, create_graph=False, inputs=None)
 
 **Parameters**:
 
 - **gradient** (optional): When the output tensor is not a scalar, a gradient tensor with the same shape as the output is required. For scalar outputs, this parameter can be omitted, defaulting to ``None`` (equivalent to passing scalar 1).
 - **retain_graph** (optional): Kept only for PyTorch compatibility. adnn backpropagation does not rely on this argument; ``backward()`` can be called repeatedly with the default value, without setting it to ``True``.
 - **create_graph** (optional): Whether to record the computation graph of gradients for subsequent computation of higher-order derivatives, defaults to ``False``.
+- **inputs** (optional): Accumulate ``grad`` only into the given tensors and leave the others untouched, matching ``torch.Tensor.backward(inputs=...)``.
 
 **Differences from torch.Tensor.backward**:
 
 - ``retain_graph`` is kept only for compatibility and does not affect repeated backward passes.
-- ``TN.backward`` does not accept an ``inputs`` argument; use ``adnn.autograd.backward(..., inputs=...)`` when gradients should accumulate only into specific tensors.
-- The semantics of ``gradient`` match torch.
+- The semantics of ``gradient`` match torch: it must have the same shape and device as the output.
 
 **Use Cases**:
 

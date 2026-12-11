@@ -191,7 +191,7 @@ API 参考
    :return: 填充随机整数的张量
    :rtype: adnn.TN
 
-.. function:: adnn.randperm(n, requires_grad=False, dtype=int64)
+.. function:: adnn.randperm(n, *, dtype=int64, device=None, requires_grad=False)
 
    创建一个包含 0 到 n-1 随机顺序数字的张量。
 
@@ -2482,6 +2482,26 @@ adnn框架支持丰富的张量运算符，包括算术运算符、比较运算�
    :type mask: adnn.TN
    :param value: 填充的值，支持标量或 0 维张量
    :type value: scalar or 0-d adnn.TN
+   :return: 原地修改后的张量
+   :rtype: adnn.TN
+
+.. function:: adnn.set_(input, source=None, storage_offset=0, size=None, stride=None)
+
+   原地改写底层存储、形状与步长，也可使用 ``input.set_(source, ...)``。
+   调用后 ``input`` 与 ``source`` 共享同一块存储，任一侧的修改都会同步可见；
+   ``source`` 为 None 时清空为长度 0 的张量。与 PyTorch 一致：需要梯度的叶子
+   张量禁止调用，计算图中的节点在反向传播时报错，前向 AD 不支持。
+
+   :param input: 输入张量
+   :type input: adnn.TN
+   :param source: 提供存储的源张量；None 表示清空为长度 0 的张量
+   :type source: adnn.TN, optional
+   :param storage_offset: 相对源张量存储起点的元素偏移
+   :type storage_offset: int, optional
+   :param size: 新形状，默认取源张量的形状
+   :type size: tuple of int, optional
+   :param stride: 新步长（以元素个数为单位），默认取 size 对应的 C 连续步长
+   :type stride: tuple of int, optional
    :return: 原地修改后的张量
    :rtype: adnn.TN
 

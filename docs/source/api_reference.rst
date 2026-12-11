@@ -191,7 +191,7 @@ Random Number Generation
    :return: Tensor filled with random integers
    :rtype: adnn.TN
 
-.. function:: adnn.randperm(n, requires_grad=False, dtype=int64)
+.. function:: adnn.randperm(n, *, dtype=int64, device=None, requires_grad=False)
 
    Create a tensor containing numbers from 0 to n-1 in random order.
 
@@ -2491,6 +2491,27 @@ In-place Operations
    :type mask: adnn.TN
    :param value: Value to fill; a scalar or 0-d tensor
    :type value: scalar or 0-d adnn.TN
+   :return: In-place modified tensor
+   :rtype: adnn.TN
+
+.. function:: adnn.set_(input, source=None, storage_offset=0, size=None, stride=None)
+
+   In-place rebind of the underlying storage, size and strides; ``input.set_(source, ...)``
+   is also available. After the call ``input`` and ``source`` share the same storage, so
+   writes on either side are visible to the other. With ``source=None`` the tensor becomes
+   an empty tensor of length 0. As in PyTorch, leaf tensors that require grad are rejected,
+   nodes in a graph raise on backward, and forward AD is not supported.
+
+   :param input: Input tensor
+   :type input: adnn.TN
+   :param source: Tensor providing the storage; None empties the tensor
+   :type source: adnn.TN, optional
+   :param storage_offset: Element offset from the start of the source storage
+   :type storage_offset: int, optional
+   :param size: New shape; defaults to the source shape
+   :type size: tuple of int, optional
+   :param stride: New strides in elements; defaults to C-contiguous strides of ``size``
+   :type stride: tuple of int, optional
    :return: In-place modified tensor
    :rtype: adnn.TN
 

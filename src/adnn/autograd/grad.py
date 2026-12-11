@@ -51,199 +51,15 @@ import numpy as np
 # 显式导入所需符号：星号导入会把 abs/round 等内置名遮蔽成张量版本，
 # 容易在误差比较等纯数值场景中误用（历史上 gradcheck 就踩过这个坑）
 from ..core import TN, stack, set_grad_enabled, tensor, zeros_like, api_registry
-from ..core.tensordef import (_same_device,
-                            _init_calc_graph,
-                            _backward_with_hooks,
-                            _backward_without_hooks,
+from ..core.tensordef import (_init_calc_graph,
+                            _normalize_inputs,
+                            _normalize_roots,
+                            _build_seeds,
+                            _merge_seeds_and_ready_roots,
+                            _backward as backward,
                             _propagate_grad_to_sources
 )
 from ..core.ad_context import forward_ad_trace_active, is_grad_enabled
-
-
-def _normalize_roots(outputs, arg_name):
-    """把单个 TN 或 TN 序列统一规范化为 list，并校验可作为反向根。
-
-    规则（与 torch 对齐）：
-      - 单个 TN 视为只含一个根的序列；
-      - 序列不能为空（没有根就无法进行反向传播）；
-      - 每个元素都必须是 requires_grad=True 的 TN。
-
-    统一返回 list：后续 _merge_seeds_and_ready_roots 需要按位置与 seeds 对齐。
-    arg_name 仅用于拼接错误信息。
-    """
-    roots = [outputs] if not isinstance(outputs, (list, tuple)) else list(outputs)
-    if not roots:
-        raise RuntimeError(f'{arg_name} must contain at least one tensor')
-    if any(not isinstance(out, TN) or not out.requires_grad for out in roots):
-        raise RuntimeError(f'all elements of {arg_name} must be TN and require grad')
-    return roots
-
-
-def _normalize_inputs(inputs, *, require_grad):
-    """规范化 inputs，返回 (input_list, input_ids)；inputs 为 None 时返回 (None, None)。
-
-    返回的 id 集合用于反向遍历时 O(1) 判断某节点是否属于 inputs。
-    inputs 为 None 表示“不过滤”，由 _save_grad 走叶子/retains_grad 默认规则。
-
-    require_grad 区分两个调用方：
-      - grad():    True，逐项要求 TN 且 requires_grad=True（要对它求导）；
-      - backward(): False，只要求是 TN（仅作为 .grad 的累积目标过滤）。
-
-    用 id 而不是张量本身建集合：TN.__eq__ 是逐元素比较，不能用于成员判断。
-    """
-    if inputs is None:
-        return None, None
-    input_list = [inputs] if not isinstance(inputs, (list, tuple)) else list(inputs)
-    if require_grad:
-        for i, inp in enumerate(input_list):
-            if not isinstance(inp, TN) or not inp.requires_grad:
-                raise RuntimeError(f"Input {i} must be a tensor that requires grad")
-    elif any(not isinstance(inp, TN) for inp in input_list):
-        raise TypeError('inputs must contain only TN tensors')
-    return input_list, {id(t) for t in input_list}
-
-
-def _build_seeds(roots, grad_outputs, *, grads_name, create_graph,
-                 scalar_error, shape_error, type_error):
-    """生成与 roots 按位置对齐的初始余切（seed）列表。
-
-    grad_outputs 支持三种形态：
-      - None         : 每个根都必须能提供隐式种子（值为 1.0）；
-      - 单个 TN      : 仅当只有一个根时合法；
-      - TN/None 序列 : 长度必须与 roots 相等，逐位置对应。
-
-    scalar_error / shape_error / type_error 是带 {i}/{shape}/{expected}/
-    {got}/{type} 命名占位符的模板，用于保留 backward 与 grad 各自文案。
-
-    关键点：
-      - 隐式种子只在根是实标量时合法；create_graph=True 时该 1.0 参与建图；
-      - 显式余切不 detach（与 torch 一致，VJP 关于余切线性）；
-      - 显式余切必须与对应根同形状、同设备，否则直接抛错。
-    """
-    if grad_outputs is None:
-        grad_list = [None] * len(roots)
-    elif isinstance(grad_outputs, TN):
-        if len(roots) != 1:
-            raise RuntimeError(
-                f'{grads_name} must have length {len(roots)}, but got 1')
-        grad_list = [grad_outputs]
-    else:
-        grad_list = list(grad_outputs)
-        if len(grad_list) != len(roots):
-            raise RuntimeError(
-                f'{grads_name} must have length {len(roots)}, '
-                f'but got {len(grad_list)}')
-
-    seeds = []
-    for i, (out, g) in enumerate(zip(roots, grad_list)):
-        if g is None:
-            if out._array.ndim > 0:
-                raise RuntimeError(scalar_error.format(i=i, shape=out.shape))
-            if out.is_complex():
-                raise RuntimeError(
-                    'grad can be implicitly created only for real scalar outputs '
-                    f'but got {out.dtype}')
-            seeds.append(tensor(1.0, dtype=out.dtype, device=out.device,
-                                requires_grad=create_graph))
-        elif isinstance(g, TN):
-            if g._array.shape != out._array.shape:
-                raise RuntimeError(
-                    shape_error.format(i=i, expected=out.shape, got=g.shape))
-            if not _same_device(g, out):
-                raise RuntimeError(
-                    f'invalid gradient at index {i} - expected device {out.device} '
-                    f'but got {g.device}')
-            # 与 torch 一致，不对余切做 detach
-            seeds.append(g)
-        else:
-            raise TypeError(type_error.format(i=i, type=type(g)))
-    return seeds
-
-
-def _merge_seeds_and_ready_roots(roots, seeds):
-    """写入根的初始余切，并返回当前即可执行反向传播的根列表（栈初值）。
-
-    两个关键处理：
-      1. 去重合并：同一张量在 roots 中多次出现时按 id 合并其 seed，
-         与 torch 一致（重复根等价于 seed 相加，而非各自独立传播）；
-      2. 就绪判定：只有 _rcv_grad_count == 0 的根才能立即入栈。
-         被其它根依赖的根计数 > 0，必须等上游根的梯度传到后再入栈。
-
-    前置条件：_init_calc_graph 已重置所有可达节点的 _grad_value 并重建
-    _rcv_grad_count。本函数只做赋值与入栈，不重复初始化图。
-    """
-    merged = {}
-    for root, seed in zip(roots, seeds):
-        key = id(root)
-        entry = merged.get(key)
-        merged[key] = (root, seed) if entry is None else (root, entry[1] + seed)
-
-    stack = []
-    for root, seed in merged.values():
-        root._grad_value = seed
-        if root._rcv_grad_count == 0:
-            stack.append(root)
-    return stack
-
-
-def backward(tensors,
-             grad_tensors=None,
-             retain_graph: bool|None = None,
-             create_graph: bool = False,
-             inputs=None) -> None:
-    """计算给定张量对图叶子节点的梯度之和，并累积到 .grad。
-
-    与 torch.autograd.backward 的接口一致（去掉了已废弃的 grad_variables）：
-
-    参数：
-        tensors: 求导的起点，单个 TN 或 TN 序列。
-        grad_tensors: 各输出对应的“向量”，单个 TN、TN/None 序列或 None。
-                      为 None 时要求每个输出都是实标量，隐式使用 1.0。
-        retain_graph: 仅为与 PyTorch 兼容保留。adnn 的反向传播不依赖
-                      此参数，始终支持多次调用。
-        create_graph: 是否为梯度计算建图，用于高阶导数。
-        inputs: 单个 TN 或 TN 序列。提供时只向这些张量累积 .grad，
-                其余叶子节点不接收梯度。
-
-    返回：
-        None: 梯度结果直接累积到相关张量的 .grad 属性中。
-
-    关键点：
-        - grad_tensors 是各根的初始余切，直接赋给根的 _grad_value，不做累加；
-          .grad 的累加发生在反向遍历的 _save_grad 阶段。
-        - 多根时若某根同时是另一个根的前驱，其 _rcv_grad_count > 0，
-          要等上游根传播到达后才入栈，由 _merge_seeds_and_ready_roots 处理。
-        - 重复根等价于 seed 相加（由 _merge_seeds_and_ready_roots 去重合并）。
-        - inputs=None 时：叶子总是累积 .grad，中间节点仅 retains_grad=True 时累积；
-          提供 inputs 时只向这些张量累积，其余节点不写 .grad。
-        - 与 grad 共用 _init_calc_graph / _merge_seeds_and_ready_roots，
-          区别只是用 _save_grad 累积 .grad，而不是返回梯度元组。
-    """
-    roots = _normalize_roots(tensors, 'tensors')
-    seeds = _build_seeds(
-        roots, grad_tensors,
-        grads_name='grad_tensors',
-        create_graph=create_graph,
-        scalar_error='grad can be implicitly created only for scalar outputs, '
-                     'but tensors[{i}] has shape {shape}',
-        shape_error='invalid gradient at index {i} - expected shape {expected} '
-                    'but got {got}',
-        type_error='grad_tensors[{i}] must be a TN or None, but got {type}',
-    )
-
-    # inputs 只用于过滤 .grad，因此不要求 requires_grad
-    _, input_ids = _normalize_inputs(inputs, require_grad=False)
-
-    need_hook_processing = _init_calc_graph(roots)
-    stack = _merge_seeds_and_ready_roots(roots, seeds)
-
-    # create_graph 决定梯度计算本身是否被追踪
-    with set_grad_enabled(create_graph):
-        if need_hook_processing:
-            _backward_with_hooks(stack, input_ids)
-        else:
-            _backward_without_hooks(stack, input_ids)
-
 
 def grad(outputs:TN|list[TN]|tuple[TN],
          inputs:TN|list[TN]|tuple[TN],
@@ -353,7 +169,7 @@ def grad(outputs:TN|list[TN]|tuple[TN],
         设置 create_graph=True 会创建额外的计算图，可能增加内存占用。
     """
     roots = _normalize_roots(outputs, 'outputs')
-    inputs, _ = _normalize_inputs(inputs, require_grad=True)
+    inputs, _ = _normalize_inputs(inputs)
 
     seeds = _build_seeds(
         roots, grad_outputs,

@@ -1055,6 +1055,86 @@ class TestInplaceOperations(unittest.TestCase):
             for case in COPY_CASES:
                 self._run_special_case("copy_", case, device)
 
+    def test_set_function(self):
+        """测试 set_ 存储改写（语义对齐 torch.Tensor.set_）"""
+        for device in self._devices():
+            self._run_case(f"set_ 共享存储 - {device}",
+                           lambda d=device: self._set_share_body(d))
+            self._run_case(f"set_ 空张量与视图 - {device}",
+                           lambda d=device: self._set_view_body(d))
+            self._run_case(f"set_ 约束与报错 - {device}",
+                           lambda d=device: self._set_error_body(d))
+
+    def _set_share_body(self, device):
+        """set_(source)：形状/内存与 source 共享，修改双向可见"""
+        data = np.arange(6, dtype=np.float32).reshape(2, 3)
+        a = adnn.tensor(np.empty(1, dtype=np.float32), device=device)
+        b = adnn.tensor(data, device=device)
+        a.set_(b)
+        details = {"形状跟随": a.shape == b.shape}
+        b[0, 0] = 42.0
+        details["source->self"] = abs(float(a[0, 0]) - 42.0) < 1e-12
+        a[1, 2] = -7.0
+        details["self->source"] = abs(float(b[1, 2]) + 7.0) < 1e-12
+        return all(details.values()), details
+
+    def _set_view_body(self, device):
+        """set_ 的空张量与 (storage_offset, size, stride) 视图，与 torch 对照"""
+        data = np.arange(18, dtype=np.float32).reshape(6, 3)
+        a = adnn.tensor(np.empty(1, dtype=np.float32), device=device)
+        b = adnn.tensor(data, device=device)
+        a.set_(b, 2, (3, 3), (3, 1))
+        details = {}
+        if TORCH_AVAILABLE:
+            ta = torch.empty(1, dtype=torch.float32, device=device)
+            tb = torch.tensor(data, device=device)
+            ta.set_(tb, 2, (3, 3), (3, 1))
+            details["offset/size/stride"] = compare_values(a, ta)
+        a[0, 0] = 99.0
+        details["视图共享"] = abs(float(b[0, 2]) - 99.0) < 1e-12
+        empty = adnn.tensor(np.arange(3, dtype=np.float32), device=device)
+        empty.set_()
+        details["无参为空张量"] = empty.shape == (0,)
+        details["dtype 保留"] = empty.dtype == np.float32
+        return all(details.values()), details
+
+    def _set_error_body(self, device):
+        """set_ 的约束：梯度叶子、图节点反向、dtype 不一致、前向 AD"""
+        details = {}
+        leaf = adnn.tensor(np.arange(3, dtype=np.float32), requires_grad=True, device=device)
+        try:
+            leaf.set_(adnn.tensor(np.zeros(3, dtype=np.float32), device=device))
+            details["叶子报错"] = False
+        except RuntimeError as e:
+            details["叶子报错"] = "leaf Variable that requires grad" in str(e)
+
+        x = adnn.tensor(np.arange(3, dtype=np.float32), requires_grad=True, device=device)
+        y = x * 2.0
+        y.set_(adnn.tensor(np.zeros(3, dtype=np.float32), device=device))
+        try:
+            y.sum().backward()
+            details["图节点反向报错"] = False
+        except RuntimeError as e:
+            details["图节点反向报错"] = "derivative for set_ is not implemented" in str(e)
+
+        try:
+            adnn.tensor(np.zeros(3, dtype=np.float32), device=device).set_(
+                adnn.tensor(np.zeros(3, dtype=np.float64), device=device))
+            details["dtype 不一致报错"] = False
+        except RuntimeError as e:
+            details["dtype 不一致报错"] = "Could not set tensor of type" in str(e)
+
+        try:
+            adnn.func.jvp(
+                lambda t: t.set_(t * 2.0),
+                (adnn.tensor(np.arange(3, dtype=np.float32), device=device),),
+                (adnn.tensor(np.ones(3, dtype=np.float32), device=device),))
+            details["前向 AD 报错"] = False
+        except NotImplementedError:
+            details["前向 AD 报错"] = True
+
+        return all(details.values()), details
+
     def test_fill_function(self):
         """测试 fill_ 特殊原地操作函数"""
         for device in self._devices():

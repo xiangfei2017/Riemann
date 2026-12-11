@@ -557,15 +557,16 @@ class TestTensorValueFunctions(unittest.TestCase):
     def test_unique(self):
         """测试unique函数"""
         test_cases = [
-            {"name": "基本unique", "data": np.array([1, 2, 3, 2, 1, 4]), "sorted": True, "return_inverse": False, "return_counts": False, "return_indices": False, "expected": [1, 2, 3, 4]},
-            {"name": "带逆索引", "data": np.array([1, 2, 3, 2, 1, 4]), "sorted": True, "return_inverse": True, "return_counts": False, "return_indices": False, "expected": ([1, 2, 3, 4], [0, 1, 2, 1, 0, 3])},
-            {"name": "带计数", "data": np.array([1, 2, 3, 2, 1, 4]), "sorted": True, "return_inverse": False, "return_counts": True, "return_indices": False, "expected": ([1, 2, 3, 4], [2, 2, 1, 1])},
-            {"name": "带首次出现索引", "data": np.array([1, 2, 3, 2, 1, 4]), "sorted": True, "return_inverse": False, "return_counts": False, "return_indices": True, "expected": ([1, 2, 3, 4], [0, 1, 2, 5])},
-            {"name": "全部返回", "data": np.array([1, 2, 3, 2, 1, 4]), "sorted": True, "return_inverse": True, "return_counts": True, "return_indices": True, "expected": ([1, 2, 3, 4], [0, 1, 2, 1, 0, 3], [0, 1, 2, 5], [2, 2, 1, 1])},
-            {"name": "非排序", "data": np.array([3, 1, 2, 2, 1, 4]), "sorted": False, "return_inverse": False, "return_counts": False, "return_indices": False, "expected": np.unique(np.array([3, 1, 2, 2, 1, 4]), return_index=True)[0]},
-            {"name": "多维张量", "data": np.array([[1, 2], [3, 2], [1, 4]]), "sorted": True, "return_inverse": False, "return_counts": False, "return_indices": False, "expected": [1, 2, 3, 4]},
-            {"name": "浮点张量", "data": np.array([1.0, 2.0, 3.0, 2.0, 1.0]), "sorted": True, "return_inverse": False, "return_counts": False, "return_indices": False, "expected": [1.0, 2.0, 3.0]},
-            {"name": "布尔张量", "data": np.array([True, False, True, False]), "sorted": True, "return_inverse": False, "return_counts": False, "return_indices": False, "expected": [False, True]},
+            {"name": "基本unique", "data": np.array([1, 2, 3, 2, 1, 4]), "sorted": True, "return_inverse": False, "return_counts": False, "dim": None, "expected": [1, 2, 3, 4]},
+            {"name": "带逆索引", "data": np.array([1, 2, 3, 2, 1, 4]), "sorted": True, "return_inverse": True, "return_counts": False, "dim": None, "expected": ([1, 2, 3, 4], [0, 1, 2, 1, 0, 3])},
+            {"name": "带计数", "data": np.array([1, 2, 3, 2, 1, 4]), "sorted": True, "return_inverse": False, "return_counts": True, "dim": None, "expected": ([1, 2, 3, 4], [2, 2, 1, 1])},
+            {"name": "逆索引+计数", "data": np.array([1, 2, 3, 2, 1, 4]), "sorted": True, "return_inverse": True, "return_counts": True, "dim": None, "expected": ([1, 2, 3, 4], [0, 1, 2, 1, 0, 3], [2, 2, 1, 1])},
+            {"name": "非排序", "data": np.array([3, 1, 2, 2, 1, 4]), "sorted": False, "return_inverse": False, "return_counts": False, "dim": None, "expected": np.unique(np.array([3, 1, 2, 2, 1, 4]), return_index=True)[0]},
+            {"name": "多维张量", "data": np.array([[1, 2], [3, 2], [1, 4]]), "sorted": True, "return_inverse": False, "return_counts": False, "dim": None, "expected": [1, 2, 3, 4]},
+            {"name": "浮点张量", "data": np.array([1.0, 2.0, 3.0, 2.0, 1.0]), "sorted": True, "return_inverse": False, "return_counts": False, "dim": None, "expected": [1.0, 2.0, 3.0]},
+            {"name": "布尔张量", "data": np.array([True, False, True, False]), "sorted": True, "return_inverse": False, "return_counts": False, "dim": None, "expected": [False, True]},
+            {"name": "dim=0 唯一切片", "data": np.array([[1, 2, 1], [1, 3, 1], [2, 5, 2]]), "sorted": True, "return_inverse": False, "return_counts": False, "dim": 0, "expected": np.unique(np.array([[1, 2, 1], [1, 3, 1], [2, 5, 2]]), axis=0)},
+            {"name": "dim=1 唯一切片+逆索引", "data": np.array([[1, 2, 1], [1, 3, 1], [2, 5, 2]]), "sorted": True, "return_inverse": True, "return_counts": False, "dim": 1, "expected": tuple(np.unique(np.array([[1, 2, 1], [1, 3, 1], [2, 5, 2]]), axis=1, return_inverse=True))},
         ]
         
         # 定义要测试的设备列表
@@ -588,14 +589,14 @@ class TestTensorValueFunctions(unittest.TestCase):
                         sorted=case["sorted"],
                         return_inverse=case["return_inverse"],
                         return_counts=case["return_counts"],
-                        return_indices=case["return_indices"]
+                        dim=case["dim"]
                     )
                     
                     # 比较结果
                     passed = compare_values(adnn_result, case["expected"])
                     
                     # 检查返回类型
-                    if case["return_inverse"] or case["return_counts"] or case["return_indices"]:
+                    if case["return_inverse"] or case["return_counts"]:
                         # 应该返回元组
                         type_passed = isinstance(adnn_result, tuple)
                         # 检查元组中每个元素是否为TN类型

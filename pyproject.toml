@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "adnn"
-version = "0.7.20"
-description = "adnn is a lightweight autodiff and neural network framework supporting forward-mode and backward-mode AD, with a PyTorch-inspired API for a familiar developer experience."
+version = "0.7.25"
+description = "adnn is a lightweight autodiff and neural network framework with forward- and reverse-mode AD and a PyTorch-inspired API."
 readme = "README.md"
 authors = [
     { name = "Fei Xiang" }

@@ -67,19 +67,19 @@ adnn 提供了两种计算梯度的方法：``backward()`` 方法和 ``grad()`` 
 
 .. code-block:: python
 
-    tensor_object.backward(gradient=None, retain_graph=False, create_graph=False)
+    tensor_object.backward(gradient=None, retain_graph=None, create_graph=False, inputs=None)
 
 **参数说明**
 
 - gradient （可选）：当输出张量不是标量时，需要提供一个与输出张量形状相同的梯度张量。对于标量输出，可以省略此参数，默认为 ``None`` （相当于传入标量 1）。
 - retain_graph （可选）：仅为 PyTorch 兼容保留。adnn 的反向传播不依赖此参数，默认即可多次调用 ``backward()``，无需设置为 ``True``。
 - create_graph （可选）：是否记录梯度的计算图，以便后续计算高阶导数，默认为 ``False`` 。
+- inputs （可选）：只向指定的张量累积 ``grad``，其余节点不写入梯度；语义与 ``torch.Tensor.backward(inputs=...)`` 一致。
 
 **与 torch.Tensor.backward 的差异**
 
 - ``retain_graph`` 仅为兼容保留，不影响多次反向传播；
-- ``TN.backward`` 不接受 ``inputs`` 参数；如需只向指定张量累积梯度，请使用 ``adnn.autograd.backward(..., inputs=...)``；
-- ``gradient`` 的语义与 torch 一致。
+- ``gradient`` 的语义与 torch 一致，必须与输出同形状且同设备。
 
 **使用场景**
 

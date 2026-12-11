@@ -3,7 +3,7 @@ adnn Documentation
 
 **中文文档**: https://riemann-zh.readthedocs.io/zh-cn/latest/
 
-**adnn** (AD + NN) is a lightweight, open-source automatic differentiation and neural network framework supporting forward-mode and backward-mode AD, with a PyTorch-inspired API for a familiar developer experience.
+**adnn** is a lightweight framework for automatic differentiation (AD) and neural networks (NN). It supports both forward- and reverse-mode automatic differentiation and includes a set of neural network components. Its PyTorch-compatible API keeps the learning curve short, and it is designed for learning, education, and research on neural networks.
 
 .. toctree::
    :maxdepth: 2

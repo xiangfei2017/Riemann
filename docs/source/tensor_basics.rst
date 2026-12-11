@@ -950,8 +950,8 @@ adnn's cross-framework conversion is built entirely on the array-exchange protoc
     - sharing requires both dtype and device to match
   * - ``adnn.from_dlpack``
     - shares memory
-    - dtype cannot be specified
-    - zero copy; dtype and device come from the source
+    - ``device`` selects the target device, ``copy`` forces or forbids copying
+    - zero copy by default (dtype/device from the source); copied when a different device or copy=True is given
 
 .. list-table:: adnn tensor → external data
   :widths: 20 26 26 28
@@ -3575,6 +3575,10 @@ adnn supports the following in-place operations functions and operators:
     - In-place copy data from another tensor
     - None
     - ``x.copy_(y)``
+  * - ``set_``
+    - In-place rebind of storage, size and strides (shares memory with the source)
+    - None
+    - ``x.set_(y)``
   * - ``detach_``
     - In-place detach gradients, making tensor no longer track gradients
     - None
