@@ -1688,6 +1688,92 @@ class TestInplaceOperations(unittest.TestCase):
             for case in SETITEM_2D_CASES:
                 self._run_setitem_sequence(case, device)
 
+    # ==================== 前向 AD 回归用例 ====================
+    def test_inplace_forward_tangent_no_grad_input(self):
+        """回归：不可微纯叶子输入下，原地写与 *at 的前向切线必须正确。
+
+        linearize 走 create_graph=False，输入保持不可微纯叶子；此前原地步骤
+        因 requires_grad/fromvars 过滤而未记录，*at 也不记录 fromvars，切线错误。
+        该缺陷与设备无关，固定用 cpu。
+        """
+        from adnn.func import linearize
+
+        scenarios = [
+            # (名称, 函数, 输入, 切向量, 期望切线)
+            ("mulat_ 整张量", lambda t: t.mulat_((), 2.0),
+             [1.0, 2.0], [1.0, 1.0], [2.0, 2.0]),
+            ("neg_ 整张量", lambda t: t.neg_(),
+             [1.0, 2.0], [1.0, 2.0], [-1.0, -2.0]),
+            ("abs_ 整张量", lambda t: t.abs_(),
+             [-1.0, 2.0], [1.0, 2.0], [-1.0, 2.0]),
+            ("setat 右值依赖输入", lambda t: t.setat(0, t[1] * 2),
+             [1.0, 2.0], [3.0, 5.0], [10.0, 5.0]),
+            ("mulat 右值依赖输入", lambda t: t.mulat(0, t[1]),
+             [1.0, 2.0], [3.0, 5.0], [11.0, 5.0]),
+        ]
+
+        for name, fn, x_data, v_data, expected in scenarios:
+            def body(fn=fn, x_data=x_data, v_data=v_data, expected=expected):
+                x = adnn.tensor(np.asarray(x_data, dtype=np.float64), device="cpu")
+                v = adnn.tensor(np.asarray(v_data, dtype=np.float64), device="cpu")
+                _, linear_fn = linearize(fn, x)
+                tangent = np.asarray(linear_fn(v)._array)
+                ok = np.allclose(tangent, np.asarray(expected, dtype=np.float64),
+                                 atol=1e-8, rtol=1e-8)
+                return ok, {"前向切线": ok}
+
+            self._run_case(f"前向切线 - {name} - cpu", body)
+
+    def test_self_referential_inplace_right(self):
+        """回归：原地写的右值就是被写张量自身（y += y 等）。
+
+        非叶子：绑定到改写前的来源，前向值/梯度/切线都正确；
+        叶子：没有历史来源，无法表达自引用，应明确报错而不是死循环。
+        """
+        from adnn.func import jvp as func_jvp
+
+        def add_grad_body():
+            # x 保持叶子以直接读取 .grad；y = x * 2 已是非叶子，自引用发生在 y 上
+            x = adnn.tensor(np.array([1.0, 2.0]), requires_grad=True, device="cpu")
+            y = x * 2
+            y.addat_((), y)
+            y.sum().backward()
+            ok_val = np.allclose(np.asarray(y._array), [4.0, 8.0])
+            ok_grad = np.allclose(np.asarray(x.grad._array), [4.0, 4.0])
+            return ok_val and ok_grad, {"前向值": ok_val, "输入梯度": ok_grad}
+
+        self._run_case("自引用 addat_ - 非叶子 - 反向 - cpu", add_grad_body)
+
+        def add_jvp_body():
+            x = adnn.tensor(np.array([1.0, 2.0]), requires_grad=True, device="cpu")
+            v = adnn.tensor(np.array([1.0, 1.0]), device="cpu")
+            out, tan = func_jvp(
+                lambda t: (lambda y: (y.addat_((), y), y)[1])(t * 2),
+                (x,), (v,))
+            ok_val = np.allclose(np.asarray(out._array), [4.0, 8.0])
+            ok_tan = np.allclose(np.asarray(tan._array), [4.0, 4.0])
+            return ok_val and ok_tan, {"前向值": ok_val, "前向切线": ok_tan}
+
+        self._run_case("自引用 addat_ - 非叶子 - 前向 - cpu", add_jvp_body)
+
+        def set_grad_body():
+            x = adnn.tensor(np.array([1.0, 2.0]), requires_grad=True, device="cpu")
+            y = x * 2
+            y.setat_((), y)
+            y.sum().backward()
+            ok_grad = np.allclose(np.asarray(x.grad._array), [2.0, 2.0])
+            return ok_grad, {"输入梯度": ok_grad}
+
+        self._run_case("自引用 setat_ - 非叶子 - 反向 - cpu", set_grad_body)
+
+        def leaf_body():
+            leaf = adnn.tensor(np.array([1.0, 2.0]), requires_grad=True, device="cpu")
+            with self.assertRaisesRegex(RuntimeError, "cannot be the written tensor"):
+                leaf.addat_((), leaf)
+            return True, {"叶子自引用明确报错": True}
+
+        self._run_case("自引用 addat_ - 叶子 - 明确报错 - cpu", leaf_body)
+
 
 if __name__ == '__main__':
     # 设置为独立脚本运行模式

@@ -610,7 +610,7 @@ def _apply_seeded_inplace_steps(node: TN, frame: JVPFrame, strict: bool) -> None
     if strict:
         node_id = id(node)
         mask = frame.dependency_mask.get(node_id, 0)
-        for _name, record in inplace_steps:
+        for _step_func, record in inplace_steps:
             right = record.right
             if isinstance(right, TN):
                 mask |= frame.dependency_mask.get(id(right), 0)

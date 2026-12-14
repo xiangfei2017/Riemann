@@ -49,7 +49,7 @@ from __future__ import annotations
 import builtins
 import numpy as np
 from itertools import accumulate
-from collections import Counter, defaultdict
+from collections import Counter, defaultdict, namedtuple
 from ..cuda import Device
 from .dtype import *
 from .ad_context import *
@@ -78,7 +78,7 @@ def _reject_complex(op: str, *values) -> None:
 #   4. 基础逐元素数学（取整、平方、指数/对数、最值、三角函数、双曲函数及其梯度）
 #   5. 归约与统计（逻辑运算、求和、方差、乘积、累积和、排序、topk）
 #   6. 索引合并（视图索引链 -> 原始张量索引）
-#   7. 原地索引操作（_i*_full 全量向量化、反向回调、*at_/*at 接口、abs_/neg_）
+#   7. 原地索引操作（_i*_full 全量向量化、反向回调、JVP 步骤、*at_/*at 接口、abs_/neg_）
 #   8. 索引读写（index_select / masked_select / take / gather / scatter / setitem）
 #   9. 形状变换与拼接（split / stack / concatenate / unfold / fold / repeat）
 #   10. einsum（方程解析、批量对角线辅助、梯度计算与入口）
@@ -100,10 +100,25 @@ _ARRAY_TYPES = (list, np.ndarray) + _CP_NDARRAY
 # 索引归一化中视为“单个索引”（而非索引元组）的类型
 _INDEX_TYPES = (slice, int) + _ARRAY_TYPES
 
+# 原地操作的自包含记录：反向梯度规则和 __setitem__ 重放都只读这一条记录，
+# 不再依赖 _inplace_ops 与 fromvars/parms 的下标一一对应关系。
+#   method:       可用于重放的原地方法名；None 表示该操作不可重放
+#   right:        本次操作的右值；一元原地运算为占位变量
+#   stored_index: 本次操作实际作用的索引；() 表示作用于整个张量
+#   left:         操作前左值在索引区域的值，供 mul/div/pow/mod/abs 的反向与前向
+#                 使用，其余为 None。取值两种形态：图内节点（“上一版本”快照的
+#                 索引，使梯度表达式依赖 x，高阶导不退化为 0）或区域常量副本
+#                 （左值不参与求导时）。
+# 记录的生产与消费都在本模块（TN 只持有元组），因此定义在此处。
+InplaceRecord = namedtuple(
+    'InplaceRecord', ('method', 'right', 'stored_index', 'left'),
+)
+
 # 反向传播需要“左值”的原地操作回调。
-# mul/div/pow 的反向要用操作前的左值，因此必须在覆盖数据之前备份 target_copy；
-# add/sub/set 的反向只用索引和梯度，不需要备份，可省去一次整块内存拷贝。
-# 用回调函数名而不是函数对象做判断，避免这些函数定义在本类之后造成前向引用问题。
+# mul/div/pow/mod 的反向要用操作前的左值：需要图内左值时在覆盖数据前克隆
+# “上一版本”快照（见 _clone_prev_version），只需数值时退回区域常量副本；
+# add/sub/set 的反向只用索引和梯度，不记左值，可省去这次拷贝。
+# 用回调函数名而不是函数对象做判断，避免这些函数定义在本文件靠后位置造成前向引用问题。
 _LEFT_VALUE_BACKWARD_NAMES = {
     '_mulat_inplace_grad',
     '_divat_inplace_grad',
@@ -123,21 +138,9 @@ _INPLACE_AT_METHODS = {
     '_modat_inplace_grad': 'modat_',
 }
 
-# 原地操作梯度规则函数名 -> 前向 AD 步骤名。
-# 原地算子不产生新节点，JVP 只能在被修改张量的 tangent 上依次施加这些步骤；
-# 步骤名 → 步骤函数的映射见 _INPLACE_JVP_STEPS。
-_INPLACE_JVP_STEP_NAMES = {
-    '_setat_inplace_grad': 'set',
-    '_addat_inplace_grad': 'add',
-    '_subat_inplace_grad': 'sub',
-    '_mulat_inplace_grad': 'mul',
-    '_divat_inplace_grad': 'div',
-    '_powat_inplace_grad': 'pow',
-    '_modat_inplace_grad': 'mod',
-    '_floordivat_inplace_grad': 'floordiv',
-    '_absat_inplace_grad': 'abs',
-    '_negat_inplace_grad': 'neg',
-}
+# 原地算子的前向 AD 步骤由各接口在调用 _inplace_oper_at_ / _inplace_unary_at_ 时
+# 显式传入（见 _jvp_step_*），不经梯度规则名字反查：前向与反向彼此独立，
+# 算子可以只实现其中一侧，缺失一侧时也能给出明确报错。
 
 
 # ===========================================================================
@@ -731,14 +734,15 @@ def _sign_grad(result_tensor:TN)->tuple[TN]:
         # 实数 sign 几乎处处为常数，x=0 处也不可导，梯度恒为 0
         return (zeros_like(x),)
     # 复数 sgn(z)=z/|z| 是实线性映射，梯度为 (g − u·Re(conj(u)·g))/|z|
+    # |z| 必须由图内节点现算：若沿用前向缓存的常量 |x|，梯度表达式不再含 x，
+    # create_graph 时会丢掉 ∂|z|/∂z 项，导致二阶及以上导数错误。
     u = result_tensor
-    abs_x = result_tensor.parms[0]
+    abs_x = x.abs()
     is_zero = (abs_x == 0)
-    safe_divisor = where(is_zero, 1.0, abs_x)
-    # ±inf/nan 处结果为 nan（与 torch 一致），抑制预期的 invalid 警告
+    # x=0 时 u=0，梯度按定义取 0；±inf/nan 处结果为 nan（与 torch 一致），抑制预期警告
     with _ignore_invalid_float(x._get_array_lib()):
         grad = where(is_zero, zeros_like(u),
-                     (g - u * (u.conj() * g).real) / safe_divisor)
+                     (g - u * (u.conj() * g).real) / where(is_zero, 1.0, abs_x))
     return (grad,)
 
 
@@ -751,13 +755,12 @@ def _sign_jvp(frame, result_tensor:TN):
     if x.dtype.kind != 'c':
         return zeros_like(result_tensor)
     u = result_tensor
-    abs_x = result_tensor.parms[0]
+    abs_x = x.abs()
     is_zero = (abs_x == 0)
-    safe_divisor = where(is_zero, 1.0, abs_x)
     with _ignore_invalid_float(x._get_array_lib()):
         tangent = where(
             is_zero, zeros_like(u),
-            (x_t - u * (u.conj() * x_t).real) / safe_divisor)
+            (x_t - u * (u.conj() * x_t).real) / where(is_zero, 1.0, abs_x))
     return tangent
 
 
@@ -778,17 +781,16 @@ def sign(x:TN)->TN:
     _require_tn(x, 'sign')
     arrlib = x._get_array_lib()
     arr = x._array
-    abs_data = None
     if x.dtype.kind == 'c':
-        # torch.sgn(z) = z/|z|：0→0；±inf/nan 时除法产生 nan，与 torch 一致
-        abs_data = arrlib.abs(arr)
-        is_zero = abs_data == 0
-        safe = arrlib.where(is_zero, 1.0, abs_data)
+        # torch.sgn(z) = z/|z|：|z| = 0 时把除数替换为 1（此时 z 恰为 0，0/1 = 0），
+        # 免去一次结果分支；±inf/nan 时除法自然产生 nan，与 torch 一致
+        denom = arrlib.abs(arr)
+        denom = arrlib.where(denom == 0, 1.0, denom)
         with _ignore_invalid_float(arrlib):
-            data = arrlib.where(is_zero, 0.0, arr / safe)
+            data = arr / denom
     else:
-        # 比较式构造符号：nan 落入最后一支得到 0（与 torch.sign 一致），
-        # 且比 np.sign 更快；与 abs 的梯度/JVP 共用底层实现。
+        # 比较式构造符号：np.sign 会把 nan 映射成 nan，而 torch.sign 要求 0，
+        # 因此不能用 np.sign；该实现同时与 abs 的梯度/JVP 共用底层。
         data = _real_sign_array(arrlib, arr, x.dtype)
 
     ret = TN(data, requires_grad=is_grad_enabled() and x.requires_grad)
@@ -797,9 +799,6 @@ def sign(x:TN)->TN:
         ret.fromvars = (x,)
         ret._grad_rule = _sign_grad
         ret._jvp_rule = _sign_jvp
-        if abs_data is not None:
-            # 前向已算出 |x|，保存给梯度/JVP 复用，避免反向再算一次 abs
-            ret.parms = (as_tensor(abs_data, device=x.device),)
 
     return ret
 
@@ -3912,14 +3911,18 @@ def _mulat_grad(result_tensor:TN):
 
 
 def _mulat_inplace_grad(result_tensor: TN):
-    """原地 mulat_ 的反向：由备份的左值算出右值梯度，并把 self 索引位置梯度替换为左值梯度。
+    """原地 mulat_ 的反向：由“上一版本”左值算出右值梯度，并把 self 索引位置梯度替换为左值梯度。
 
     调用者: mulat_（作为 grad_rule 实参传入 _inplace_oper_at_）；函数名亦登记在 _INPLACE_AT_METHODS 与 _LEFT_VALUE_BACKWARD_NAMES
     """
     record = result_tensor._inplace_ops[0]
     right_var = result_tensor.fromvars[0]
-    left_var = record.left_copy
     index = record.stored_index
+
+    # 左值直接取记录中的“上一版本”快照，不再由结果反推：
+    # 快照在图内时（右值可微），梯度表达式依赖 x，create_graph 后二阶导不会丢项；
+    # 快照是常量时（右值不参与求导），右值梯度最终会被丢弃，数值仍正确。
+    left_var = record.left
 
     result_grad = result_tensor._grad_value[index]
     right_var_grad = result_grad * left_var.conj()
@@ -3980,11 +3983,11 @@ def _absat_inplace_grad(result_tensor: TN) -> TN:
     调用者: abs_（作为 grad_rule 实参传入 _inplace_unary_at_）
     """
     record = result_tensor._inplace_ops[0]
-    left_copy = record.left_copy
+    left = record.left
     index = record.stored_index
 
     result_grad = result_tensor._grad_value[index]
-    left_grad = result_grad * left_copy._get_array_lib().sign(left_copy._array)
+    left_grad = result_grad * left._get_array_lib().sign(left._array)
     result_tensor._grad_value = result_tensor._grad_value.setat(index, left_grad)
 
     return _placeholder_zero_grad(result_tensor)
@@ -4011,11 +4014,15 @@ def _divat_inplace_grad(result_tensor: TN):
 
     调用者: divat_（作为 grad_rule 实参传入 _inplace_oper_at_）；函数名亦登记在 _INPLACE_AT_METHODS 与 _LEFT_VALUE_BACKWARD_NAMES
     """
+    record = result_tensor._inplace_ops[0]
     right_var = result_tensor.fromvars[0]
-    index = result_tensor._inplace_ops[0].stored_index
+    left_var = record.left
+    index = record.stored_index
 
     result_grad = result_tensor._grad_value[index]
-    right_var_grad = result_grad * (-result_tensor[index]/right_var).conj()
+    # d(left/right)/d(right) = -left/right²；用上一版本左值（而非节点当前数据），
+    # 这样链式原地写中较早的步骤也算得对，且高阶导能经左值继续回传
+    right_var_grad = result_grad * (-(left_var / (right_var * right_var))).conj()
 
     # 由于self的在原地索引赋值时index位置已被覆盖，
     # 所以要将self._grad_value中索引位置的梯度设为左值的梯度
@@ -4051,7 +4058,7 @@ def _modat_inplace_grad(result_tensor: TN):
     """
     record = result_tensor._inplace_ops[0]
     right_var = result_tensor.fromvars[0]
-    left_var = record.left_copy
+    left_var = record.left
     index = record.stored_index
 
     result_grad = result_tensor._grad_value[index]
@@ -4090,11 +4097,15 @@ def _powat_inplace_grad(result_tensor: TN):
     """
     record = result_tensor._inplace_ops[0]
     right_var = result_tensor.fromvars[0]
-    left_var = record.left_copy
+    left_var = record.left
     index = record.stored_index
 
+    # 左值取“上一版本”快照（图内节点）：left**right 数值上就是本步结果，
+    # 但它不依赖节点当前数据，链式原地写中较早的步骤也不会读到后续写入的值。
+    result_at = left_var ** right_var
+
     result_grad = result_tensor._grad_value[index]
-    right_var_grad = result_grad * result_tensor[index].conj() * log(left_var.conj())
+    right_var_grad = result_grad * result_at.conj() * log(left_var.conj())
 
     # 由于self的在原地索引赋值时index位置已被乘积值覆盖，
     # 所以要将self._grad_value中索引位置的梯度设为左值的梯度
@@ -4170,6 +4181,94 @@ def _adjust_right_val(input:TN, target_data, val):
     return right_val
 
 
+def _clone_prev_version(input:TN)->TN:
+    """克隆 input 的“上一版本”节点（对应 torch 的 saved_tensor + version 语义）。
+
+    必须在写入数据之前调用：返回节点的数据是改写前的独立副本，图结构（fromvars/
+    parms/_grad_rule/_jvp_rule/_inplace_ops/原地步骤）沿用 input 改写前的状态，
+    因此它既是数值上的操作前快照，也是计算图上的一环——反向与前向都能把
+    “对左值的导数”继续回传给 input 的历史来源。
+
+    叶子节点（基础来源为空）没有历史来源：此时把快照表示为对 input 的恒等引用，
+    使高阶导能经它回到 input 本身。快照在嵌套前向 AD 中的切线由
+    _jvp_seed_prev_snapshot 在重放步骤时按“本步之前的切线”注入。
+
+    判定基础来源要注意：每次原地写都会把右值插入 fromvars 首部，因此
+    “fromvars 非空”并不等于“有历史来源”，必须剥掉原地写对应的前缀
+    （数量与 _inplace_ops 等长）后才能判断。
+
+    调用者: _inplace_oper_at_
+    """
+    pre = TN(input._array.copy(),
+             requires_grad=input.requires_grad or bool(input.fromvars))
+    base_sources = input.fromvars[len(input._inplace_ops):]
+    if base_sources:
+        pre.fromvars = input.fromvars
+        pre.parms = input.parms
+        pre._grad_rule = input._grad_rule
+        pre._jvp_rule = input._jvp_rule
+        pre._inplace_ops = input._inplace_ops
+        if input._inplace_jvp_steps:
+            # 必须复制一份：_jvp_append_step 会原地改写 input 的步骤列表，
+            # 快照只保留“本步之前”的步骤，前向传播时据此算出本步之前的切线
+            pre._inplace_jvp_steps = list(input._inplace_jvp_steps)
+    else:
+        # 叶子没有历史来源：用恒等边连到 input，供高阶导回传；同时打标记，
+        # 让前向 AD 在重放步骤时把“本步之前的切线”注入该快照
+        pre.fromvars = (input,)
+        pre._grad_rule = _prev_version_identity_grad
+        pre._prev_leaf_snapshot = True
+    return pre
+
+
+def _prev_version_identity_grad(result_tensor:TN):
+    """叶子“上一版本”快照的梯度规则：把梯度原样传给 input（恒等边）。
+
+    调用者: _clone_prev_version（登记为快照的 _grad_rule）
+    """
+    return (result_tensor._grad_value,)
+
+
+def _rebase_to_prev_version(right_val:TN, input:TN, pre:TN)->TN:
+    """把右值计算图中对 input 的引用改指到“上一版本快照”，从而打断依赖环。
+
+    原地写 input[index] = right 时，若 right 由 input 自身算出（如 a[1]*2），
+    直接把 right 插入 input.fromvars 会形成 input → right → input 的环；反向传播
+    按“消费者梯度到齐才调度”推进，环内节点互相等待，整条链路的梯度会静默丢失。
+
+    torch 用互相独立的图节点（新版本节点 + 旧 grad_fn）天然避开该环。这里等价的做法：
+    把 right 计算图中所有对 input 的引用替换成调用方事先克隆好的上一版本快照 pre，
+    环被打断后，right 对“改写前 input”的导数仍会经 pre 正确回传到 x。
+
+    仅在检测到环时调用，属低频路径。
+
+    调用者: _inplace_oper_at_
+    """
+    if right_val is input:
+        # 右值就是被写张量自身（如 a.addat_((), a)）：循环只能整项替换 fromvars，
+        # 改不了右值根节点。非叶子快照继承了改写前的来源，可直接顶替右值；
+        # 叶子快照的恒等边指回 input，顶替后仍会形成 input → pre → input 的环，
+        # 当前“节点即新版本”的表示无法表达这种自引用，直接报错而不是死循环丢梯度。
+        if getattr(pre, '_prev_leaf_snapshot', False):
+            raise RuntimeError(
+                "in-place right value cannot be the written tensor itself "
+                "when it has no history sources; clone it explicitly first")
+        return pre
+
+    stack = [right_val]
+    visited = set()
+    while stack:
+        item = stack.pop()
+        if id(item) in visited:
+            continue
+        visited.add(id(item))
+        if builtins.any(var is input for var in item.fromvars):
+            item.fromvars = tuple(pre if var is input else var for var in item.fromvars)
+        stack.extend(var for var in item.fromvars
+                     if isinstance(var, TN) and var.requires_grad)
+    return right_val
+
+
 def _compose_inplace_grad(input:TN, grad_rule):
     """把本次原地操作的融合梯度规则叠加到 input 已有的 _grad_rule 上。
 
@@ -4183,7 +4282,7 @@ def _compose_inplace_grad(input:TN, grad_rule):
     这里按 result.fromvars[1:] 现取历史记录，而不是捕获调用时刻的张量对象，
     这样在 JVP 的影子节点上调用时仍使用影子自己的来源，不会泄漏到真实计算图。
 
-    parms 不再参与原地操作的插入与剥离：每个原地操作所需的左值副本与索引都由
+    parms 不再参与原地操作的插入与剥离：每个原地操作所需的左值与索引都由
     InplaceRecord 自带，parms 保持算子自身的静态参数含义。
 
     调用者: _inplace_unary_at_、_inplace_oper_at_
@@ -4260,8 +4359,12 @@ def _jvp_merge(node:TN, index, tangent, local, accumulate:bool):
     return base.setat(index, local)
 
 
-def _jvp_append_step(node:TN, step_name:str, record):
+def _jvp_append_step(node:TN, step_func, record):
     """把本次原地修改登记为该节点的 JVP 步骤（按时间顺序追加）。
+
+    步骤函数由调用方（各原地接口）显式传入，不再经梯度规则的名字反查：
+    前向 AD 与反向规则因此互不依赖，算子可以只实现其中一侧；未提供步骤却
+    处于前向 trace 中时立即报错，避免静默算错切线。
 
     步骤带“产生它的 PRIMAL frame”标签：只有标签与当前 frame 有交集的步骤才会
     生效，避免复用同一张量连续调用 jvp 时重复施加旧步骤；记录时顺带剪掉与
@@ -4272,22 +4375,24 @@ def _jvp_append_step(node:TN, step_name:str, record):
     frames = active_primal_frames()
     if not frames:
         return
-    steps = getattr(node, '_inplace_jvp_steps', None)
-    if steps is None:
-        node._inplace_jvp_steps = steps = []
+    if step_func is None:
+        raise RuntimeError(
+            "in-place operator has no forward (jvp) step: forward-mode AD "
+            "requires the operator to pass an explicit jvp step function")
+    steps = node._inplace_jvp_steps
     steps[:] = [s for s in steps if any(f in frames for f in s[0])]
-    steps.append((frames, step_name, record))
+    steps.append((frames, step_func, record))
 
 
 def _frame_inplace_steps(node:TN, frame):
-    """返回属于指定 frame 的原地步骤列表 [(step_name, record), ...]（时间顺序）。
+    """返回属于指定 frame 的原地步骤列表 [(step_func, record), ...]（时间顺序）。
 
     调用者: _propagate_jvp（func.py）
     """
-    steps = getattr(node, '_inplace_jvp_steps', None)
+    steps = node._inplace_jvp_steps
     if not steps:
         return []
-    return [(name, record) for (frames, name, record) in steps if frame in frames]
+    return [(step_func, record) for (frames, step_func, record) in steps if frame in frames]
 
 
 def _apply_inplace_jvp_steps(node:TN, frame) -> None:
@@ -4299,8 +4404,9 @@ def _apply_inplace_jvp_steps(node:TN, frame) -> None:
     if not steps:
         return
     tangent = frame.node_tangent.get(id(node))
-    for step_name, record in steps:
-        tangent = _INPLACE_JVP_STEPS[step_name](frame, node, record, tangent)
+    for step_func, record in steps:
+        _jvp_seed_prev_snapshot(frame, record, tangent)
+        tangent = step_func(frame, node, record, tangent)
     frame.node_tangent[id(node)] = tangent
 
 
@@ -4331,8 +4437,23 @@ def _jvp_step_sub(frame, node:TN, record, tangent):
     return _jvp_merge(node, record.stored_index, tangent, -dy, True)
 
 
+def _jvp_seed_prev_snapshot(frame, record, tangent)->None:
+    """把“本步之前”的切线写入叶子“上一版本”快照。
+
+    叶子快照没有历史来源，切线无法由规则算出；而它恰好等于重放到本步之前的
+    切线，因此在重放该步时直接注入。快照的 fromvars 指向被修改节点，拓扑序
+    保证它排在该节点之后，注入先于快照被下游消费。
+
+    调用者: _apply_inplace_jvp_steps
+    """
+    left = record.left
+    pre = getattr(left, '_base', None)
+    if pre is not None and getattr(pre, '_prev_leaf_snapshot', False):
+        frame.node_tangent[id(pre)] = tangent
+
+
 def _jvp_step_mul(frame, node:TN, record, tangent):
-    """原地乘法的 JVP：d(l*r) = l_t*r + l*r_t（左值取操作前副本）。"""
+    """原地乘法的 JVP：d(l*r) = l_t*r + l*r_t（左值取上一版本快照）。"""
     index = record.stored_index
     right = record.right
     local = None
@@ -4341,7 +4462,7 @@ def _jvp_step_mul(frame, node:TN, record, tangent):
         local = t * right
     dy = frame.tangent(right)
     if dy is not None:
-        term = record.left_copy * dy
+        term = record.left * dy
         local = term if local is None else local + term
     if local is None:
         return tangent
@@ -4349,7 +4470,7 @@ def _jvp_step_mul(frame, node:TN, record, tangent):
 
 
 def _jvp_step_div(frame, node:TN, record, tangent):
-    """原地除法的 JVP：d(l/r) = l_t/r - l*r_t/r²（左值取操作前副本）。"""
+    """原地除法的 JVP：d(l/r) = l_t/r - l*r_t/r²（左值取上一版本快照）。"""
     index = record.stored_index
     right = record.right
     local = None
@@ -4358,7 +4479,7 @@ def _jvp_step_div(frame, node:TN, record, tangent):
         local = t / right
     dy = frame.tangent(right)
     if dy is not None:
-        term = -(record.left_copy * dy) / (right * right)
+        term = -(record.left * dy) / (right * right)
         local = term if local is None else local + term
     if local is None:
         return tangent
@@ -4366,10 +4487,10 @@ def _jvp_step_div(frame, node:TN, record, tangent):
 
 
 def _jvp_step_pow(frame, node:TN, record, tangent):
-    """原地幂的 JVP：d(l**r) = l_t*r*l**(r-1) + r_t*l**r*log(l)。"""
+    """原地幂的 JVP：d(l**r) = l_t*r*l**(r-1) + r_t*l**r*log(l)（左值取上一版本快照）。"""
     index = record.stored_index
     right = record.right
-    left = record.left_copy
+    left = record.left
     local = None
     t = _jvp_region(tangent, index)
     if t is not None:
@@ -4387,7 +4508,7 @@ def _jvp_step_mod(frame, node:TN, record, tangent):
     """原地取余的 JVP：d(l%r) = l_t - floor(l/r)*r_t。"""
     index = record.stored_index
     right = record.right
-    left = record.left_copy
+    left = record.left
     local = _jvp_region(tangent, index)
     dy = frame.tangent(right)
     if dy is not None:
@@ -4422,26 +4543,11 @@ def _jvp_step_abs(frame, node:TN, record, tangent):
     t = _jvp_region(tangent, index)
     if t is None:
         return tangent
-    left = record.left_copy
+    left = record.left
     is_zero = (left == 0)
     safe_divisor = where(is_zero, ones_like(left), abs(left))
     sign_value = where(is_zero, zeros_like(left), left / safe_divisor)
     return _jvp_merge(node, index, tangent, t * sign_value, False)
-
-
-# 步骤名 -> 步骤函数；键与 _INPLACE_JVP_STEP_NAMES 的取值一一对应。
-_INPLACE_JVP_STEPS = {
-    'set': _jvp_step_set,
-    'add': _jvp_step_add,
-    'sub': _jvp_step_sub,
-    'mul': _jvp_step_mul,
-    'div': _jvp_step_div,
-    'pow': _jvp_step_pow,
-    'mod': _jvp_step_mod,
-    'floordiv': _jvp_step_floordiv,
-    'neg': _jvp_step_neg,
-    'abs': _jvp_step_abs,
-}
 
 
 # ---------------------------------------------------------------------------
@@ -4449,6 +4555,8 @@ _INPLACE_JVP_STEPS = {
 #
 # ret = input.copy(); ret[index] op= right，因此 tangent 的构造方式与原地步骤
 # 一致，区别只在于左值取 fromvars[0]（原 input），而不是操作前的副本。
+# 每个 *at 接口在调用 _non_inplace_oper_at 时显式传入自己的前向规则，
+# 与反向 grad_rule 解耦（不再按规则函数名反查）。
 # ---------------------------------------------------------------------------
 
 def _setat_jvp(frame, result_tensor:TN):
@@ -4606,21 +4714,7 @@ def _extreme_at_jvp(frame, result_tensor: TN):
     return tangent
 
 
-# 非原地 grad_rule 名 -> 前向规则；_non_inplace_oper_at 据此挂接 _jvp_rule。
-_NON_INPLACE_AT_JVP = {
-    '_setat_grad': _setat_jvp,
-    '_addat_grad': _addat_jvp,
-    '_subat_grad': _subat_jvp,
-    '_mulat_grad': _mulat_jvp,
-    '_divat_grad': _divat_jvp,
-    '_powat_grad': _powat_jvp,
-    '_modat_grad': _modat_jvp,
-    '_floordivat_grad': _floordivat_jvp,
-    '_extreme_at_grad': _extreme_at_jvp,
-}
-
-
-def _inplace_unary_at_(input:TN, index, data_func, grad_rule):
+def _inplace_unary_at_(input:TN, index, data_func, grad_rule, jvp_step):
     """在指定索引位置对 input 执行一元原地运算，并记录反向传播所需的依赖。
 
     与 _inplace_oper_at_ 的区别：一元运算没有右值，data_func 直接依据左值
@@ -4632,6 +4726,8 @@ def _inplace_unary_at_(input:TN, index, data_func, grad_rule):
         index: 目标索引；空元组 () 表示整个张量
         data_func: 执行函数，签名 (数组, 索引)，直接在数组上改写数据
         grad_rule: 该操作对应的融合梯度规则
+        jvp_step: 该操作对应的前向 AD 步骤函数，签名 (frame, 节点, 记录, tangent)；
+                  与 grad_rule 显式配对，不经名字反查
 
     视图重定向：若 input 是视图，先合并视图索引与 index，再在 input._base 上执行，
     保证写入落到真实存储；返回值仍是视图对象本身。
@@ -4644,17 +4740,20 @@ def _inplace_unary_at_(input:TN, index, data_func, grad_rule):
     # 检查是否为视图对象
     if hasattr(input, '_is_view') and input._is_view:
         combined_index = merge_indices(input, input._view_index, index_val)
-        _inplace_unary_at_(input._base, combined_index, data_func, grad_rule)
+        _inplace_unary_at_(input._base, combined_index, data_func, grad_rule, jvp_step)
         return input
 
     # 是否记录计算图：no_grad 下既不记录依赖，也不改动 requires_grad
     need_grad = is_grad_enabled() and input.requires_grad
-    # 前向 AD：trace 激活时即使不建反向图，也要记录原地步骤供 tangent 使用
-    need_jvp = forward_ad_trace_active() and (
-        input.requires_grad or bool(input.fromvars))
+    # 前向 AD：trace 激活时即使不建反向图，也要记录原地步骤供 tangent 使用。
+    # 不能再用 requires_grad/fromvars 过滤：函数输入可能是不可微的纯叶子
+    # （linearize 等 create_graph=False 的场景），它恰好持有本方向的 tangent，
+    # 过滤掉会导致该步骤的切线不生效。
+    need_jvp = forward_ad_trace_active()
 
-    # 反向需要操作前的左值（如 abs 的符号），故在改写数据前备份一份独立副本；
-    # JVP 的 neg/abs 步骤同样需要左值，故 trace 激活时也要备份
+    # 记录计算图时需要操作前的左值：abs 的反向与 JVP 步骤都要用它的符号，
+    # neg 的梯度与 JVP 都只用 tangent 本身。两者共用本入口，故统一在改写数据前
+    # 备份索引区域的独立副本（neg 不读取该副本）
     target_data = input._array[index_val]
     target_copy = None
     if need_grad or need_jvp:
@@ -4678,12 +4777,13 @@ def _inplace_unary_at_(input:TN, index, data_func, grad_rule):
 
         input.fromvars = (placeholder,) + input.fromvars
         input._inplace_ops = (record,) + input._inplace_ops
-        _jvp_append_step(input, _INPLACE_JVP_STEP_NAMES[grad_rule.__name__], record)
+        _jvp_append_step(input, jvp_step, record)
 
     return input
 
 
-def _inplace_oper_at_(input:TN, index, val, oper_func, grad_rule, vector_func=None):
+def _inplace_oper_at_(input:TN, index, val, oper_func, grad_rule, jvp_step,
+                      vector_func=None):
     """在指定索引位置对 input 执行原地运算，并记录反向传播所需的依赖。
 
     参数:
@@ -4693,6 +4793,9 @@ def _inplace_oper_at_(input:TN, index, val, oper_func, grad_rule, vector_func=No
         oper_func: 通用执行函数，签名 (数组, 索引, 右值数组)；
                    必须是 ufunc.at 一类支持重复索引累加的实现
         grad_rule: 该操作对应的融合梯度规则
+        jvp_step: 该操作对应的前向 AD 步骤函数，签名 (frame, 节点, 记录, tangent)；
+                  与 grad_rule 显式配对，不经名字反查。不支持前向 AD 的算子传入
+                  会抛错的步骤函数（如 _jvp_step_floordiv），保持两侧语义一致
         vector_func: 可选的全量索引加速函数，签名 (数组, 右值数组)；
                      仅当 index 为 () 时使用，为 None 时全部走 oper_func
 
@@ -4700,9 +4803,13 @@ def _inplace_oper_at_(input:TN, index, val, oper_func, grad_rule, vector_func=No
     保证写入落到真实存储；返回值仍是视图对象本身，调用方无需区分。
 
     计算图记录顺序“最新在前”：每次原地操作把右值插入 fromvars 首部，并把索引、
-    左值副本和重放信息合并为一条 InplaceRecord 插入 _inplace_ops 首部，同时把
+    左值和重放信息合并为一条 InplaceRecord 插入 _inplace_ops 首部，同时把
     本次操作的梯度规则组合进 _grad_rule；反向传播按逆序处理，从而实现
     “后做的原地操作先处理梯度”。parms 不再记录原地操作上下文。
+
+    左值按需拷贝：只有确实需要图内左值（pow、右值可微的 mul/div）或右值依赖
+    input 需要断环时，才在覆盖数据前克隆一份“上一版本”快照；其余情形退回区域
+    常量副本或干脆不记，避免每次原地写都整块拷贝。
 
     调用者: setat_、addat_、subat_、mulat_、divat_、powat_、floordivat_、modat_
     （另在视图重定向时递归调用自身）
@@ -4716,7 +4823,8 @@ def _inplace_oper_at_(input:TN, index, val, oper_func, grad_rule, vector_func=No
         combined_index = merge_indices(input, input._view_index, index_val)
 
         # input是视图时，直接在原张量input._base上执行操作
-        _inplace_oper_at_(input._base, combined_index, val, oper_func, grad_rule, vector_func)
+        _inplace_oper_at_(input._base, combined_index, val, oper_func, grad_rule,
+                          jvp_step, vector_func=vector_func)
 
         # 返回视图对象本身
         return input
@@ -4724,31 +4832,64 @@ def _inplace_oper_at_(input:TN, index, val, oper_func, grad_rule, vector_func=No
     # 将右值形状、维度转化为和索引值相匹配的形式
     target_data = input._array[index_val]
     right_val = _adjust_right_val(input, target_data, val)
-    # 保留 detach 之前的右值节点：JVP 步骤按 id 查它的 tangent。
-    # 反向规则只用 fromvars[0]，record.right 仅用于数值重放，改用原节点等价。
+    # 保留 detach 之前的右值节点：JVP 步骤既要按 id 查它的 tangent，
+    # 也要用它参与切线算式的数值计算（record.right 仅供重放与步骤使用）。
+    # 反向规则只用 fromvars[0]，用原节点与用 detach 副本等价。
     jvp_right = right_val
 
     # 是否记录计算图：no_grad 下既不记录依赖，也不改动 requires_grad，
     # 与 torch 保持一致（梯度开关不应永久改变张量的属性）
     need_grad = is_grad_enabled() and (input.requires_grad or right_val.requires_grad)
-    # 前向 AD：trace 激活时即使不建反向图，也要记录原地步骤与右值依赖
-    need_jvp = forward_ad_trace_active() and (
-        input.requires_grad or right_val.requires_grad or bool(input.fromvars))
+    # 前向 AD：trace 激活时即使不建反向图，也要记录原地步骤与右值依赖。
+    # 同 _inplace_unary_at_：不可微的纯叶子输入也可能持有当前方向的 tangent，
+    # 不能用 requires_grad/fromvars 过滤。
+    need_jvp = forward_ad_trace_active()
 
-    # target 的来源有两种：
-    # 1、基本切片返回视图，与input共享内存
-    # 2、整数/花式索引返回副本或numpy标量，本就不共享，但形状/维度信息仍需保留
-    # 对于共享内存的视图，必须在改动input前备份一份独立且无依赖的副本：
-    # 因为反向传播要用到左值，而原地操作后 input 对应位置的数据已被覆盖
-    # 只有 mul/div/pow 的反向需要左值（_LEFT_VALUE_BACKWARD_NAMES），
-    # add/sub/set 的反向只用索引，可省去这次整块内存拷贝
-    if ((need_grad or need_jvp)
-            and getattr(grad_rule, '__name__', '') in _LEFT_VALUE_BACKWARD_NAMES):
-        if target_data.base is not None:
-            target_data = target_data.copy()  # 复制共享内存的视图，确保独立性
-        target_copy = TN(target_data)
-    else:
-        target_copy = None
+    grad_rule_name = getattr(grad_rule, '__name__', '')
+    # 右值是否可微：决定 mul/div 的左值是否必须以图内节点保存
+    right_is_diff = right_val.requires_grad or forward_ad_trace_active()
+
+    # 右值若（传递地）依赖 input 本身（如 a.setat_(0, a[1]*2)），把右值插入 fromvars
+    # 会形成 input → right → input 的环，反向调度时环内节点互相等待，梯度会静默丢失。
+    # torch 的处理：反向需要左值的算子（mul/div/pow/mod）报 in-place 语义错误并整体失败；
+    # set/add/sub 这类只用索引的算子则正常求导。这里与之对齐：前者直接报错，
+    # 后者把右值对 input 的引用重定向到上一版本快照，环消除且梯度正确。
+    cyclic = ((need_grad or need_jvp) and isinstance(right_val, TN)
+              and _graph_contains(right_val, input))
+    if cyclic and need_grad and grad_rule_name in _LEFT_VALUE_BACKWARD_NAMES:
+        raise RuntimeError(
+            'one of the variables needed for gradient computation has been '
+            'modified by an inplace operation: '
+            f'{_INPLACE_AT_METHODS.get(grad_rule_name, "in-place operation")}() '
+            'reads the tensor it writes')
+
+    # 左值必须以图内节点保存的条件（按需拷贝“上一版本”快照）：
+    # - pow：左值同时出现在左右两侧梯度中，常量会让高阶导丢失 ∂left/∂x；
+    # - mul/div：左值只影响右值梯度，右值可微（或前向 trace）时才需要图内节点，
+    #   右值不可微时右值梯度最终被丢弃，常量即可。
+    # 右值依赖 input 时必须拷贝快照，用于断环。
+    needs_left_graph = (
+        grad_rule_name == '_powat_inplace_grad'
+        or (grad_rule_name in ('_mulat_inplace_grad', '_divat_inplace_grad')
+            and right_is_diff))
+    pre = None
+    if (need_grad or need_jvp) and (needs_left_graph or cyclic):
+        pre = _clone_prev_version(input)
+
+    if cyclic:
+        right_val = _rebase_to_prev_version(right_val, input, pre)
+
+    # 记录操作前左值：需要左值求导的算子优先取快照的索引区域（图内节点，
+    # 保证 create_graph 时梯度表达式依赖 x）；没有快照时（如 mod 只需数值、
+    # 或 mul/div 的右值不可微）退回区域常量副本；其余算子不记左值。
+    left = None
+    if grad_rule_name in _LEFT_VALUE_BACKWARD_NAMES:
+        if pre is not None:
+            left = pre[index_val]
+        else:
+            if target_data.base is not None:
+                target_data = target_data.copy()  # 复制共享内存的视图，确保独立性
+            left = TN(target_data)
 
     # 空元组索引与省略号均表示对整个张量操作，不存在重复索引，可直接用向量化版本，
     # 避免 ufunc.at 的逐元素慢路径；其余索引保持 ufunc.at 的累加语义
@@ -4766,13 +4907,13 @@ def _inplace_oper_at_(input:TN, index, val, oper_func, grad_rule, vector_func=No
         #    复制一个detach副本并置True，使该来源能接收梯度
         # 3、原地赋值依赖关系需要优先处理，须插入到fromvars元组前面
         # 4、多次原地赋值时，遵循后做的操作先处理梯度的原则，从0位置插入右值与索引
-        # 5、若右值依赖 input（如 t = a[[0,4]]; a[1:3] = t），这里会形成环；
-        #    该情况由 __setitem__ 的 _assign_without_cycle 提前拦截，不会走到这里
+        # 5、若右值依赖 input（如 t = a[[0,4]]; a[1:3] = t），上方检测已把右值对 input
+        #    的引用重定向到上一版本快照（或对需要左值的算子直接报错），不会成环
         record = InplaceRecord(
-            _INPLACE_AT_METHODS.get(grad_rule.__name__),
+            _INPLACE_AT_METHODS.get(grad_rule_name),
             jvp_right,
             index_val,
-            target_copy,
+            left,
         )
 
         # 融合规则必须在本条记录插入 fromvars/_inplace_ops 之前完成
@@ -4784,13 +4925,40 @@ def _inplace_oper_at_(input:TN, index, val, oper_func, grad_rule, vector_func=No
 
         input.fromvars = (right_val,) + input.fromvars
         input._inplace_ops = (record,) + input._inplace_ops
-        _jvp_append_step(input, _INPLACE_JVP_STEP_NAMES[grad_rule.__name__], record)
+        _jvp_append_step(input, jvp_step, record)
 
     return input
 
 
-def _non_inplace_oper_at(input:TN, index, val, oper_func, grad_rule):
-    """在 input 的副本上按索引执行运算并返回新张量，input 本身不变。
+def _non_inplace_oper_at(input:TN, index, val, oper_func, grad_rule, jvp_rule):
+    """在 input 的独立副本上按索引执行运算并返回新张量，input 本身不变。
+
+    执行流程：
+        1. 索引规范化为 numpy 索引；空元组 () 与省略号均表示整个张量；
+        2. 右值按目标区域形状/维数规范化（_adjust_right_val），支持标量、
+           可广播形状与同形状；
+        3. 复制 input 的数据，在副本上调用 oper_func 完成运算；
+        4. 按需登记计算图。
+
+    计算图记录：
+        - 反向图：梯度开启且 input/右值任一可微时登记 requires_grad，
+          no_grad 下不登记也不改动张量属性；
+        - 前向图：forward_ad_trace_active() 成立即登记，即使输入是不可微的纯叶子；
+        - 登记 fromvars=(input, right_val)、parms=(index_val,)、
+          _grad_rule、_jvp_rule；前向规则在此节点一次性求值。
+
+    参数:
+        input: 被读取的张量，函数不修改它
+        index: 目标索引；空元组 () 表示整个张量
+        val: 右值，标量或张量
+        oper_func: 执行函数，签名 (数组, 索引, 右值数组)
+        grad_rule: 反向规则，签名 (result) -> 各来源梯度元组，
+                   顺序必须与 fromvars=(input, right_val) 对应
+        jvp_rule: 前向规则，签名 (frame, result)，与 grad_rule 显式配对；
+                  两者可以只实现其中一侧
+
+    返回:
+        TN: 与 input 同 dtype/device 的新张量
 
     调用者: setat、addat、subat、mulat、divat、powat、floordivat、modat、maxat、minat
     """
@@ -4807,17 +4975,22 @@ def _non_inplace_oper_at(input:TN, index, val, oper_func, grad_rule):
 
     ret.requires_grad = (is_grad_enabled() and (input.requires_grad or right_val.requires_grad))
 
-    if ret.requires_grad:
+    # 反向需要 requires_grad；前向 AD 只要 trace 激活就记录图，与其它算子的
+    # “前向请求期间始终记录 fromvars/_jvp_rule”约定一致。否则不可微输入上的
+    # *at 结果不会进入前向拓扑序，切线会恒为零。
+    if ret.requires_grad or forward_ad_trace_active():
         ret.fromvars = (input,right_val)
         ret.parms = (index_val,)
         ret._grad_rule = grad_rule
-        ret._jvp_rule = _NON_INPLACE_AT_JVP[grad_rule.__name__]
+        ret._jvp_rule = jvp_rule
 
     return ret
 
 
 # 原地/非原地成对接口：xxxat_ 直接在 input 上执行并记录依赖、返回 input；
 # xxxat 在副本上执行、返回新张量，input 不变。
+# 每个接口都显式传入自己的反向规则（grad_rule）与前向规则/步骤（jvp_rule/jvp_step），
+# 两者独立登记，不靠名字互相反查。
 # 每对接口都提供两种执行函数，由 _inplace_oper_at_ 按索引选择：
 # - oper_func：通用路径，基于 ufunc.at，保证花式索引“重复索引累加”的语义；
 # - vector_func：仅用于 index 为 () 的全量操作，走向量化原地运算符
@@ -4831,7 +5004,8 @@ def setat_(input:TN, index, val):
         numpy_arr[index] = right_numpy_arr
         return numpy_arr
 
-    return _inplace_oper_at_(input, index, val, _set_numpy_item, _setat_inplace_grad, _iset_full)
+    return _inplace_oper_at_(input, index, val, _set_numpy_item, _setat_inplace_grad,
+                             _jvp_step_set, vector_func=_iset_full)
 
 
 @api_registry.register
@@ -4841,21 +5015,22 @@ def setat(input:TN, index, val):
         numpy_arr[index] = right_numpy_arr
         return numpy_arr
 
-    return _non_inplace_oper_at(input, index, val, _set_numpy_item, _setat_grad)
+    return _non_inplace_oper_at(input, index, val, _set_numpy_item, _setat_grad, _setat_jvp)
 
 
 @api_registry.register
 def addat_(input:TN, index, val):
     """原地执行 input[index] += val（重复索引累加），返回 input。"""
     arrlib = input._get_array_lib()
-    return _inplace_oper_at_(input, index, val, arrlib.add.at, _addat_inplace_grad, _iadd_full)
+    return _inplace_oper_at_(input, index, val, arrlib.add.at, _addat_inplace_grad,
+                             _jvp_step_add, vector_func=_iadd_full)
 
 
 @api_registry.register
 def addat(input:TN, index, val):
     """非原地执行 input[index] += val，返回新张量。"""
     arrlib = input._get_array_lib()
-    return _non_inplace_oper_at(input, index, val, arrlib.add.at, _addat_grad)
+    return _non_inplace_oper_at(input, index, val, arrlib.add.at, _addat_grad, _addat_jvp)
 
 
 @api_registry.register
@@ -4872,7 +5047,8 @@ def subat_(input:TN, index, val):
         oper_func = _subat_numpy_item
     else:
         oper_func = np.subtract.at
-    return _inplace_oper_at_(input, index, val, oper_func, _subat_inplace_grad, _isub_full)
+    return _inplace_oper_at_(input, index, val, oper_func, _subat_inplace_grad,
+                             _jvp_step_sub, vector_func=_isub_full)
 
 
 @api_registry.register
@@ -4886,14 +5062,15 @@ def subat(input:TN, index, val):
         oper_func = _subat_numpy_item
     else:
         oper_func = np.subtract.at
-    return _non_inplace_oper_at(input, index, val, oper_func, _subat_grad)
+    return _non_inplace_oper_at(input, index, val, oper_func, _subat_grad, _subat_jvp)
 
 
 @api_registry.register
 def mulat_(input:TN, index, val):
     """原地执行 input[index] *= val（重复索引累加），返回 input。
 
-    反向传播需要操作前的左值，target_copy 会在这里被备份。
+    反向与 JVP 都要用操作前的左值：右值可微（或处于前向 trace）时按需克隆
+    “上一版本”快照，否则只备份索引区域的常量副本。
     """
     arrlib = input._get_array_lib()
     if arrlib == cp:
@@ -4904,7 +5081,8 @@ def mulat_(input:TN, index, val):
     else:
         oper_func = np.multiply.at
 
-    return _inplace_oper_at_(input, index, val, oper_func, _mulat_inplace_grad, _imul_full)
+    return _inplace_oper_at_(input, index, val, oper_func, _mulat_inplace_grad,
+                             _jvp_step_mul, vector_func=_imul_full)
 
 
 @api_registry.register
@@ -4919,14 +5097,15 @@ def mulat(input:TN, index, val):
     else:
         oper_func = np.multiply.at
 
-    return _non_inplace_oper_at(input, index, val, oper_func, _mulat_grad)
+    return _non_inplace_oper_at(input, index, val, oper_func, _mulat_grad, _mulat_jvp)
 
 
 @api_registry.register
 def divat_(input:TN, index, val):
     """原地执行 input[index] /= val（重复索引累加），返回 input。
 
-    反向传播需要操作前的左值，target_copy 会在这里被备份。
+    反向的右值梯度与 JVP 都要用操作前的左值：右值可微（或处于前向 trace）时
+    按需克隆“上一版本”快照，否则只备份索引区域的常量副本。
     """
     arrlib = input._get_array_lib()
     if arrlib == cp:
@@ -4936,7 +5115,8 @@ def divat_(input:TN, index, val):
         oper_func = _divat_numpy_item
     else:
         oper_func = np.divide.at
-    return _inplace_oper_at_(input, index, val, oper_func, _divat_inplace_grad, _idiv_full)
+    return _inplace_oper_at_(input, index, val, oper_func, _divat_inplace_grad,
+                             _jvp_step_div, vector_func=_idiv_full)
 
 
 @api_registry.register
@@ -4950,14 +5130,15 @@ def divat(input:TN, index, val):
         oper_func = _divat_numpy_item
     else:
         oper_func = np.divide.at
-    return _non_inplace_oper_at(input, index, val, oper_func, _divat_grad)
+    return _non_inplace_oper_at(input, index, val, oper_func, _divat_grad, _divat_jvp)
 
 
 @api_registry.register
 def powat_(input:TN, index, val):
     """原地执行 input[index] **= val（重复索引累加），返回 input。
 
-    反向传播需要操作前的左值，target_copy 会在这里被备份。
+    左值同时出现在左右两侧梯度中，必须按需克隆“上一版本”快照（图内节点），
+    否则 create_graph 后二阶导会丢失 ∂left/∂x。
     """
     arrlib = input._get_array_lib()
     if arrlib == cp:
@@ -4967,7 +5148,8 @@ def powat_(input:TN, index, val):
         oper_func = _powat_numpy_item
     else:
         oper_func = np.power.at
-    return _inplace_oper_at_(input, index, val, oper_func, _powat_inplace_grad, _ipow_full)
+    return _inplace_oper_at_(input, index, val, oper_func, _powat_inplace_grad,
+                             _jvp_step_pow, vector_func=_ipow_full)
 
 
 @api_registry.register
@@ -4981,7 +5163,7 @@ def powat(input:TN, index, val):
         oper_func = _powat_numpy_item
     else:
         oper_func = np.power.at
-    return _non_inplace_oper_at(input, index, val, oper_func, _powat_grad)
+    return _non_inplace_oper_at(input, index, val, oper_func, _powat_grad, _powat_jvp)
 
 
 @api_registry.register
@@ -5000,7 +5182,8 @@ def floordivat_(input:TN, index, val):
     else:
         oper_func = np.floor_divide.at
     return _inplace_oper_at_(input, index, val, oper_func,
-                             _floordivat_inplace_grad, _ifloordiv_full)
+                             _floordivat_inplace_grad,
+                             _jvp_step_floordiv, vector_func=_ifloordiv_full)
 
 
 @api_registry.register
@@ -5014,14 +5197,16 @@ def floordivat(input:TN, index, val):
         oper_func = _floordivat_numpy_item
     else:
         oper_func = np.floor_divide.at
-    return _non_inplace_oper_at(input, index, val, oper_func, _floordivat_grad)
+    return _non_inplace_oper_at(input, index, val, oper_func, _floordivat_grad,
+                                _floordivat_jvp)
 
 
 @api_registry.register
 def modat_(input:TN, index, val):
     """原地执行 input[index] %= val（重复索引累加），返回 input。
 
-    反向传播需要操作前的左值，target_copy 会在这里被备份。
+    左值只用于 floor(left/right)（几乎处处导数为 0），因此只备份索引区域的
+    常量副本，不克隆整块快照。
     """
     arrlib = input._get_array_lib()
     if arrlib == cp:
@@ -5031,7 +5216,8 @@ def modat_(input:TN, index, val):
         oper_func = _modat_numpy_item
     else:
         oper_func = np.remainder.at
-    return _inplace_oper_at_(input, index, val, oper_func, _modat_inplace_grad, _imod_full)
+    return _inplace_oper_at_(input, index, val, oper_func, _modat_inplace_grad,
+                             _jvp_step_mod, vector_func=_imod_full)
 
 
 @api_registry.register
@@ -5045,7 +5231,7 @@ def modat(input:TN, index, val):
         oper_func = _modat_numpy_item
     else:
         oper_func = np.remainder.at
-    return _non_inplace_oper_at(input, index, val, oper_func, _modat_grad)
+    return _non_inplace_oper_at(input, index, val, oper_func, _modat_grad, _modat_jvp)
 
 
 @api_registry.register
@@ -5053,7 +5239,8 @@ def maxat(input: TN, index, val):
     """非原地执行索引最大值归约，重复索引上的所有 val 均参与归约。"""
     _reject_complex("maxat", input, val)
     arrlib = input._get_array_lib()
-    return _non_inplace_oper_at(input, index, val, arrlib.maximum.at, _extreme_at_grad)
+    return _non_inplace_oper_at(input, index, val, arrlib.maximum.at,
+                                _extreme_at_grad, _extreme_at_jvp)
 
 
 @api_registry.register
@@ -5061,7 +5248,8 @@ def minat(input: TN, index, val):
     """非原地执行索引最小值归约，重复索引上的所有 val 均参与归约。"""
     _reject_complex("minat", input, val)
     arrlib = input._get_array_lib()
-    return _non_inplace_oper_at(input, index, val, arrlib.minimum.at, _extreme_at_grad)
+    return _non_inplace_oper_at(input, index, val, arrlib.minimum.at,
+                                _extreme_at_grad, _extreme_at_jvp)
 
 
 @api_registry.register
@@ -5095,7 +5283,8 @@ def abs_(x:TN)->TN:
     if np.issubdtype(x.dtype, np.complexfloating):
         raise RuntimeError("In-place abs is not supported for complex tensors.")
 
-    return _inplace_unary_at_(x, (), _abs_inplace_data, _absat_inplace_grad)
+    return _inplace_unary_at_(x, (), _abs_inplace_data, _absat_inplace_grad,
+                              _jvp_step_abs)
 
 
 @api_registry.register
@@ -5133,7 +5322,8 @@ def neg_(x)->TN:
 
     # 一元原地运算没有右值，传入空索引表示对整个视图操作（视图索引由
     # _inplace_unary_at_ 自动合并），无符号整型取负由底层按位宽回绕
-    return _inplace_unary_at_(x, (), _neg_inplace_data, _negat_inplace_grad)
+    return _inplace_unary_at_(x, (), _neg_inplace_data, _negat_inplace_grad,
+                              _jvp_step_neg)
 
 
 # ===========================================================================
@@ -5148,7 +5338,8 @@ def _graph_contains(var, target):
     其祖先也就不参与判断，同时能剪掉大部分无关子图。
     用 id 记录访问过的节点，避免共享子图重复遍历和潜在环路导致的死循环。
 
-    只在 __setitem__ 无法重放的兜底路径上调用，属于低频操作，不做额外优化。
+    只在 __setitem__ 无法重放的兜底路径与 _inplace_oper_at_ 的环检测中调用，
+    后者每次原地写都会查一遍右值子图（通常很小），因此只做保守剪枝。
     """
     stack = [var]
     visited = set()
@@ -5266,31 +5457,6 @@ def _collect_replay_ops(val, index_val):
     return ops
 
 
-def _assign_without_cycle(input, index, val):
-    """按数据把 val 写入 self，必要时断开 val 对 self 的计算图依赖。
-
-    用于无法重放的场景，例如：
-    - t = a[[0,4]]; t += 1; a[1:3] = t（索引不一致）；
-    - a[[0,4]] = a[[4,0]]（副本直接回写，没有原地操作记录）。
-
-    直接 setat_ 会让 self.fromvars 包含 val、而 val 的图又包含 self，形成环路。
-    反向传播按“消费者梯度到齐才调度”的方式推进，环内节点互相等待，导致整条
-    链路的梯度都算不出来（不是算错，而是全丢）。因此检测到依赖时先 detach：
-    数据写入仍然正确，只是“副本 → self”这条回传路径被截断。
-
-    注意：detach 只影响该副本回传到 self 的梯度，self 的其他来源（如 x → a）
-    不受影响。这也是本实现与 torch 的已知差异，torch 通过不可变的图节点
-    天然避免该环。
-
-    参数:
-        index: 写入索引
-        val: 要写入的右值张量
-    """
-    if isinstance(val, TN) and val.requires_grad and _graph_contains(val, input):
-        val = val.detach()
-    return setat_(input, index, val)
-
-
 def _compute_to_direct_indices(input:TN, dim:int, index_data:np.ndarray):
     """
     计算用于setat、setat_、addat的直接索引，
@@ -5371,12 +5537,13 @@ def _setitem(input: TN, index, val):
 
     场景 B 的重放依据是副本上的 _inplace_ops：原地操作在 _inplace_oper_at_ /
     _inplace_unary_at_ 中按“最新在前”插入自包含的 InplaceRecord（方法名、
-    右值、索引、左值副本）。method 为 None 表示该操作不可重放（setat_、
+    右值、索引、左值）。method 为 None 表示该操作不可重放（setat_、
     floordivat_、abs_、neg_ 等），重放到此为止。
 
     重放依赖两个前提：副本取自同一索引、且所有原地操作都作用于整个副本；
-    否则退化为按数据赋值（_assign_without_cycle）。这样数据始终正确，代价是
-    不可重放的场景中“副本 → self”这条梯度路径会被切断。
+    否则退化为按数据赋值（直接 setat_，右值对 self 的图依赖由
+    _inplace_oper_at_ 的断环逻辑处理）。这样数据始终正确，代价是不可重放的
+    场景中“副本 → self”这条梯度路径会被切断。
 
     参数:
         input: 目标张量
@@ -5419,7 +5586,7 @@ def _setitem(input: TN, index, val):
         if _indexes_are_equal(val._view_index, index_val):
             # 索引匹配，原地操作已在 self 上执行，直接返回
             return input
-        return _assign_without_cycle(input, index, val)
+        return setat_(input, index, val)
 
     # 场景 B：非视图对象（如整数数组索引 a[[0,4]] += 1）
     # 副本的 _inplace_ops 记录着它相对 self 做过的原地操作，按时间顺序全部重放
@@ -5432,9 +5599,9 @@ def _setitem(input: TN, index, val):
             getattr(input, op_name)(index_val, right_val)
         return input
 
-    # 无法安全重放：按数据赋值。若副本的计算图依赖 self，需先断开环路，
-    # 否则 self 与副本互相引用，反向传播无法收敛（梯度会整体丢失）。
-    return _assign_without_cycle(input, index, val)
+    # 无法安全重放：按数据赋值。若副本的计算图依赖 self，setat_ 内部会先克隆
+    # 上一版本快照并重定向右值的引用，避免 self 与副本互相引用导致梯度整体丢失。
+    return setat_(input, index, val)
 
 
 @api_registry.register

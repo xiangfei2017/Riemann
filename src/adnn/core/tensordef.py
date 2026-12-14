@@ -96,17 +96,6 @@ class APIRegistry:
 api_registry = APIRegistry()
 
 
-# 原地操作的自包含记录：反向梯度规则和 __setitem__ 重放都只读这一条记录，
-# 不再依赖 _inplace_ops 与 fromvars/parms 的下标一一对应关系。
-#   method:       可用于重放的原地方法名；None 表示该操作不可重放
-#   right:        本次操作的右值；一元原地运算为占位变量
-#   stored_index: 本次操作实际作用的索引；() 表示作用于整个张量
-#   left_copy:    覆盖前备份的左值副本，供 mul/div/pow/mod/abs 的反向使用，其余为 None
-InplaceRecord = namedtuple(
-    'InplaceRecord', ('method', 'right', 'stored_index', 'left_copy')
-)
-
-
 class TN:
     """
     张量(Tensor)类是adnn框架的核心数据结构。
@@ -232,8 +221,12 @@ class TN:
         self._jvp_rule = None           #前向规则：接收(frame, 本节点)，从frame拉取各入边tangent，
                                         #用普通TN算子计算并返回本节点的tangent（None表示零方向）；
                                         #无规则时为None
-        self._inplace_ops = ()          #原地操作记录，最新在前，元素为InplaceRecord；
+        self._inplace_ops = ()          #原地操作记录，最新在前，元素为 InplaceRecord
+                                        #（定义在 tensorfuncs.py，本类只负责持有元组）
                                         #同时供反向梯度规则和__setitem__重放使用
+        self._inplace_jvp_steps = []    #原地操作的 JVP 步骤，按时间顺序追加，元素为
+                                        #(primal frames, step_func, record)；无前向 AD
+                                        #轨迹时为空列表，detach_() 会一并清空
         self._rcv_grad_count = 0        #在具体计算图中，self可接收梯度的计数，计算梯度时临时使用
         self._grad_value:TN = None      #用于计算反向传播的梯度，最终计算结果保存在grad里，该变量用于临时计算
         
@@ -1490,7 +1483,7 @@ class TN:
         if is_grad_enabled() and not forward_ad_trace_active() and self.is_leaf and self.requires_grad:
             raise RuntimeError('a leaf Variable that requires grad is being used in an in-place operation.')
         # 对于in-place操作，我们总是对整个视图进行操作，所以传递空索引
-        # 视图的原始索引会在_inplace_oper_at_方法中自动处理
+        # 视图的原始索引会在 _inplace_oper_at_ 中自动处理
         return self.addat_((), other)
     
     def sub_(self,other):
@@ -1831,6 +1824,7 @@ class TN:
         self._grad_rule = None
         self._jvp_rule = None
         self._inplace_ops = ()
+        self._inplace_jvp_steps = []
         self.parms = ()
         self._grad_value = None
         self._rcv_grad_count = 0
