@@ -181,7 +181,7 @@ pip install adnn
 |------|------|------|
 | 基础依赖 | numpy>=1.20.0、pillow>=8.0.0、tqdm>=4.0.0 | 运行 adnn 必需 |
 | 测试依赖 | pytest>=7.0.0、torch>=2.0.0、torchvision>=0.15.0 | 仅运行测试时需要 |
-| CUDA依赖 | cupy-cuda12x（默认）、cupy-cuda13x、cupy-cuda11x、cupy-cuda10x | 仅 NVIDIA GPU 加速时需要 |
+| CUDA依赖 | cupy-cuda12x（默认）、cupy-cuda13x、cupy-cuda11x | 仅 NVIDIA GPU 加速时需要 |
 
 ### 源码安装
 
@@ -195,7 +195,7 @@ pip install -e .
 # 可选：测试依赖
 pip install -e .[tests]
 
-# 可选：CUDA 依赖（默认 CUDA 12.x，也可指定 cuda13 / cuda11 / cuda10）
+# 可选：CUDA 依赖（默认 CUDA 12.x，也可指定 cuda13 / cuda11）
 pip install -e .[cuda]
 ```
 
@@ -239,7 +239,7 @@ CUDA 依赖不会自动安装，需用 `pip install -e .[cuda]` 显式安装，�
 | Linux | x86_64/AMD64 | ✅ 支持 | 用 `pip install cupy-cudaXX` |
 | Windows | x86_64/AMD64 | ✅ 支持 | 用 `pip install cupy-cudaXX` |
 | macOS | x86_64/ARM64 | ❌ 不支持 | 无 NVIDIA 驱动，自动使用 CPU 模式 |
-| Linux (ARM64) | aarch64/arm64 | ⚠️ 需源码编译 | NVIDIA Jetson 等需从源码编译 CuPy |
+| Linux (ARM64) | aarch64/arm64 | ✅ 支持 | CuPy 提供 manylinux aarch64 wheel，NVIDIA Jetson 可直接安装 |
 | Windows (ARM64) | aarch64/arm64 | ❌ 不支持 | 暂不支持 CUDA |
 
 ### CUDA 驱动安装
@@ -712,8 +712,9 @@ python test_008_autograd.py
 |---------------|----------|----------------|------------|------------------------------------------|
 | cupy-cuda13x  | Latest   | GPU 加速       | MIT        | CUDA 13.x，支持 Linux/Windows x86_64     |
 | cupy-cuda12x  | Latest   | GPU 加速       | MIT        | CUDA 12.x，支持 Linux/Windows x86_64     |
-| cupy-cuda11x  | Latest   | GPU 加速       | MIT        | CUDA 11.x，支持 Linux/Windows x86_64     |
-| cupy-cuda10x  | Latest   | GPU 加速       | MIT        | CUDA 10.x，仅支持 Linux x86_64           |
+| cupy-cuda11x  | <14.0（无cp314 wheel） | GPU 加速 | MIT     | CUDA 11.x，支持 Linux/Windows x86_64     |
+
+*注：`cupy-cuda11x` 无 Python 3.14 的 wheel（最后一版为 13.6.0），因此 `cuda11` extra 要求 Python < 3.14。不提供 CUDA 10.x：PyPI 上并不存在 `cupy-cuda10x` 发行包，且 CuPy 已停止 CUDA 10.2 的 legacy 构建。*
 
 *注：本项目还使用了 Python 标准库中的组件（如 unittest）进行测试，无需单独安装。*
 

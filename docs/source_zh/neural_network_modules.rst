@@ -1182,6 +1182,12 @@ ParameterDict
        ``ignore_index``: 忽略的目标值
        ``reduction``: 聚合方式，默认 'mean'
      - 输入应为 log 概率
+   * - ``BCELoss``
+     - 概率输入的二元交叉熵损失
+     - 二分类任务
+     - ``weight``: 样本权重
+       ``reduction``: 聚合方式，默认 'mean'
+     - 输入为概率；log 结果截断到 -100
    * - ``BCEWithLogitsLoss``
      - 带 logits 的二元交叉熵损失
      - 二分类任务
@@ -1189,11 +1195,30 @@ ParameterDict
        ``pos_weight``: 正类权重
        ``reduction``: 聚合方式，默认 'mean'
      - 输入为原始 logits，不需要 sigmoid
+   * - ``KLDivLoss``
+     - KL 散度损失（逐点形式）
+     - 分布对齐、知识蒸馏
+     - ``reduction``: 'none' | 'mean' | 'sum' | 'batchmean'，默认 'mean'
+       ``log_target``: target 是否为对数空间，默认 False
+     - 数学意义上的 KL 散度需用 'batchmean'
    * - ``HuberLoss``
      - Huber 损失，对异常值鲁棒
      - 对异常值敏感的回归任务
      - ``delta``: 阈值，默认 1.0
      - 计算成本适中
+   * - ``PoissonNLLLoss``
+     - 泊松负对数似然损失
+     - 计数类回归任务
+     - ``log_input``: 输入是否为对数空间，默认 True
+       ``full``: 是否含 Stirling 项，默认 False
+       ``eps``: ``log_input=False`` 时的数值保护项，默认 1e-8
+     - 目标必须为非负计数
+   * - ``GaussianNLLLoss``
+     - 高斯负对数似然损失
+     - 不确定性回归（同时预测均值与方差）
+     - ``full``: 是否含 0.5 * log(2 * pi)，默认 False
+       ``eps``: 方差下界，默认 1e-6
+     - 方差为负时抛出 ValueError
 
 初始化模块
 ==========

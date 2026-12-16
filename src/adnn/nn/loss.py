@@ -44,6 +44,10 @@ Implemented loss functions:
 - BCEWithLogitsLoss: Binary cross entropy loss with built-in Sigmoid, for binary/multi-label classification
 - HuberLoss: Similar to SmoothL1Loss but with different parameter definition
 - NLLLoss: Negative Log Likelihood loss, typically used with LogSoftmax for multi-class classification
+- BCELoss: Binary cross entropy loss on probability inputs
+- KLDivLoss: Kullback-Leibler divergence loss (point-wise form)
+- PoissonNLLLoss: Poisson negative log likelihood loss for count regression
+- GaussianNLLLoss: Gaussian negative log likelihood loss
 
 All loss modules inherit from the Module base class and implement a forward method
 that calls the respective loss function from the functional module.
@@ -513,3 +517,207 @@ class NLLLoss(Module):
             ignore_index=self.ignore_index,
             reduction=self.reduction
         )
+
+class BCELoss(Module):
+    """二元交叉熵损失模块 (Binary Cross Entropy Loss)
+
+    直接作用于概率输入的二元交叉熵损失，输入通常需要先经过 Sigmoid。
+
+    数学公式::
+
+        loss(x, y) = -[y * log(x) + (1 - y) * log(1 - x)]
+
+    如果给出 weight，逐元素相乘后再按 reduction 聚合。
+
+    Args:
+        weight (TN, optional): 每个样本的权重，可广播到输入形状。默认值: None
+        reduction (str, optional): 损失聚合方式，可选 'none' | 'mean' | 'sum'。默认值: 'mean'
+
+    Shape:
+        - Input: 任意形状，元素在 [0, 1]
+        - Target: 与 input 相同形状，元素在 [0, 1]
+        - Output: reduction='none' 时与输入同形状，否则为标量
+
+    Examples::
+
+        >>> loss = BCELoss()
+        >>> input = adnn.tensor([0.9, 0.1])
+        >>> target = adnn.tensor([1.0, 0.0])
+        >>> loss(input, target)
+        tensor(0.1054)
+
+    Note:
+        概率接近 0 / 1 时会损失精度，这种情况建议直接使用 BCEWithLogitsLoss。
+    """
+    def __init__(self, weight=None, reduction='mean'):
+        """初始化BCELoss模块
+
+        Args:
+            weight (TN, optional): 每个样本的权重张量，可广播到输入形状
+            reduction (str, optional): 损失聚合方式，可选 'none' | 'mean' | 'sum'
+        """
+        super().__init__()
+        if reduction not in ['none', 'mean', 'sum']:
+            raise ValueError("reduction must be 'none', 'mean' or 'sum'")
+        self.weight = weight
+        self.reduction = reduction
+
+    def forward(self, input: TN, target: TN) -> TN:
+        return binary_cross_entropy(input, target,
+                                    weight=self.weight,
+                                    reduction=self.reduction)
+
+class KLDivLoss(Module):
+    """KL 散度损失模块 (Kullback-Leibler Divergence Loss)
+
+    逐点 KL 散度损失，衡量 input（对数概率）与 target（概率或对数概率）之间的差异。
+
+    数学公式::
+
+        log_target=False: loss(x, y) = y * (log(y) - x)
+        log_target=True : loss(x, y) = exp(y) * (y - x)
+
+    Args:
+        reduction (str, optional): 损失聚合方式，可选 'none' | 'mean' | 'sum' | 'batchmean'。
+            'mean' 除以元素总数，'batchmean' 除以 batch 大小。默认值: 'mean'
+        log_target (bool, optional): target 是否已处于对数空间。默认值: False
+
+    Shape:
+        - Input: 任意形状的对数概率
+        - Target: 与 input 相同形状
+        - Output: reduction='none' 时与输入同形状，否则为标量
+
+    Examples::
+
+        >>> loss = KLDivLoss(reduction='batchmean')
+        >>> input = adnn.tensor([[-0.5, -1.2], [-0.3, -2.0]])
+        >>> target = adnn.tensor([[0.6, 0.4], [0.8, 0.2]])
+        >>> loss(input, target)
+
+    Note:
+        与 torch 一致，target 为概率分布时只有 reduction='batchmean' 才对应
+        数学意义上的 KL 散度；target <= 0 的位置贡献 0。
+    """
+    def __init__(self, reduction='mean', log_target=False):
+        """初始化KLDivLoss模块
+
+        Args:
+            reduction (str, optional): 'none' | 'mean' | 'sum' | 'batchmean'
+            log_target (bool, optional): target 是否为对数空间
+        """
+        super().__init__()
+        if reduction not in ['none', 'mean', 'sum', 'batchmean']:
+            raise ValueError("reduction must be 'none', 'mean', 'sum' or 'batchmean'")
+        self.reduction = reduction
+        self.log_target = log_target
+
+    def forward(self, input: TN, target: TN) -> TN:
+        return kl_div(input, target,
+                      reduction=self.reduction,
+                      log_target=self.log_target)
+
+class PoissonNLLLoss(Module):
+    """泊松负对数似然损失模块 (Poisson Negative Log Likelihood Loss)
+
+    用于计数类回归任务，假设目标服从以 input 为参数的泊松分布。
+
+    数学公式::
+
+        log_input=True : loss(x, y) = exp(x) - y * x
+        log_input=False: loss(x, y) = x - y * log(x + eps)
+
+    Args:
+        log_input (bool, optional): 输入是否处于对数空间。默认值: True
+        full (bool, optional): 是否额外计算 Stirling 近似项（完整 KL 形式）。默认值: False
+        eps (float, optional): log_input=False 时 log 的数值保护项。默认值: 1e-8
+        reduction (str, optional): 损失聚合方式，可选 'none' | 'mean' | 'sum'。默认值: 'mean'
+
+    Shape:
+        - Input: 任意形状
+        - Target: 与 input 相同形状的非负计数
+        - Output: reduction='none' 时与输入同形状，否则为标量
+
+    Examples::
+
+        >>> loss = PoissonNLLLoss()
+        >>> input = adnn.randn(3, 5, requires_grad=True)
+        >>> target = adnn.rand(3, 5) * 5
+        >>> loss(input, target)
+    """
+    def __init__(self, log_input=True, full=False, eps=1e-8, reduction='mean'):
+        """初始化PoissonNLLLoss模块
+
+        Args:
+            log_input (bool, optional): 输入是否处于对数空间
+            full (bool, optional): 是否计算完整 KL 形式（含 Stirling 项）
+            eps (float, optional): log_input=False 时 log 的数值保护项
+            reduction (str, optional): 'none' | 'mean' | 'sum'
+        """
+        super().__init__()
+        if reduction not in ['none', 'mean', 'sum']:
+            raise ValueError("reduction must be 'none', 'mean' or 'sum'")
+        self.log_input = log_input
+        self.full = full
+        self.eps = eps
+        self.reduction = reduction
+
+    def forward(self, input: TN, target: TN) -> TN:
+        return poisson_nll_loss(input, target,
+                                log_input=self.log_input,
+                                full=self.full,
+                                eps=self.eps,
+                                reduction=self.reduction)
+
+class GaussianNLLLoss(Module):
+    """高斯负对数似然损失模块 (Gaussian Negative Log Likelihood Loss)
+
+    假设目标服从均值 input、方差 var 的高斯分布，计算负对数似然。
+
+    数学公式::
+
+        loss(x, y, v) = 0.5 * (log(max(v, eps)) + (x - y)² / max(v, eps))
+
+        full=True 时再累加 0.5 * log(2 * pi)
+
+    Args:
+        full (bool, optional): 是否包含常数项 0.5 * log(2 * pi)。默认值: False
+        eps (float, optional): 方差下界，小于该值的方差被截断。默认值: 1e-6
+        reduction (str, optional): 损失聚合方式，可选 'none' | 'mean' | 'sum'。默认值: 'mean'
+
+    Shape:
+        - Input: 高斯均值的预测，任意形状
+        - Target: 与 input 相同形状（可广播）
+        - Var: 与 input 相同形状（可广播）
+        - Output: reduction='none' 时与广播后的形状相同，否则为标量
+
+    Examples::
+
+        >>> loss = GaussianNLLLoss()
+        >>> input = adnn.randn(3, 5, requires_grad=True)
+        >>> target = adnn.randn(3, 5)
+        >>> var = adnn.rand(3, 5) + 0.5
+        >>> loss(input, target, var)
+
+    Note:
+        方差为负时直接抛出 ValueError；方差小于 eps 的值按 eps 处理（与 torch 一致）。
+    """
+    def __init__(self, *, full=False, eps=1e-6, reduction='mean'):
+        """初始化GaussianNLLLoss模块
+
+        Args:
+            full (bool, optional): 是否包含常数项 0.5 * log(2 * pi)
+            eps (float, optional): 方差下界
+            reduction (str, optional): 'none' | 'mean' | 'sum'
+        """
+        super().__init__()
+        if reduction not in ['none', 'mean', 'sum']:
+            raise ValueError("reduction must be 'none', 'mean' or 'sum'")
+        self.full = full
+        self.eps = eps
+        self.reduction = reduction
+
+    def forward(self, input: TN, target: TN, var: TN) -> TN:
+        return gaussian_nll_loss(input, target, var,
+                                 full=self.full,
+                                 eps=self.eps,
+                                 reduction=self.reduction)

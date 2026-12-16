@@ -22,7 +22,7 @@ copyright = '2025, Fei Xiang'
 author = 'Fei Xiang'
 
 # The full version, including alpha/beta/rc tags
-release = '0.7.30'
+release = '0.7.35'
 
 # -- General configuration ---------------------------------------------------
 

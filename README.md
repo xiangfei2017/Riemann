@@ -182,7 +182,7 @@ To use the latest development version or to contribute, install from source as d
 |----------|----------|-------|
 | Core | numpy>=1.20.0, pillow>=8.0.0, tqdm>=4.0.0 | Required to run adnn |
 | Tests | pytest>=7.0.0, torch>=2.0.0, torchvision>=0.15.0 | Only needed to run the test suite |
-| CUDA | cupy-cuda12x (default), cupy-cuda13x, cupy-cuda11x, cupy-cuda10x | Only needed for NVIDIA GPU acceleration |
+| CUDA | cupy-cuda12x (default), cupy-cuda13x, cupy-cuda11x | Only needed for NVIDIA GPU acceleration |
 
 ### Install from Source
 
@@ -196,7 +196,7 @@ pip install -e .
 # Optional: test dependencies
 pip install -e .[tests]
 
-# Optional: CUDA dependencies (defaults to CUDA 12.x; or cuda13 / cuda11 / cuda10)
+# Optional: CUDA dependencies (defaults to CUDA 12.x; or cuda13 / cuda11)
 pip install -e .[cuda]
 ```
 
@@ -240,7 +240,7 @@ CUDA support is not installed automatically; use `pip install -e .[cuda]` and ma
 | Linux | x86_64/AMD64 | ✅ Supported | `pip install cupy-cudaXX` |
 | Windows | x86_64/AMD64 | ✅ Supported | `pip install cupy-cudaXX` |
 | macOS | x86_64/ARM64 | ❌ Not supported | No NVIDIA drivers; falls back to CPU |
-| Linux (ARM64) | aarch64/arm64 | ⚠️ Build from source | NVIDIA Jetson needs CuPy built from source |
+| Linux (ARM64) | aarch64/arm64 | ✅ Supported | CuPy ships manylinux aarch64 wheels; works on NVIDIA Jetson |
 | Windows (ARM64) | aarch64/arm64 | ❌ Not supported | Not supported yet |
 
 ### Installing the CUDA Driver
@@ -716,10 +716,11 @@ python test_008_autograd.py
 |--------------|---------------------|------------------|--------------|-------------------------------------------|
 | cupy-cuda13x | Latest              | GPU acceleration | MIT          | For CUDA 13.x on Linux/Windows x86_64     |
 | cupy-cuda12x | Latest              | GPU acceleration | MIT          | For CUDA 12.x on Linux/Windows x86_64     |
-| cupy-cuda11x | Latest              | GPU acceleration | MIT          | For CUDA 11.x on Linux/Windows x86_64     |
-| cupy-cuda10x | Latest              | GPU acceleration | MIT          | For CUDA 10.x on Linux x86_64 only        |
+| cupy-cuda11x | < 14.0 (no cp314)   | GPU acceleration | MIT          | For CUDA 11.x on Linux/Windows x86_64     |
 
 *Note: This project also utilizes Python's standard library components (like unittest) for testing, which don't require separate installation.*
+
+*Note: `cupy-cuda11x` has no wheel for Python 3.14 (last release 13.6.0), so the `cuda11` extra requires Python < 3.14. CUDA 10.x is not offered: there is no `cupy-cuda10x` distribution on PyPI and CuPy no longer ships CUDA 10.2 legacy builds.*
 
 *Note: Details of the BSD 3-Clause license for NumPy, PyTorch and Pillow can be found on their official websites.*
 

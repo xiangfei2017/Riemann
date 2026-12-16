@@ -4639,16 +4639,13 @@ Dropout 层
    :param reduction: 指定输出的聚合方式
    :type reduction: str, optional
 
-.. class:: adnn.nn.BCELoss(weight=None, size_average=None, reduce=None, reduction='mean')
+.. class:: adnn.nn.BCELoss(weight=None, reduction='mean')
 
-   二元交叉熵损失，计算目标与输出之间的二元分类误差。
+   二元交叉熵损失，在概率输入上计算目标与输出之间的二元分类误差。
+   log 结果下界截断到 -100（与 PyTorch 一致），截断区间的梯度为 0。
 
    :param weight: 每个批次元素的手动缩放权重
    :type weight: adnn.TN, optional
-   :param size_average: 已弃用
-   :type size_average: bool, optional
-   :param reduce: 已弃用
-   :type reduce: bool, optional
    :param reduction: 指定输出的聚合方式
    :type reduction: str, optional
 
@@ -4688,6 +4685,40 @@ Dropout 层
    :type size_average: bool, optional
    :param reduce: 已弃用
    :type reduce: bool, optional
+   :param reduction: 指定输出的聚合方式
+   :type reduction: str, optional
+
+.. class:: adnn.nn.KLDivLoss(reduction='mean', log_target=False)
+
+   KL 散度损失（逐点形式）。
+   ``reduction='batchmean'`` 按 batch 大小归一化，才对应数学意义上的 KL 散度。
+
+   :param reduction: 指定输出的聚合方式（'none' | 'mean' | 'sum' | 'batchmean'）
+   :type reduction: str, optional
+   :param log_target: target 是否已处于对数空间
+   :type log_target: bool, optional
+
+.. class:: adnn.nn.PoissonNLLLoss(log_input=True, full=False, eps=1e-08, reduction='mean')
+
+   泊松负对数似然损失，用于计数类回归任务。
+
+   :param log_input: 输入是否处于对数空间
+   :type log_input: bool, optional
+   :param full: 是否累加 Stirling 近似项（完整 KL 形式）
+   :type full: bool, optional
+   :param eps: ``log_input=False`` 时为避免 log(0) 加入的数值保护项
+   :type eps: float, optional
+   :param reduction: 指定输出的聚合方式
+   :type reduction: str, optional
+
+.. class:: adnn.nn.GaussianNLLLoss(*, full=False, eps=1e-06, reduction='mean')
+
+   高斯负对数似然损失，调用方式为 ``forward(input, target, var)``。
+
+   :param full: 是否包含常数项 0.5 * log(2 * pi)
+   :type full: bool, optional
+   :param eps: 方差的下界
+   :type eps: float, optional
    :param reduction: 指定输出的聚合方式
    :type reduction: str, optional
 
@@ -5224,6 +5255,86 @@ Dropout函数
    :type weight: adnn.TN, optional
    :param ignore_index: 指定要忽略的目标值
    :type ignore_index: int, optional
+   :param reduction: 指定输出的聚合方式
+   :type reduction: str, optional
+   :return: 损失值
+   :rtype: adnn.TN
+
+.. function:: adnn.nn.functional.binary_cross_entropy(input, target, weight=None, size_average=None, reduce=None, reduction='mean')
+
+   计算概率输入的二元交叉熵损失
+
+   :param input: 概率输入，元素在 [0, 1]
+   :type input: adnn.TN
+   :param target: 目标值，元素在 [0, 1]
+   :type target: adnn.TN
+   :param weight: 每个元素的手动缩放权重
+   :type weight: adnn.TN, optional
+   :param size_average: 已弃用
+   :type size_average: bool, optional
+   :param reduce: 已弃用
+   :type reduce: bool, optional
+   :param reduction: 指定输出的聚合方式
+   :type reduction: str, optional
+   :return: 损失值
+   :rtype: adnn.TN
+
+.. function:: adnn.nn.functional.kl_div(input, target, size_average=None, reduce=None, reduction='mean', log_target=False)
+
+   计算KL散度损失（逐点形式）
+
+   :param input: 输入张量（``log_target=False`` 时为对数概率）
+   :type input: adnn.TN
+   :param target: 目标张量，与 input 同形状
+   :type target: adnn.TN
+   :param size_average: 已弃用
+   :type size_average: bool, optional
+   :param reduce: 已弃用
+   :type reduce: bool, optional
+   :param reduction: 指定输出的聚合方式（'none' | 'mean' | 'sum' | 'batchmean'）
+   :type reduction: str, optional
+   :param log_target: target 是否已处于对数空间
+   :type log_target: bool, optional
+   :return: 损失值
+   :rtype: adnn.TN
+
+.. function:: adnn.nn.functional.poisson_nll_loss(input, target, log_input=True, full=False, size_average=None, eps=1e-08, reduce=None, reduction='mean')
+
+   计算泊松负对数似然损失
+
+   :param input: 期望计数（``log_input=True`` 时为对数空间）
+   :type input: adnn.TN
+   :param target: 目标计数
+   :type target: adnn.TN
+   :param log_input: 输入是否处于对数空间
+   :type log_input: bool, optional
+   :param full: 是否累加 Stirling 近似项
+   :type full: bool, optional
+   :param size_average: 已弃用
+   :type size_average: bool, optional
+   :param eps: ``log_input=False`` 时加入的数值保护项
+   :type eps: float, optional
+   :param reduce: 已弃用
+   :type reduce: bool, optional
+   :param reduction: 指定输出的聚合方式
+   :type reduction: str, optional
+   :return: 损失值
+   :rtype: adnn.TN
+
+.. function:: adnn.nn.functional.gaussian_nll_loss(input, target, var, full=False, eps=1e-06, reduction='mean')
+
+   计算高斯负对数似然损失
+
+   :param input: 预测的均值
+   :type input: adnn.TN
+   :param target: 目标值
+   :type target: adnn.TN
+   :param var: 预测的方差，可广播到 input；负值会抛出 ValueError
+   :type var: adnn.TN
+   :param full: 是否包含常数项 0.5 * log(2 * pi)
+   :type full: bool, optional
+   :param eps: 方差的下界
+   :type eps: float, optional
    :param reduction: 指定输出的聚合方式
    :type reduction: str, optional
    :return: 损失值

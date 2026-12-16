@@ -1158,6 +1158,12 @@ Loss Function List
        ``ignore_index``: Ignored target value
        ``reduction``: Aggregation method, default 'mean'
      - Input should be log probabilities
+   * - ``BCELoss``
+     - Binary cross entropy loss on probability inputs
+     - Binary classification tasks
+     - ``weight``: Sample weights
+       ``reduction``: Aggregation method, default 'mean'
+     - Input must be probabilities; log is clamped to -100
    * - ``BCEWithLogitsLoss``
      - Binary cross entropy loss with logits
      - Binary classification tasks
@@ -1165,11 +1171,30 @@ Loss Function List
        ``pos_weight``: Positive class weight
        ``reduction``: Aggregation method, default 'mean'
      - Input is raw logits, no need for sigmoid
+   * - ``KLDivLoss``
+     - Kullback-Leibler divergence in point-wise form
+     - Distribution alignment, knowledge distillation
+     - ``reduction``: 'none' | 'mean' | 'sum' | 'batchmean', default 'mean'
+       ``log_target``: Whether target is in log space, default False
+     - Use 'batchmean' for the mathematical KL divergence
    * - ``HuberLoss``
      - Huber loss, robust to outliers
      - Regression tasks sensitive to outliers
      - ``delta``: Threshold, default 1.0
      - Moderate computational cost
+   * - ``PoissonNLLLoss``
+     - Poisson negative log likelihood loss
+     - Count regression tasks
+     - ``log_input``: Input in log space, default True
+       ``full``: Include the Stirling term, default False
+       ``eps``: Numerical guard for ``log_input=False``, default 1e-8
+     - Target must be non-negative counts
+   * - ``GaussianNLLLoss``
+     - Gaussian negative log likelihood loss
+     - Uncertainty-aware regression (predicting mean and variance)
+     - ``full``: Include 0.5 * log(2 * pi), default False
+       ``eps``: Lower bound of variance, default 1e-6
+     - Negative variance raises ValueError
 
 Initialization Module
 =====================

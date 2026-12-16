@@ -1722,6 +1722,72 @@ class TestActivationFunctions(unittest.TestCase):
                         print(f"测试用例: {case_name} - {Colors.FAIL}错误{Colors.ENDC} ({time_taken:.4f}秒) - {str(e)}")
                     self.fail(f"{case_name} 执行出错: {str(e)}")
 
+    def test_prelu_alpha_grad(self):
+        """测试prelu对alpha的梯度：归约维度与形状须与torch一致"""
+        func_name = "prelu-alpha-grad"
+        # alpha 取 (1,) 与 (末维,)：前向按 numpy 广播把 alpha 对齐到尾部维度，
+        # 二维输入下这两种形状与 torch 的通道语义一致
+        test_cases = [
+            {"name": "alpha(1,) x(3,4)", "shape": (3, 4), "num_parameters": 1},
+            {"name": "alpha(4,) x(3,4)", "shape": (3, 4), "num_parameters": 4},
+        ]
+
+        devices = ["cpu"]
+        if CUDA_AVAILABLE:
+            devices.append("cuda")
+
+        for device in devices:
+            for case in test_cases:
+                case_name = f"{func_name}: {case['name']} - {device}"
+                start_time = time.time()
+
+                try:
+                    np.random.seed(0)
+                    input_data = np.random.randn(*case["shape"]).astype(np.float64)
+                    alpha_data = np.full((case["num_parameters"],), 0.25)
+
+                    adnn_input = adnn.tensor(input_data, requires_grad=True,
+                                             dtype=adnn.float64, device=device)
+                    adnn_alpha = adnn.tensor(alpha_data, requires_grad=True,
+                                             dtype=adnn.float64, device=device)
+                    adnn_output = F.prelu(adnn_input, adnn_alpha)
+                    adnn_grad_x, adnn_grad_alpha = adnn.autograd.grad(
+                        adnn_output.sum(), [adnn_input, adnn_alpha])
+
+                    value_match = True
+                    grad_match = True
+                    if TORCH_AVAILABLE:
+                        torch_input = torch.tensor(input_data, dtype=torch.float64,
+                                                   requires_grad=True, device=device)
+                        torch_alpha = torch.tensor(alpha_data, dtype=torch.float64,
+                                                   requires_grad=True, device=device)
+                        torch_output = torch_F.prelu(torch_input, torch_alpha)
+                        torch_grad_x, torch_grad_alpha = torch.autograd.grad(
+                            torch_output.sum(), [torch_input, torch_alpha])
+
+                        value_match = compare_values(adnn_output, torch_output, atol=1e-12, rtol=1e-12)
+                        # 形状必须与 torch 完全一致（历史实现会归约成标量）
+                        grad_match = (
+                            tuple(adnn_grad_alpha.shape) == tuple(torch_grad_alpha.shape)
+                            and compare_values(adnn_grad_x, torch_grad_x, atol=1e-12, rtol=1e-12)
+                            and compare_values(adnn_grad_alpha, torch_grad_alpha, atol=1e-12, rtol=1e-12)
+                        )
+
+                    passed = value_match and grad_match
+                    stats.add_result(case_name, passed)
+
+                    if IS_RUNNING_AS_SCRIPT:
+                        status = "通过" if passed else "失败"
+                        print(f"测试用例: {case_name} - {Colors.OKGREEN if passed else Colors.FAIL}{status}{Colors.ENDC} ({time.time() - start_time:.4f}秒)")
+
+                    self.assertTrue(passed, f"{case_name} 测试失败: alpha梯度形状或数值与torch不一致")
+
+                except Exception as e:
+                    stats.add_result(case_name, False, [str(e)])
+                    if IS_RUNNING_AS_SCRIPT:
+                        print(f"测试用例: {case_name} - {Colors.FAIL}错误{Colors.ENDC} ({time.time() - start_time:.4f}秒) - {str(e)}")
+                    self.fail(f"{case_name} 执行出错: {str(e)}")
+
 # 如果作为独立脚本运行
 if __name__ == "__main__":
     IS_RUNNING_AS_SCRIPT = True

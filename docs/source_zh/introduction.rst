@@ -305,7 +305,7 @@ adnn 提供了一些 PyTorch 没有的功能：
      - pytest>=7.0.0、torch>=2.0.0、torchvision>=0.15.0
      - 仅运行测试时需要
    * - CUDA 依赖
-     - cupy-cuda12x（默认）、cupy-cuda13x、cupy-cuda11x、cupy-cuda10x
+     - cupy-cuda12x（默认）、cupy-cuda13x、cupy-cuda11x
      - 仅 NVIDIA GPU 加速时需要
 
 源码安装
@@ -322,7 +322,7 @@ adnn 提供了一些 PyTorch 没有的功能：
     # 可选：测试依赖
     pip install -e .[tests]
 
-    # 可选：CUDA 依赖（默认 CUDA 12.x，也可指定 cuda13 / cuda11 / cuda10）
+    # 可选：CUDA 依赖（默认 CUDA 12.x，也可指定 cuda13 / cuda11）
     pip install -e .[cuda]
 
 手动安装依赖
@@ -350,6 +350,12 @@ CUDA 依赖与平台兼容性
 
 CUDA 依赖不会自动安装，需用 ``pip install -e .[cuda]`` 显式安装，并保证已装对应版本的 NVIDIA 驱动。
 
+可选的 extra：``cuda13``、``cuda12``（由 ``cuda`` 默认指向）、``cuda11``。说明：
+
+- CuPy 从 v11 起才有 ``cupy-cudaXXx`` 这种带 "x" 后缀的发行名，PyPI 上并不存在 ``cupy-cuda10x``，且 CuPy 已停止 CUDA 10.2 的 legacy 构建，因此不提供 CUDA 10.x 选项；
+- ``cupy-cuda11x`` 最后一版为 13.6.0，没有 Python 3.14 的 wheel，故 ``cuda11`` 要求 Python < 3.14；
+- ``cuda`` extra 直接重复 ``cuda12`` 的依赖，而不是写成 ``adnn[cuda12]`` 自引用——自引用会让 pip 把 ``adnn`` 自身当成索引依赖去解析，本地 editable 安装或离线环境下容易出错。
+
 .. list-table::
    :header-rows: 1
    :widths: 18 18 18 46
@@ -372,8 +378,8 @@ CUDA 依赖不会自动安装，需用 ``pip install -e .[cuda]`` 显式安装�
      - 无 NVIDIA 驱动，自动使用 CPU 模式
    * - Linux (ARM64)
      - aarch64/arm64
-     - ⚠️ 需源码编译
-     - NVIDIA Jetson 等需从源码编译 CuPy
+     - ✅ 支持
+     - CuPy 提供 manylinux aarch64 wheel，NVIDIA Jetson 可直接安装
    * - Windows (ARM64)
      - aarch64/arm64
      - ❌ 不支持

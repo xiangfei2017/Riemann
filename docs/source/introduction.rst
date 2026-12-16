@@ -304,7 +304,7 @@ Dependencies
      - pytest>=7.0.0, torch>=2.0.0, torchvision>=0.15.0
      - Only needed to run the test suite
    * - CUDA
-     - cupy-cuda12x (default), cupy-cuda13x, cupy-cuda11x, cupy-cuda10x
+     - cupy-cuda12x (default), cupy-cuda13x, cupy-cuda11x
      - Only needed for NVIDIA GPU acceleration
 
 Installing from Source
@@ -321,7 +321,7 @@ Installing from Source
     # Optional: test dependencies
     pip install -e .[tests]
 
-    # Optional: CUDA dependencies (CUDA 12.x by default; cuda13 / cuda11 / cuda10 also available)
+    # Optional: CUDA dependencies (CUDA 12.x by default; cuda13 / cuda11 also available)
     pip install -e .[cuda]
 
 Installing Dependencies Manually
@@ -349,6 +349,12 @@ CUDA Dependencies and Platform Compatibility
 
 CUDA dependencies are not installed automatically. Install them explicitly with ``pip install -e .[cuda]`` and make sure a matching NVIDIA driver is installed.
 
+Available extras: ``cuda13``, ``cuda12`` (default via ``cuda``) and ``cuda11``. Notes:
+
+- CuPy only publishes wheels named ``cupy-cudaXXx`` from v11 onwards; there is no ``cupy-cuda10x`` distribution on PyPI, and CuPy no longer ships CUDA 10.2 legacy builds, so CUDA 10.x is not offered;
+- ``cupy-cuda11x`` stops at 13.6.0 and has no Python 3.14 wheel, so ``cuda11`` requires Python < 3.14;
+- the ``cuda`` extra repeats the ``cuda12`` requirements directly instead of using a self-reference like ``adnn[cuda12]``, which would make pip resolve ``adnn`` itself from the index.
+
 .. list-table::
    :header-rows: 1
    :widths: 18 18 18 46
@@ -371,8 +377,8 @@ CUDA dependencies are not installed automatically. Install them explicitly with 
      - No NVIDIA driver; CPU mode is used automatically
    * - Linux (ARM64)
      - aarch64/arm64
-     - ⚠️ Source compilation required
-     - NVIDIA Jetson, etc. require CuPy compiled from source
+     - ✅ Supported
+     - CuPy ships manylinux aarch64 wheels; works on NVIDIA Jetson
    * - Windows (ARM64)
      - aarch64/arm64
      - ❌ Not supported

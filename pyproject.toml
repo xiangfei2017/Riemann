@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "adnn"
-version = "0.7.30"
+version = "0.7.35"
 description = "adnn is a lightweight autodiff and neural network framework with forward- and reverse-mode AD and a PyTorch-inspired API."
 readme = "README.md"
 authors = [
@@ -39,27 +39,21 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-# CUDA支持 - 提供不同CUDA版本的选项
-# 注意：
-# 1. CuPy官方预编译包主要支持x86_64/AMD64架构的Linux和Windows平台
-# 2. macOS不支持NVIDIA CUDA（因为没有NVIDIA GPU驱动支持）
-# 3. Linux ARM64架构（如NVIDIA Jetson）支持CUDA，但需要自行编译安装CuPy
-# 4. Windows ARM64目前不支持CUDA
+# CUDA支持（可选）：CuPy 只为 Linux(x86_64/aarch64) 和 Windows(x86_64) 提供预编译 wheel，
+# macOS 无 CUDA 驱动，故用环境标记排除
 cuda13 = [
-    "cupy-cuda13x; (platform_system=='Linux' or platform_system=='Windows') and (platform_machine=='x86_64' or platform_machine=='AMD64')",
+    "cupy-cuda13x; (platform_system=='Linux' and (platform_machine=='x86_64' or platform_machine=='aarch64')) or (platform_system=='Windows' and platform_machine=='AMD64')",
 ]
 cuda12 = [
-    "cupy-cuda12x; (platform_system=='Linux' or platform_system=='Windows') and (platform_machine=='x86_64' or platform_machine=='AMD64')",
+    "cupy-cuda12x; (platform_system=='Linux' and (platform_machine=='x86_64' or platform_machine=='aarch64')) or (platform_system=='Windows' and platform_machine=='AMD64')",
 ]
+# cupy-cuda11x 最后一版 13.6.0 无 cp314 wheel
 cuda11 = [
-    "cupy-cuda11x; (platform_system=='Linux' or platform_system=='Windows') and (platform_machine=='x86_64' or platform_machine=='AMD64')",
+    "cupy-cuda11x; python_version<'3.14' and ((platform_system=='Linux' and (platform_machine=='x86_64' or platform_machine=='aarch64')) or (platform_system=='Windows' and platform_machine=='AMD64'))",
 ]
-cuda10 = [
-    "cupy-cuda10x; platform_system=='Linux' and (platform_machine=='x86_64' or platform_machine=='AMD64')",
-]
-# 默认CUDA选项（推荐CUDA 12.x）
+# 默认 CUDA 12.x；重复列出依赖而非自引用 adnn[cuda12]，避免 pip 去索引解析自身
 cuda = [
-    "adnn[cuda12]"
+    "cupy-cuda12x; (platform_system=='Linux' and (platform_machine=='x86_64' or platform_machine=='aarch64')) or (platform_system=='Windows' and platform_machine=='AMD64')",
 ]
 tests = [
     "pytest>=7.0.0",

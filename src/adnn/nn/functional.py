@@ -73,9 +73,13 @@ Loss Functions:
 - l1_loss: L1 (absolute error) loss
 - smooth_l1_loss: Smooth L1 loss
 - cross_entropy: Cross entropy loss with optional label smoothing
+- binary_cross_entropy: Binary cross entropy on probability inputs
 - binary_cross_entropy_with_logits: Binary cross entropy with logits
 - huber_loss: Huber loss
 - nll_loss: Negative log likelihood loss
+- kl_div: Kullback-Leibler divergence (point-wise form)
+- poisson_nll_loss: Poisson negative log likelihood loss
+- gaussian_nll_loss: Gaussian negative log likelihood loss
 
 Utility Functions:
 - one_hot: Convert class indices to one-hot encoded tensors
@@ -655,9 +659,15 @@ def _prelu_grad(result_tensor: TN):
     x, alpha = result_tensor.fromvars
     mask = (x > 0.) 
     grad_x = result_tensor._grad_value * (mask + (~mask) * alpha).type(x.dtype)
-    # 对alpha的梯度需要求和（假设alpha为标量或向量）
-    grad_alpha = sum(result_tensor._grad_value * (~mask) * x)
-    return (grad_x, grad_alpha)
+    # alpha 的梯度：只对 alpha 被广播出去的维度求和，归约后形状必须与 alpha 一致。
+    # 前向按 numpy 广播规则把 alpha 对齐到 x 的尾部维度，故领先维度全部求和，
+    # 对齐维度中 alpha 尺寸为 1 的轴也要求和（如 alpha=(1,) 时退化为全元素和）。
+    neg = result_tensor._grad_value * (~mask) * x
+    lead = x.ndim - alpha.ndim
+    dims = tuple(range(lead)) + tuple(
+        lead + i for i, size in enumerate(alpha.shape) if size == 1)
+    grad_alpha = neg.sum(dim=dims, keepdim=True).reshape(alpha.shape) if dims else neg
+    return (grad_x, grad_alpha.type(alpha.dtype))
 
 def _prelu_jvp(frame, result_tensor: TN):
     """前向规则：x_t·z + alpha_t·(~mask)·x，其中 z = mask + (~mask)·alpha。"""
@@ -1279,6 +1289,18 @@ def _get_reduction(size_average, reduce):
     else:
         return 'none'
 
+
+def _reduce_loss(loss: TN, reduction: str) -> TN:
+    """按 reduction 聚合逐元素损失（'none' | 'mean' | 'sum'）。"""
+    if reduction == 'none':
+        return loss
+    elif reduction == 'sum':
+        return loss.sum()
+    elif reduction == 'mean':
+        return loss.mean()
+    else:
+        raise ValueError(f"Invalid reduction: {reduction}")
+
 # 新增损失函数实现
 def mse_loss(input: TN, target: TN, size_average=None, reduce=None, reduction: str = 'mean') -> TN:
     """
@@ -1558,71 +1580,89 @@ def cross_entropy(input: TN, target: TN, weight: TN | None = None,
         raise ValueError(f"Invalid reduction: {reduction}")
 
 
-def _bce_with_logits_dx(input: TN, target: TN, pos_weight, e):
-    """∂loss/∂x，记 s = sigmoid(x)、p = pos_weight（缺省 1）：
-        (1-y)·s − y·p·(1-s)；p=1 时退化为 s − y。
-    e = exp(-|x|) 由前向缓存，避免反向重新计算一次 exp。
+def _clamp_log(x: TN, lo: float = -100.0) -> TN:
+    """log(x)，并把结果下界截断到 lo（BCE 的数值稳定写法）
+
+    - x == 0：入参先抬成 1 再取 log，避免 log(0)=-inf（以及反向的 1/0、inf*0 告警），
+      结果随后用 where 直接取截断值 lo，梯度为 0
+    - 0 < x < exp(lo)：log 结果为有限值，由 clamp 截断到 lo，梯度同样被 clamp 挡掉
+    - x < 0：属于越界输入，保持 log 给出的 nan（正常调用会先被范围校验拦下）
     """
-    inv = 1.0 / (1.0 + e)
-    # 数值稳定的 sigmoid：x>=0 用 1/(1+e^-x)，x<0 用 e^x/(1+e^x)=e/(1+e)
-    s = where(input >= 0, inv, e * inv)
-    if pos_weight is None:
-        return s - target
-    return (1.0 - target) * s - target * pos_weight * (1.0 - s)
+    is_zero = x == 0
+    log_x = clamp(log(where(is_zero, 1.0, x)), min=lo)
+    return where(is_zero, lo, log_x)
 
 
-def _bce_with_logits_dy(input: TN, target: TN, pos_weight, e):
-    """∂loss/∂y = p·softplus(-x) − softplus(x)，p=1 时退化为 −x。"""
-    if pos_weight is None:
-        return -input
-    b = input._get_array_lib().log(1.0 + e)
-    relu_pos = relu(input)
-    relu_neg = abs(input) - relu_pos
-    return pos_weight * (relu_neg + b) - (relu_pos + b)
+def binary_cross_entropy(input: TN, target: TN, weight: TN | None = None,
+                         size_average=None, reduce=None,
+                         reduction: str = 'mean') -> TN:
+    """
+    二分类交叉熵损失（概率输入版，接口与 torch.nn.functional.binary_cross_entropy 一致）
 
+    数学公式:
+        loss = -[y * log(x) + (1 - y) * log(1 - x)]
 
-def _bce_with_logits_grad(result_tensor: TN):
-    """手写反向规则：直接构造导数，按 reduction 的缩放系数乘输出梯度。"""
-    reduction, scale, pos_weight, weight_data, e = result_tensor.parms
-    input, target = result_tensor.fromvars
-    g = result_tensor._grad_value
+    数值稳定性:
+        - log 的结果下界截断到 -100（与 torch 一致），x 取 0 / 1 时不会得到 ±inf，
+          也不会产生 log(0) / 除零告警
+        - 注意：截断区间的梯度为 0；torch 的前向同样截断，但反向用解析式给出 ±inf
+        - 输入越界（x<0 或 x>1）时抛出 ValueError（与 torch 一致）
 
-    dx = _bce_with_logits_dx(input, target, pos_weight, e)
-    if weight_data is not None:
-        dx = dx * weight_data
-    gx = g * (dx * scale)
+    参数:
+        input (TN): 概率输入，元素在 [0, 1]
+        target (TN): 目标值，元素在 [0, 1]，形状与 input 相同
+        weight (TN, optional): 逐元素权重，可广播到 input 形状。默认为 None
+        size_average (bool, optional): 已弃用，请使用 reduction
+        reduce (bool, optional): 已弃用，请使用 reduction
+        reduction (str): 损失聚合方式，可选 'none' | 'sum' | 'mean'，默认为 'mean'
 
-    # target 通常不需要梯度，仅在需要时计算 ∂loss/∂y
-    gy = None
-    if target.requires_grad:
-        dy = _bce_with_logits_dy(input, target, pos_weight, e)
-        if weight_data is not None:
-            dy = dy * weight_data
-        gy = g * (dy * scale)
-    return (gx, gy)
+    返回:
+        TN: 二分类交叉熵损失
 
+    示例:
+        >>> input = tensor([0.9, 0.1])
+        >>> target = tensor([1.0, 0.0])
+        >>> binary_cross_entropy(input, target)
+        tensor(0.1054)
+    """
+    if not isinstance(input, TN):
+        raise TypeError(f"Expected input type to be TN tensor, but received type: {type(input)}")
+    if not isinstance(target, TN):
+        raise TypeError(f"Expected target type to be TN tensor, but received type: {type(target)}")
+    if not _same_device(input, target):
+        raise ValueError("Input and target must be on the same device")
 
-def _bce_with_logits_jvp(frame, result_tensor: TN):
-    """手写前向规则：y_t = ∂loss/∂x·x_t + ∂loss/∂y·y_t，再按 reduction 归约。"""
-    reduction, scale, pos_weight, weight_data, e = result_tensor.parms
-    input, target = result_tensor.fromvars
-    x_t = frame.tangent(input)
-    y_t = frame.tangent(target)
-    if x_t is None and y_t is None:
-        return None
+    _reject_complex('binary_cross_entropy', input, target, weight)
 
-    total = None
-    if x_t is not None:
-        total = x_t * _bce_with_logits_dx(input, target, pos_weight, e)
-    if y_t is not None:
-        term = y_t * _bce_with_logits_dy(input, target, pos_weight, e)
-        total = term if total is None else total + term
-    if weight_data is not None:
-        total = total * weight_data
+    # 与 torch 一致：概率输入必须落在 [0, 1]；同时判断是否存在 0/1（sigmoid 饱和）。
+    # 这里用"逐元素比较 + any"而不是 min/max 归约：min/max 需要同时算 argmin/argmax，
+    # 在 CPU 上贵一个数量级，而 0/1 的判定本身只是两次布尔归约
+    has_lo_edge = (input <= 0).any()
+    has_hi_edge = (input >= 1).any()
+    if has_lo_edge and (input < 0).any():
+        raise ValueError("all elements of input should be between 0 and 1")
+    if has_hi_edge and (input > 1).any():
+        raise ValueError("all elements of input should be between 0 and 1")
 
-    if reduction == 'none':
-        return total
-    return total.sum() if reduction == 'sum' else total.mean()
+    if size_average is not None or reduce is not None:
+        reduction = _get_reduction(size_average, reduce)
+
+    if has_lo_edge or has_hi_edge:
+        # 输入含 0/1（如 sigmoid 饱和）：log 会得到 -inf，走精确截断路径。
+        # 这条路径多几个算子，只在出现饱和值时触发
+        log_x = _clamp_log(input)
+        log_1mx = _clamp_log(1.0 - input)
+    else:
+        # 常规路径：log 恒为有限值，只需 clamp 兜住极小的次正规值，与 torch 一致
+        log_x = clamp(log(input), min=-100.0)
+        log_1mx = clamp(log(1.0 - input), min=-100.0)
+
+    loss = -(target * log_x + (1.0 - target) * log_1mx)
+
+    if weight is not None:
+        loss = loss * weight
+
+    return _reduce_loss(loss, reduction)
 
 
 def binary_cross_entropy_with_logits(input: TN, target: TN, weight: TN | None = None,
@@ -1630,7 +1670,7 @@ def binary_cross_entropy_with_logits(input: TN, target: TN, weight: TN | None = 
                                       reduction: str = 'mean',
                                       pos_weight: TN | None = None) -> TN:
     """
-    计算带 logits 的二分类交叉熵损失（融合实现，手写反向/前向规则）
+    计算带 logits 的二分类交叉熵损失（由张量算子组合实现，自动支持 grad / jvp）
 
     数学公式（数值稳定形式）:
         loss = max(-x, 0) - x*y + log1p(exp(-|x|))
@@ -1638,9 +1678,10 @@ def binary_cross_entropy_with_logits(input: TN, target: TN, weight: TN | None = 
 
     当给出 pos_weight = p 时:
         loss = (1 - y)*softplus(x) + y*p*softplus(-x)
+             = (1 - y)*(relu(x) + b) + y*p*(relu(-x) + b)，b = log1p(exp(-|x|))
 
     逐元素结果再乘 weight（若给出），最后按 reduction 聚合。
-    weight / pos_weight 视为常量，不参与求导（与 torch 行为一致）。
+    weight / pos_weight 按普通张量参与计算（通常不需要梯度）。
 
     参数:
         input (TN): 预测 logits 张量，形状任意
@@ -1664,50 +1705,30 @@ def binary_cross_entropy_with_logits(input: TN, target: TN, weight: TN | None = 
     if size_average is not None or reduce is not None:
         reduction = _get_reduction(size_average, reduce)
 
-    arrlib = input._get_array_lib()
-    x = input._array
-    y = target._array
-    pw = pos_weight._array if isinstance(pos_weight, TN) else pos_weight
-    w = weight._array if isinstance(weight, TN) else weight
-
-    abs_x = arrlib.abs(x)
-    e = arrlib.exp(-abs_x)
-    # b = log(1+exp(-|x|))：float32 下 numpy 的 log 有 SIMD 实现，比 log1p 快约 4 倍；
+    # b = log1p(exp(-|x|)) = softplus(-|x|)，两条分支与 0.5*|x| 项共用同一个 |x| 节点：
+    # exp 的入参恒 <= 0 不会上溢；float32 下 log(1+e) 有 SIMD 加速，比 log1p 快约 4 倍，
     # 二者差异仅在 exp(-|x|) 低于机器精度时，绝对误差 <= eps。
-    # e 会被反向/JVP 规则复用来构造 sigmoid，避免重复 exp。
-    b = arrlib.log(1.0 + e)
+    abs_x = abs(input)
+    b = log(1.0 + exp(-abs_x))
 
-    if pw is None:
-        loss = x * (0.5 - y) + 0.5 * abs_x + b
+    if pos_weight is None:
+        loss = input * (0.5 - target) + 0.5 * abs_x + b
     else:
-        relu_pos = arrlib.maximum(x, 0.0)
-        relu_neg = abs_x - relu_pos
-        loss = y * pw * (relu_neg + b) + (1.0 - y) * (relu_pos + b)
+        # softplus(x) = relu(x) + b，softplus(-x) = relu(-x) + b = (|x| - relu(x)) + b
+        relu_pos = relu(input)
+        loss = target * pos_weight * (abs_x - relu_pos + b) + (1.0 - target) * (relu_pos + b)
 
-    if w is not None:
-        loss = loss * w
+    if weight is not None:
+        loss = loss * weight
 
     if reduction == 'none':
-        out = loss
+        return loss
     elif reduction == 'sum':
-        out = loss.sum()
+        return loss.sum()
     elif reduction == 'mean':
-        out = loss.mean()
+        return loss.mean()
     else:
         raise ValueError(f"Invalid reduction: {reduction}")
-
-    requires_grad = is_grad_enabled() and (input.requires_grad or target.requires_grad)
-    ret = TN(out, requires_grad=requires_grad)
-
-    if ret.requires_grad or forward_ad_trace_active():
-        ret.fromvars = (input, target)
-        n = loss.size if reduction == 'mean' else 1
-        scale = input.dtype.type(1.0 / n) if n else input.dtype.type(float('nan'))
-        ret.parms = (reduction, scale, pw, w, e)
-        ret._grad_rule = _bce_with_logits_grad
-        ret._jvp_rule = _bce_with_logits_jvp
-
-    return ret
 
 
 def huber_loss(input: TN, target: TN, delta: float = 1.0, 
@@ -1743,6 +1764,167 @@ def huber_loss(input: TN, target: TN, delta: float = 1.0,
         return loss.mean()
     else:
         raise ValueError(f"Invalid reduction: {reduction}")
+
+def kl_div(input: TN, target: TN, size_average=None, reduce=None,
+           reduction: str = 'mean', log_target: bool = False) -> TN:
+    r"""
+    KL 散度损失（逐点形式，接口与 torch.nn.functional.kl_div 一致）
+
+    数学公式:
+        log_target=False: loss = target * (log(target) - input)
+        log_target=True : loss = exp(target) * (target - input)
+
+    说明:
+        - 与 torch 一致，这是逐点形式而不是完整 KL 散度：target 为概率分布时，
+          reduction='batchmean' 才对应数学意义上的 KL 散度
+        - target <= 0 的位置贡献 0（与 torch 相同），不会产生 nan
+
+    参数:
+        input (TN): 预测的对数概率（log_target=False 时）
+        target (TN): 目标值，形状与 input 相同；log_target=True 时为对数空间
+        size_average (bool, optional): 已弃用，请使用 reduction
+        reduce (bool, optional): 已弃用，请使用 reduction
+        reduction (str): 损失聚合方式，可选 'none' | 'sum' | 'mean' | 'batchmean'，
+            默认为 'mean'。'mean' 除以元素总数，'batchmean' 除以 batch 大小
+        log_target (bool): target 是否已处于对数空间，默认 False
+
+    返回:
+        TN: KL 散度损失
+
+    示例:
+        >>> input = tensor([0.3, -0.2])
+        >>> target = tensor([0.5, 0.5])
+        >>> kl_div(input, target, reduction='batchmean')
+        tensor(-0.1886)
+    """
+    if not isinstance(input, TN):
+        raise TypeError(f"Expected input type to be TN tensor, but received type: {type(input)}")
+    if not isinstance(target, TN):
+        raise TypeError(f"Expected target type to be TN tensor, but received type: {type(target)}")
+    if not _same_device(input, target):
+        raise ValueError("Input and target must be on the same device")
+
+    _reject_complex('kl_div', input, target)
+
+    if size_average is not None or reduce is not None:
+        reduction = _get_reduction(size_average, reduce)
+
+    if log_target:
+        loss = exp(target) * (target - input)
+    else:
+        # target=0 处 log(0)=-inf，0*(-inf)=nan；先把非正位置替换成 1 再取 log，
+        # 最后用 where 把这些位置的贡献置 0（与 torch 的 where 处理一致）
+        safe_target = where(target > 0, target, 1.0)
+        loss = where(target > 0, target * (log(safe_target) - input), zeros_like(input))
+
+    # 与 torch 一致：'batchmean' 只按 batch（第 0 维）归一化
+    if reduction == 'batchmean':
+        if input.ndim == 0:
+            raise ValueError("batchmean reduction requires at least 1-dimensional input")
+        return loss.sum() / input.shape[0]
+    return _reduce_loss(loss, reduction)
+
+
+def poisson_nll_loss(input: TN, target: TN, log_input: bool = True, full: bool = False,
+                     size_average=None, eps: float = 1e-8, reduce=None,
+                     reduction: str = 'mean') -> TN:
+    r"""
+    泊松负对数似然损失（接口与 torch.nn.functional.poisson_nll_loss 一致）
+
+    数学公式:
+        log_input=True : loss = exp(input) - target * input
+        log_input=False: loss = input - target * log(input + eps)
+        full=True 时再加上 Stirling 近似项（target > 1 的位置）:
+            target * log(target) - target + 0.5 * log(2 * pi * target)
+
+    参数:
+        input (TN): log_input=True 时为对数空间下的期望计数，否则为期望计数
+        target (TN): 目标计数，形状与 input 相同
+        log_input (bool): 输入是否处于对数空间，默认 True
+        full (bool): 是否计算完整的 KL 形式（加 Stirling 项），默认 False
+        size_average (bool, optional): 已弃用，请使用 reduction
+        eps (float): log_input=False 时 log 的数值保护项，默认 1e-8
+        reduce (bool, optional): 已弃用，请使用 reduction
+        reduction (str): 损失聚合方式，可选 'none' | 'sum' | 'mean'，默认为 'mean'
+
+    返回:
+        TN: 泊松负对数似然损失
+    """
+    if not isinstance(input, TN):
+        raise TypeError(f"Expected input type to be TN tensor, but received type: {type(input)}")
+    if not isinstance(target, TN):
+        raise TypeError(f"Expected target type to be TN tensor, but received type: {type(target)}")
+    if not _same_device(input, target):
+        raise ValueError("Input and target must be on the same device")
+
+    _reject_complex('poisson_nll_loss', input, target)
+
+    if size_average is not None or reduce is not None:
+        reduction = _get_reduction(size_average, reduce)
+
+    if log_input:
+        loss = exp(input) - target * input
+    else:
+        loss = input - target * log(input + eps)
+
+    if full:
+        # 与 torch 一致：Stirling 项只在 target > 1 时累加；其余位置把 target
+        # 换成 1 再取 log，避免 0*(-inf)=nan
+        safe_target = where(target > 1, target, 1.0)
+        stirling = (target * log(safe_target) - target
+                    + 0.5 * log(2.0 * pi * safe_target))
+        loss = loss + where(target > 1, stirling, zeros_like(stirling))
+
+    return _reduce_loss(loss, reduction)
+
+
+def gaussian_nll_loss(input: TN, target: TN, var: TN, full: bool = False,
+                      eps: float = 1e-6, reduction: str = 'mean') -> TN:
+    r"""
+    高斯负对数似然损失（接口与 torch.nn.functional.gaussian_nll_loss 一致）
+
+    数学公式:
+        loss = 0.5 * (log(max(var, eps)) + (input - target)² / max(var, eps))
+        full=True 时再加上 0.5 * log(2 * pi)
+
+    参数:
+        input (TN): 高斯分布的均值预测
+        target (TN): 目标值
+        var (TN): 方差预测，按广播规则与 input 对齐；负值直接报错，小于 eps 的值被截断
+        full (bool): 是否包含常数项 0.5 * log(2 * pi)，默认 False
+        eps (float): 方差下界，默认 1e-6
+        reduction (str): 损失聚合方式，可选 'none' | 'sum' | 'mean'，默认为 'mean'
+
+    返回:
+        TN: 高斯负对数似然损失
+
+    注意:
+        - 与 torch 一致，方差为负时抛出 ValueError；方差按 element-wise 广播，
+          因此除"形状完全相同"外也支持广播形式（torch 要求 var 与 input 元素数相同）
+        - 方差小于 eps 时按 eps 计算，该区间的梯度为 0（torch 反向用解析式给出很大值）
+    """
+    if not isinstance(input, TN):
+        raise TypeError(f"Expected input type to be TN tensor, but received type: {type(input)}")
+    if not isinstance(target, TN):
+        raise TypeError(f"Expected target type to be TN tensor, but received type: {type(target)}")
+    if not isinstance(var, TN):
+        raise TypeError(f"Expected var type to be TN tensor, but received type: {type(var)}")
+    if not (_same_device(input, target) and _same_device(var, input)):
+        raise ValueError("input, target and var must be on the same device")
+
+    _reject_complex('gaussian_nll_loss', input, target, var)
+
+    if (var < 0).any():
+        raise ValueError("var has negative entry/entries")
+
+    var_clamped = clamp(var, min=eps)
+    loss = 0.5 * (log(var_clamped) + (input - target) * (input - target) / var_clamped)
+    if full:
+        # 0.5 * log(2 * pi) 的常量，直接内联省去一次标量节点运算
+        loss = loss + 0.9189385332046727
+
+    return _reduce_loss(loss, reduction)
+
 
 def _single(x):
     '''

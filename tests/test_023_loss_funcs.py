@@ -2,9 +2,13 @@ import unittest
 import numpy as np
 import time
 import sys, os
+import warnings
+import unicodedata
 
 from adnn.nn.functional import mse_loss, l1_loss, smooth_l1_loss, cross_entropy
 from adnn.nn.functional import binary_cross_entropy_with_logits, huber_loss, nll_loss
+from adnn.nn.functional import binary_cross_entropy, kl_div, poisson_nll_loss, gaussian_nll_loss
+from adnn.nn import BCELoss, KLDivLoss, PoissonNLLLoss, GaussianNLLLoss
 from adnn import tensor
 import adnn
 
@@ -25,6 +29,31 @@ try:
     warmup_input = torch.tensor([[0.0]], requires_grad=True)
     warmup_output = warmup_input.sum()
     warmup_output.backward()
+
+    # 逐个触发本文件用到的 torch 损失函数 kernel：某些 kernel（如带 weight 的
+    # binary_cross_entropy）首次调用会初始化线程池/选择向量化路径，耗时可达秒级，
+    # 不预热的话这笔一次性开销会记到恰好第一个用到它的用例头上
+    _wu_x = torch.full((2, 2), 0.5, requires_grad=True)
+    _wu_t = torch.full((2, 2), 1.0)
+    _wu_w = torch.full((2, 2), 1.0)
+    _wu_logits = torch.zeros(2, 2, requires_grad=True)
+    _wu_idx = torch.tensor([0, 1])
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", UserWarning)
+        _wu_losses = [
+            torch.nn.functional.binary_cross_entropy(_wu_x, _wu_t),
+            torch.nn.functional.binary_cross_entropy(_wu_x, _wu_t, weight=_wu_w),
+            torch.nn.functional.kl_div(torch.log(_wu_x), _wu_x),
+            torch.nn.functional.poisson_nll_loss(_wu_logits, _wu_t),
+            torch.nn.functional.gaussian_nll_loss(_wu_logits, _wu_t, _wu_w),
+            torch.nn.functional.cross_entropy(_wu_logits, _wu_idx),
+            torch.nn.functional.nll_loss(torch.log_softmax(_wu_logits, dim=1), _wu_idx),
+            torch.nn.functional.mse_loss(_wu_x, _wu_t),
+            torch.nn.functional.l1_loss(_wu_x, _wu_t),
+            torch.nn.functional.smooth_l1_loss(_wu_x, _wu_t),
+            torch.nn.functional.huber_loss(_wu_x, _wu_t),
+        ]
+    sum(loss.sum() for loss in _wu_losses).backward()
     
     # 清理资源
     torch.cuda.empty_cache() if torch.cuda.is_available() else None
@@ -49,6 +78,14 @@ class Colors:
 # 清屏函数
 def clear_screen():
     os.system('cls' if os.name == 'nt' else 'clear')
+
+def _display_width(text):
+    """按终端显示宽度计算字符串宽度（中文等宽字符占 2 列）"""
+    return sum(2 if unicodedata.east_asian_width(ch) in ('W', 'F') else 1 for ch in text)
+
+def _pad(text, width):
+    """按显示宽度左对齐补空格"""
+    return text + ' ' * max(0, width - _display_width(text))
 
 # 测试统计类（重命名为避免pytest误识别）
 class StatisticsCollector:
@@ -96,22 +133,28 @@ class StatisticsCollector:
             self.total_time += elapsed
     
     def print_summary(self):
-        print("\n" + "="*73)
+        # 列宽按最长用例名自适应（中文按 2 列显示宽度计算），避免长名字把表格挤乱
+        name_width = max([30] + [_display_width(name) + 2 for name in self.function_stats])
+        total_width = name_width + 35
+        separator = "-" * total_width
+        print("\n" + "=" * total_width)
         print(f"{Colors.BOLD}测试统计摘要{Colors.ENDC}")
-        print("="*73)
+        print("=" * total_width)
         print(f"总测试用例数: {self.total_cases}")
         print(f"通过测试用例数: {Colors.OKGREEN if self.passed_cases == self.total_cases else Colors.FAIL}{self.passed_cases}{Colors.ENDC}")
         print(f"测试通过率: {Colors.OKGREEN if self.passed_cases == self.total_cases else Colors.FAIL}{self.passed_cases/self.total_cases*100:.2f}%{Colors.ENDC}")
         print(f"总耗时: {self.total_time:.4f} 秒")
         print("\n各用例测试详情:")
-        print("-"*73)
-        print(f"{'用例名':<30}{'通过/总数':<15}{'通过率':<10}{'耗时(秒)':<10}")
-        print("-"*73)
+        print(separator)
+        print(_pad('用例名', name_width) + _pad('通过/总数', 15) + _pad('通过率', 10) + '耗时(秒)')
+        print(separator)
         for func_name, stats in self.function_stats.items():
             pass_rate = stats["passed"]/stats["total"]*100 if stats["total"] > 0 else 0
             status_color = Colors.OKGREEN if pass_rate == 100 else Colors.FAIL
-            print(f"{func_name:<33}{str(stats['passed']) + '/' + str(stats['total']):<19}{status_color}{pass_rate:<13.2f}{Colors.ENDC}{stats['time']:.4f}")
-        print("="*73)
+            counts = f"{stats['passed']}/{stats['total']}"
+            print(_pad(func_name, name_width) + _pad(counts, 15)
+                  + f"{status_color}{pass_rate:<10.2f}{Colors.ENDC}{stats['time']:.4f}")
+        print("=" * total_width)
 
 # 全局统计实例
 stats = StatisticsCollector()
@@ -1051,6 +1094,377 @@ class TestLossFunctions(unittest.TestCase):
                         stats.add_result(case_name, False, [str(e)])
                         print(f"  {Colors.FAIL}错误{Colors.ENDC} ({time_taken:.4f}秒) - {str(e)}")
                     raise
+
+    def test_bce_with_logits_second_order(self):
+        """测试BCE_with_logits的高阶导：一阶/二阶梯度都须与torch一致"""
+        test_cases = [
+            {"name": "无pos_weight", "use_pos_weight": False},
+            {"name": "带pos_weight", "use_pos_weight": True},
+        ]
+
+        devices = ["cpu"]
+        if CUDA_AVAILABLE:
+            devices.append("cuda")
+
+        input_data = np.array([0.5, -1.2, 2.0, -0.3, 0.05], dtype=np.float64)
+        target_data = np.array([0.0, 1.0, 0.3, 0.9, 0.5], dtype=np.float64)
+        pos_weight_data = np.full(input_data.shape, 2.0)
+
+        for device in devices:
+            for case in test_cases:
+                case_name = f"BCE_with_logits二阶导: {case['name']} - {device}"
+                start_time = time.time()
+                try:
+                    use_pw = case["use_pos_weight"]
+                    adnn_input = tensor(input_data, requires_grad=True,
+                                        dtype=adnn.float64, device=device)
+                    adnn_target = tensor(target_data, requires_grad=True,
+                                         dtype=adnn.float64, device=device)
+                    adnn_pos_weight = (tensor(pos_weight_data, dtype=adnn.float64, device=device)
+                                       if use_pw else None)
+
+                    adnn_loss = binary_cross_entropy_with_logits(
+                        adnn_input, adnn_target, pos_weight=adnn_pos_weight, reduction='sum')
+                    # 一阶：对 input / target 的梯度（create_graph 保留计算图）
+                    adnn_gx, adnn_gy = adnn.autograd.grad(
+                        adnn_loss, [adnn_input, adnn_target], create_graph=True)
+                    # 二阶：∂²loss/∂x² 与 ∂²loss/∂x∂y 都必须可求且与 torch 一致
+                    adnn_g2x = adnn.autograd.grad(adnn_gx.sum(), adnn_input)[0]
+                    adnn_g2xy = adnn.autograd.grad(adnn_gy.sum(), adnn_input)[0]
+
+                    values_match = True
+                    grads_match = True
+                    if TORCH_AVAILABLE:
+                        torch_pos_weight = (torch.tensor(pos_weight_data, dtype=torch.float64,
+                                                         device=device) if use_pw else None)
+                        torch_input = torch.tensor(input_data, dtype=torch.float64,
+                                                   requires_grad=True, device=device)
+                        torch_target = torch.tensor(target_data, dtype=torch.float64,
+                                                    requires_grad=True, device=device)
+                        torch_loss = torch.nn.functional.binary_cross_entropy_with_logits(
+                            torch_input, torch_target, pos_weight=torch_pos_weight, reduction='sum')
+                        torch_gx, torch_gy = torch.autograd.grad(
+                            torch_loss, [torch_input, torch_target], create_graph=True)
+                        torch_g2x = torch.autograd.grad(torch_gx.sum(), torch_input)[0]
+                        torch_g2xy = torch.autograd.grad(torch_gy.sum(), torch_input)[0]
+
+                        values_match = compare_values(adnn_loss, torch_loss, atol=1e-12, rtol=1e-12)
+                        grads_match = (
+                            compare_values(adnn_gx, torch_gx, atol=1e-12, rtol=1e-12)
+                            and compare_values(adnn_gy, torch_gy, atol=1e-12, rtol=1e-12)
+                            and compare_values(adnn_g2x, torch_g2x, atol=1e-12, rtol=1e-12)
+                            and compare_values(adnn_g2xy, torch_g2xy, atol=1e-12, rtol=1e-12)
+                        )
+
+                    passed = values_match and grads_match
+                    if IS_RUNNING_AS_SCRIPT:
+                        stats.add_result(case_name, passed)
+                        status = "通过" if passed else "失败"
+                        print(f"测试用例: {case_name} - {Colors.OKGREEN if passed else Colors.FAIL}{status}{Colors.ENDC} ({time.time() - start_time:.4f}秒)")
+
+                    self.assertTrue(values_match, f"值比较失败: {case_name}")
+                    self.assertTrue(grads_match, f"梯度(含二阶)比较失败: {case_name}")
+
+                except Exception as e:
+                    if IS_RUNNING_AS_SCRIPT:
+                        stats.add_result(case_name, False, [str(e)])
+                        print(f"  {Colors.FAIL}错误{Colors.ENDC} ({time.time() - start_time:.4f}秒) - {str(e)}")
+                    raise
+
+    def test_binary_cross_entropy(self):
+        """测试概率输入的二元交叉熵损失（BCELoss）"""
+        test_cases = [
+            {"name": "基本测试(mean)", "reduction": "mean"},
+            {"name": "基本测试(sum)", "reduction": "sum"},
+            {"name": "基本测试(none)", "reduction": "none"},
+            {"name": "带权重", "reduction": "mean", "use_weight": True},
+            {"name": "边界值(0/1)", "reduction": "sum", "edge": True},
+        ]
+
+        devices = ["cpu"]
+        if CUDA_AVAILABLE:
+            devices.append("cuda")
+
+        for device in devices:
+            for case in test_cases:
+                case_name = f"binary_cross_entropy: {case['name']} - {device}"
+                start_time = time.time()
+                try:
+                    np.random.seed(42)
+                    if case.get("edge", False):
+                        # 边界值：x=0 / x=1 时 log 会被截断到 -100（与 torch 一致）
+                        input_data = np.array([0.0, 1.0, 1e-6, 1.0 - 1e-6], dtype=adnn.get_default_dtype())
+                        target_data = np.array([1.0, 0.0, 1.0, 1.0], dtype=adnn.get_default_dtype())
+                    else:
+                        input_data = (np.random.rand(4, 3) * 0.98 + 0.01).astype(adnn.get_default_dtype())
+                        target_data = (np.random.rand(4, 3) > 0.5).astype(adnn.get_default_dtype())
+                    weight_data = None
+                    if case.get("use_weight", False):
+                        weight_data = np.random.rand(*input_data.shape).astype(adnn.get_default_dtype())
+
+                    reduction = case["reduction"]
+                    adnn_input = tensor(input_data, requires_grad=True, device=device)
+                    adnn_target = tensor(target_data, requires_grad=True, device=device)
+                    adnn_weight = tensor(weight_data, device=device) if weight_data is not None else None
+                    adnn_loss = binary_cross_entropy(adnn_input, adnn_target,
+                                                     weight=adnn_weight, reduction=reduction)
+                    # Module 接口必须与函数接口给出相同结果
+                    adnn_module_loss = BCELoss(weight=adnn_weight, reduction=reduction)(
+                        adnn_input, adnn_target)
+                    adnn_loss.sum().backward()
+
+                    values_match = module_match = grads_match = True
+                    if TORCH_AVAILABLE:
+                        torch_input = torch.tensor(input_data, requires_grad=True, device=device)
+                        torch_target = torch.tensor(target_data, requires_grad=True, device=device)
+                        torch_weight = (torch.tensor(weight_data, device=device)
+                                        if weight_data is not None else None)
+                        torch_loss = torch.nn.functional.binary_cross_entropy(
+                            torch_input, torch_target, weight=torch_weight, reduction=reduction)
+                        torch_loss.sum().backward()
+                        values_match = compare_values(adnn_loss, torch_loss)
+                        # x=0/1 处解析梯度为 ±inf（torch），adnn 因 log 截断给 0，只比对非边界情形
+                        grads_match = (True if case.get("edge", False)
+                                       else compare_values(adnn_input.grad, torch_input.grad))
+                        module_match = compare_values(adnn_module_loss, torch_loss)
+
+                    passed = values_match and grads_match and module_match
+                    if IS_RUNNING_AS_SCRIPT:
+                        stats.add_result(case_name, passed)
+                        print(f"测试用例: {case_name} - {Colors.OKGREEN if passed else Colors.FAIL}{'通过' if passed else '失败'}{Colors.ENDC} ({time.time() - start_time:.4f}秒)")
+
+                    self.assertTrue(values_match, f"值比较失败: {case_name}")
+                    self.assertTrue(grads_match, f"梯度比较失败: {case_name}")
+                    self.assertTrue(module_match, f"Module 与函数结果不一致: {case_name}")
+
+                except Exception as e:
+                    if IS_RUNNING_AS_SCRIPT:
+                        stats.add_result(case_name, False, [str(e)])
+                        print(f"  {Colors.FAIL}错误{Colors.ENDC} ({time.time() - start_time:.4f}秒) - {str(e)}")
+                    raise
+
+        # 与 torch 一致：概率输入越界时直接报错
+        with self.assertRaises(ValueError):
+            binary_cross_entropy(tensor([1.5]), tensor([1.0]))
+
+    def test_kl_div(self):
+        """测试KL散度损失（KLDivLoss）"""
+        test_cases = [
+            {"name": "基本测试(mean)", "reduction": "mean"},
+            {"name": "基本测试(sum)", "reduction": "sum"},
+            {"name": "基本测试(none)", "reduction": "none"},
+            {"name": "batchmean", "reduction": "batchmean"},
+            {"name": "log_target", "reduction": "none", "log_target": True},
+            {"name": "target含0", "reduction": "sum", "zero_target": True},
+        ]
+
+        devices = ["cpu"]
+        if CUDA_AVAILABLE:
+            devices.append("cuda")
+
+        for device in devices:
+            for case in test_cases:
+                case_name = f"kl_div: {case['name']} - {device}"
+                start_time = time.time()
+                try:
+                    np.random.seed(42)
+                    reduction = case["reduction"]
+                    log_target = case.get("log_target", False)
+                    input_data = np.random.randn(4, 3).astype(adnn.get_default_dtype())
+                    target_data = np.random.rand(4, 3).astype(adnn.get_default_dtype()) + 0.1
+                    if case.get("zero_target", False):
+                        target_data[0, 0] = 0.0
+                    if log_target:
+                        target_data = np.log(target_data)
+
+                    adnn_input = tensor(input_data, requires_grad=True, device=device)
+                    adnn_target = tensor(target_data, requires_grad=True, device=device)
+                    adnn_loss = kl_div(adnn_input, adnn_target,
+                                       reduction=reduction, log_target=log_target)
+                    adnn_module_loss = KLDivLoss(reduction=reduction, log_target=log_target)(
+                        adnn_input, adnn_target)
+                    adnn_loss.sum().backward()
+
+                    values_match = module_match = grads_match = True
+                    if TORCH_AVAILABLE:
+                        torch_input = torch.tensor(input_data, requires_grad=True, device=device)
+                        torch_target = torch.tensor(target_data, requires_grad=True, device=device)
+                        # torch 对 reduction='mean' 会发一条“将来语义会变更”的告警，这里屏蔽
+                        with warnings.catch_warnings():
+                            warnings.simplefilter("ignore", UserWarning)
+                            torch_loss = torch.nn.functional.kl_div(
+                                torch_input, torch_target, reduction=reduction, log_target=log_target)
+                        torch_loss.sum().backward()
+                        values_match = compare_values(adnn_loss, torch_loss)
+                        module_match = compare_values(adnn_module_loss, torch_loss)
+                        # target=0 处 torch 的梯度为 -inf，只在全正 target 上比对梯度
+                        grads_match = (True if case.get("zero_target", False)
+                                       else compare_values(adnn_input.grad, torch_input.grad))
+
+                    passed = values_match and grads_match and module_match
+                    if IS_RUNNING_AS_SCRIPT:
+                        stats.add_result(case_name, passed)
+                        print(f"测试用例: {case_name} - {Colors.OKGREEN if passed else Colors.FAIL}{'通过' if passed else '失败'}{Colors.ENDC} ({time.time() - start_time:.4f}秒)")
+
+                    self.assertTrue(values_match, f"值比较失败: {case_name}")
+                    self.assertTrue(grads_match, f"梯度比较失败: {case_name}")
+                    self.assertTrue(module_match, f"Module 与函数结果不一致: {case_name}")
+
+                except Exception as e:
+                    if IS_RUNNING_AS_SCRIPT:
+                        stats.add_result(case_name, False, [str(e)])
+                        print(f"  {Colors.FAIL}错误{Colors.ENDC} ({time.time() - start_time:.4f}s) - {str(e)}")
+                    raise
+
+    def test_poisson_nll_loss(self):
+        """测试泊松负对数似然损失（PoissonNLLLoss）"""
+        test_cases = [
+            {"name": "log_input(mean)", "log_input": True, "reduction": "mean"},
+            {"name": "log_input(sum)", "log_input": True, "reduction": "sum"},
+            {"name": "log_input(none)", "log_input": True, "reduction": "none"},
+            {"name": "log_input+full", "log_input": True, "full": True, "reduction": "sum"},
+            {"name": "非log_input", "log_input": False, "reduction": "sum"},
+            {"name": "非log_input+full", "log_input": False, "full": True, "reduction": "sum"},
+        ]
+
+        devices = ["cpu"]
+        if CUDA_AVAILABLE:
+            devices.append("cuda")
+
+        for device in devices:
+            for case in test_cases:
+                case_name = f"poisson_nll_loss: {case['name']} - {device}"
+                start_time = time.time()
+                try:
+                    np.random.seed(42)
+                    log_input = case["log_input"]
+                    full = case.get("full", False)
+                    reduction = case["reduction"]
+                    # log_input=False 要求输入为正，否则 log(input+eps) 为 nan
+                    input_data = (np.random.randn(20) if log_input
+                                  else np.random.rand(20) + 0.1).astype(adnn.get_default_dtype())
+                    target_data = (np.random.rand(20) * 5).astype(adnn.get_default_dtype())
+                    target_data[0] = 0.0  # 覆盖 target=0 的 Stirling 分支
+
+                    adnn_input = tensor(input_data, requires_grad=True, device=device)
+                    adnn_target = tensor(target_data, requires_grad=True, device=device)
+                    adnn_loss = poisson_nll_loss(adnn_input, adnn_target, log_input=log_input,
+                                                 full=full, reduction=reduction)
+                    adnn_module_loss = PoissonNLLLoss(log_input=log_input, full=full,
+                                                      reduction=reduction)(adnn_input, adnn_target)
+                    adnn_loss.sum().backward()
+
+                    values_match = module_match = grads_match = True
+                    if TORCH_AVAILABLE:
+                        torch_input = torch.tensor(input_data, requires_grad=True, device=device)
+                        torch_target = torch.tensor(target_data, requires_grad=True, device=device)
+                        torch_loss = torch.nn.functional.poisson_nll_loss(
+                            torch_input, torch_target, log_input=log_input, full=full,
+                            reduction=reduction)
+                        torch_loss.sum().backward()
+                        values_match = compare_values(adnn_loss, torch_loss)
+                        module_match = compare_values(adnn_module_loss, torch_loss)
+                        grads_match = compare_values(adnn_input.grad, torch_input.grad)
+
+                    passed = values_match and grads_match and module_match
+                    if IS_RUNNING_AS_SCRIPT:
+                        stats.add_result(case_name, passed)
+                        print(f"测试用例: {case_name} - {Colors.OKGREEN if passed else Colors.FAIL}{'通过' if passed else '失败'}{Colors.ENDC} ({time.time() - start_time:.4f}秒)")
+
+                    self.assertTrue(values_match, f"值比较失败: {case_name}")
+                    self.assertTrue(grads_match, f"梯度比较失败: {case_name}")
+                    self.assertTrue(module_match, f"Module 与函数结果不一致: {case_name}")
+
+                except Exception as e:
+                    if IS_RUNNING_AS_SCRIPT:
+                        stats.add_result(case_name, False, [str(e)])
+                        print(f"  {Colors.FAIL}错误{Colors.ENDC} ({time.time() - start_time:.4f}秒) - {str(e)}")
+                    raise
+
+    def test_gaussian_nll_loss(self):
+        """测试高斯负对数似然损失（GaussianNLLLoss）"""
+        test_cases = [
+            {"name": "基本测试(mean)", "reduction": "mean"},
+            {"name": "基本测试(sum)", "reduction": "sum"},
+            {"name": "基本测试(none)", "reduction": "none"},
+            {"name": "full", "full": True, "reduction": "mean"},
+            {"name": "方差接近0", "reduction": "sum", "tiny_var": True},
+            {"name": "3D输入", "reduction": "mean", "shape": (2, 3, 4)},
+        ]
+
+        devices = ["cpu"]
+        if CUDA_AVAILABLE:
+            devices.append("cuda")
+
+        for device in devices:
+            for case in test_cases:
+                case_name = f"gaussian_nll_loss: {case['name']} - {device}"
+                start_time = time.time()
+                try:
+                    np.random.seed(42)
+                    reduction = case["reduction"]
+                    full = case.get("full", False)
+                    shape = case.get("shape", (4, 3))
+                    input_data = np.random.randn(*shape).astype(adnn.get_default_dtype())
+                    target_data = np.random.randn(*shape).astype(adnn.get_default_dtype())
+                    if case.get("tiny_var", False):
+                        # 小于 eps 的方差会被截断（与 torch 一致）
+                        var_data = np.zeros(shape, dtype=adnn.get_default_dtype())
+                    else:
+                        var_data = (np.random.rand(*shape) + 0.2).astype(adnn.get_default_dtype())
+
+                    adnn_input = tensor(input_data, requires_grad=True, device=device)
+                    adnn_target = tensor(target_data, requires_grad=True, device=device)
+                    adnn_var = tensor(var_data, requires_grad=True, device=device)
+                    adnn_loss = gaussian_nll_loss(adnn_input, adnn_target, adnn_var,
+                                                  full=full, reduction=reduction)
+                    adnn_module_loss = GaussianNLLLoss(full=full, reduction=reduction)(
+                        adnn_input, adnn_target, adnn_var)
+                    adnn_loss.sum().backward()
+
+                    values_match = module_match = grads_match = True
+                    if TORCH_AVAILABLE:
+                        torch_input = torch.tensor(input_data, requires_grad=True, device=device)
+                        torch_target = torch.tensor(target_data, requires_grad=True, device=device)
+                        torch_var = torch.tensor(var_data, requires_grad=True, device=device)
+                        torch_loss = torch.nn.functional.gaussian_nll_loss(
+                            torch_input, torch_target, torch_var, full=full, reduction=reduction)
+                        torch_loss.sum().backward()
+                        values_match = compare_values(adnn_loss, torch_loss)
+                        module_match = compare_values(adnn_module_loss, torch_loss)
+                        # var<eps 时 adnn 按截断值算且梯度为 0，torch 的解析梯度为很大值
+                        grads_match = (True if case.get("tiny_var", False) else
+                                       (compare_values(adnn_input.grad, torch_input.grad)
+                                        and compare_values(adnn_var.grad, torch_var.grad)))
+
+                    passed = values_match and grads_match and module_match
+                    if IS_RUNNING_AS_SCRIPT:
+                        stats.add_result(case_name, passed)
+                        print(f"测试用例: {case_name} - {Colors.OKGREEN if passed else Colors.FAIL}{'通过' if passed else '失败'}{Colors.ENDC} ({time.time() - start_time:.4f}秒)")
+
+                    self.assertTrue(values_match, f"值比较失败: {case_name}")
+                    self.assertTrue(grads_match, f"梯度比较失败: {case_name}")
+                    self.assertTrue(module_match, f"Module 与函数结果不一致: {case_name}")
+
+                except Exception as e:
+                    if IS_RUNNING_AS_SCRIPT:
+                        stats.add_result(case_name, False, [str(e)])
+                        print(f"  {Colors.FAIL}错误{Colors.ENDC} ({time.time() - start_time:.4f}秒) - {str(e)}")
+                    raise
+
+    def test_gaussian_nll_loss_negative_var(self):
+        """测试高斯负对数似然损失对负方差的校验"""
+        case_name = "gaussian_nll_loss: 负方差校验"
+        start_time = time.time()
+        passed = False
+        try:
+            with self.assertRaises(ValueError):
+                gaussian_nll_loss(tensor([0.0]), tensor([0.0]), tensor([-1.0]))
+            passed = True
+        finally:
+            if IS_RUNNING_AS_SCRIPT:
+                stats.add_result(case_name, passed)
+                print(f"测试用例: {case_name} - {Colors.OKGREEN if passed else Colors.FAIL}{'通过' if passed else '失败'}{Colors.ENDC} ({time.time() - start_time:.4f}秒)")
 
 # 如果作为独立脚本运行
 if __name__ == '__main__':

@@ -4569,16 +4569,13 @@ Loss Function Modules
    :param reduction: Specifies the reduction to apply to the output
    :type reduction: str, optional
 
-.. class:: adnn.nn.BCELoss(weight=None, size_average=None, reduce=None, reduction='mean')
+.. class:: adnn.nn.BCELoss(weight=None, reduction='mean')
 
-   Binary cross entropy loss, computes binary classification error between target and output.
+   Binary cross entropy loss, computes binary classification error between target and output on probability inputs.
+   The log is clamped to -100 (same as PyTorch); the gradient is zero inside the clamped region.
 
    :param weight: Manual scaling weight for each batch element
    :type weight: adnn.TN, optional
-   :param size_average: Deprecated
-   :type size_average: bool, optional
-   :param reduce: Deprecated
-   :type reduce: bool, optional
    :param reduction: Specifies the reduction to apply to the output
    :type reduction: str, optional
 
@@ -4618,6 +4615,40 @@ Loss Function Modules
    :type size_average: bool, optional
    :param reduce: Deprecated
    :type reduce: bool, optional
+   :param reduction: Specifies the reduction to apply to the output
+   :type reduction: str, optional
+
+.. class:: adnn.nn.KLDivLoss(reduction='mean', log_target=False)
+
+   Kullback-Leibler divergence loss in point-wise form.
+   ``reduction='batchmean'`` divides by the batch size and is the mathematically correct KL divergence.
+
+   :param reduction: Specifies the reduction to apply to the output ('none' | 'mean' | 'sum' | 'batchmean')
+   :type reduction: str, optional
+   :param log_target: Whether the target is passed in log space
+   :type log_target: bool, optional
+
+.. class:: adnn.nn.PoissonNLLLoss(log_input=True, full=False, eps=1e-08, reduction='mean')
+
+   Poisson negative log likelihood loss used for count regression.
+
+   :param log_input: Whether the input is expected in log space
+   :type log_input: bool, optional
+   :param full: Whether to add the Stirling approximation term (full KL form)
+   :type full: bool, optional
+   :param eps: Small value added to the input when ``log_input=False`` to avoid log(0)
+   :type eps: float, optional
+   :param reduction: Specifies the reduction to apply to the output
+   :type reduction: str, optional
+
+.. class:: adnn.nn.GaussianNLLLoss(*, full=False, eps=1e-06, reduction='mean')
+
+   Gaussian negative log likelihood loss, ``forward(input, target, var)``.
+
+   :param full: Whether to include the constant term 0.5 * log(2 * pi)
+   :type full: bool, optional
+   :param eps: Lower bound applied to the variance
+   :type eps: float, optional
    :param reduction: Specifies the reduction to apply to the output
    :type reduction: str, optional
 
@@ -5245,6 +5276,142 @@ Compute negative log likelihood loss
 :return: Loss value
 
 :rtype: adnn.TN
+
+.. function:: adnn.nn.functional.binary_cross_entropy(input, target, weight=None, size_average=None, reduce=None, reduction='mean')
+
+   Compute binary cross entropy loss on probability inputs
+
+   :param input: Input probabilities in [0, 1]
+
+   :type input: adnn.TN
+
+   :param target: Target values in [0, 1]
+
+   :type target: adnn.TN
+
+   :param weight: Manual scaling weight for each element
+
+   :type weight: adnn.TN, optional
+
+   :param size_average: Deprecated
+
+   :type size_average: bool, optional
+
+   :param reduce: Deprecated
+
+   :type reduce: bool, optional
+
+   :param reduction: Specifies the reduction to apply to the output
+
+   :type reduction: str, optional
+
+   :return: Loss value
+
+   :rtype: adnn.TN
+
+.. function:: adnn.nn.functional.kl_div(input, target, size_average=None, reduce=None, reduction='mean', log_target=False)
+
+   Compute Kullback-Leibler divergence loss in point-wise form
+
+   :param input: Input tensor (log probabilities when ``log_target=False``)
+
+   :type input: adnn.TN
+
+   :param target: Target tensor, same shape as input
+
+   :type target: adnn.TN
+
+   :param size_average: Deprecated
+
+   :type size_average: bool, optional
+
+   :param reduce: Deprecated
+
+   :type reduce: bool, optional
+
+   :param reduction: Specifies the reduction to apply to the output ('none' | 'mean' | 'sum' | 'batchmean')
+
+   :type reduction: str, optional
+
+   :param log_target: Whether the target is passed in log space
+
+   :type log_target: bool, optional
+
+   :return: Loss value
+
+   :rtype: adnn.TN
+
+.. function:: adnn.nn.functional.poisson_nll_loss(input, target, log_input=True, full=False, size_average=None, eps=1e-08, reduce=None, reduction='mean')
+
+   Compute Poisson negative log likelihood loss
+
+   :param input: Expected counts (or log counts when ``log_input=True``)
+
+   :type input: adnn.TN
+
+   :param target: Target counts
+
+   :type target: adnn.TN
+
+   :param log_input: Whether the input is expected in log space
+
+   :type log_input: bool, optional
+
+   :param full: Whether to add the Stirling approximation term
+
+   :type full: bool, optional
+
+   :param size_average: Deprecated
+
+   :type size_average: bool, optional
+
+   :param eps: Small value added to the input when ``log_input=False``
+
+   :type eps: float, optional
+
+   :param reduce: Deprecated
+
+   :type reduce: bool, optional
+
+   :param reduction: Specifies the reduction to apply to the output
+
+   :type reduction: str, optional
+
+   :return: Loss value
+
+   :rtype: adnn.TN
+
+.. function:: adnn.nn.functional.gaussian_nll_loss(input, target, var, full=False, eps=1e-06, reduction='mean')
+
+   Compute Gaussian negative log likelihood loss
+
+   :param input: Predicted means
+
+   :type input: adnn.TN
+
+   :param target: Target values
+
+   :type target: adnn.TN
+
+   :param var: Predicted variances, broadcastable to input; negative values raise ValueError
+
+   :type var: adnn.TN
+
+   :param full: Whether to include the constant term 0.5 * log(2 * pi)
+
+   :type full: bool, optional
+
+   :param eps: Lower bound applied to the variance
+
+   :type eps: float, optional
+
+   :param reduction: Specifies the reduction to apply to the output
+
+   :type reduction: str, optional
+
+   :return: Loss value
+
+   :rtype: adnn.TN
 
 Convolution Functions
 `````````````````````
