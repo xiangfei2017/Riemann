@@ -3,6 +3,7 @@ import numpy as np
 import time
 import sys, os
 import tempfile
+import zipfile
 
 
 # 导入adnn模块
@@ -179,11 +180,14 @@ IS_RUNNING_AS_SCRIPT = False
 class TestSerialization(unittest.TestCase):
     def setUp(self):
         """每个测试方法执行前的设置"""
-        self.current_test_name = ""
-        
+        self.current_test_name = self._testMethodName
+        if IS_RUNNING_AS_SCRIPT:
+            print(f"\n{Colors.HEADER}开始测试: {self.current_test_name}{Colors.ENDC}")
+            print(f"测试描述: {self._testMethodDoc}")
+
     def tearDown(self):
         """每个测试方法执行后的清理"""
-        if self.current_test_name:
+        if IS_RUNNING_AS_SCRIPT:
             print(f"{Colors.OKBLUE}测试完成: {self.current_test_name}{Colors.ENDC}")
     
     def test_tensor_serialization(self):
@@ -865,91 +869,6 @@ class TestSerialization(unittest.TestCase):
         finally:
             stats.end_function()
             
-    def test_pytorch_compatibility(self):
-        """测试adnn与PyTorch序列化兼容性"""
-        if not has_torch:
-            return
-        
-        stats.start_function("PyTorch兼容性")
-        try:
-            test_cases = [
-                {"name": "adnn加载PyTorch文件", "test_type": "adnn_load_torch"},
-                {"name": "PyTorch加载adnn文件", "test_type": "torch_load_adnn"},
-            ]
-        
-            for case in test_cases:
-                case_name = f"PyTorch兼容性 - {case['name']}"
-                start_time = time.time()
-                try:
-                    if case['test_type'] == 'adnn_load_torch':
-                        # 测试adnn加载PyTorch保存的文件
-                        # 创建PyTorch张量
-                        t1 = torch.tensor([1.0, 2.0, 3.0, 4.0])
-                        t2 = torch.randn(2, 3)
-                        
-                        # PyTorch保存
-                        with tempfile.NamedTemporaryFile(suffix='.pt', delete=False) as f:
-                            filename = f.name
-                        
-                        try:
-                            torch.save({'t1': t1, 't2': t2}, filename)
-                            
-                            # adnn加载
-                            loaded = adnn.load(filename)
-                            
-                            # 验证数据（转换为numpy比较）
-                            t1_numpy = t1.detach().numpy() if t1.requires_grad else t1.numpy()
-                            loaded_t1_numpy = loaded['t1'].detach().numpy() if loaded['t1'].requires_grad else loaded['t1'].numpy()
-                            np.testing.assert_allclose(loaded_t1_numpy, t1_numpy, rtol=1e-6)
-                            
-                            t2_numpy = t2.detach().numpy() if t2.requires_grad else t2.numpy()
-                            loaded_t2_numpy = loaded['t2'].detach().numpy() if loaded['t2'].requires_grad else loaded['t2'].numpy()
-                            np.testing.assert_allclose(loaded_t2_numpy, t2_numpy, rtol=1e-6)
-                            
-                        finally:
-                            if os.path.exists(filename):
-                                os.unlink(filename)
-                                
-                        time_taken = time.time() - start_time
-                        stats.add_result(case_name, True)
-                        print(f"测试用例: {case_name} - {Colors.OKGREEN}通过{Colors.ENDC} ({time_taken:.4f}秒)")
-                            
-                    elif case['test_type'] == 'torch_load_adnn':
-                        # 测试PyTorch加载adnn保存的文件
-                        # 创建adnn张量
-                        t1 = adnn.tensor([1.0, 2.0, 3.0, 4.0])
-                        t2 = adnn.randn(2, 3)
-                        
-                        # adnn保存
-                        with tempfile.NamedTemporaryFile(suffix='.pt', delete=False) as f:
-                            filename = f.name
-                        
-                        try:
-                            adnn.save({'t1': t1, 't2': t2}, filename)
-                            
-                            # PyTorch加载（设置weights_only=False以允许加载自定义构造函数）
-                            loaded = torch.load(filename, weights_only=False)
-                            
-                            # 验证数据（转换为numpy比较）
-                            np.testing.assert_allclose(loaded['t1'].numpy(), t1.numpy(), rtol=1e-6)
-                            np.testing.assert_allclose(loaded['t2'].numpy(), t2.numpy(), rtol=1e-6)
-                            
-                        finally:
-                            if os.path.exists(filename):
-                                os.unlink(filename)
-                                
-                        time_taken = time.time() - start_time
-                        stats.add_result(case_name, True)
-                        print(f"测试用例: {case_name} - {Colors.OKGREEN}通过{Colors.ENDC} ({time_taken:.4f}秒)")
-                        
-                except Exception as e:
-                    time_taken = time.time() - start_time
-                    stats.add_result(case_name, False, [str(e)])
-                    print(f"测试用例: {case_name} - {Colors.FAIL}错误{Colors.ENDC} ({time_taken:.4f}秒) - {str(e)}")
-                    raise
-        finally:
-            stats.end_function()
-    
     def test_cupy_arrays(self):
         """测试CuPy数组序列化"""
         if cp is None:
@@ -1184,6 +1103,163 @@ class TestSerialization(unittest.TestCase):
                     raise
         finally:
             stats.end_function()
+
+    def test_torch_interop_edge_cases(self):
+        """测试与PyTorch互操作的边界场景：dtype、非连续视图、map_location、legacy格式"""
+        if not has_torch:
+            return
+
+        stats.start_function("PyTorch互操作边界")
+        tmpdir = tempfile.mkdtemp()
+
+        def torch_save(obj, name, legacy=False):
+            path = os.path.join(tmpdir, f"{name}{'_legacy' if legacy else ''}.pt")
+            if legacy:
+                torch.save(obj, path, _use_new_zipfile_serialization=False)
+            else:
+                torch.save(obj, path)
+            return path
+
+        def assert_tensor(loaded, ref, check_type=True):
+            if check_type:
+                assert isinstance(loaded, adnn.TN), f"类型错误: {type(loaded).__name__}"
+            assert loaded.dtype == ref.dtype, f"dtype {loaded.dtype} != {ref.dtype}"
+            assert tuple(loaded.shape) == tuple(ref.shape), f"shape {loaded.shape} != {ref.shape}"
+            assert np.array_equal(loaded._array, ref), "数值不一致"
+            assert loaded._array.flags.writeable, "载入的张量不可写"
+
+        base = torch.arange(12).reshape(3, 4).float()
+        cases = []
+
+        def case(name):
+            def decorator(fn):
+                cases.append((name, fn))
+                return fn
+            return decorator
+
+        @case("adnn加载PyTorch文件")
+        def _():
+            tensors = {
+                "t1": torch.tensor([1.0, 2.0, 3.0, 4.0]),
+                "t2": torch.randn(2, 3),
+            }
+            loaded = adnn.load(torch_save(tensors, "torch_dict"))
+            for name, expected in tensors.items():
+                assert_tensor(loaded[name], expected.numpy(force=True))
+
+        @case("PyTorch加载adnn文件")
+        def _():
+            tensors = {
+                "t1": adnn.tensor([1.0, 2.0, 3.0, 4.0]),
+                "t2": adnn.randn(2, 3),
+            }
+            path = os.path.join(tmpdir, "adnn_dict.pt")
+            adnn.save(tensors, path)
+            loaded = torch.load(path, weights_only=False)
+            for name, expected in tensors.items():
+                np.testing.assert_allclose(loaded[name].numpy(), expected.numpy(), rtol=1e-6)
+
+        @case("torch 各 dtype")
+        def _():
+            tensors = {
+                "float32": torch.randn(2, 3),
+                "float64": torch.randn(2, 3, dtype=torch.float64),
+                "int64": torch.arange(6).reshape(2, 3),
+                "bool": torch.tensor([[True, False], [False, True]]),
+                "float16": torch.randn(2, 3, dtype=torch.float16),
+                "scalar": torch.tensor(3.5),
+            }
+            for name, t in tensors.items():
+                assert_tensor(adnn.load(torch_save(t, name)), t.numpy(force=True))
+
+        @case("torch 非连续视图")
+        def _():
+            views = {
+                "transposed": base.t(),
+                "slice": torch.arange(10)[3:7],
+                "step": base[::2, 1:],
+                "flip": base.flip(0),
+                "expand": torch.zeros(1, 3).expand(4, 3),
+            }
+            for name, t in views.items():
+                assert_tensor(adnn.load(torch_save(t, name)), t.numpy(force=True).copy())
+
+        @case("torch 共享存储")
+        def _():
+            storage = torch.randn(3, 3)
+            loaded = adnn.load(torch_save({"a": storage, "b": storage.t()}, "shared"))
+            assert np.array_equal(loaded["a"]._array, storage.numpy())
+            assert np.array_equal(loaded["b"]._array, storage.t().numpy())
+
+        @case("载入张量可原地更新")
+        def _():
+            loaded = adnn.load(torch_save(torch.zeros(2, 2), "writable"))
+            loaded += 1
+            assert np.allclose(loaded._array, 1.0)
+
+        @case("map_location 对 adnn 文件生效")
+        def _():
+            path = os.path.join(tmpdir, "adnn_ml.pt")
+            adnn.save({"w": adnn.tensor(np.arange(4.0).reshape(2, 2))}, path)
+            assert adnn.load(path, map_location="cpu")["w"].device.type == "cpu"
+            zeroed = adnn.load(path, map_location=lambda storage, loc: np.zeros_like(storage))
+            assert np.allclose(zeroed["w"]._array, 0.0)
+
+        @case("adnn legacy 格式往返")
+        def _():
+            path = os.path.join(tmpdir, "adnn_legacy.pt")
+            x = adnn.tensor(np.arange(4, dtype=np.float32).reshape(2, 2), requires_grad=True)
+            adnn.save(x, path, _use_new_zipfile_serialization=False)
+            loaded = adnn.load(path)
+            assert_tensor(loaded, x._array)
+            assert loaded.requires_grad
+
+        @case("torch legacy 格式往返")
+        def _():
+            tensors = {"f32": base, "f64": base.double(), "tr": base.t(),
+                       "slice": torch.arange(10)[3:7], "flip": base.flip(0)}
+            for name, t in tensors.items():
+                assert_tensor(adnn.load(torch_save(t, name, legacy=True)), t.numpy(force=True).copy())
+
+        @case("bfloat16 明确报错")
+        def _():
+            try:
+                adnn.load(torch_save(torch.randn(2, 2, dtype=torch.bfloat16), "bf16"))
+            except RuntimeError as e:
+                assert "bfloat16" in str(e)
+            else:
+                raise AssertionError("bfloat16 未报错")
+
+        @case("损坏文件报真实异常")
+        def _():
+            path = os.path.join(tmpdir, "corrupt.pt")
+            with zipfile.ZipFile(path, "w") as z:
+                z.writestr("x/data.pkl", b"garbage")
+            try:
+                adnn.load(path)
+            except Exception:
+                pass
+            else:
+                raise AssertionError("损坏文件未报错")
+
+        try:
+            for name, fn in cases:
+                case_name = f"PyTorch互操作边界 - {name}"
+                start_time = time.time()
+                try:
+                    fn()
+                    time_taken = time.time() - start_time
+                    stats.add_result(case_name, True)
+                    print(f"测试用例: {case_name} - {Colors.OKGREEN}通过{Colors.ENDC} ({time_taken:.4f}秒)")
+                except Exception as e:
+                    time_taken = time.time() - start_time
+                    stats.add_result(case_name, False, [str(e)])
+                    print(f"测试用例: {case_name} - {Colors.FAIL}错误{Colors.ENDC} ({time_taken:.4f}秒) - {str(e)}")
+                    raise
+        finally:
+            stats.end_function()
+            import shutil
+            shutil.rmtree(tmpdir, ignore_errors=True)
 
 if __name__ == '__main__':
     # 设置为独立脚本运行模式

@@ -2994,11 +2994,14 @@ adnn框架支持丰富的张量运算符，包括算术运算符、比较运算�
 
 .. module:: adnn.serialization
 
-.. function:: adnn.save(obj, f, pickle_module=None, pickle_protocol=2, use_new_zipfile_serialization=True)
+.. function:: adnn.save(obj, f, pickle_module=None, pickle_protocol=2, _use_new_zipfile_serialization=True, _disable_byteorder_record=False)
 
    将对象保存到磁盘文件。
 
    此函数使用pickle序列化将adnn张量、参数、模块或任何Python对象保存到磁盘文件。
+   参数名与 ``torch.save`` 逐一对齐。注意：adnn 把张量数据内联在 ``data.pkl`` 里，而
+   PyTorch 写入独立的 ``data/<key>`` 存储记录，因此两个框架都能读取对方的文件，但
+   得到的是各自框架的张量类型。
 
    :param obj: 要保存的对象。可以是张量、参数、模块或任何可pickle的对象
    :type obj: Any
@@ -3008,8 +3011,10 @@ adnn框架支持丰富的张量运算符，包括算术运算符、比较运算�
    :type pickle_module: Any, optional
    :param pickle_protocol: Pickle协议版本（默认：2）
    :type pickle_protocol: int, optional
-   :param use_new_zipfile_serialization: 是否使用基于zip的序列化（默认：True）
-   :type use_new_zipfile_serialization: bool, optional
+   :param _use_new_zipfile_serialization: 是否使用基于zip的序列化（默认：True）
+   :type _use_new_zipfile_serialization: bool, optional
+   :param _disable_byteorder_record: 是否跳过写入字节序记录（内部使用）
+   :type _disable_byteorder_record: bool, optional
 
    示例：
        >>> import adnn
@@ -3028,11 +3033,12 @@ adnn框架支持丰富的张量运算符，包括算术运算符、比较运算�
        ...     'epoch': 10
        ... }, 'checkpoint.pt')
 
-.. function:: adnn.load(f, map_location=None, pickle_module=None, **pickle_load_args)
+.. function:: adnn.load(f, map_location=None, pickle_module=None, \*, weights_only=None, mmap=None, \**pickle_load_args)
 
    从磁盘文件加载对象。
 
    此函数使用pickle反序列化从磁盘文件加载adnn张量、参数、模块或任何Python对象。
+   参数名与 ``torch.load`` 逐一对齐，同时支持 zip 与 legacy（非 zip）检查点。
 
    :param f: 要读取的文件路径或类文件对象
    :type f: str, os.PathLike, 或类文件对象
@@ -3040,6 +3046,10 @@ adnn框架支持丰富的张量运算符，包括算术运算符、比较运算�
    :type map_location: Any, optional
    :param pickle_module: 用于unpickle的模块（默认：pickle）
    :type pickle_module: Any, optional
+   :param weights_only: 仅为对齐 ``torch.load`` 的接口而保留；adnn 没有受限反序列化器，传 True 会报错
+   :type weights_only: bool, optional
+   :param mmap: 仅为对齐 ``torch.load`` 的接口而保留；传 True 会报错
+   :type mmap: bool, optional
    :param \**pickle_load_args: 传递给pickle.load的额外参数
    :return: 加载的对象
 

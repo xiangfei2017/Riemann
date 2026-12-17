@@ -2896,11 +2896,14 @@ Serialization
 
 .. module:: adnn.serialization
 
-.. function:: adnn.save(obj, f, pickle_module=None, pickle_protocol=2, use_new_zipfile_serialization=True)
+.. function:: adnn.save(obj, f, pickle_module=None, pickle_protocol=2, _use_new_zipfile_serialization=True, _disable_byteorder_record=False)
 
    Save an object to a disk file.
 
    This function uses pickle serialization to save adnn tensors, parameters, modules, or any Python objects to a disk file.
+   The signature matches ``torch.save``. Note that adnn inlines tensor data in ``data.pkl`` while PyTorch writes
+   separate ``data/<key>`` storage records, so each framework can read the other's files but returns objects of its
+   own tensor type.
 
    :param obj: The object to save. Can be a tensor, parameter, module, or any picklable object
    :type obj: Any
@@ -2910,8 +2913,10 @@ Serialization
    :type pickle_module: Any, optional
    :param pickle_protocol: Pickle protocol version (default: 2)
    :type pickle_protocol: int, optional
-   :param use_new_zipfile_serialization: Whether to use zip-based serialization (default: True)
-   :type use_new_zipfile_serialization: bool, optional
+   :param _use_new_zipfile_serialization: Whether to use zip-based serialization (default: True)
+   :type _use_new_zipfile_serialization: bool, optional
+   :param _disable_byteorder_record: Whether to skip writing the byteorder record (internal use)
+   :type _disable_byteorder_record: bool, optional
 
    Example:
        >>> import adnn
@@ -2930,11 +2935,12 @@ Serialization
        ...     'epoch': 10
        ... }, 'checkpoint.pt')
 
-.. function:: adnn.load(f, map_location=None, pickle_module=None, **pickle_load_args)
+.. function:: adnn.load(f, map_location=None, pickle_module=None, \*, weights_only=None, mmap=None, \**pickle_load_args)
 
    Load an object from a disk file.
 
    This function uses pickle deserialization to load adnn tensors, parameters, modules, or any Python objects from a disk file.
+   The signature matches ``torch.load``; both zip and legacy (non-zip) checkpoints are supported.
 
    :param f: File path or file-like object to read from
    :type f: str, os.PathLike, or file-like object
@@ -2942,6 +2948,10 @@ Serialization
    :type map_location: Any, optional
    :param pickle_module: Module to use for unpickling (default: pickle)
    :type pickle_module: Any, optional
+   :param weights_only: Accepted for ``torch.load`` compatibility; adnn has no restricted unpickler, so ``True`` raises
+   :type weights_only: bool, optional
+   :param mmap: Accepted for ``torch.load`` compatibility; ``True`` raises
+   :type mmap: bool, optional
    :param \**pickle_load_args: Additional arguments passed to pickle.load
    :return: The loaded object
 

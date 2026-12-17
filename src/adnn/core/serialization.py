@@ -58,10 +58,11 @@ from __future__ import annotations
 import numpy as np
 import pickle
 import os
-import zipfile
-import io
 import sys
+import io
+import uuid
 import struct
+import zipfile
 from typing import Any
 from .tensordef import as_tensor
 from ..nn.module import Parameter
@@ -71,9 +72,9 @@ from ..cuda import Device, cp
 # This unique identifier is used to verify the validity of serialized files
 # and ensure compatibility with adnn's serialization system.
 # 
-# The value is specifically chosen for adnn and differs from PyTorch's magic number,
-# but the overall serialization format is designed to be compatible with PyTorch's
-# serialization ecosystem.
+# The value is identical to PyTorch's magic number so that legacy (non-zip) files can be
+# shared between the two frameworks; only the zip layout differs (adnn inlines tensor data
+# in data.pkl while PyTorch writes separate data/<key> storage records).
 # 
 # Usage:
 # - Written to the beginning of legacy serialized files during save operations
@@ -202,56 +203,82 @@ def _maybe_decode_ascii(bytes_str):
     return bytes_str
 
 
-def _get_dtype_from_storage_type(storage_type_str):
-    """从存储类型字符串获取dtype"""
-    dtype_map = {
-        'FloatStorage': np.float32,
-        'DoubleStorage': np.float64,
-        'HalfStorage': np.float16,
-        'BFloat16Storage': np.float16,
-        'ByteStorage': np.uint8,
-        'CharStorage': np.int8,
-        'ShortStorage': np.int16,
-        'IntStorage': np.int32,
-        'LongStorage': np.int64,
-        'BoolStorage': np.bool_,
-        'ComplexFloatStorage': np.complex64,
-        'ComplexDoubleStorage': np.complex128,
-    }
-    return dtype_map.get(storage_type_str, np.float32)
+def _get_storage_type_name(storage_type):
+    """取 torch 存储类型的名字（torch 的 pid 里是类对象，兼容字符串输入）"""
+    if isinstance(storage_type, str):
+        return storage_type
+    return getattr(storage_type, "__name__", str(storage_type))
 
 
-def _get_storage_type_from_dtype(dtype):
-    """从dtype获取存储类型字符串"""
+def _get_dtype_from_storage_type(storage_type):
+    """从存储类型获取dtype
+
+    torch 的 persistent id 里的存储类型是类对象（如 ``torch.FloatStorage``），
+    旧版 adnn 自己写的是字符串，这里统一取名字后查表。
+    """
     dtype_map = {
-        np.float32: 'FloatStorage',
-        np.float64: 'DoubleStorage',
-        np.float16: 'HalfStorage',
-        np.uint8: 'ByteStorage',
-        np.int8: 'CharStorage',
-        np.int16: 'ShortStorage',
-        np.int32: 'IntStorage',
-        np.int64: 'LongStorage',
-        np.bool_: 'BoolStorage',
-        np.complex64: 'ComplexFloatStorage',
-        np.complex128: 'ComplexDoubleStorage',
+        'FloatStorage': np.dtype(np.float32),
+        'DoubleStorage': np.dtype(np.float64),
+        'HalfStorage': np.dtype(np.float16),
+        'ByteStorage': np.dtype(np.uint8),
+        'CharStorage': np.dtype(np.int8),
+        'ShortStorage': np.dtype(np.int16),
+        'IntStorage': np.dtype(np.int32),
+        'LongStorage': np.dtype(np.int64),
+        'BoolStorage': np.dtype(np.bool_),
+        'ComplexFloatStorage': np.dtype(np.complex64),
+        'ComplexDoubleStorage': np.dtype(np.complex128),
     }
-    return dtype_map.get(dtype, 'FloatStorage')
+    name = _get_storage_type_name(storage_type)
+    if name == 'BFloat16Storage':
+        raise RuntimeError(
+            "bfloat16 checkpoints are not supported: numpy/adnn has no bfloat16 dtype. "
+            "Convert the tensor to float32 (or float16) before saving.")
+    if name not in dtype_map:
+        raise RuntimeError(f"Unknown storage type: {name}")
+    return dtype_map[name]
+
 
 def _get_element_size(dtype):
     """获取dtype的元素大小"""
-    return dtype.itemsize
+    return np.dtype(dtype).itemsize
+
+
+def _storage_device_index(location):
+    """解析 'cuda:N' 中的设备索引，缺省为当前设备"""
+    if ':' in location:
+        return int(location.split(':', 1)[1])
+    return None
+
 
 def _default_restore_location(storage, location):
-    """默认的存储位置恢复函数"""
+    """默认的存储位置恢复函数
+
+    与 torch 一致：按 location 里记录的设备（含索引）恢复；没有 CuPy 时保持 CPU。
+    """
     if location == 'cpu':
         return storage
-    elif location.startswith('cuda'):
-        if cp is not None:
-            if isinstance(storage, np.ndarray):
+    if location.startswith('cuda'):
+        if cp is None:
+            return storage
+        index = _storage_device_index(location)
+        if isinstance(storage, np.ndarray):
+            with cp.cuda.Device(index if index is not None else 0):
                 return cp.asarray(storage)
+        if isinstance(storage, cp.ndarray):
+            target = index if index is not None else 0
+            if storage.device.id != target:
+                with cp.cuda.Device(target):
+                    return cp.asarray(storage)
         return storage
     return storage
+
+
+def _device_from_storage(storage):
+    """根据存储数组所在位置推断设备字符串"""
+    if cp is not None and isinstance(storage, cp.ndarray):
+        return f'cuda:{storage.device.id}'
+    return 'cpu'
 
 
 def _get_restore_location(map_location):
@@ -280,106 +307,187 @@ def _get_restore_location(map_location):
         return restore_location
 
 
-def _tensor_constructor(data, shape, dtype_str, device_str, requires_grad):
-    """
-    从序列化数据重建adnn张量，兼容PyTorch格式
-    
-    参数：
-        data: 张量数据（numpy或cupy数组）
-        shape: 张量形状
-        dtype_str: 数据类型字符串
-        device_str: 设备字符串
-        requires_grad: 是否需要梯度
-        
-    返回：
-        TN: 重建的adnn张量
-    """
-    
-    if data is None:
-        return None
-    
-    # 对numpy和cupy数组都进行reshape处理
+def _reshape_data(data, shape):
+    """把底层数组整理成指定形状，并保证结果可写、连续"""
     if isinstance(data, np.ndarray):
         data = data.reshape(shape)
-    elif cp and isinstance(data, cp.ndarray):
-        data = data.reshape(shape)
-    
-    # 创建设备对象
-    try:
-        device = Device(device_str)
-    except Exception:
-        device = Device('cpu')
-    
-    # 转换数据类型
-    dtype = np.dtype(dtype_str)
-    
-    # 创建张量
-    return as_tensor(data, dtype=dtype, device=device, requires_grad=requires_grad)
+        if not data.flags.writeable:
+            data = data.copy()
+        return data
+    if cp is not None and isinstance(data, cp.ndarray):
+        return data.reshape(shape)
+    return data
+
+
+def _make_tensor_constructor(restore_location):
+    """
+    生成张量重建函数（携带本次加载的 map_location 语义）
+
+    adnn 自身格式把数据内联在 pickle 里，没有独立的 storage 记录，因此 map_location
+    只能在重建张量时生效；这里根据恢复后的数组所在位置反推设备。
+    """
+    def _tensor_constructor(data, shape, dtype_str, device_str, requires_grad):
+        if data is None:
+            return None
+
+        # 让 map_location / 默认恢复逻辑作用于数据，再按结果推断设备
+        data = restore_location(data, device_str)
+        data = _reshape_data(data, shape)
+        device = _device_from_storage(data)
+
+        return as_tensor(data, dtype=np.dtype(dtype_str), device=Device(device),
+                         requires_grad=requires_grad)
+
+    return _tensor_constructor
+
+
+def _make_parameter_constructor(restore_location):
+    """生成参数重建函数（规则同 _make_tensor_constructor）"""
+    tensor_constructor = _make_tensor_constructor(restore_location)
+
+    def _parameter_constructor(*args):
+        if len(args) == 2 and args[0] is None:
+            # 空参数情况
+            return Parameter(None, args[1])
+        if len(args) == 5:
+            data, shape, dtype_str, device_str, requires_grad = args
+            if data is None:
+                return Parameter(None, requires_grad)
+            tensor_obj = tensor_constructor(data, shape, dtype_str, device_str, requires_grad)
+            return Parameter(tensor_obj, requires_grad)
+        raise ValueError(f"Invalid arguments for Parameter constructor: {args}")
+
+    return _parameter_constructor
+
+
+# 模块级构造器：必须是模块级函数，pickle 才能按限定名引用（TN/Parameter 的 __reduce__ 用它们）
+def _tensor_constructor(data, shape, dtype_str, device_str, requires_grad):
+    """从序列化数据重建 adnn 张量（默认恢复逻辑，供 pickle 与外部调用）"""
+    return _make_tensor_constructor(_default_restore_location)(
+        data, shape, dtype_str, device_str, requires_grad)
 
 
 def _parameter_constructor(*args):
+    """从序列化数据重建 adnn 参数（默认恢复逻辑，供 pickle 与外部调用）"""
+    return _make_parameter_constructor(_default_restore_location)(*args)
+
+# pickle 里可能出现的 adnn 序列化模块名
+_ADNN_SERIALIZATION_MODULES = ('adnn.core.serialization', 'adnn.serialization')
+
+
+def _rebuild_from_storage(storage, storage_offset, size, stride, copy_view=True):
+    """按 offset/size/stride 从存储还原数组
+
+    torch 的存储是"扁平 + 视图元数据"语义，非连续张量（转置、切片）只能靠 stride
+    还原；直接 reshape 会得到错误数值。
+
+    copy_view=False 时保留对 storage 的视图而不复制，供 legacy 格式使用：那里的存储
+    数据在反序列化之后才读入，必须让张量共享同一块内存才能看到最终数据。
     """
-    从序列化数据重建adnn参数，兼容PyTorch格式
-    
-    参数：
-        *args: 构造参数，可以是以下两种形式：
-            1. (None, requires_grad) - 空参数
-            2. (data, shape, dtype_str, device_str, requires_grad) - 完整参数
-        
-    返回：
-        Parameter: 重建的adnn参数
-    """
-    if len(args) == 2 and args[0] is None:
-        # 空参数情况
-        return Parameter(None, args[1])
-    elif len(args) == 5:
-        # 完整参数情况
-        data, shape, dtype_str, device_str, requires_grad = args
-        
-        if data is None:
-            return Parameter(None, requires_grad)
-        
-        # 对numpy和cupy数组都进行reshape处理
-        if isinstance(data, np.ndarray):
-            data = data.reshape(shape)
-        elif cp and isinstance(data, cp.ndarray):
-            data = data.reshape(shape)
-        
-        # 创建设备对象
-        try:
-            device = Device(device_str)
-        except Exception:
-            device = Device('cpu')
-        
-        # 转换数据类型
-        dtype = np.dtype(dtype_str)
-        
-        # 创建张量
-        tensor_obj = as_tensor(data, dtype=dtype, device=device, requires_grad=requires_grad)
-        
-        # 创建参数
-        return Parameter(tensor_obj, requires_grad)
+    size = tuple(int(s) for s in (size if size is not None else ()))
+    offset = int(storage_offset or 0)
+
+    if stride is None:
+        stride, acc = [], 1
+        for dim in reversed(size):
+            stride.insert(0, acc)
+            acc *= dim
+    stride = tuple(int(s) for s in stride)
+
+    # 负 stride（如 torch.flip 的结果）下 storage_offset 指向逻辑首元素，
+    # 视图起点要前移到最小下标，否则会越界读到存储之外
+    start = offset + sum((dim - 1) * st for dim, st in zip(size, stride) if st < 0)
+    base = storage[start:]
+
+    xp = cp if (cp is not None and isinstance(base, cp.ndarray)) else np
+    if any(dim == 0 for dim in size):
+        view = xp.empty(size, dtype=base.dtype)
+        copy_view = True  # 空数组不与存储共享内存
+    elif not size:
+        view = base[:1].reshape(())
     else:
-        raise ValueError(f"Invalid arguments for Parameter constructor: {args}")
+        view = xp.lib.stride_tricks.as_strided(
+            base[offset - start:], shape=size,
+            strides=tuple(st * base.dtype.itemsize for st in stride))
+
+    # 复制成连续、可写的数组（torch 载入的张量同样是可写的）
+    return view.copy() if copy_view else view
+
+
+def _build_tensor(storage, storage_offset, size, stride, requires_grad, copy_view=True):
+    """按存储 + 视图元数据创建 adnn 张量"""
+    data = _rebuild_from_storage(storage, storage_offset, size, stride, copy_view=copy_view)
+    requires_grad = bool(requires_grad) and data.dtype.kind in 'fc'
+    return as_tensor(data, device=Device(_device_from_storage(data)),
+                     requires_grad=requires_grad)
+
+
+def _rebuild_tensor(*args, **kwargs):
+    """替代 torch 的 _rebuild_tensor / _rebuild_tensor_v2"""
+    if len(args) < 3:
+        raise RuntimeError(f"Unexpected _rebuild_tensor arguments: {args}")
+    storage, storage_offset, size = args[0], args[1], args[2]
+    stride = args[3] if len(args) > 3 else kwargs.get("stride")
+    requires_grad = bool(args[4]) if len(args) > 4 and isinstance(args[4], bool) else False
+    return _build_tensor(storage, storage_offset, size, stride, requires_grad)
+
+
+def _rebuild_parameter(*args, **kwargs):
+    """替代 torch 的 _rebuild_parameter / _rebuild_parameter_with_state"""
+    data = args[0] if args else kwargs.get("data")
+    requires_grad = bool(args[1]) if len(args) > 1 else True
+    return Parameter(data, requires_grad)
+
+
+def _make_class_finder(restore_location, copy_view=True):
+    """生成 find_class 实现：把 adnn / torch 的重建函数绑定到本次加载的 map_location"""
+    tensor_constructor = _make_tensor_constructor(restore_location)
+    parameter_constructor = _make_parameter_constructor(restore_location)
+
+    def rebuild_tensor(*args, **kwargs):
+        if len(args) < 3:
+            raise RuntimeError(f"Unexpected _rebuild_tensor arguments: {args}")
+        storage, storage_offset, size = args[0], args[1], args[2]
+        stride = args[3] if len(args) > 3 else kwargs.get("stride")
+        requires_grad = bool(args[4]) if len(args) > 4 and isinstance(args[4], bool) else False
+        return _build_tensor(storage, storage_offset, size, stride, requires_grad,
+                             copy_view=copy_view)
+
+    def find_class(module, name, default):
+        if module in _ADNN_SERIALIZATION_MODULES:
+            if name == '_tensor_constructor':
+                return tensor_constructor
+            if name == '_parameter_constructor':
+                return parameter_constructor
+        if module == 'torch._utils':
+            if name in ('_rebuild_tensor', '_rebuild_tensor_v2'):
+                return rebuild_tensor
+            if name in ('_rebuild_parameter', '_rebuild_parameter_with_state'):
+                return _rebuild_parameter
+        return default(module, name)
+
+    return find_class
 
 
 def save(obj: Any, f: str | os.PathLike | Any,
          pickle_module: Any = None,
          pickle_protocol: int = 2,
-         use_new_zipfile_serialization: bool = True,
+         _use_new_zipfile_serialization: bool = True,
          _disable_byteorder_record: bool = False) -> None:
     """
-    将对象保存到磁盘文件，兼容PyTorch的序列化格式。
+    将对象保存到磁盘文件，格式与PyTorch兼容（参数名与torch.save逐一对齐）。
     
     此函数使用与PyTorch兼容的序列化格式保存adnn张量、参数、模块或任何Python对象
-    到磁盘文件。
+    到磁盘文件。注意：adnn把张量数据内联在data.pkl里，而PyTorch写入独立的
+    data/<key>存储记录，因此PyTorch能把adnn文件读回为adnn对象，反之亦然，
+    但不会把对方张量转换成自己的类型。
     
     参数：
         obj: 要保存的对象。可以是张量、参数、模块或任何可pickle的对象
         f: 要写入的文件路径或类文件对象
         pickle_module: 用于pickle的模块（默认：pickle）
         pickle_protocol: Pickle协议版本（默认：2）
-        use_new_zipfile_serialization: 是否使用基于zip的序列化（默认：True）
+        _use_new_zipfile_serialization: 是否使用基于zip的序列化（默认：True）
         _disable_byteorder_record: 是否禁用字节序记录（内部使用）
         
     示例：
@@ -405,7 +513,7 @@ def save(obj: Any, f: str | os.PathLike | Any,
     if isinstance(f, (str, os.PathLike)):
         f = os.fspath(f)
     
-    if use_new_zipfile_serialization:
+    if _use_new_zipfile_serialization:
         with _open_zipfile_writer(f) as opened_zipfile:
             _save(
                 obj,
@@ -423,73 +531,40 @@ def save(obj: Any, f: str | os.PathLike | Any,
 def _save(obj, zip_file, pickle_module, pickle_protocol, _disable_byteorder_record):
     """使用ZIP格式保存对象（兼容PyTorch格式）"""
         
-    def persistent_id(obj):
-        """自定义pickle的persistent_id方法"""
-        # 对于adnn的张量和参数，我们不使用persistent_id，而是让__reduce__方法来处理
-        # 这样pickle会使用_tensordef.TN的__reduce__方法返回的构造函数和参数来重建对象
-        # 我们只对PyTorch的存储对象使用persistent_id
-        return None
-    
-    class PyTorchPickler(pickle_module.Pickler):
-        def persistent_id(self, obj):
-            return persistent_id(obj)
-    
+def _save(obj, zip_file, pickle_module, pickle_protocol, _disable_byteorder_record):
+    """使用ZIP格式保存对象（兼容PyTorch格式）
+
+    adnn 的张量/参数通过 __reduce__ 内联底层数据，没有独立的 storage 对象，
+    因此不使用 persistent_id，直接把对象 pickle 进 data.pkl。
+    """
     data_buf = io.BytesIO()
-    pickler = PyTorchPickler(data_buf, protocol=pickle_protocol)
-    pickler.dump(obj)
+    pickle_module.dump(obj, data_buf, protocol=pickle_protocol)
     data_value = data_buf.getvalue()
-    
+
     # 创建一个随机的子目录名称，就像PyTorch一样
-    import uuid
-    subdir = str(uuid.uuid4())[:8]
-    
+    subdir = uuid.uuid4().hex[:8]
+
     zip_file.write_record(f"{subdir}/data.pkl", data_value, len(data_value))
     zip_file.write_record(f"{subdir}/.format_version", "1", len("1"))
     zip_file.write_record(f"{subdir}/.storage_alignment", "64", len("64"))
-    
+
     if not _disable_byteorder_record:
         if sys.byteorder not in ["little", "big"]:
             raise ValueError("Unknown endianness type: " + sys.byteorder)
         zip_file.write_record(f"{subdir}/byteorder", sys.byteorder, len(sys.byteorder))
-    
+
     # 添加version文件，PyTorch需要它
     zip_file.write_record(f"{subdir}/version", "1", len("1"))
 
 
 def _legacy_save(obj, f, pickle_module, pickle_protocol):
-    """使用传统格式保存对象"""
-    serialized_storages = {}
-    
-    def persistent_id(obj):
-        if isinstance(obj, (TN, Parameter)):
-            if isinstance(obj, Parameter):
-                tensor_obj = obj._array if obj._array is not None else obj
-            else:
-                tensor_obj = obj
-            
-            if tensor_obj._array is None:
-                return None
-            
-            data = tensor_obj._array
-            dtype = data.dtype
-            
-            if isinstance(data, np.ndarray):
-                location = 'cpu'
-            else:
-                location = 'cuda'
-            
-            storage_key = str(id(data))
-            
-            if storage_key not in serialized_storages:
-                serialized_storages[storage_key] = (data, dtype)
-            
-            storage_type_str = _get_storage_type_from_dtype(dtype)
-            numel = data.size
-            
-            return ("storage", storage_type_str, storage_key, location, numel, None)
-        
-        return None
-    
+    """使用传统格式（非 zip）保存对象
+
+    adnn 的张量在 __reduce__ 里内联底层数据，没有独立的 storage 对象可拦截，因此这里
+    直接按常规 pickle 写出对象，再写一个空的 storage key 列表保持文件结构一致。
+    因此 adnn 的 legacy 文件可以被本模块读回，但读不了 torch 的 legacy 文件（其存储
+    与对象分段存放），读取端会给出明确提示。
+    """
     sys_info = dict(
         protocol_version=PROTOCOL_VERSION,
         little_endian=sys.byteorder == "little",
@@ -499,37 +574,24 @@ def _legacy_save(obj, f, pickle_module, pickle_protocol):
             long=struct.Struct("=l").size,
         ),
     )
-    
+
     pickle_module.dump(MAGIC_NUMBER, f, protocol=pickle_protocol)
     pickle_module.dump(PROTOCOL_VERSION, f, protocol=pickle_protocol)
     pickle_module.dump(sys_info, f, protocol=pickle_protocol)
-    
-    class PyTorchLegacyPickler(pickle_module.Pickler):
-        def persistent_id(self, obj):
-            return persistent_id(obj)
-    
-    pickler = PyTorchLegacyPickler(f, protocol=pickle_protocol)
-    pickler.dump(obj)
-    
-    serialized_storage_keys = sorted(serialized_storages.keys())
-    pickle_module.dump(serialized_storage_keys, f, protocol=pickle_protocol)
+    pickle_module.dump(obj, f, protocol=pickle_protocol)
+    pickle_module.dump([], f, protocol=pickle_protocol)
     f.flush()
-    
-    for key in serialized_storage_keys:
-        data, dtype = serialized_storages[key]
-        if cp and isinstance(data, cp.ndarray):
-            data_np = cp.asnumpy(data)
-        else:
-            data_np = data
-        f.write(data_np.tobytes())
 
 
 def load(f: str | os.PathLike | Any,
          map_location: Any | None = None,
          pickle_module: Any = None,
+         *,
+         weights_only: bool | None = None,
+         mmap: bool | None = None,
          **pickle_load_args: Any) -> Any:
     """
-    从磁盘文件加载对象，兼容PyTorch的序列化格式。
+    从磁盘文件加载对象，格式与PyTorch兼容（参数名与torch.load逐一对齐）。
     
     此函数使用与PyTorch兼容的反序列化格式从磁盘文件加载adnn张量、参数、模块或任何Python对象。
     
@@ -537,6 +599,9 @@ def load(f: str | os.PathLike | Any,
         f: 要读取的文件路径或类文件对象
         map_location: 指定如何重新映射存储位置的函数或字典
         pickle_module: 用于unpickle的模块（默认：pickle）
+        weights_only: 仅为对齐torch.load的接口而保留；adnn没有受限反序列化器，
+            传True会直接报错而不是静默放宽限制
+        mmap: 仅为对齐torch.load的接口而保留；传True会直接报错
         **pickle_load_args: 传递给pickle.load的额外参数
         
     返回：
@@ -557,6 +622,13 @@ def load(f: str | os.PathLike | Any,
         >>> optimizer.load_state_dict(checkpoint['optimizer_state'])
         >>> epoch = checkpoint['epoch']
     """
+    if weights_only:
+        raise NotImplementedError(
+            "weights_only=True is not supported: adnn has no restricted unpickler. "
+            "Use weights_only=False (default) or torch.load for restricted loading.")
+    if mmap:
+        raise NotImplementedError("mmap=True is not supported by adnn.load.")
+
     if pickle_module is None:
         pickle_module = pickle
     
@@ -568,28 +640,26 @@ def load(f: str | os.PathLike | Any,
 
 
 def _load(f, map_location, pickle_module, **pickle_load_args):
-    """加载对象（兼容PyTorch格式）"""
+    """加载对象（兼容PyTorch格式）
+
+    与 torch 一致：按文件头判断 zip / legacy，不做"zip 失败就静默回退 legacy"的兜底，
+    否则真实错误会被 legacy 解析的无关异常掩盖。
+    """
     is_zip = False
     try:
         is_zip = _is_zipfile(f)
     except Exception:
-        is_zip = False
-    
+        f.seek(0)
+
     if is_zip:
+        f.seek(0)
+        zip_file = _open_zipfile_reader(f)
         try:
-            f.seek(0)
-            zip_file = _open_zipfile_reader(f)
-            try:
-                return _load_from_zip(zip_file, map_location, pickle_module, **pickle_load_args)
-            finally:
-                if hasattr(zip_file, '__exit__'):
-                    zip_file.__exit__(None, None, None)
-        except Exception as e:
-            f.seek(0)
-            # 如果ZIP加载失败，尝试legacy加载
-            return _legacy_load(f, map_location, pickle_module, **pickle_load_args)
-    
-    # 不是ZIP文件，使用legacy加载
+            return _load_from_zip(zip_file, map_location, pickle_module, **pickle_load_args)
+        finally:
+            if hasattr(zip_file, '__exit__'):
+                zip_file.__exit__(None, None, None)
+
     f.seek(0)
     return _legacy_load(f, map_location, pickle_module, **pickle_load_args)
 
@@ -627,21 +697,25 @@ def _load_from_zip(zip_file, map_location, pickle_module, **pickle_load_args):
                 if file.endswith(f"data/{key}"):
                     data_file = file
                     break
-            
+
             if data_file is None:
                 raise KeyError(f"data/{key} not found in zip file")
-            
+
             data_bytes = zip_file.get_record(data_file)
-        
-        if byteorderdata is not None:
-            if byteorderdata.decode() != sys.byteorder:
-                arr = np.frombuffer(data_bytes, dtype=dtype)
-                arr = arr.byteswap()
-                data_bytes = arr.tobytes()
-        
+
+        expected = numel * _get_element_size(dtype)
+        if len(data_bytes) < expected:
+            raise RuntimeError(
+                f"storage '{key}' is truncated: expected {expected} bytes for "
+                f"{numel} elements of {dtype}, got {len(data_bytes)}")
+
+        if byteorderdata is not None and byteorderdata.decode() != sys.byteorder:
+            data_bytes = np.frombuffer(data_bytes, dtype=dtype).byteswap().tobytes()
+
+        # np.frombuffer 是只读视图，重建张量时统一 copy，避免载入后的张量不可写
         storage = np.frombuffer(data_bytes, dtype=dtype)
         storage = restore_location(storage, location)
-        
+
         return storage
     
     def persistent_load(saved_id):
@@ -664,59 +738,14 @@ def _load_from_zip(zip_file, map_location, pickle_module, **pickle_load_args):
         
         return None
     
+    find_class_impl = _make_class_finder(restore_location)
+
     class UnpicklerWrapper(pickle_module.Unpickler):
         def persistent_load(self, saved_id):
             return persistent_load(saved_id)
-        
+
         def find_class(self, module, name):
-            # 处理adnn的构造函数
-            if module == 'adnn.serialization' and name == '_tensor_constructor':
-                return _tensor_constructor
-            if module == 'adnn.serialization' and name == '_parameter_constructor':
-                return _parameter_constructor
-            
-            # 处理PyTorch的张量重建函数
-            if module == 'torch._utils' and (name == '_rebuild_tensor' or name == '_rebuild_tensor_v2'):
-                # 返回我们自己的张量重建函数
-                def rebuild_tensor(*args, **kwargs):
-                    # 从storage（numpy数组）重建adnn张量
-                                        
-                    # 解析参数
-                    if len(args) >= 3:
-                        storage, storage_offset, size = args[:3]
-                    else:
-                        return None
-                    
-                    # 如果storage_offset不为0，我们需要调整storage
-                    if storage_offset != 0:
-                        storage = storage[storage_offset:]
-                    
-                    # 重塑storage为指定的大小
-                    if size is not None:
-                        storage = storage.reshape(size)
-                    
-                    # 尝试从args或kwargs中获取设备信息
-                    device = None
-                    if len(args) > 4:
-                        # PyTorch的_rebuild_tensor_v2函数可能会传递更多参数
-                        # 这里我们假设设备信息可能在args中
-                        pass
-                    elif 'device' in kwargs:
-                        device = kwargs['device']
-                    
-                    # 检查storage是否已经是CuPy数组，如果是，从storage中获取设备信息
-                    if cp and isinstance(storage, cp.ndarray):
-                        # 获取CuPy数组所在的设备索引
-                        device_idx = storage.device.id
-                        # 创建包含设备索引的设备字符串
-                        device = f'cuda:{device_idx}'
-                    
-                    # 创建adnn张量，指定设备参数
-                    return as_tensor(storage, device=device, requires_grad=False)
-                
-                return rebuild_tensor
-            
-            return super().find_class(module, name)
+            return find_class_impl(module, name, super().find_class)
     
     # 尝试直接查找data.pkl文件
     try:
@@ -743,61 +772,81 @@ def _load_from_zip(zip_file, map_location, pickle_module, **pickle_load_args):
 
 
 def _legacy_load(f, map_location, pickle_module, **pickle_load_args):
-    """使用传统格式加载对象"""
+    """使用传统格式（非 zip）加载对象
+
+    支持两种布局：
+    - adnn 自己写出的：magic/protocol/sys_info + 内联对象 + 空 key 列表
+    - torch 的 legacy：magic/protocol/sys_info + 对象 + key 列表 + 各存储的原始字节，
+      存储数据位于 pickle 之后，因此先分配占位数组（张量持有其视图），读完数据再原地填充
+    """
     restore_location = _get_restore_location(map_location)
-    deserialized_objects = {}
-    
+    # 存储数据在对象之后才读入，张量必须共享占位数组而不是复制
+    find_class_impl = _make_class_finder(restore_location, copy_view=False)
+    storages = {}
+
+    # 极老版本的 torch legacy 是 tar 包：偏移 257 处的 magic 为 "ustar"
+    f.seek(0)
+    head = f.read(262)
+    f.seek(0)
+    if head[257:262] == b'ustar':
+        raise RuntimeError(
+            "tar-based legacy checkpoints are not supported; "
+            "re-save with the default zip format (torch.save) and load again.")
+
     def persistent_load(saved_id):
-        """自定义pickle的persistent_load方法"""
-        if isinstance(saved_id, tuple):
-            typename = _maybe_decode_ascii(saved_id[0])
-            data = saved_id[1:]
-            
-            if typename == "storage":
-                storage_type_str, key, location, numel, view_metadata = data
-                dtype = _get_dtype_from_storage_type(storage_type_str)
-                
-                if key not in deserialized_objects:
-                    nbytes = numel * _get_element_size(dtype)
-                    data_bytes = f.read(nbytes)
-                    storage = np.frombuffer(data_bytes, dtype=dtype)
-                    storage = restore_location(storage, location)
-                    deserialized_objects[key] = storage
-                else:
-                    storage = deserialized_objects[key]
-                
-                return storage
-        elif isinstance(saved_id, (int, str)):
-            # 尝试将saved_id转换为整数
-            try:
-                key = int(saved_id)
-                return deserialized_objects.get(key, None)
-            except (ValueError, TypeError):
-                pass
-        
-        # 如果无法处理，返回None
-        return None
-    
+        typename = _maybe_decode_ascii(saved_id[0])
+        if typename != 'storage':
+            raise RuntimeError(f"Unexpected persistent id: {saved_id!r}")
+        storage_type, key, location, numel = saved_id[1:5]
+        key = _maybe_decode_ascii(key)
+        if key not in storages:
+            dtype = _get_dtype_from_storage_type(storage_type)
+            placeholder = np.empty(int(numel), dtype=dtype)
+            storages[key] = restore_location(placeholder, _maybe_decode_ascii(location))
+        return storages[key]
+
     class UnpicklerWrapper(pickle_module.Unpickler):
         def persistent_load(self, saved_id):
             return persistent_load(saved_id)
-    
+
+        def find_class(self, module, name):
+            return find_class_impl(module, name, super().find_class)
+
     unpickler = UnpicklerWrapper(f, **pickle_load_args)
-    unpickler.persistent_load = persistent_load
-    
+
     magic_number = unpickler.load()
     if magic_number != MAGIC_NUMBER:
         raise RuntimeError("Invalid magic number; corrupt file?")
-    
+
     protocol_version = unpickler.load()
     if protocol_version != PROTOCOL_VERSION:
         raise RuntimeError(f"Invalid protocol version: {protocol_version}")
-    
-    _sys_info = unpickler.load()
+
+    unpickler.load()  # sys_info
     result = unpickler.load()
-    
-    deserialized_storage_keys = unpickler.load()
-    
+
+    # 存储 key 列表之后紧跟各存储的原始字节，按顺序原地填充占位数组
+    storage_keys = unpickler.load()
+
+    # torch 写存储时，若文件流不是"可直接读"的（如普通缓冲文件），每个存储前面会多一个
+    # 8 字节的元素数前缀；用剩余字节数判断是否带前缀，避免猜测
+    sizes = {key: int(storages[key].size * storages[key].dtype.itemsize) for key in storage_keys}
+    start = f.tell()
+    remaining = f.seek(0, os.SEEK_END) - start
+    f.seek(start)
+    has_prefix = remaining == sum(sizes.values()) + 8 * len(storage_keys)
+
+    for key in storage_keys:
+        storage = storages[key]
+        if has_prefix:
+            f.read(8)
+        data_bytes = f.read(sizes[key])
+        if len(data_bytes) < sizes[key]:
+            raise RuntimeError(f"storage '{key}' is truncated: expected {sizes[key]} bytes, "
+                               f"got {len(data_bytes)}")
+        host = np.frombuffer(data_bytes, dtype=storage.dtype).reshape(storage.shape)
+        storage[...] = host if isinstance(storage, np.ndarray) else cp.asarray(host)
+
     return result
 
 
