@@ -1038,16 +1038,14 @@ class Module:
             forward_inputs = tuple(forward_input_tensors)
             
             if isinstance(output, (tuple, list)):
-                # 多输出模块：使用map_value_connect_grad复制输出并建立零梯度连接
-                # 目的：1) 确保所有输出（包括不参与损失计算的）都能收到梯度，触发反向钩子
-                #      2) 产生新张量副本，使_output_of可使用单引用，简化数据结构
-                #      3) 兼容PyTorch行为：未参与计算的输入返回0梯度而非None
-                output = map_value_connect_grad(output)
-
-                all_outputs = tuple([out for out in output if isinstance(out, TN)])
-                if all_outputs:
+                all_outputs = tuple(out for out in output if isinstance(out, TN))
+                # 无可微输出时不会触发反向钩子，避免建立无法清理的缓存
+                if any(out.requires_grad for out in all_outputs):
+                    # 多输出模块：复制输出并建立零梯度连接，统一协调组内输出梯度
+                    output = map_value_connect_grad(output)
+                    all_outputs = tuple(out for out in output if isinstance(out, TN))
                     self._setup_backward_hook_metadata(all_outputs, forward_inputs, is_multi_output=True)
-            elif isinstance(output, TN):
+            elif isinstance(output, TN) and output.requires_grad:
                 # 单输出模块：clone输出以确保_output_of单引用
                 # 原因：嵌套模块场景中，内部模块的输出可能直接作为外部模块的输出
                 # 如果不clone，外部模块会覆盖内部模块的_output_of，导致内部钩子无法触发

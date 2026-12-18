@@ -488,32 +488,39 @@ def test_hook_registration_and_management(stats):
         handle1.remove()
         handle2.remove()
         
-        # 测试12: 多个反向钩子同时注册
+        # 测试12: 多个反向钩子同时注册并按顺序传递修改后的梯度
         print("测试多个反向钩子同时注册...")
         module = SimpleLinearModule(10, 5)
         hook1_called = False
         hook2_called = False
+        hook2_input_grad = None
         
         def backward_hook1(m, grad_input, grad_output):
             nonlocal hook1_called
             hook1_called = True
-            return grad_input
+            return tuple(g * 2 if g is not None else None for g in grad_input)
         
         def backward_hook2(m, grad_input, grad_output):
-            nonlocal hook2_called
+            nonlocal hook2_called, hook2_input_grad
             hook2_called = True
-            return grad_input
+            hook2_input_grad = grad_input[0].clone()
+            return tuple(g * 3 if g is not None else None for g in grad_input)
         
         handle1 = module.register_full_backward_hook(backward_hook1)
         handle2 = module.register_full_backward_hook(backward_hook2)
         
-        input_data = adnn.randn(2, 10, requires_grad=True)
+        input_data = adnn.ones(2, 10, requires_grad=True)
         output = module(input_data)
         loss = output.sum()
         loss.backward()
-        
-        passed = hook1_called and hook2_called
-        stats.add_result("多个反向钩子同时注册", passed, f"所有钩子被调用: hook1={hook1_called}, hook2={hook2_called}")
+
+        base_grad = adnn.ones((2, 5)) @ module.weight.detach().numpy()
+        chained_grad_correct = tensor_allclose(hook2_input_grad, base_grad * 2)
+        final_grad_correct = tensor_allclose(input_data.grad, base_grad * 6)
+        passed = hook1_called and hook2_called and chained_grad_correct and final_grad_correct
+        stats.add_result("多个反向钩子同时注册", passed,
+                         f"钩子调用: hook1={hook1_called}, hook2={hook2_called}, "
+                         f"链式传递: {chained_grad_correct}, 最终梯度: {final_grad_correct}")
         
         handle1.remove()
         handle2.remove()
@@ -1088,6 +1095,51 @@ def test_backward_pre_hooks(stats):
         passed = hook_called
         stats.add_result("反向预处理钩子 - 有参数模块 + 输入无需梯度", passed, 
                         f"钩子调用: {hook_called}")
+
+        # 测试13: 多输出返回数量不匹配时必须报错，且不能静默部分更新
+        print("测试反向预处理钩子 - 返回数量校验...")
+        module = MultiOutputModule()
+        module.register_full_backward_pre_hook(lambda m, grad_output: (grad_output[0],))
+        input_data = adnn.ones(2, 10, requires_grad=True)
+        out1, out2 = module(input_data)
+        error_message = ""
+        try:
+            (out1 + out2).sum().backward()
+        except RuntimeError as exc:
+            error_message = str(exc)
+        passed = "invalid number of grad_output" in error_message and "expected 2" in error_message
+        stats.add_result("反向预处理钩子 - 返回数量校验", passed, f"错误信息: {error_message or '未报错'}")
+
+        # 测试14: 多输出接受完整列表返回值，与torch一致
+        print("测试反向预处理钩子 - 列表返回值...")
+        module = MultiOutputModule()
+        module.register_full_backward_pre_hook(lambda m, grad_output: list(grad_output))
+        input_data = adnn.ones(2, 10, requires_grad=True)
+        out1, out2 = module(input_data)
+        (out1 + out2).sum().backward()
+        expected_grad = adnn.ones((2, 5)) @ module.weight.detach().numpy().T * 3
+        passed = tensor_allclose(input_data.grad, expected_grad)
+        stats.add_result("反向预处理钩子 - 列表返回值", passed, f"梯度正确: {passed}")
+
+        # 测试15: retain_grad 保存原始输出梯度，预处理钩子只修改后续传播梯度
+        print("测试反向预处理钩子 - retain_grad 输出...")
+        module = NoParamModule()
+        module.register_full_backward_pre_hook(
+            lambda m, grad_output: tuple(g * 3 if g is not None else None for g in grad_output)
+        )
+        x1 = adnn.ones(2, requires_grad=True)
+        x2 = adnn.ones(2, requires_grad=True)
+        output = module(x1, x2)
+        output.retain_grad()
+        output.sum().backward()
+        output_grad_correct = tensor_allclose(output.grad, adnn.ones_like(output))
+        input_grad_correct = (
+            tensor_allclose(x1.grad, adnn.full_like(x1, 6))
+            and tensor_allclose(x2.grad, adnn.full_like(x2, 9))
+        )
+        passed = output_grad_correct and input_grad_correct
+        stats.add_result("反向预处理钩子 - retain_grad 输出", passed,
+                         f"输出原梯度: {output_grad_correct}, 输入修改梯度: {input_grad_correct}")
         
     finally:
         stats.end_function()
@@ -1535,6 +1587,80 @@ def test_backward_hooks(stats):
         passed = hook_called and grad_input_all_none
         stats.add_result("反向钩子 - 多输入，全部 requires_grad=False", passed, 
                         f"钩子被调用: {hook_called}, 所有grad_input为None: {grad_input_all_none}")
+
+        # 测试19: 仅关键字张量输入，两种反向钩子均应调用且梯度正常传播
+        print("测试反向钩子 - 仅关键字张量输入...")
+        class KeywordOnlyModule(Module):
+            def forward(self, *, x):
+                return x * 2
+
+        module = KeywordOnlyModule()
+        hook_events = []
+        grad_input_empty = False
+
+        def keyword_pre_hook(m, grad_output):
+            hook_events.append('pre')
+
+        def keyword_backward_hook(m, grad_input, grad_output):
+            nonlocal grad_input_empty
+            hook_events.append('full')
+            grad_input_empty = len(grad_input) == 0
+
+        module.register_full_backward_pre_hook(keyword_pre_hook)
+        module.register_full_backward_hook(keyword_backward_hook)
+        x = adnn.ones(2, requires_grad=True)
+        module(x=x).sum().backward()
+        grad_correct = tensor_allclose(x.grad, adnn.full_like(x, 2))
+        passed = hook_events == ['pre', 'full'] and grad_input_empty and grad_correct
+        stats.add_result("反向钩子 - 仅关键字张量输入", passed,
+                         f"钩子顺序: {hook_events}, grad_input为空: {grad_input_empty}, 梯度正确: {grad_correct}")
+
+        # 测试20: 无输入参数模块，full hook 应收到空 grad_input
+        print("测试反向钩子 - 无输入参数模块...")
+        class ParameterOnlyModule(Module):
+            def __init__(self):
+                super().__init__()
+                self.p = Parameter(adnn.ones(2))
+
+            def forward(self):
+                return self.p * 2
+
+        module = ParameterOnlyModule()
+        hook_called = False
+        grad_input_empty = False
+
+        def no_input_backward_hook(m, grad_input, grad_output):
+            nonlocal hook_called, grad_input_empty
+            hook_called = True
+            grad_input_empty = len(grad_input) == 0 and len(grad_output) == 1
+
+        module.register_full_backward_hook(no_input_backward_hook)
+        module().sum().backward()
+        grad_correct = tensor_allclose(module.p.grad, adnn.full_like(module.p, 2))
+        passed = hook_called and grad_input_empty and grad_correct
+        stats.add_result("反向钩子 - 无输入参数模块", passed,
+                         f"钩子调用: {hook_called}, 空grad_input: {grad_input_empty}, 参数梯度正确: {grad_correct}")
+
+        # 测试21: 返回 None 元素表示该输入无梯度贡献，共享输入的其他分支仍需保留
+        print("测试反向钩子 - None元素与共享输入...")
+        class NoneGradIdentity(Module):
+            def forward(self, x):
+                return x
+
+        module = NoneGradIdentity()
+        module.register_full_backward_hook(lambda m, grad_input, grad_output: (None,))
+        x = adnn.ones(2, requires_grad=True)
+        module(x).sum().backward()
+        none_grad_correct = x.grad is None
+
+        module = NoneGradIdentity()
+        module.register_full_backward_hook(lambda m, grad_input, grad_output: (None,))
+        x = adnn.ones(2, requires_grad=True)
+        (module(x).sum() + (x * 3).sum()).backward()
+        shared_grad_correct = tensor_allclose(x.grad, adnn.full_like(x, 3))
+        passed = none_grad_correct and shared_grad_correct
+        stats.add_result("反向钩子 - None元素与共享输入", passed,
+                         f"无其他贡献时为None: {none_grad_correct}, 共享分支梯度: {shared_grad_correct}")
         
     finally:
         stats.end_function()
@@ -2360,11 +2486,26 @@ def test_complex_scenarios(stats):
             exception_raised = True
             exception_message_correct = "测试异常" in str(e)
         
-        passed = exception_raised and exception_message_correct
+        cache_cleaned = len(module._backward_hook_cache) == 0
+        passed = exception_raised and exception_message_correct and cache_cleaned
         stats.add_result("钩子抛出异常", passed,
-                        f"异常抛出: {exception_raised}, 异常信息正确: {exception_message_correct}")
-        
-        # 测试17: 多次前向传播 + 反向钩子 + 分别backward
+                        f"异常抛出: {exception_raised}, 异常信息正确: {exception_message_correct}, "
+                        f"缓存清理: {cache_cleaned}")
+
+        # 测试17: no_grad 前向不建立反向钩子缓存
+        print("测试no_grad前向不建立反向钩子缓存...")
+        module = SingleInputNoParamModule()
+        module.register_full_backward_hook(lambda m, grad_input, grad_output: None)
+        input_data = adnn.ones((2, 10), requires_grad=True)
+        with adnn.no_grad():
+            for _ in range(3):
+                output = module(input_data)
+                assert not output.requires_grad
+        passed = len(module._backward_hook_cache) == 0
+        stats.add_result("no_grad前向不建立钩子缓存", passed,
+                         f"缓存数量: {len(module._backward_hook_cache)}")
+
+        # 测试18: 多次前向传播 + 反向钩子 + 分别backward
         print("测试多次前向传播 + 反向钩子 + 分别backward...")
         module = SimpleLinearModule(10, 5)
         hook_called = 0
@@ -2437,6 +2578,162 @@ def test_complex_scenarios(stats):
         assert stats.passed_cases == stats.total_cases, f"复杂场景测试失败: {stats.passed_cases}/{stats.total_cases} 通过"
 
 
+def test_hook_regression_scenarios(stats):
+    """覆盖钩子重构涉及的边界传播与缓存复用场景。"""
+    stats.start_function("钩子回归场景")
+
+    try:
+        class IdentityModule(Module):
+            def forward(self, x):
+                return x
+
+        # 非叶子输入收到梯度后，还必须继续传播到其上游节点。
+        nonleaf_checks = {}
+        for hook_kind in ("pre", "full"):
+            module = IdentityModule()
+            hook_calls = 0
+
+            def pre_hook(m, grad_output):
+                nonlocal hook_calls
+                hook_calls += 1
+
+            def full_hook(m, grad_input, grad_output):
+                nonlocal hook_calls
+                hook_calls += 1
+
+            if hook_kind == "pre":
+                module.register_full_backward_pre_hook(pre_hook)
+            else:
+                module.register_full_backward_hook(full_hook)
+
+            base = adnn.ones(2, requires_grad=True)
+            intermediate = base * 2
+            intermediate.retain_grad()
+            module(intermediate).sum().backward()
+            nonleaf_checks[hook_kind] = (
+                hook_calls == 1
+                and tensor_allclose(intermediate.grad, adnn.ones_like(intermediate))
+                and tensor_allclose(base.grad, adnn.full_like(base, 2))
+            )
+
+        passed = all(nonleaf_checks.values())
+        stats.add_result("非叶子输入的反向钩子传播", passed, f"各钩子检查: {nonleaf_checks}")
+
+        # full hook 返回 list 时，下一个钩子接收该 list，最终梯度仍正常传播。
+        module = IdentityModule()
+        following_hook_input_types = []
+        module.register_full_backward_hook(lambda m, grad_input, grad_output: list(grad_input))
+
+        def following_hook(m, grad_input, grad_output):
+            following_hook_input_types.append(type(grad_input).__name__)
+            return grad_input
+
+        module.register_full_backward_hook(following_hook)
+        x = adnn.ones(2, requires_grad=True)
+        module(x).sum().backward()
+        passed = (following_hook_input_types == ["list"]
+                  and tensor_allclose(x.grad, adnn.ones_like(x)))
+        stats.add_result("full hook 链传递 list 梯度", passed,
+                         f"后一钩子输入类型: {following_hook_input_types}")
+
+        # 同一模块多次前向合并到一次损失，两个钩子按每次前向分别修改梯度。
+        module = IdentityModule()
+        pre_calls = 0
+        full_calls = 0
+
+        def scaling_pre_hook(m, grad_output):
+            nonlocal pre_calls
+            pre_calls += 1
+            return (grad_output[0] * 5,)
+
+        def scaling_full_hook(m, grad_input, grad_output):
+            nonlocal full_calls
+            full_calls += 1
+            return (grad_input[0] * 3,)
+
+        module.register_full_backward_pre_hook(scaling_pre_hook)
+        module.register_full_backward_hook(scaling_full_hook)
+        x = adnn.ones(2, requires_grad=True)
+        y = adnn.ones(2, requires_grad=True)
+        (module(x).sum() + 2 * module(y).sum()).backward()
+        passed = (pre_calls == 2 and full_calls == 2
+                  and tensor_allclose(x.grad, adnn.full_like(x, 15))
+                  and tensor_allclose(y.grad, adnn.full_like(y, 30))
+                  and len(module._backward_hook_cache) == 0)
+        stats.add_result("多次前向的组合钩子梯度", passed,
+                         f"pre/full调用: {pre_calls}/{full_calls}, "
+                         f"x/y梯度: {tensor_allclose(x.grad, adnn.full_like(x, 15))}/"
+                         f"{tensor_allclose(y.grad, adnn.full_like(y, 30))}")
+
+        # pre-hook 单独注册时，多次前向的缓存和梯度累计应互不影响。
+        module = IdentityModule()
+        pre_calls = 0
+
+        def accumulating_pre_hook(m, grad_output):
+            nonlocal pre_calls
+            pre_calls += 1
+            return grad_output
+
+        module.register_full_backward_pre_hook(accumulating_pre_hook)
+        x = adnn.ones(2, requires_grad=True)
+        outputs = [module(x) for _ in range(3)]
+        remaining_cache_sizes = []
+        for index in (1, 0, 2):
+            outputs[index].sum().backward()
+            remaining_cache_sizes.append(len(module._backward_hook_cache))
+
+        grad_correct = tensor_allclose(x.grad, adnn.full_like(x, 3))
+        passed = (pre_calls == 3 and grad_correct
+                  and remaining_cache_sizes == [2, 1, 0])
+        stats.add_result("pre-hook 多次前向后分别 backward", passed,
+                         f"调用次数: {pre_calls}, 梯度累计: {grad_correct}, "
+                         f"剩余缓存: {remaining_cache_sizes}")
+
+        # 多输出分组在不同反向中消费；retain_graph 下已清理的组内缓存可为空。
+        class ScaledMultiOutputModule(Module):
+            def forward(self, x):
+                return x * 2, x * 3
+
+        module = ScaledMultiOutputModule()
+        pre_calls = 0
+        full_calls = 0
+
+        def counting_pre_hook(m, grad_output):
+            nonlocal pre_calls
+            pre_calls += 1
+
+        def counting_full_hook(m, grad_input, grad_output):
+            nonlocal full_calls
+            full_calls += 1
+
+        module.register_full_backward_pre_hook(counting_pre_hook)
+        module.register_full_backward_hook(counting_full_hook)
+        x = adnn.ones(2, requires_grad=True)
+        y = adnn.ones(2, requires_grad=True)
+        first = module(x)
+        second = module(y)
+
+        (first[0].sum() + 2 * second[1].sum()).backward(retain_graph=True)
+        first_grads_correct = (tensor_allclose(x.grad, adnn.full_like(x, 2))
+                               and tensor_allclose(y.grad, adnn.full_like(y, 6)))
+
+        (first[1].sum() + second[0].sum()).backward()
+        second_grads_correct = (tensor_allclose(x.grad, adnn.full_like(x, 5))
+                                and tensor_allclose(y.grad, adnn.full_like(y, 8)))
+        passed = (first_grads_correct and second_grads_correct
+                  and pre_calls == 4 and full_calls == 4
+                  and len(module._backward_hook_cache) == 0)
+        stats.add_result("多输出分组跨两次反向传播", passed,
+                         f"首次梯度: {first_grads_correct}, 累计梯度: {second_grads_correct}, "
+                         f"pre/full调用: {pre_calls}/{full_calls}")
+
+    finally:
+        stats.end_function()
+        assert stats.passed_cases == stats.total_cases, (
+            f"钩子回归场景测试失败: {stats.passed_cases}/{stats.total_cases} 通过"
+        )
+
+
 # ==================== 主函数 ====================
 
 def run_all_tests():
@@ -2458,6 +2755,7 @@ def run_all_tests():
         ("反向钩子", test_backward_hooks),
         ("组合钩子", test_combined_hooks),
         ("复杂场景", test_complex_scenarios),
+        ("钩子回归场景", test_hook_regression_scenarios),
     ]
     
     results = []

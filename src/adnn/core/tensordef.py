@@ -67,7 +67,7 @@ import functools
 import inspect
 import itertools
 import warnings
-from typing import Callable, Any, Optional, Iterable, Iterator, Mapping
+from typing import Callable, Any, Optional, Iterable, Iterator, Mapping, NamedTuple
 from contextlib import contextmanager, nullcontext
 import numpy as np
 from ..cuda import Device, cp, get_default_device
@@ -3104,11 +3104,10 @@ def _propagate_grad_to_sources(item: TN, vars_received_grad: set) -> None:
         - rule(item) 必须返回与 item.fromvars 等长、按位置对齐的元组；非 TN 或
           requires_grad=False 的来源用 None 占位。这里用 zip 逐位配对，长度不一致
           会被静默截断，因此长度必须严格一致。
-        - 只有 TN 且 requires_grad=True 的来源会被累加梯度并计入
-          vars_received_grad（即反向栈只含 TN）；fromvars 中的非 TN 条目即使
-          返回了梯度也不会入栈。
-        - 这里的过滤条件与 _init_calc_graph 的计数条件一致，保证每节点只在其
-          _rcv_grad_count 归零后入栈一次。
+        - 只有 TN 且 requires_grad=True 的来源会完成反向计数；grad 非 None
+          时才累加数值梯度。fromvars 中的非 TN 条目不参与计数或传播。
+        - 每条被 _init_calc_graph 计数的可微边都恰好完成一次计数；计数归零
+          且存在累计梯度的节点才进入 vars_received_grad。
 
     参数：
         item: 当前完成梯度收集的节点
@@ -3122,20 +3121,32 @@ def _propagate_grad_to_sources(item: TN, vars_received_grad: set) -> None:
         return
     
     for var, grad in zip(fromvars, rule(item)):
-        if grad is not None and isinstance(var, TN) and var.requires_grad:
-            # 确保 var 与 grad 的 dtype 一致：grad 计算过程中精度可能提升
-            # （float32 -> float64），累加前先转回 var 的 dtype。
+        if not isinstance(var, TN) or not var.requires_grad:
+            continue
+
+        # 数据面：None 表示没有数值贡献，只处理实际存在的梯度
+        if grad is not None:
             if grad.dtype != var.dtype:
                 warnings.warn(f'dtype mismatch: node dtype={var.dtype}, incoming grad dtype={grad.dtype}')
                 grad = grad.type(var.dtype)
-            
-            # 首次直接赋值；已有梯度则累计。多个节点可能共享同一个 _grad_value，
-            # 不能用原地 += 累加。
             var._grad_value = grad if var._grad_value is None else var._grad_value + grad
-            var._rcv_grad_count -= 1
-            if var._rcv_grad_count == 0:
-                # 所有梯度已收集，放入 vars_received_grad 集合，准备入栈
-                vars_received_grad.add(var)
+
+        # 控制面：None 不表示这条边尚未完成；无论是否有数值贡献都必须完成计数，
+        # 否则某条 None 边会阻塞共享来源节点已有梯度的保存和继续传播。
+        var._rcv_grad_count -= 1
+        # 全部贡献均为 None 时计数也会归零，但没有可传播的梯度，不能入栈。
+        if var._rcv_grad_count == 0 and var._grad_value is not None:
+            vars_received_grad.add(var)
+
+
+class HookProcessResult(NamedTuple):
+    """钩子处理结果；图状态更新和调度均由反向传播主干负责。
+
+    grad_updates 是以节点 id 为键的稀疏替换表：键不存在表示保留累计梯度，
+    值 None 表示显式取消数值贡献。这里的梯度是替换值，不是待累加的增量。
+    """
+    items_to_propagate: set[TN]
+    grad_updates: dict[int, TN | None] | None = None
 
 
 class _BackwardHookManager:
@@ -3165,9 +3176,8 @@ class _BackwardHookManager:
         # {tensor_id} - 已出栈节点，用于判断输入或输出梯度是否就绪
         self._popped_tensors: set = set()
     
-    def wait_for_backward_pre_hook_ready(self, tensor: TN) -> tuple[set, set]:
-        """
-        检查反向预处理钩子是否就绪，返回可传播节点和就绪模块集合。
+    def wait_for_backward_pre_hook_ready(self, tensor: TN) -> tuple[set, dict]:
+        """缓存输出梯度，返回可传播节点和模块到就绪缓存条目的映射。
         
         在节点出栈时调用，完成以下任务：
         1. 缓存输出梯度（用于反向钩子和预处理钩子）
@@ -3184,15 +3194,15 @@ class _BackwardHookManager:
             tensor: 刚出栈的节点（_grad_value已就绪，且已在_popped_tensors中）
             
         返回:
-            (items_for_propagate, pre_hook_modules)
+            (items_for_propagate, pre_hook_work)
             - items_for_propagate: 可反向传播节点集合
-            - pre_hook_modules: 已就绪的反向预处理钩子模块集合
+            - pre_hook_work: 模块到已就绪输出缓存条目列表的映射
         """
-        pre_hook_modules = set()
+        pre_hook_work = {}
         
         # 非模块输出节点，直接返回
         if tensor._output_of is None:
-            return {tensor}, pre_hook_modules
+            return {tensor}, pre_hook_work
         
         module = tensor._output_of
         if id(tensor) in module._backward_hook_cache:
@@ -3210,6 +3220,7 @@ class _BackwardHookManager:
                         if other_output is tensor:
                             continue
                         if other_output._grad_value is not None:
+                            # retain_graph 后可能只保留同组未消费输出的缓存条目
                             other_cache = module._backward_hook_cache.get(id(other_output))
                             if other_cache is not None and other_cache.get('grad_clone') is None:
                                 other_cache['grad_clone'] = other_output._grad_value.clone()
@@ -3219,15 +3230,16 @@ class _BackwardHookManager:
                 self._module_output_ids_to_cleanup[module] = set()
             self._module_output_ids_to_cleanup[module].add(output_id)
             
-            # 检查反向预处理钩子是否就绪
-            # 前置检查：module._backward_pre_hooks 非空，避免不必要的 _check_backward_pre_hooks_ready 调用
-            if module._backward_pre_hooks and self._check_backward_pre_hooks_ready(module):
-                pre_hook_modules.add(module)
+            # 就绪检查同时返回待处理缓存组，调用阶段无需再次扫描模块缓存
+            if module._backward_pre_hooks:
+                ready_entries = self._get_ready_backward_pre_hook_entries(module)
+                if ready_entries:
+                    pre_hook_work[module] = ready_entries
         
         # 确定可传播节点
-        items_for_propagate = self._get_propagate_items_for_pre_hook(tensor, pre_hook_modules)
+        items_for_propagate = self._get_propagate_items_for_pre_hook(tensor, pre_hook_work)
         
-        return set(items_for_propagate), pre_hook_modules
+        return set(items_for_propagate), pre_hook_work
     
     def _get_propagate_items_for_pre_hook(self, tensor: TN, hook_modules: set) -> list:
         """
@@ -3240,8 +3252,8 @@ class _BackwardHookManager:
            等待条件：多输出模块中，组内有输出未出栈（id(out) not in _popped_tensors）
         4. 其他情况 -> 返回 [tensor]
         
-        注意：hook_modules 已由 wait_for_backward_pre_hook_ready 通过 _check_backward_pre_hooks_ready
-        检查过就绪状态（基于 _rcv_grad_count），此处直接使用，无需重复检查。
+        注意：hook_modules 已由 wait_for_backward_pre_hook_ready 通过
+        _get_ready_backward_pre_hook_entries 完成就绪检查，此处直接消费结果。
         但第3点中的等待检查基于 _popped_tensors，与就绪检查不同，用于确保所有输出都已出栈。
         """
         # 非注册钩子模块输入输出的节点（如参数）不传播
@@ -3283,110 +3295,40 @@ class _BackwardHookManager:
         
         return [tensor]
     
-    def _should_call_backward_pre_hooks(self, module) -> bool:
+    def _get_ready_backward_pre_hook_entries(self, module) -> list:
+        """返回已收到梯度且完成收集的输出缓存条目。
+
+        单输出按各自条目返回；多输出每组只返回一个代表条目，调用阶段通过
+        multi_group 处理整组。未参与本次 backward 或已处理的输出直接跳过。
         """
-        检查是否应该调用反向预处理钩子（准入条件）。
-        
-        准入条件（与PyTorch一致）：
-        - 至少有一个输入需要梯度，或者模块有参数
-        - 如果都没有，调用钩子无意义（没有梯度可修改）
-        
-        注意：这是"准入条件"，不是"就绪条件"。就绪条件（梯度收集完成）
-        在 _check_backward_pre_hooks_ready 中检查。
-        
-        参数:
-            module: 要检查的模块
-            
-        返回:
-            bool: 是否满足准入条件
-        """
-        if not module._backward_pre_hooks:
-            return False
-        
-        # 检查是否至少有一个输入需要梯度
-        for cache_entry in module._backward_hook_cache.values():
-            for inp in cache_entry.get('inputs', ()):
-                if isinstance(inp, TN) and inp.requires_grad:
-                    return True
-        
-        # 没有输入需要梯度，检查是否有参数需要梯度
-        return any(param.requires_grad for param in module.parameters())
-    
-    def _check_backward_pre_hooks_ready(self, module) -> bool:
-        """
-        检查反向预处理钩子是否就绪（就绪条件）。
-        
-        就绪条件：
-        - 单输出模块：该输出节点的 _rcv_grad_count == 0（所有上游梯度已收集完成）
-        - 多输出模块：该组内所有需要梯度的输出节点的 _rcv_grad_count == 0
-        
-        关键设计点：
-        1. 使用 _rcv_grad_count 而非 _grad_value 检测就绪状态
-           - _rcv_grad_count == 0 表示所有上游梯度已收集完成
-           - _grad_value 可能在收集完成后被清空，不可靠
-           - 对于不参与损失计算的输出（_grad_value=None），_rcv_grad_count 仍为 0
-        
-        2. 多输出模块的特殊处理
-           - 多输出必须作为一个组一起处理（与 PyTorch 行为一致）
-           - 必须等待组内所有需要梯度的输出都就绪才能调用钩子
-        
-        3. 部分输出不参与损失计算的场景
-           - 不参与损失计算的输出：_rcv_grad_count == 0, _grad_value == None
-           - 参与损失计算的输出：_rcv_grad_count == 0, _grad_value != None
-           - 只要组内所有需要梯度的输出 _rcv_grad_count == 0，就认为组已就绪
-        
-        注意：这是"就绪条件"，不是"准入条件"。准入条件
-        在 _should_call_backward_pre_hooks 中检查。
-        
-        前置条件：调用此函数前已确认 module._backward_pre_hooks 非空
-        
-        参数:
-            module: 要检查的模块
-            
-        返回:
-            bool: 是否存在至少一个就绪的输出（或输出组）
-        """
-        # 检查准入条件
-        # 注意：_should_call_backward_pre_hooks 内部会检查 module._backward_pre_hooks
-        if not self._should_call_backward_pre_hooks(module):
-            return False
-        
+        ready_entries = []
         processed_groups = set()
-        
-        # 遍历所有输出，找到任意一个就绪的输出（或输出组）即返回True
+
         for output_id, cache_entry in module._backward_hook_cache.items():
             if (id(module), output_id) in self._backward_pre_hooks_processed:
                 continue
-            
-            output_tensor = cache_entry.get('tensor')
-            if output_tensor is None or not output_tensor.requires_grad:
+            if cache_entry.get('grad_clone') is None:
                 continue
-            
+
+            output_tensor = cache_entry['tensor']
+            if not output_tensor.requires_grad:
+                continue
+
             multi_group = cache_entry.get('multi_group')
-            
             if multi_group is None:
-                # 单输出：检查该输出是否就绪
-                # _rcv_grad_count == 0 表示所有上游梯度已收集完成
                 if output_tensor._rcv_grad_count == 0:
-                    return True
-            else:
-                # 多输出：按组检查
-                group_id = id(multi_group)
-                if group_id in processed_groups:
-                    continue
-                processed_groups.add(group_id)
-                
-                # 检查组内所有需要梯度的输出是否就绪
-                # 注意：不参与损失计算的输出 _rcv_grad_count 也为 0
-                group_ready = all(
-                    out._rcv_grad_count == 0 
-                    for out in multi_group 
-                    if out.requires_grad
-                )
-                if group_ready:
-                    return True
-        
-        return False
+                    ready_entries.append((output_id, cache_entry))
+                continue
+
+            # 多输出必须等待整组梯度收集完成；同组条目只检查一次。
+            group_id = id(multi_group)
+            if group_id in processed_groups:
+                continue
+            processed_groups.add(group_id)
+            if all(out._rcv_grad_count == 0 for out in multi_group if out.requires_grad):
+                ready_entries.append((output_id, cache_entry))
+
+        return ready_entries
     
     def _call_backward_pre_hooks_chain(self, module, grad_output_tuple: tuple) -> tuple:
         """
@@ -3402,79 +3344,59 @@ class _BackwardHookManager:
             grad_output_tuple: 输出梯度元组
             
         返回:
-            (处理后的梯度元组, 是否调用了钩子)
+            处理后的梯度元组
         """
-        hooks_called = False
         current_grad_output = grad_output_tuple
         
         for hook in module._backward_pre_hooks.values():
             hook_result = hook(module, current_grad_output)
-            hooks_called = True
-            # 如果钩子返回了值，更新 current_grad_output 供下一个钩子使用
-            if hook_result is not None:
-                current_grad_output = hook_result if isinstance(hook_result, tuple) else (hook_result,)
+            if hook_result is None:
+                continue
+
+            # 单输出允许直接返回张量；tuple/list 按输出位置一一对应。
+            if isinstance(hook_result, tuple):
+                normalized_result = hook_result
+            elif isinstance(hook_result, list):
+                normalized_result = tuple(hook_result)
+            else:
+                normalized_result = (hook_result,)
+
+            if len(normalized_result) != len(grad_output_tuple):
+                raise RuntimeError(
+                    f"Backward pre hook returned an invalid number of grad_output, "
+                    f"got {len(normalized_result)}, but expected {len(grad_output_tuple)}"
+                )
+            current_grad_output = normalized_result
         
-        return current_grad_output, hooks_called
+        return current_grad_output
     
-    def _call_backward_pre_hooks(self, module) -> bool:
+    def _call_backward_pre_hooks(self, module, ready_entries):
         """
         调用模块的反向预处理钩子。
         
         处理流程：
-        1. 获取所有未处理的输出
-        2. 按 multi_group 分组（单输出视为一组）
-        3. 收集梯度，调用钩子链
-        4. 根据钩子返回值更新输出梯度
-        5. 更新 grad_clone 供反向钩子使用
+        1. 消费已完成就绪检查的缓存条目
+        2. 收集梯度并调用钩子链
+        3. 记录梯度替换，并更新供 full hook 使用的 grad_clone
         
         参数:
             module: 模块
+            ready_entries: 已就绪的输出缓存条目；多输出每组一个代表条目
             
         返回:
-            bool: 是否成功处理了至少一个输出组
+            (processed_items, grad_updates): 已处理的传播节点和梯度更新映射
         """
         if not module._backward_pre_hooks:
-            return False
+            return set(), {}
         
-        processed_groups = set()
-        processed_any = False
+        processed_items = set()
+        grad_updates = {}
         
-        for output_id, cache_entry in module._backward_hook_cache.items():
-            if (id(module), output_id) in self._backward_pre_hooks_processed:
-                continue
-            
-            output_tensor = cache_entry.get('tensor')
-            if output_tensor is None:
-                continue
-            
+        # ready_entries 已完成活动性、去重和就绪检查；多输出每组只有一个代表条目。
+        for _, cache_entry in ready_entries:
+            output_tensor = cache_entry['tensor']
             multi_group = cache_entry.get('multi_group')
-            
-            if multi_group is None:
-                # 单输出：检查是否已出栈
-                if id(output_tensor) not in self._popped_tensors:
-                    continue
-                outputs_to_process = (output_tensor,)
-            else:
-                # 多输出：检查组是否已处理
-                group_id = id(multi_group)
-                if group_id in processed_groups:
-                    continue
-                
-                # 检查组内所有需要梯度且会参与反向传播的输出是否都已出栈
-                # 注意：不参与损失计算的输出不会入栈（没有收到梯度），不需要等待
-                # 通过 _rcv_grad_count 判断：_rcv_grad_count == 0 表示已就绪（或从未收到梯度）
-                # 通过 _popped_tensors 判断：已出栈的节点
-                # 条件：需要梯度且 (已出栈 或 从未收到梯度)
-                group_ready = all(
-                    id(out) in self._popped_tensors or out._rcv_grad_count == 0
-                    for out in multi_group
-                    if out.requires_grad
-                )
-                if not group_ready:
-                    continue
-                
-                outputs_to_process = multi_group
-                processed_groups.add(group_id)
+            outputs_to_process = multi_group if multi_group is not None else (output_tensor,)
             
             # 过滤需要梯度的输出
             outputs_requires_grad = tuple(out for out in outputs_to_process if out.requires_grad)
@@ -3483,12 +3405,12 @@ class _BackwardHookManager:
             if not outputs_requires_grad:
                 for out in outputs_to_process:
                     self._backward_pre_hooks_processed.add((id(module), id(out)))
-                processed_any = True
                 continue
             
             # 收集梯度（优先使用缓存的grad_clone）
             grad_outputs = []
             for out in outputs_requires_grad:
+                # retain_graph 的后续反向可能只保留多输出组中的部分缓存条目
                 out_cache = module._backward_hook_cache.get(id(out))
                 grad = out_cache.get('grad_clone') if out_cache else None
                 if grad is None:
@@ -3498,32 +3420,29 @@ class _BackwardHookManager:
             grad_outputs = tuple(grad_outputs)
             
             # 调用钩子链
-            current_grad_output, hooks_called = self._call_backward_pre_hooks_chain(module, grad_outputs)
+            current_grad_output = self._call_backward_pre_hooks_chain(module, grad_outputs)
             
-            # 处理钩子返回值
-            if hooks_called and current_grad_output is not grad_outputs:
-                if isinstance(current_grad_output, (tuple, list)):
-                    for i, out in enumerate(outputs_requires_grad):
-                        if i < len(current_grad_output):
-                            out._grad_value = current_grad_output[i] if current_grad_output[i] is not None else zeros_like(out, requires_grad=False)
-                else:
-                    outputs_requires_grad[0]._grad_value = current_grad_output
-            
-            # 更新grad_clone供反向钩子使用
-            for out in outputs_requires_grad:
-                out_cache = module._backward_hook_cache.get(id(out))
-                if out_cache is not None:
-                    out_cache['grad_clone'] = out._grad_value.clone() if out._grad_value is not None else None
+            # 只记录梯度更新，由反向主干统一写入节点
+            if current_grad_output is not grad_outputs:
+                for out, grad_output in zip(outputs_requires_grad, current_grad_output):
+                    grad = grad_output if grad_output is not None else zeros_like(out, requires_grad=False)
+                    grad_updates[id(out)] = grad
+                    if module._backward_hooks:
+                        out_cache = module._backward_hook_cache.get(id(out))
+                        if out_cache is not None:
+                            out_cache['grad_clone'] = grad.clone()
             
             # 标记所有输出为已处理
             for out in outputs_to_process:
                 self._backward_pre_hooks_processed.add((id(module), id(out)))
-            
-            processed_any = True
+            processed_items.update(
+                out for out in outputs_requires_grad
+                if id(out) in self._popped_tensors
+            )
         
-        return processed_any
-    
-    def process_module_hooks(self, tensor: TN) -> set[TN]:
+        return processed_items, grad_updates
+
+    def process_module_hooks(self, tensor: TN) -> HookProcessResult:
         """
         统一处理模块钩子（反向预处理钩子和反向钩子）。
 
@@ -3533,96 +3452,88 @@ class _BackwardHookManager:
         3. 融合判断：任一集合为空则不能传播（条件未满足）
         4. 两个集合都非空时，调用钩子并返回并集
 
-        关键设计（互斥性）：
+        关键设计（互斥性与职责边界）：
         - 节点不可能同时是反向预处理模块的输出和反向钩子模块的输入
         - 因此正常情况下，items_for_pre_hook 和 items_for_backward_hook 只有一个非空
+        - 管理器只计算可传播节点和梯度替换值，不写入 _grad_value、不修改
+          _rcv_grad_count，也不操作反向栈；这些图状态统一由主干管理
 
         参数:
             tensor: 当前出栈的节点张量
 
         返回:
-            set[TN]: 可反向传播节点集合（空集表示不能传播）
+            HookProcessResult: 待传播节点，以及钩子产生的梯度更新
         """
+        # 普通节点只经过这一处轻量拦截，不进入钩子就绪检查
+        if tensor._output_of is None and tensor._module_input_of is None:
+            return HookProcessResult({tensor})
+
         # 记录模块相关节点已出栈（供后续钩子就绪检查使用）
-        # 优化：只记录模块输入/输出节点，避免记录所有节点造成内存浪费
-        if tensor._output_of is not None or tensor._module_input_of is not None:
-            self._popped_tensors.add(id(tensor))
+        self._popped_tensors.add(id(tensor))
         
         # 获取两种钩子的可传播节点和模块
-        items_for_pre_hook, pre_hook_modules = self.wait_for_backward_pre_hook_ready(tensor)
-        items_for_backward_hook, backward_hook_modules = self.wait_for_backward_hook_ready(tensor)
+        items_for_pre_hook, pre_hook_work = self.wait_for_backward_pre_hook_ready(tensor)
+        items_for_backward_hook, backward_hook_work = self.wait_for_backward_hook_ready(tensor)
         
         # 融合可传播节点集合
         # 如果任一集合为空，说明对应的钩子条件未满足，不能传播
         # 由于互斥性，正常情况下只有一个集合会非空
         if not items_for_pre_hook or not items_for_backward_hook:
             # 至少一个集合为空，不能反向传播，也不调用钩子
-            return set()
+            return HookProcessResult(set())
         
         # 两个集合都非空，可以反向传播
         # 调用已就绪的钩子（wait函数返回的模块已通过就绪检查，直接调用内部函数）
-        if pre_hook_modules:
-            for module in pre_hook_modules:
-                self._call_backward_pre_hooks(module)
-        if backward_hook_modules:
-            for module in backward_hook_modules:
-                self._call_backward_hooks(module)
-        
-        # 取并集作为可传播节点集合
-        items_for_propagate = items_for_pre_hook | items_for_backward_hook
-        
-        return items_for_propagate
+        processed_items = set()
+        grad_updates = {}
+        if pre_hook_work:
+            for module, ready_entries in pre_hook_work.items():
+                items, updates = self._call_backward_pre_hooks(module, ready_entries)
+                processed_items.update(items)
+                grad_updates.update(updates)
+        if backward_hook_work:
+            for module, ready_entries in backward_hook_work.items():
+                items, updates = self._call_backward_hooks(module, ready_entries)
+                processed_items.update(items)
+                grad_updates.update(updates)
 
-    def _check_backward_hooks_ready(self, module) -> bool:
-        """
-        检查模块是否准备好调用反向钩子（就绪条件）。
-        
-        就绪条件：
-        1. 所有需要梯度的输入节点的 _rcv_grad_count == 0
-        2. 所有需要梯度的输入节点都已出栈（_popped_tensors）
-        3. 至少有一个输入需要梯度，或者模块有参数
-        
-        关键设计：
-        - 输入节点必须出栈后才能调用反向钩子
-        - 防止钩子修改仍在栈中的节点的梯度
-        
-        参数:
-            module: 要检查的模块
-            
-        返回:
-            bool: 模块是否就绪
+        items_for_propagate = items_for_pre_hook | items_for_backward_hook | processed_items
+        return HookProcessResult(items_for_propagate, grad_updates or None)
+
+    def _get_ready_backward_hook_entries(self, module) -> list:
+        """返回本批次已参与反向且输入梯度全部就绪的缓存条目。
+
+        所有活动条目共享一次就绪判断，调用阶段直接消费这些条目，不再重新
+        扫描模块缓存。列表为空表示尚未就绪或没有活动输出。
         """
         if not module._backward_hooks:
-            return False
+            return []
 
-        # 收集所有需要检查的输入（未处理的、有梯度的输出对应的输入）
+        active_entries = []
         inputs_to_check = set()
-        
         for output_id, cache_entry in module._backward_hook_cache.items():
             if (id(module), output_id) in self._backward_hooks_processed:
                 continue
-            # 只检查有梯度副本的输出节点（已参与当前backward的）
             if cache_entry.get('grad_clone') is None:
                 continue
-            
-            for inp in cache_entry.get('inputs', ()):
-                if inp.requires_grad:
-                    inputs_to_check.add(inp)
-        
-        # 没有输入需要梯度时，检查是否有参数需要梯度（准入条件）
-        if not inputs_to_check:
-            return any(param.requires_grad for param in module.parameters())
-        
-        # 检查所有输入是否都已就绪（梯度收集完成且已出栈）
-        for inp in inputs_to_check:
-            if inp._rcv_grad_count > 0:
-                return False
-            if id(inp) not in self._popped_tensors:
-                return False
-        
-        return True
+            active_entries.append((output_id, cache_entry))
+            inputs_to_check.update(
+                inp for inp in cache_entry.get('inputs', ()) if inp.requires_grad
+            )
+
+        if not active_entries:
+            return []
+
+        # 无位置输入或输入均不需要梯度时，活动输出本身即可触发钩子。
+        if inputs_to_check and any(
+            inp._rcv_grad_count > 0 or id(inp) not in self._popped_tensors
+            for inp in inputs_to_check
+        ):
+            return []
+
+        return active_entries
     
-    def _call_backward_hooks(self, module):
+    def _call_backward_hooks(self, module, ready_entries):
         """
         调用模块的反向钩子。
         
@@ -3630,63 +3541,34 @@ class _BackwardHookManager:
         1. 构建 grad_input（从输入节点的 _grad_value 获取）
         2. 构建 grad_output（从缓存的 grad_clone 获取）
         3. 调用钩子链
-        4. 根据返回值更新输入节点的 _grad_value
+        4. 记录钩子返回的输入梯度更新
         
         钩子返回值处理：
         - 返回 None：不修改梯度
-        - 返回 tuple/list：按位置更新对应输入的梯度
-        - 返回的元素为 None：将该输入的梯度设为 0
+        - 返回 tuple/list：按位置记录对应输入的梯度
+        - 返回的元素为 None：该输入不贡献梯度
         
         参数:
             module: 要调用钩子的模块
+            ready_entries: 已参与本次反向且输入梯度全部就绪的缓存条目
         """
         if not module._backward_hooks:
-            return
+            return set(), {}
 
-        # 获取有grad_clone的输出ID（已参与当前backward的）
-        current_output_ids = [
-            output_id for output_id, cache_entry in module._backward_hook_cache.items()
-            if cache_entry.get('grad_clone') is not None
-        ]
+        processed_items = set()
+        grad_updates = {}
 
-        if not current_output_ids:
-            return
-
-        processed_first_ids = set()
-
-        for output_id in current_output_ids:
+        # ready_entries 已完成活动性和输入就绪检查；多输出的其他条目通过
+        # processed 标记跳过，因为处理组内第一个条目时会标记整组。
+        for output_id, cache_entry in ready_entries:
             if (id(module), output_id) in self._backward_hooks_processed:
                 continue
 
-            cache_entry = module._backward_hook_cache.get(output_id)
-            if cache_entry is None:
-                self._backward_hooks_processed.add((id(module), output_id))
-                continue
-
             forward_inputs = cache_entry.get('inputs', ())
-            if not forward_inputs:
-                self._backward_hooks_processed.add((id(module), output_id))
-                continue
-
             multi_outputs = cache_entry.get('multi_group')
 
             if multi_outputs is None:
-                # 单输出模块
-                output_tensor = cache_entry.get('tensor')
-                if output_tensor is None:
-                    self._backward_hooks_processed.add((id(module), output_id))
-                    continue
-                multi_outputs = (output_tensor,)
-                first_output_id = output_id
-                is_multi_output = False
-            else:
-                first_output_id = id(multi_outputs[0])
-                is_multi_output = len(multi_outputs) > 1
-            
-            # 多输出组去重
-            if is_multi_output and first_output_id in processed_first_ids:
-                self._backward_hooks_processed.add((id(module), output_id))
-                continue
+                multi_outputs = (cache_entry['tensor'],)
             
             # 构建grad_input
             all_inputs_no_grad = all(not inp.requires_grad for inp in forward_inputs)
@@ -3698,47 +3580,48 @@ class _BackwardHookManager:
             )
             
             # 构建grad_output
+            # retain_graph 后，同组已消费输出的缓存可能已被清理，对应梯度为 None
             grad_output_tuple = tuple(
                 module._backward_hook_cache.get(id(out), {}).get('grad_clone')
                 for out in multi_outputs
             )
             
-            # 调用钩子链
+            # 按注册顺序传递梯度，后一个钩子接收前一个钩子修改后的结果
+            current_grad_input = grad_input_tuple
             for hook in module._backward_hooks.values():
-                hook_result = hook(module, grad_input_tuple, grad_output_tuple)
-                if hook_result is not None:
-                    # 验证返回值
-                    if not isinstance(hook_result, (tuple, list)):
-                        raise RuntimeError(
-                            f"Backward hook returned an invalid number of grad_input, "
-                            f"got 1 (non-tuple), but expected {len(forward_inputs)}"
-                        )
-                    if len(hook_result) != len(forward_inputs):
-                        raise RuntimeError(
-                            f"Backward hook returned an invalid number of grad_input, "
-                            f"got {len(hook_result)}, but expected {len(forward_inputs)}"
-                        )
-                    
-                    # 更新输入梯度
-                    for i, inp in enumerate(forward_inputs):
-                        if i < len(hook_result):
-                            inp._grad_value = hook_result[i] if hook_result[i] is not None else zeros_like(inp, requires_grad=False)
-                else:
-                    # 钩子返回None，使用grad_input_tuple中的梯度
-                    for i, inp in enumerate(forward_inputs):
-                        if i < len(grad_input_tuple) and grad_input_tuple[i] is not None:
-                            inp._grad_value = grad_input_tuple[i]
+                hook_result = hook(module, current_grad_input, grad_output_tuple)
+                if hook_result is None:
+                    continue
+                if not isinstance(hook_result, (tuple, list)):
+                    raise RuntimeError(
+                        f"Backward hook returned an invalid number of grad_input, "
+                        f"got 1 (non-tuple), but expected {len(forward_inputs)}"
+                    )
+                if len(hook_result) != len(forward_inputs):
+                    raise RuntimeError(
+                        f"Backward hook returned an invalid number of grad_input, "
+                        f"got {len(hook_result)}, but expected {len(forward_inputs)}"
+                    )
+                current_grad_input = hook_result
+
+            # 只有钩子实际返回替换结果时才生成稀疏更新；只读钩子无需让主干
+            # 查询字典并写回相同梯度。可传播节点与是否修改梯度无关。
+            if current_grad_input is not grad_input_tuple:
+                for inp, grad_input in zip(forward_inputs, current_grad_input):
+                    grad_updates[id(inp)] = grad_input
+            processed_items.update(
+                inp for inp in forward_inputs
+                if inp.requires_grad and id(inp) in self._popped_tensors
+            )
             
             # 标记输出为已处理
             for out in multi_outputs:
                 self._backward_hooks_processed.add((id(module), id(out)))
-            
-            if is_multi_output:
-                processed_first_ids.add(first_output_id)
 
-    def wait_for_backward_hook_ready(self, tensor: TN) -> tuple[set, set]:
-        """
-        检查反向钩子是否就绪，返回可传播节点和就绪模块集合。
+        return processed_items, grad_updates
+
+    def wait_for_backward_hook_ready(self, tensor: TN) -> tuple[set, dict]:
+        """返回可传播节点和模块到本批次活动缓存条目的映射。
         
         在节点出栈时调用，完成以下任务：
         1. 检查tensor是否是注册了反向钩子的模块的输入
@@ -3756,11 +3639,11 @@ class _BackwardHookManager:
             tensor: 刚出栈的节点（_grad_value已就绪，且已在_popped_tensors中）
             
         返回:
-            (items_for_propagate, backward_hook_modules)
+            (items_for_propagate, backward_hook_work)
             - items_for_propagate: 可反向传播节点集合
-            - backward_hook_modules: 已就绪的反向钩子模块集合
+            - backward_hook_work: 模块到本批次活动缓存条目列表的映射
         """
-        backward_hook_modules = set()
+        backward_hook_work = {}
         
         # 收集所有相关模块（输入和输出关联的模块）
         # 注意：根据设计原则，节点不会同时是反向预处理模块的输出和反向钩子模块的输入
@@ -3776,15 +3659,16 @@ class _BackwardHookManager:
             if module._backward_hooks:
                 related_modules.add(module)
         
-        # 检查哪些模块已就绪
+        # 就绪检查同时返回本批次活动缓存条目，避免调用阶段再次查找
         for module in related_modules:
-            if self._check_backward_hooks_ready(module):
-                backward_hook_modules.add(module)
+            ready_entries = self._get_ready_backward_hook_entries(module)
+            if ready_entries:
+                backward_hook_work[module] = ready_entries
         
         # 确定可传播节点
-        items_for_propagate = self._get_propagate_items_for_backward_hook(tensor, backward_hook_modules)
+        items_for_propagate = self._get_propagate_items_for_backward_hook(tensor, backward_hook_work)
         
-        return items_for_propagate, backward_hook_modules
+        return items_for_propagate, backward_hook_work
     
     def _get_propagate_items_for_backward_hook(self, tensor: TN, hook_modules: set) -> set:
         """
@@ -3848,10 +3732,8 @@ class _BackwardHookManager:
             return
 
         for module, output_ids in self._module_output_ids_to_cleanup.items():
-            # 优化：清理_backward_hook_cache中指定的output_ids
-            for key in list(module._backward_hook_cache.keys()):
-                if key in output_ids:
-                    del module._backward_hook_cache[key]
+            for output_id in output_ids:
+                module._backward_hook_cache.pop(output_id, None)
 
         self._backward_pre_hooks_processed.clear()
         self._backward_hooks_processed.clear()
@@ -3870,32 +3752,37 @@ def _backward_with_hooks(stack, input_ids=None) -> None:
     """
     hook_manager = _BackwardHookManager()
 
-    while stack:
-        item = stack.pop(-1)
+    try:
+        while stack:
+            item = stack.pop(-1)
 
-        # 在反向传播前统一检查和处理两种钩子
-        items_for_propagate = hook_manager.process_module_hooks(item)
+            # _save_grad 不消费 _grad_value，先保存可保留原始输出梯度，
+            # 同时让后续钩子继续读取和修改用于传播的梯度。
+            is_leaf = _save_grad(item, input_ids)
+            result = hook_manager.process_module_hooks(item)
+            vars_received_grad = set()
 
-        # 在调用钩子之后保存梯度，确保钩子可以访问所有输入的梯度grad_value
-        # 叶子节点保存后无须继续传播，清空梯度缓存并快速进入下一次循环
-        if _save_grad(item, input_ids):
-            item._grad_value = None
-            continue
+            if is_leaf:
+                item._grad_value = None
+            else:
+                # 一个节点出栈可能使整个模块输入/输出组就绪，因此这里可能有多个
+                # current_item。钩子返回值是替换而非增量，必须在其梯度规则执行前
+                # 应用；缺键表示保留累计梯度，显式 None 表示取消数值贡献。
+                grad_updates = result.grad_updates
+                for current_item in result.items_to_propagate:
+                    if grad_updates is not None:
+                        current_item._grad_value = grad_updates.get(
+                            id(current_item), current_item._grad_value
+                        )
 
-        # 如果没有可传播节点（模块输入或输出梯度未收集齐），跳过本次循环
-        if not items_for_propagate:
-            continue
+                    _propagate_grad_to_sources(current_item, vars_received_grad)
+                    current_item._grad_value = None
 
-        # 处理需要钩子的节点
-        vars_received_grad = set()
-        for current_item in items_for_propagate:
-            _propagate_grad_to_sources(current_item, vars_received_grad)
-            # 传播完梯度的节点，使命完成，清空grad_value节省内存
-            current_item._grad_value = None
-        stack.extend(vars_received_grad)
-
-    # 清理钩子缓存
-    hook_manager.cleanup()
+            # 数值梯度、None 贡献和就绪节点调度均由统一传播逻辑完成
+            stack.extend(vars_received_grad)
+    finally:
+        # 用户钩子或梯度规则抛异常时也必须释放本次反向持有的缓存
+        hook_manager.cleanup()
 
 
 def _backward_without_hooks(stack, input_ids=None) -> None:
