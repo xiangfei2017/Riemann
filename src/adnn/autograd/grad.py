@@ -57,7 +57,8 @@ from ..core.tensordef import (_init_calc_graph,
                             _build_seeds,
                             _merge_seeds_and_ready_roots,
                             _backward as backward,
-                            _propagate_grad_to_sources
+                            _propagate_grad_to_sources,
+                            _BackwardHookManager
 )
 from ..core.ad_context import forward_ad_trace_active, is_grad_enabled
 
@@ -167,6 +168,9 @@ def grad(outputs:TN|list[TN]|tuple[TN],
         
     注意：
         设置 create_graph=True 会创建额外的计算图，可能增加内存占用。
+        模块反向钩子按各次 forward 保存的快照执行，与 backward 及 PyTorch 一致；
+        当目标 input 就是当前输出时直接收集其当前梯度（默认标量情形下为单位梯度），
+        不继续执行其上游钩子。
     """
     roots = _normalize_roots(outputs, 'outputs')
     inputs, _ = _normalize_inputs(inputs)
@@ -180,8 +184,10 @@ def grad(outputs:TN|list[TN]|tuple[TN],
         type_error='grad_outputs can be either tensor or None, but got {type}',
     )
 
-    _init_calc_graph(roots)
+    # 与 backward 共用按前向快照进行的钩子探测；无钩子图不创建 manager。
+    need_hook_processing = _init_calc_graph(roots)
     stack = _merge_seeds_and_ready_roots(roots, seeds)
+    hook_manager = _BackwardHookManager() if need_hook_processing else None
 
     grad_list = [None] * len(inputs)
 
@@ -193,24 +199,43 @@ def grad(outputs:TN|list[TN]|tuple[TN],
     saved_count = 0   # 已填充槽位数，用于 O(1) 判断是否收集完成
 
     with set_grad_enabled(create_graph):
-        while stack:
-            item: TN = stack.pop(-1)
+        try:
+            while stack:
+                item: TN = stack.pop(-1)
 
-            slots = input_slots.get(id(item))
-            if slots is not None:
-                grad_val = item._grad_value if create_graph else item._grad_value.detach()
-                for i in slots:
-                    grad_list[i] = grad_val
-                saved_count += len(slots)
+                # 与 torch.autograd.grad 一致：目标是当前节点本身时直接返回，
+                # 不为了执行其上游模块钩子而继续遍历。
+                slots = input_slots.get(id(item))
+                if slots is not None:
+                    grad_val = item._grad_value if create_graph else item._grad_value.detach()
+                    for i in slots:
+                        grad_list[i] = grad_val
+                    saved_count += len(slots)
 
-            if saved_count == len(inputs):
-                break
+                if saved_count == len(inputs):
+                    break
 
-            # 只有收齐全部上游贡献（计数归零）的来源才会被加入待入栈集合
-            vars_received_grad = set()
-            _propagate_grad_to_sources(item, vars_received_grad)
-            item._grad_value = None
-            stack.extend(vars_received_grad)
+                if hook_manager is None:
+                    items_to_propagate = {item}
+                else:
+                    result = hook_manager.process_module_hooks(item)
+                    if result.grad_updates is not None:
+                        # 与 backward 相同：先写回整组目标，再传播已放行节点；
+                        # 并列多输出根中的未出栈目标也不能遗漏。
+                        for target, grad in result.grad_updates.items():
+                            target._grad_value = grad
+                    items_to_propagate = result.items_to_propagate
+
+                # 只有收齐全部上游贡献（计数归零）的来源才会被加入待入栈集合。
+                vars_received_grad = set()
+                for current_item in items_to_propagate:
+                    _propagate_grad_to_sources(current_item, vars_received_grad)
+                    current_item._grad_value = None
+                stack.extend(vars_received_grad)
+        finally:
+            # 提前收齐 inputs 或用户钩子异常时，同样释放单次反向的 grad_clone。
+            if hook_manager is not None:
+                hook_manager.cleanup()
 
     if not allow_unused:
         for i, grad_val in enumerate(grad_list):

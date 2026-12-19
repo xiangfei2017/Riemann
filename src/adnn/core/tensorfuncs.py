@@ -4380,6 +4380,9 @@ def _jvp_append_step(node:TN, step_func, record):
             "in-place operator has no forward (jvp) step: forward-mode AD "
             "requires the operator to pass an explicit jvp step function")
     steps = node._inplace_jvp_steps
+    if steps is None:
+        steps = []
+        node._inplace_jvp_steps = steps
     steps[:] = [s for s in steps if any(f in frames for f in s[0])]
     steps.append((frames, step_func, record))
 

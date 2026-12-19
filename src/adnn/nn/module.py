@@ -64,12 +64,41 @@ between adnn and PyTorch frameworks.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, NamedTuple
 import copy
 import numpy as np
 from ..core import *
+from ..core.tensordef import _TensorHookState
 from ..cuda import cp, Device
 from .functional import *
+
+
+class _ModuleHookCall(NamedTuple):
+    """一次 ``module(...)`` 的反向钩子上下文，随本次输出的计算图存活。
+
+    每次前向都创建独立对象，同一调用的所有输出及 full hook 复制输入共享它。
+    NamedTuple 的不可变性用于固定调用身份和钩子顺序；之后对 Module 注册表
+    增删钩子只影响后续前向，不会改变这里保存的快照。对象由图侧状态持有，
+    Module 不保存反向索引，因此未被反向消费的输出释放后，该上下文也可回收。
+
+    字段:
+        module: 执行本次前向的模块实例，调用用户钩子时原样传回。
+        inputs: 模块实际收到的位置 TN 输入，按 forward 参数顺序排列；不包含
+            非 TN 参数和 kwargs。注册 full hook 时，这些输入已在 __call__ 中复制，
+            用于判断本模块输入梯度是否收齐并构造 grad_input。
+        outputs: __call__ 复制或分组后的 TN 输出，按模块输出位置排列；单输出
+            也是长度为 1 的元组，非 TN 输出不纳入。pre/full hook 共用该顺序。
+        is_multi_output: 经 forward hook 处理后的输出是否为 tuple/list，而不是
+            TN 数量是否大于 1；它决定多输出梯度收集和同组传播策略。
+        backward_pre_hooks: 本次调用入口保存的 pre-hook 函数元组，按注册顺序执行。
+        backward_hooks: 本次调用入口保存的 full hook 函数元组，按注册顺序执行。
+    """
+    module: Any
+    inputs: tuple
+    outputs: tuple
+    is_multi_output: bool
+    backward_pre_hooks: tuple
+    backward_hooks: tuple
 
 
 class RemovableHandle:
@@ -82,7 +111,7 @@ class RemovableHandle:
     Attributes:
         id (int): 钩子的唯一标识符
         hook_dict (dict): 存储钩子的字典引用
-        _next_id (classmethod): 类变量，用于生成唯一ID
+        _next_id (int): 类级递增计数器，用于生成唯一钩子ID
         
     Examples:
         >>> handle = module.register_forward_hook(my_hook)
@@ -108,6 +137,7 @@ class RemovableHandle:
         
         从钩子字典中删除此句柄对应的钩子。
         如果钩子已被移除，则不做任何操作。
+        对反向钩子而言，移除只影响后续 forward；已有计算图仍按其入口快照执行。
         """
         if self.id in self.hook_dict:
             del self.hook_dict[self.id]
@@ -378,38 +408,14 @@ class Module:
                 键为钩子句柄ID，值为钩子函数
                 钩子函数签名: hook(module, grad_input, grad_output) -> modified_grad_input or None
 
-        反向传播缓存（用于支持反向钩子机制）:
-            _backward_hook_cache (dict): 统一存储反向钩子所需的所有信息
-                设计原则：
-                1. 涉及钩子的张量只可能是一个模块的输入/输出（通过clone输入、map_value_connect_grad/显式clone输出保证）
-                2. 使用单引用替代列表，简化代码并提高查询效率
-                3. 将原本分散的4个缓存字典合并为1个，降低维护复杂度
+        以上钩子字典均以插入顺序定义同一条钩子链的执行顺序，remove() 删除对应键。
+        前向字典在调用时直接读取；反向字典仅在 __call__ 入口复制为函数元组，
+        之后的增删不会改写已有计算图中的 _ModuleHookCall 快照。
 
-                键: 输出张量的id
-                值: 包含以下字段的字典:
-                    - 'inputs': 前向输入元组 (input_tensor1, input_tensor2, ...)
-                      用途: 反向传播时确定模块的输入，用于计算grad_input和传递给反向钩子
-                    - 'tensor': 输出张量本身
-                      用途: 反向传播时快速获取输出张量的grad_value和requires_grad等属性
-                    - 'grad_clone': 该输出梯度的clone副本 或 None
-                      用途: 反向钩子需要访问原始的grad_output，防止被预处理钩子修改后无法恢复
-                    - 'multi_group': 多输出组元组 (output1, output2, ...) 或 None
-                      用途: 识别哪些输出属于同一前向调用，确保收集齐所有梯度后才调用钩子
-                      单输出模块为None，多输出模块每个输出都记录相同的元组引用
-
-                示例:
-                    # 单输出模块
-                    {id(output1): {'inputs': (input1,), 'tensor': output1, 'grad_clone': None, 'multi_group': None}}
-
-                    # 多输出模块（output1和output2属于同一前向调用）
-                    {
-                        id(output1): {'inputs': (input1,), 'tensor': output1, 'grad_clone': None, 'multi_group': (output1, output2)},
-                        id(output2): {'inputs': (input1,), 'tensor': output2, 'grad_clone': None, 'multi_group': (output1, output2)}
-                    }
-
-            注意: 
-            - 反向钩子的调用状态由BackwardHookManager统一管理，不在Module中维护
-            - TN类的_output_of和_module_input_of使用单引用（module|None），而非列表
+        反向钩子状态:
+            Module 不保存前向输出或单次反向缓存。每次调用的元数据按需挂在输出的
+            TN._hook_state 上，单次反向的临时梯度在结束时由 _BackwardHookManager
+            清空。因此长期存活的 Module 不会留住未参与反向的计算图。
         
         模式标志:
             training (bool): 训练模式标志，默认为True
@@ -426,7 +432,7 @@ class Module:
         Note:
             - 所有子类必须调用super().__init__()作为第一条语句
             - 参数和子模块通过属性赋值自动注册
-            - 反向传播缓存会在backward完成后自动清理
+            - 单次反向的临时梯度会在backward结束或异常后自动清理
         """
         
         # 模块结构组件
@@ -441,11 +447,6 @@ class Module:
         # 反向传播钩子
         self._backward_pre_hooks = {}  # {钩子ID: hook_fn}，反向传播前钩子，可修改输出梯度
         self._backward_hooks = {}      # {钩子ID: hook_fn}，反向传播后钩子，可修改输入梯度
-
-        # 反向传播缓存（用于支持反向钩子机制）
-        # 优化：将4个独立的缓存字典合并为1个统一的字典，简化代码并提高查询效率
-        # 结构：{输出张量ID: {'inputs': (输入张量,), 'tensor': 输出张量, 'grad_clone': 梯度副本, 'multi_group': (输出1, 输出2, ...) 或 None}}
-        self._backward_hook_cache = {}
 
         # 训练模式标志
         self.training = True      
@@ -538,8 +539,6 @@ class Module:
             >>> model.cuda()  # 移动到CUDA
             >>> model.cpu()  # 移回CPU
         """
-        from ..cuda import Device
-        
         return self.to(Device('cpu'))
       
 
@@ -913,27 +912,35 @@ class Module:
         
         执行流程:
         ---------
-        1. 调用前向传播前钩子 (_forward_pre_hooks)
+        1. 固定反向钩子快照
+           - 在执行任何用户钩子或 forward 前，分别保存 pre/full 钩子函数元组
+           - 当前调用之后发生的注册、移除只影响后续前向，不改变本次计算图
+
+        2. 调用前向传播前钩子 (_forward_pre_hooks)
            - 钩子函数接收 (module, input) 参数
            - 如果钩子返回非None值，则使用该返回值替换原始输入
            - 多个钩子按注册顺序依次执行，前一个钩子的输出作为后一个钩子的输入
-        
-        2. 执行前向传播 (forward)
+
+        3. 为 full backward hook 建立输入边界
+           - 仅当入口快照包含 full hook 时，复制位置参数中的 TN 输入
+           - 复制发生在 forward_pre_hook 之后，forward 和 forward hook 接收复制结果
+           - 每个模块据此独立判断自己的输入梯度是否收齐，避免共享输入相互干扰
+
+        4. 执行前向传播 (forward)
            - 调用子类实现的forward方法
            - 计算模块的输出
-        
-        3. 调用前向传播钩子 (_forward_hooks)
+
+        5. 调用前向传播钩子 (_forward_hooks)
            - 钩子函数接收 (module, input, output) 参数
            - 如果钩子返回非None值，则使用该返回值替换原始输出
            - 多个钩子按注册顺序依次执行
-        
-        4. 设置输出张量的模块引用（用于反向传播钩子机制）
-           - 单输出: 设置 output._output_of = [self]
-           - 多输出: 为每个输出设置 output._output_of = [self]
-           - 记录前向输入: _forward_inputs_map[output_id] = forward_inputs
-           - 记录多输出映射: _multi_outputs_map[first_output_id] = all_outputs
-           
-           注：多输出模块通过 _multi_outputs_map 识别，键为第一个输出张量的id，值为所有输出张量的元组
+
+        6. 为可微输出建立反向钩子状态
+           - 入口没有反向钩子，或输出不需要梯度时，不创建 TN._hook_state
+           - 单输出通过 clone 建立独立边界；tuple/list 输出通过 map_value_connect_grad
+             复制可微输出并建立组内协调关系，再记录全部 TN 输出位置
+           - 每次前向的模块、输入、输出和钩子快照由同一个 _ModuleHookCall 记录
+           - 多输出及 full 复制输入共享该调用，单次反向梯度由各输出状态独立保存
         
         Args:
             *args: 位置参数，传递给forward方法
@@ -984,26 +991,25 @@ class Module:
         
         反向传播钩子支持:
         -----------------
-        __call__方法会为张量设置必要的属性，以支持反向传播钩子:
-        - output._output_of: 记录产生该输出的模块（单引用）
-        - input._module_input_of: 记录该张量作为哪个模块的输入（单引用）
-        
-        同时会在模块级别记录以下信息:
-        - _backward_hook_cache: 存储输出id到缓存条目的映射
-          每个条目包含: inputs(输入元组), tensor(输出张量), 
-          grad_clone(梯度副本), multi_group(多输出组)
-        
-        这些信息在backward()时被用于:
-        - 确定需要调用哪些模块的反向钩子
-        - 收集多输出模块的所有输出梯度
-        - 计算grad_input并传递给反向钩子
+        __call__ 仅为钩子输出和 full hook 的复制输入创建 _hook_state:
+        - output_call 定位本次前向，供输出侧收集 grad_output 并触发 pre-hook
+        - input_call 让 full hook 的复制输入定位同一前向，判断 grad_input 是否就绪
+        - grad_clone 仅在单次反向期间保存输出梯度副本，结束后清回 None
+
+        反向梯度元组只包含位置参数中的 TN；kwargs 和非 TN 参数不参与 grad_input。
+        反向管理器据此收集多输出梯度、计算 grad_input 并调用钩子，无需模块级缓存。
             
         Note:
             - 这是模块的标准调用方式，推荐使用module(x)而非module.forward(x)
             - 前向钩子可以修改输入/输出，但应谨慎使用以避免副作用
-            - 反向传播钩子需要在调用backward()之前注册
-            - 多输出模块通过_multi_outputs_map识别，所有输出共享相同的first_output_id作为键
+            - 反向钩子须在本次 module(...) 前注册；每次 forward 固定钩子快照，
+              之后的注册或移除不影响已生成的计算图，与 PyTorch 一致
+            - 多输出模块的所有输出共享同一个 output_call，反向时按调用分组
         """
+        # 在任意用户代码执行前固定本次调用的反向钩子链，与 PyTorch 的快照语义一致。
+        backward_pre_hooks = tuple(self._backward_pre_hooks.values())
+        backward_hooks = tuple(self._backward_hooks.values())
+
         # 调用前向传播前钩子
         if self._forward_pre_hooks:
             for hook in self._forward_pre_hooks.values():
@@ -1015,7 +1021,7 @@ class Module:
         
         # 如果模块注册了反向钩子，clone输入可以将多模块共享输入改造为不共享输入
         # 用于避免多模块共享输入时的梯度聚合问题，确保只要本模块将梯度都传播给输入了，反向钩子就会被调用
-        if self._backward_hooks:
+        if backward_hooks:
             args = tuple(arg.clone() if isinstance(arg, TN) else arg for arg in args)
         
         # 执行前向传播
@@ -1028,10 +1034,10 @@ class Module:
                 if hook_result is not None:
                     output = hook_result
         
-        # 设置输出张量的模块引用（用于反向传播钩子）
+        # 仅为可微输出按需创建反向钩子状态。
         if output is not None:
             # 快速退出：如果模块没有注册反向钩子，跳过所有钩子相关处理
-            if not self._backward_hooks and not self._backward_pre_hooks:
+            if not backward_hooks and not backward_pre_hooks:
                 return output
             
             forward_input_tensors = [arg for arg in args if isinstance(arg, TN)]
@@ -1039,61 +1045,62 @@ class Module:
             
             if isinstance(output, (tuple, list)):
                 all_outputs = tuple(out for out in output if isinstance(out, TN))
-                # 无可微输出时不会触发反向钩子，避免建立无法清理的缓存
+                # 无可微输出时不会触发反向钩子，无需创建钩子状态。
                 if any(out.requires_grad for out in all_outputs):
                     # 多输出模块：复制输出并建立零梯度连接，统一协调组内输出梯度
                     output = map_value_connect_grad(output)
                     all_outputs = tuple(out for out in output if isinstance(out, TN))
-                    self._setup_backward_hook_metadata(all_outputs, forward_inputs, is_multi_output=True)
+                    self._setup_backward_hook_metadata(
+                        all_outputs, forward_inputs, True, backward_pre_hooks, backward_hooks
+                    )
             elif isinstance(output, TN) and output.requires_grad:
-                # 单输出模块：clone输出以确保_output_of单引用
-                # 原因：嵌套模块场景中，内部模块的输出可能直接作为外部模块的输出
-                # 如果不clone，外部模块会覆盖内部模块的_output_of，导致内部钩子无法触发
+                # 单输出也复制，避免嵌套模块直接返回内部输出时覆盖其 output_call。
                 output = output.clone()
-                self._setup_backward_hook_metadata((output,), forward_inputs, is_multi_output=False)
+                self._setup_backward_hook_metadata(
+                    (output,), forward_inputs, False, backward_pre_hooks, backward_hooks
+                )
 
         return output
 
-    def _setup_backward_hook_metadata(self, outputs: tuple, forward_inputs: tuple, is_multi_output: bool = False):
+    def _setup_backward_hook_metadata(self, outputs: tuple, forward_inputs: tuple,
+                                      is_multi_output: bool, backward_pre_hooks: tuple,
+                                      backward_hooks: tuple):
         """
-        设置反向钩子所需的元数据
+        为一次前向调用建立反向钩子元数据，但不在这里执行任何钩子。
 
-        核心功能：
-        1. 在输出张量上设置模块引用（_output_of），标记该张量由哪个模块产生
-        2. 在输入张量上设置模块引用（_module_input_of），标记该张量作为哪个模块的输入
-        3. 在_backward_hook_cache中记录前向输入、多输出组等信息
-
-        设计原则：
-        - 涉及钩子的张量只可能是一个模块的输入/输出
-        - 这是通过以下机制保证的：
-          1) 输入clone：在__call__中，注册了反向钩子的模块会clone输入，确保输入不被共享
-          2) 输出clone：多输出模块通过map_value_connect_grad复制输出，单输出模块在__call__中显式clone
-        - 因此_output_of和_module_input_of可以直接赋值，无需检查是否为None
+        每次前向只创建一个 _ModuleHookCall，由本次所有 TN 输出共享；full hook
+        的复制输入也引用该调用，使输出侧 pre-hook 和输入侧 full hook 能识别同一
+        调用身份。输出已在 __call__ 中复制，避免嵌套模块直接返回内部输出时覆盖
+        output_call；full 输入复制则避免共享输入的梯度聚合干扰本模块就绪判断。
+        即使某个输出不需要梯度，也为其保留状态和输出位置，供钩子传入 None。
+        普通非钩子张量的 _hook_state 始终为 None。
 
         Args:
-            outputs: 输出张量元组（单输出时为长度为1的元组）
-            forward_inputs: 前向输入张量元组
-            is_multi_output: 是否为多输出模块
+            outputs: 已建立输出边界的 TN 元组；单输出时长度为 1，包含不可微输出
+            forward_inputs: forward_pre_hook 处理后的位置 TN 输入；full hook 场景下
+                这些输入已经复制，不包含 kwargs 或非 TN 参数
+            is_multi_output: 经 forward hook 处理后的输出是否为 tuple/list，用于分组调度
+            backward_pre_hooks: __call__ 入口固定的 pre-hook 函数元组
+            backward_hooks: __call__ 入口固定的 full hook 函数元组
         """
-        multi_group = outputs if is_multi_output else None
-        
+        hook_call = _ModuleHookCall(
+            self, forward_inputs, outputs, is_multi_output,
+            backward_pre_hooks, backward_hooks,
+        )
+
         for out in outputs:
-            # 设置输出张量的模块引用（单引用）
-            # 注：在__call__中已通过clone确保每个模块的输出是新张量，因此可以直接赋值
-            out._output_of = self
-            
-            # 使用统一的缓存字典记录映射关系
-            self._backward_hook_cache[id(out)] = {
-                'inputs': forward_inputs,
-                'tensor': out,
-                'grad_clone': None,  # 将在反向传播时填充
-                'multi_group': multi_group  # 多输出组信息（单输出时为None）
-            }
-        
-        # 为每个输入记录模块引用（单引用）
-        # 注：在__call__中已通过clone确保输入不共享，因此可以直接赋值
-        for inp in forward_inputs:
-            inp._module_input_of = self
+            # 输出已在 __call__ 中复制，每次前向都有独立且随图存活的调用元数据。
+            # 不可微输出也保留位置；其 grad_clone 始终为 None，钩子可据此对齐 tuple。
+            out._hook_state = _TensorHookState(output_call=hook_call)
+
+        # full hook 的输入也已复制，可直接记录其所属调用；pre-hook 不需要输入状态。
+        if backward_hooks:
+            for inp in forward_inputs:
+                state = inp._hook_state
+                if state is None:
+                    state = _TensorHookState()
+                    inp._hook_state = state
+                state.input_call = hook_call
 
     def parameters(self, recurse=True):
         """
@@ -1335,7 +1342,7 @@ class Module:
             hook (callable): 钩子函数，接收模块和输入参数，可以返回修改后的输入
             
         Returns:
-            RemovableHandle: 一个可调用对象，调用remove()可以移除这个钩子
+            RemovableHandle: 钩子句柄，调用其remove()可移除注册
             
         Examples:
             基本用法 - 打印输入信息:
@@ -1417,7 +1424,7 @@ class Module:
             hook (callable): 钩子函数，接收模块、输入和输出，可以返回修改后的输出
             
         Returns:
-            RemovableHandle: 一个可调用对象，调用remove()可以移除这个钩子
+            RemovableHandle: 钩子句柄，调用其remove()可移除注册
             
         Examples:
             基本用法 - 打印输出信息:
@@ -1498,26 +1505,27 @@ class Module:
             grad_output (tuple): 包含所有输出梯度的元组
                 - 单输出模块: (grad_output_tensor,)
                 - 多输出模块: (grad_output1, grad_output2, ...)
-                - 对于不需要梯度的输出，对应位置为None
+                - 不需要梯度或未参与本次反向的输出，对应位置为None
         
         返回值:
-            - None: 表示不修改梯度，使用原始grad_output继续计算
+            - None: 表示不修改梯度，使用当前grad_output继续计算
             - tuple: 返回修改后的grad_output，将用于后续梯度计算
         
         多钩子行为:
         -----------
         当注册多个反向预处理钩子时，它们按注册顺序依次执行:
         1. 第一个钩子接收原始grad_output
-        2. 如果第一个钩子返回非None，使用该返回值作为下一个钩子的grad_output
-        3. 如果返回None，使用原始grad_output传递给下一个钩子
-        4. 最后一个钩子的输出（或None）决定最终的grad_output用于梯度计算
+        2. 非None返回值替换当前梯度，并作为下一个钩子的grad_output
+        3. 返回None表示保持当前梯度不变，不会撤销此前钩子的修改
+        4. 全部钩子结束后得到的grad_output用于后续梯度计算
         
         Args:
             hook (callable): 钩子函数，接收模块和输出梯度，可以返回修改后的梯度
             
         Returns:
-            RemovableHandle: 一个可调用对象，调用remove()可以移除这个钩子
-            
+            RemovableHandle: 钩子句柄，调用其remove()可移除注册；已生成的计算图
+                仍按各自 forward 快照执行
+
         Examples:
             基本用法 - 打印梯度信息:
             >>> def print_hook(module, grad_output):
@@ -1568,9 +1576,11 @@ class Module:
             - 反向预处理钩子在反向传播开始时调用，此时grad_output已准备好但grad_input尚未计算
             - 修改grad_output会影响后续grad_input的计算（grad_input = grad_output @ weight）
             - 如果只需要观察而不修改，建议返回None
-            - 在多输出情况下，即使只修改一个梯度，也需要返回完整的元组
+            - 多输出时返回tuple/list的长度必须等于全部输出数，包括None占位
+            - 单输出允许直接返回TN；同一前向只执行一轮pre-hook链，不会逐输出重复触发
             - 常用于梯度裁剪、梯度监控和调试
             - 与register_full_backward_hook的区别：本钩子在grad_input计算之前调用
+            - 每次 forward 固定钩子快照，之后的注册或移除不影响已有计算图
         """
         handle = RemovableHandle(self._backward_pre_hooks)
         self._backward_pre_hooks[handle.id] = hook
@@ -1597,27 +1607,30 @@ class Module:
             grad_input (tuple): 包含所有输入梯度的元组
                 - 单输入模块: (grad_input_tensor,)
                 - 多输入模块: (grad_input1, grad_input2, ...)
-                - 对于不需要梯度的输入，对应位置为None
-            grad_output (tuple): 包含所有输出梯度的元组（与register_full_backward_pre_hook接收的相同）
-        
+                - 混合输入中，不需要梯度的位置为零梯度；全部输入均不需要梯度时为None
+                - 只包含位置参数中的TN，kwargs和非TN参数不进入该元组
+            grad_output (tuple): 按模块全部输出位置排列的梯度元组；不可微或未参与
+                本次反向的输出为None。若pre-hook修改了梯度，这里收到修改后的值
+
         返回值:
-            - None: 表示不修改梯度，使用原始grad_input继续传播
+            - None: 表示不修改梯度，使用当前grad_input继续传播
             - tuple: 返回修改后的grad_input，将替换原始grad_input传播给前一层
         
         多钩子行为:
         -----------
         当注册多个反向钩子时，它们按注册顺序依次执行:
         1. 第一个钩子接收原始grad_input
-        2. 如果第一个钩子返回非None，使用该返回值作为下一个钩子的grad_input
-        3. 如果返回None，使用原始grad_input传递给下一个钩子
-        4. 最后一个钩子的输出（或None）决定最终的grad_input传播给前一层
+        2. 非None返回值替换当前梯度，并作为下一个钩子的grad_input
+        3. 返回None表示保持当前梯度不变，不会撤销此前钩子的修改
+        4. 全部钩子结束后得到的grad_input用于向前一层传播
         
         Args:
             hook (callable): 钩子函数，接收模块、输入梯度和输出梯度
             
         Returns:
-            RemovableHandle: 一个可调用对象，调用remove()可以移除这个钩子
-            
+            RemovableHandle: 钩子句柄，调用其remove()可移除注册；已生成的计算图
+                仍按各自 forward 快照执行
+
         Examples:
             基本用法 - 打印梯度信息:
             >>> def print_hook(module, grad_input, grad_output):
@@ -1678,10 +1691,13 @@ class Module:
             - 反向钩子在grad_input计算完成后调用，此时grad_input已准备好
             - 修改grad_input会影响梯度向前的传播（即影响前一层的梯度）
             - 如果只需要观察而不修改，建议返回None
-            - 在多输入情况下，即使只修改一个梯度，也需要返回完整的元组
+            - 多输入时返回tuple/list的长度必须等于位置TN输入数；其中None表示取消
+              对应位置的数值梯度贡献，钩子函数返回None表示保持当前grad_input不变
+            - 同一前向只执行一轮full hook链，多输入或多输出不会重复触发
             - 常用于梯度监控、调试和可视化
             - 与register_full_backward_pre_hook的区别：本钩子在grad_input计算之后调用
             - grad_output参数可用于关联输入和输出梯度的关系
+            - 每次 forward 固定钩子快照，之后的注册或移除不影响已有计算图
         """
         handle = RemovableHandle(self._backward_hooks)
         self._backward_hooks[handle.id] = hook
@@ -3258,8 +3274,6 @@ class Module:
         Returns:
             Module: 模块的深拷贝对象
         """
-        import copy
-        
         # 检查是否已经在备忘录中，避免循环引用
         if id(self) in memo:
             return memo[id(self)]

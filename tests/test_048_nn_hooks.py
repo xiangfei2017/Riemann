@@ -12,6 +12,9 @@ adnn nn.Module 钩子处理测试套件（重构版）
 7. 复杂场景测试
 """
 
+import gc
+import weakref
+
 import numpy as np
 import time
 import sys
@@ -61,10 +64,12 @@ class StatisticsCollector:
         self.current_function_start_time = 0
         self.current_test_details = []
         self.function_test_details = {}
+        self._case_start_time = 0.0
 
     def start_function(self, function_name):
         self.current_function = function_name
         self.current_function_start_time = time.time()
+        self._case_start_time = self.current_function_start_time
         self.current_test_details = []
 
         if function_name not in self.function_stats:
@@ -73,10 +78,12 @@ class StatisticsCollector:
         if function_name not in self.function_test_details:
             self.function_test_details[function_name] = []
 
-        print(f"\n{Colors.BOLD}{function_name}{Colors.ENDC}")
-        print("-" * 80)
+        print(f"\n{Colors.HEADER}开始测试: {function_name}{Colors.ENDC}")
 
     def add_result(self, case_name, passed, details=None):
+        case_end = time.time()
+        case_elapsed = case_end - self._case_start_time
+        self._case_start_time = case_end
         self.total_cases += 1
         if passed:
             self.passed_cases += 1
@@ -97,7 +104,11 @@ class StatisticsCollector:
             self.current_test_details.append(test_detail)
             self.function_test_details[self.current_function].append(test_detail)
 
-            print(f"  {case_name} [{status_color}{status}{Colors.ENDC}]" + (f" - {details}" if details else ""))
+            if passed:
+                print(f"  {Colors.OKGREEN}通过{Colors.ENDC}  {case_name}  ({case_elapsed:.4f}s)")
+            else:
+                print(f"  {Colors.FAIL}失败{Colors.ENDC}  {case_name}  ({case_elapsed:.4f}s)"
+                      + (f"  — {details}" if details else ""))
 
     def end_function(self):
         if self.current_function:
@@ -290,7 +301,7 @@ def test_hook_registration_and_management(stats):
     
     try:
         # 测试1: register_forward_pre_hook
-        print("测试 register_forward_pre_hook...")
+
         module = SimpleLinearModule(10, 5)
         hook_called = False
         
@@ -307,7 +318,7 @@ def test_hook_registration_and_management(stats):
         stats.add_result("register_forward_pre_hook调用", passed, f"前向预处理钩子被调用: {hook_called}")
         
         # 测试2: 移除前向预处理钩子
-        print("测试 forward_pre_hook 移除...")
+
         hook_called = False
         handle.remove()
         input_data = adnn.randn(2, 10)
@@ -317,7 +328,7 @@ def test_hook_registration_and_management(stats):
         stats.add_result("forward_pre_hook移除", passed, f"前向预处理钩子被正确移除: {not hook_called}")
         
         # 测试3: register_forward_hook
-        print("测试 register_forward_hook...")
+
         module = SimpleLinearModule(10, 5)
         hook_called = False
         
@@ -333,7 +344,7 @@ def test_hook_registration_and_management(stats):
         stats.add_result("register_forward_hook调用", passed, f"前向钩子被调用: {hook_called}")
         
         # 测试4: 移除前向钩子
-        print("测试 forward_hook 移除...")
+
         hook_called = False
         handle.remove()
         input_data = adnn.randn(2, 10)
@@ -343,7 +354,7 @@ def test_hook_registration_and_management(stats):
         stats.add_result("forward_hook移除", passed, f"前向钩子被正确移除: {not hook_called}")
         
         # 测试5: register_full_backward_pre_hook
-        print("测试 register_full_backward_pre_hook...")
+
         module = SimpleLinearModule(10, 5)
         hook_called = False
         
@@ -362,7 +373,7 @@ def test_hook_registration_and_management(stats):
         stats.add_result("register_full_backward_pre_hook调用", passed, f"反向预处理钩子被调用: {hook_called}")
         
         # 测试6: 移除反向预处理钩子
-        print("测试 backward_pre_hook 移除...")
+
         hook_called = False
         handle.remove()
         input_data = adnn.randn(2, 10, requires_grad=True)
@@ -374,7 +385,7 @@ def test_hook_registration_and_management(stats):
         stats.add_result("register_full_backward_pre_hook移除", passed, f"反向预处理钩子被正确移除: {not hook_called}")
         
         # 测试7: register_full_backward_hook
-        print("测试 register_full_backward_hook...")
+
         module = SimpleLinearModule(10, 5)
         hook_called = False
         
@@ -393,7 +404,7 @@ def test_hook_registration_and_management(stats):
         stats.add_result("register_full_backward_hook调用", passed, f"反向钩子被调用: {hook_called}")
         
         # 测试8: 移除反向钩子
-        print("测试 backward_hook 移除...")
+
         hook_called = False
         handle.remove()
         input_data = adnn.randn(2, 10, requires_grad=True)
@@ -405,7 +416,7 @@ def test_hook_registration_and_management(stats):
         stats.add_result("register_full_backward_hook移除", passed, f"反向钩子被正确移除: {not hook_called}")
         
         # 测试9: 多个前向预处理钩子同时注册
-        print("测试多个前向预处理钩子同时注册...")
+
         module = SimpleLinearModule(10, 5)
         hook_count = 0
         
@@ -432,7 +443,7 @@ def test_hook_registration_and_management(stats):
         handle2.remove()
         
         # 测试10: 多个前向钩子同时注册
-        print("测试多个前向钩子同时注册...")
+
         module = SimpleLinearModule(10, 5)
         hook1_called = False
         hook2_called = False
@@ -460,7 +471,7 @@ def test_hook_registration_and_management(stats):
         handle2.remove()
         
         # 测试11: 多个反向预处理钩子同时注册
-        print("测试多个反向预处理钩子同时注册...")
+
         module = SimpleLinearModule(10, 5)
         hook_count = 0
         
@@ -489,7 +500,7 @@ def test_hook_registration_and_management(stats):
         handle2.remove()
         
         # 测试12: 多个反向钩子同时注册并按顺序传递修改后的梯度
-        print("测试多个反向钩子同时注册...")
+
         module = SimpleLinearModule(10, 5)
         hook1_called = False
         hook2_called = False
@@ -537,7 +548,7 @@ def test_forward_pre_hooks(stats):
     
     try:
         # 测试1: 基本功能
-        print("测试前向预处理钩子基本功能...")
+
         module = SimpleLinearModule(10, 5)
         hook_called = False
         
@@ -554,7 +565,7 @@ def test_forward_pre_hooks(stats):
         stats.add_result("前向预处理钩子基本功能", passed, f"钩子调用: {hook_called}, 输出有效: {output is not None}")
         
         # 测试2: 多输入
-        print("测试前向预处理钩子 - 多输入...")
+
         module = MultiInputModule()
         hook_called = False
         input_received = None
@@ -575,7 +586,7 @@ def test_forward_pre_hooks(stats):
                         f"钩子被调用: {hook_called}, 收到输入: {input_received is not None}")
         
         # 测试3: 修改输入
-        print("测试前向预处理钩子 - 修改输入...")
+
         module = SimpleLinearModule(10, 5)
         input_modified = False
         
@@ -594,7 +605,7 @@ def test_forward_pre_hooks(stats):
                         f"输入被修改: {input_modified}, 输出正确: {tensor_allclose(output, expected)}")
         
         # 测试4: 返回None
-        print("测试前向预处理钩子 - 返回None...")
+
         module = SimpleLinearModule(10, 5)
         hook_called = False
         
@@ -613,7 +624,7 @@ def test_forward_pre_hooks(stats):
                         f"钩子被调用: {hook_called}, 输出正确: {tensor_allclose(output, expected)}")
         
         # 测试5: 验证输入修改效果
-        print("测试前向预处理钩子 - 验证输入修改效果...")
+
         module = SimpleLinearModule(10, 5)
         hook_called = False
         
@@ -637,7 +648,7 @@ def test_forward_pre_hooks(stats):
                         f"钩子被调用: {hook_called}, 输出正确: {output_correct}")
         
         # 测试6: 同一模块多次调用
-        print("测试前向预处理钩子 - 同一模块多次调用...")
+
         module = SimpleLinearModule(10, 5)
         call_count = 0
         
@@ -658,7 +669,7 @@ def test_forward_pre_hooks(stats):
                         f"钩子被调用次数: {call_count}")
         
         # 测试7: 多个钩子同时注册
-        print("测试前向预处理钩子 - 多个钩子同时注册...")
+
         module = SimpleLinearModule(10, 5)
         hook_count = 0
         
@@ -697,7 +708,7 @@ def test_forward_hooks(stats):
     
     try:
         # 测试1: 基本功能
-        print("测试前向钩子基本功能...")
+
         module = SimpleLinearModule(10, 5)
         hook_called = False
         
@@ -714,7 +725,7 @@ def test_forward_hooks(stats):
                         f"钩子调用: {hook_called}, 输出有效: {output is not None}")
         
         # 测试2: 多输入
-        print("测试前向钩子 - 多输入...")
+
         module = MultiInputModule()
         hook_called = False
         
@@ -732,7 +743,7 @@ def test_forward_hooks(stats):
                         f"钩子被调用: {hook_called}, 收到输出: {output is not None}")
         
         # 测试3: 修改输出
-        print("测试前向钩子 - 修改输出...")
+
         module = SimpleLinearModule(10, 5)
         output_modified = False
         
@@ -751,7 +762,7 @@ def test_forward_hooks(stats):
                         f"输出被修改: {output_modified}, 输出正确: {tensor_allclose(output, expected)}")
         
         # 测试4: 返回None
-        print("测试前向钩子 - 返回None...")
+
         module = SimpleLinearModule(10, 5)
         hook_called = False
         
@@ -770,7 +781,7 @@ def test_forward_hooks(stats):
                         f"钩子被调用: {hook_called}, 输出正确: {tensor_allclose(output, expected)}")
         
         # 测试5: 多输出模块
-        print("测试前向钩子 - 多输出模块...")
+
         module = MultiOutputModule()
         hook_called = False
         output_received = None
@@ -790,7 +801,7 @@ def test_forward_hooks(stats):
                         f"钩子被调用: {hook_called}, 收到输出: {output_received is not None}")
         
         # 测试6: 验证输出修改效果
-        print("测试前向钩子 - 验证输出修改效果...")
+
         module = SimpleLinearModule(10, 5)
         hook_called = False
         
@@ -813,7 +824,7 @@ def test_forward_hooks(stats):
                         f"钩子被调用: {hook_called}, 输出正确: {output_correct}")
         
         # 测试7: 同一模块多次调用
-        print("测试前向钩子 - 同一模块多次调用...")
+
         module = SimpleLinearModule(10, 5)
         call_count = 0
         
@@ -845,7 +856,7 @@ def test_backward_pre_hooks(stats):
     
     try:
         # 测试1: 基本功能
-        print("测试反向预处理钩子基本功能...")
+
         module = SimpleLinearModule(10, 5)
         hook_called = False
         
@@ -864,7 +875,7 @@ def test_backward_pre_hooks(stats):
         stats.add_result("反向预处理钩子基本功能", passed, f"钩子调用: {hook_called}")
         
         # 测试2: 修改梯度
-        print("测试反向预处理钩子 - 修改梯度...")
+
         module = SimpleLinearModule(10, 5)
         hook_called = False
         
@@ -886,7 +897,7 @@ def test_backward_pre_hooks(stats):
                         f"钩子调用: {hook_called}, 梯度正确: {grad_correct}")
         
         # 测试3: 多输出模块
-        print("测试反向预处理钩子 - 多输出模块...")
+
         module = MultiOutputModule()
         hook_called = False
         
@@ -904,7 +915,7 @@ def test_backward_pre_hooks(stats):
         stats.add_result("反向预处理钩子 - 多输出模块", passed, f"钩子调用: {hook_called}")
         
         # 测试4: 无参数模块 + 输入无需梯度
-        print("测试无参数模块 + 反向预处理钩子（输入无需梯度）...")
+
         module = NoParamModule()
         hook_called = False
         
@@ -925,7 +936,7 @@ def test_backward_pre_hooks(stats):
                         f"钩子未调用（符合预期）: {not hook_called}")
         
         # 测试5: 无参数模块 + 输入需要梯度
-        print("测试无参数模块 + 反向预处理钩子（输入需要梯度）...")
+
         module = NoParamModule()
         hook_called = False
         
@@ -945,7 +956,7 @@ def test_backward_pre_hooks(stats):
                         f"钩子调用: {hook_called}")
         
         # 测试6: 多次调用
-        print("测试反向预处理钩子 - 多次调用...")
+
         module = SimpleLinearModule(10, 5)
         hook_count = 0
         
@@ -966,7 +977,7 @@ def test_backward_pre_hooks(stats):
                         f"钩子被调用次数: {hook_count}")
         
         # 测试7: 验证grad_output值
-        print("测试反向预处理钩子 - 验证grad_output值...")
+
         module = SimpleLinearModule(10, 5)
         hook_called = False
         grad_output_values = None
@@ -992,7 +1003,7 @@ def test_backward_pre_hooks(stats):
                         f"钩子调用: {hook_called}, grad_output正确: {grad_output_correct}")
         
         # 测试8: 多输入模块
-        print("测试反向预处理钩子 - 多输入模块...")
+
         module = TwoInputModule()
         hook_called = False
         
@@ -1013,7 +1024,7 @@ def test_backward_pre_hooks(stats):
                         f"钩子调用: {hook_called}")
         
         # 测试9: 单输出模块 + 不修改
-        print("测试反向预处理钩子 - 单输出模块 + 不修改...")
+
         module = SimpleLinearModule(10, 5)
         hook_called = False
         
@@ -1032,7 +1043,7 @@ def test_backward_pre_hooks(stats):
                         f"钩子调用: {hook_called}")
         
         # 测试10: 多输出模块 + 部分修改
-        print("测试反向预处理钩子 - 多输出模块 + 部分修改...")
+
         module = MultiOutputModule()
         hook_called = False
         grad_modified = False
@@ -1055,7 +1066,7 @@ def test_backward_pre_hooks(stats):
                         f"钩子调用: {hook_called}, 梯度被修改: {grad_modified}")
         
         # 测试11: 多输出模块 + 全部修改
-        print("测试反向预处理钩子 - 多输出模块 + 全部修改...")
+
         module = MultiOutputModule()
         hook_called = False
         grad_modified = False
@@ -1078,7 +1089,7 @@ def test_backward_pre_hooks(stats):
                         f"钩子调用: {hook_called}, 梯度被修改: {grad_modified}")
         
         # 测试12: 有参数模块 + 输入无需梯度但有参数
-        print("测试反向预处理钩子 - 有参数模块 + 输入无需梯度...")
+
         module = SimpleLinearModule(10, 5)
         hook_called = False
         
@@ -1097,7 +1108,7 @@ def test_backward_pre_hooks(stats):
                         f"钩子调用: {hook_called}")
 
         # 测试13: 多输出返回数量不匹配时必须报错，且不能静默部分更新
-        print("测试反向预处理钩子 - 返回数量校验...")
+
         module = MultiOutputModule()
         module.register_full_backward_pre_hook(lambda m, grad_output: (grad_output[0],))
         input_data = adnn.ones(2, 10, requires_grad=True)
@@ -1111,7 +1122,7 @@ def test_backward_pre_hooks(stats):
         stats.add_result("反向预处理钩子 - 返回数量校验", passed, f"错误信息: {error_message or '未报错'}")
 
         # 测试14: 多输出接受完整列表返回值，与torch一致
-        print("测试反向预处理钩子 - 列表返回值...")
+
         module = MultiOutputModule()
         module.register_full_backward_pre_hook(lambda m, grad_output: list(grad_output))
         input_data = adnn.ones(2, 10, requires_grad=True)
@@ -1122,7 +1133,7 @@ def test_backward_pre_hooks(stats):
         stats.add_result("反向预处理钩子 - 列表返回值", passed, f"梯度正确: {passed}")
 
         # 测试15: retain_grad 保存原始输出梯度，预处理钩子只修改后续传播梯度
-        print("测试反向预处理钩子 - retain_grad 输出...")
+
         module = NoParamModule()
         module.register_full_backward_pre_hook(
             lambda m, grad_output: tuple(g * 3 if g is not None else None for g in grad_output)
@@ -1153,7 +1164,7 @@ def test_backward_hooks(stats):
     
     try:
         # 测试1: 基本功能
-        print("测试反向钩子基本功能...")
+
         module = SimpleLinearModule(10, 5)
         hook_called = False
         
@@ -1172,7 +1183,7 @@ def test_backward_hooks(stats):
         stats.add_result("反向钩子基本功能", passed, f"钩子调用: {hook_called}")
         
         # 测试2: 修改梯度
-        print("测试反向钩子 - 修改梯度...")
+
         module = SimpleLinearModule(10, 5)
         hook_called = False
         
@@ -1194,7 +1205,7 @@ def test_backward_hooks(stats):
                         f"钩子调用: {hook_called}, 梯度正确: {grad_correct}")
         
         # 测试3: 嵌套模块
-        print("测试嵌套模块反向钩子...")
+
         module = OuterModule()
         inner_hook_called = False
         outer_hook_called = False
@@ -1222,7 +1233,7 @@ def test_backward_hooks(stats):
                         f"内部钩子调用: {inner_hook_called}, 外部钩子调用: {outer_hook_called}")
         
         # 测试4: 无参数模块 + 输入无需梯度
-        print("测试无参数模块反向钩子（输入无需梯度）...")
+
         module = NoParamModule()
         hook_called = False
         
@@ -1243,7 +1254,7 @@ def test_backward_hooks(stats):
                         f"钩子未调用（符合预期）: {not hook_called}")
         
         # 测试5: 多模块共享输入
-        print("测试多模块共享输入 + 反向钩子...")
+
         
         class Module1(Module):
             def __init__(self):
@@ -1287,7 +1298,7 @@ def test_backward_hooks(stats):
                         f"模块1钩子调用: {hook1_called}, 模块2钩子调用: {hook2_called}")
         
         # 测试6: 返回None
-        print("测试反向钩子 - 返回None...")
+
         module = SimpleLinearModule(10, 5)
         hook_called = False
         
@@ -1309,7 +1320,7 @@ def test_backward_hooks(stats):
                         f"钩子调用: {hook_called}, 梯度正确: {grad_correct}")
         
         # 测试7: 无参数模块 + 输入需要梯度
-        print("测试无参数模块反向钩子（输入需要梯度）...")
+
         module = NoParamModule()
         hook_called = False
         
@@ -1329,7 +1340,7 @@ def test_backward_hooks(stats):
                         f"钩子调用: {hook_called}")
         
         # 测试8: 修改输入梯度
-        print("测试反向钩子 - 修改输入梯度...")
+
         module = SimpleLinearModule(10, 5)
         hook_called = False
         
@@ -1351,7 +1362,7 @@ def test_backward_hooks(stats):
                         f"钩子调用: {hook_called}, 梯度正确: {grad_correct}")
         
         # 测试9: 多次前向传播后的backward
-        print("测试多次前向传播后的backward...")
+
         module = SimpleLinearModule(10, 5)
         hook_call_count = 0
         
@@ -1373,7 +1384,7 @@ def test_backward_hooks(stats):
                         f"钩子被调用次数: {hook_call_count}")
         
         # 测试10: 单输入模块 + 部分输入需要梯度
-        print("测试反向钩子 - 单输入模块 + 部分输入需要梯度...")
+
         module = TwoInputModule()
         hook_called = False
         
@@ -1394,7 +1405,7 @@ def test_backward_hooks(stats):
                         f"钩子调用: {hook_called}, x.grad不为None: {x.grad is not None}")
         
         # 测试11: 单输入模块 + 不修改
-        print("测试反向钩子 - 单输入模块 + 不修改...")
+
         module = SimpleLinearModule(10, 5)
         hook_called = False
         
@@ -1413,7 +1424,7 @@ def test_backward_hooks(stats):
                         f"钩子调用: {hook_called}")
         
         # 测试12: 单输入模块 + 修改输入梯度（×3）
-        print("测试反向钩子 - 单输入模块 + 修改输入梯度（×3）...")
+
         module = SimpleLinearModule(10, 5)
         hook_called = False
         
@@ -1434,7 +1445,7 @@ def test_backward_hooks(stats):
                         f"钩子调用: {hook_called}, 梯度正确: {grad_correct}")
         
         # 测试13: 多输入模块 + 部分修改
-        print("测试反向钩子 - 多输入模块 + 部分修改...")
+
         module = TwoInputModule()
         hook_called = False
         grad_modified = False
@@ -1464,7 +1475,7 @@ def test_backward_hooks(stats):
                         f"钩子调用: {hook_called}, x梯度正确: {x_grad_correct}, y梯度正确: {y_grad_correct}")
         
         # 测试14: 多输入模块 + 全部修改
-        print("测试反向钩子 - 多输入模块 + 全部修改...")
+
         module = TwoInputModule()
         hook_called = False
         grad_modified = False
@@ -1493,7 +1504,7 @@ def test_backward_hooks(stats):
                         f"钩子调用: {hook_called}, x梯度正确: {x_grad_correct}, y梯度正确: {y_grad_correct}")
         
         # 测试15: 有参数模块 + 输入无需梯度但有参数
-        print("测试反向钩子 - 有参数模块 + 输入无需梯度...")
+
         module = SimpleLinearModule(10, 5)
         hook_called = False
         
@@ -1512,7 +1523,7 @@ def test_backward_hooks(stats):
                         f"钩子调用: {hook_called}")
         
         # 测试16: 单输入 requires_grad=True
-        print("测试反向钩子 - 单输入 requires_grad=True...")
+
         module = SimpleLinearModule(10, 5)
         hook_called = False
         grad_input_received = None
@@ -1541,7 +1552,7 @@ def test_backward_hooks(stats):
                         f"钩子被调用: {hook_called}, 收到grad_input: {grad_input_received is not None}")
         
         # 测试17: 多输入，部分 requires_grad=False
-        print("测试反向钩子 - 多输入，部分 requires_grad=False...")
+
         module = TwoInputModule()
         hook_called = False
         grad_input_length = None
@@ -1566,7 +1577,7 @@ def test_backward_hooks(stats):
                         f"钩子被调用: {hook_called}, grad_input长度: {grad_input_length}, None数量: {grad_input_none_count}")
         
         # 测试18: 多输入，全部 requires_grad=False
-        print("测试反向钩子 - 多输入，全部 requires_grad=False...")
+
         module = TwoInputModule()
         hook_called = False
         grad_input_all_none = False
@@ -1589,7 +1600,7 @@ def test_backward_hooks(stats):
                         f"钩子被调用: {hook_called}, 所有grad_input为None: {grad_input_all_none}")
 
         # 测试19: 仅关键字张量输入，两种反向钩子均应调用且梯度正常传播
-        print("测试反向钩子 - 仅关键字张量输入...")
+
         class KeywordOnlyModule(Module):
             def forward(self, *, x):
                 return x * 2
@@ -1616,7 +1627,7 @@ def test_backward_hooks(stats):
                          f"钩子顺序: {hook_events}, grad_input为空: {grad_input_empty}, 梯度正确: {grad_correct}")
 
         # 测试20: 无输入参数模块，full hook 应收到空 grad_input
-        print("测试反向钩子 - 无输入参数模块...")
+
         class ParameterOnlyModule(Module):
             def __init__(self):
                 super().__init__()
@@ -1642,7 +1653,7 @@ def test_backward_hooks(stats):
                          f"钩子调用: {hook_called}, 空grad_input: {grad_input_empty}, 参数梯度正确: {grad_correct}")
 
         # 测试21: 返回 None 元素表示该输入无梯度贡献，共享输入的其他分支仍需保留
-        print("测试反向钩子 - None元素与共享输入...")
+
         class NoneGradIdentity(Module):
             def forward(self, x):
                 return x
@@ -1674,7 +1685,7 @@ def test_combined_hooks(stats):
     
     try:
         # 测试1: 同时注册两种钩子
-        print("测试同时注册反向预处理钩子和反向钩子...")
+
         module = SimpleLinearModule(10, 5)
         pre_hook_called = False
         backward_hook_called = False
@@ -1701,7 +1712,7 @@ def test_combined_hooks(stats):
                         f"预处理钩子调用: {pre_hook_called}, 反向钩子调用: {backward_hook_called}")
         
         # 测试2: 两种钩子都修改梯度
-        print("测试两种钩子都修改梯度...")
+
         module = SimpleLinearModule(10, 5)
         pre_hook_called = False
         backward_hook_called = False
@@ -1732,7 +1743,7 @@ def test_combined_hooks(stats):
                         f"预处理钩子调用: {pre_hook_called}, 反向钩子调用: {backward_hook_called}, 梯度正确: {grad_correct}")
         
         # 测试3: 多输入多输出 + 输入透传
-        print("测试多输入多输出 + 输入透传...")
+
         module = IdentityPassThroughModule()
         pre_hook_called = False
         backward_hook_called = False
@@ -1768,7 +1779,7 @@ def test_combined_hooks(stats):
                         f"预处理钩子收到None: {pre_hook_has_none}, 反向钩子收到None: {backward_hook_has_none}")
         
         # 测试4: 预处理修改输出梯度 + 反向钩子不修改
-        print("测试预处理修改输出梯度 + 反向钩子不修改...")
+
         module = SimpleLinearModule(10, 5)
         pre_hook_called = False
         backward_hook_called = False
@@ -1800,7 +1811,7 @@ def test_combined_hooks(stats):
                         f"预处理钩子调用: {pre_hook_called}, 反向钩子调用: {backward_hook_called}, 梯度正确: {grad_correct}")
         
         # 测试5: 预处理不修改 + 反向钩子修改输入梯度
-        print("测试预处理不修改 + 反向钩子修改输入梯度...")
+
         module = SimpleLinearModule(10, 5)
         pre_hook_called = False
         backward_hook_called = False
@@ -1832,7 +1843,7 @@ def test_combined_hooks(stats):
                         f"预处理钩子调用: {pre_hook_called}, 反向钩子调用: {backward_hook_called}, 梯度正确: {grad_correct}")
         
         # 测试6: 预处理修改输出梯度 + 反向钩子修改输入梯度
-        print("测试预处理修改输出梯度 + 反向钩子修改输入梯度...")
+
         module = SimpleLinearModule(10, 5)
         pre_hook_called = False
         backward_hook_called = False
@@ -1864,7 +1875,7 @@ def test_combined_hooks(stats):
                         f"预处理钩子调用: {pre_hook_called}, 反向钩子调用: {backward_hook_called}, 梯度正确: {grad_correct}")
         
         # 测试7: 多输出模块 + 两种钩子都修改
-        print("测试多输出模块 + 两种钩子都修改...")
+
         
         class MultiOutputBothHooksModule(Module):
             def __init__(self):
@@ -1920,7 +1931,7 @@ def test_complex_scenarios(stats):
     
     try:
         # 测试1: 3输入3输出，部分输出不参与损失
-        print("测试复杂场景 - 3输入3输出部分输出不参与损失...")
+
         module = ThreeInputThreeOutputModule()
         pre_hook_called = False
         backward_hook_called = False
@@ -1952,7 +1963,7 @@ def test_complex_scenarios(stats):
                         f"x1.grad: {x1.grad is not None}, x2.grad: {x2.grad is not None}, x3.grad: {x3.grad is not None}")
         
         # 测试2: 多次前向传播
-        print("测试多次前向传播 + 反向钩子...")
+
         module = SimpleLinearModule(10, 5)
         hook_call_count = 0
         
@@ -1977,28 +1988,30 @@ def test_complex_scenarios(stats):
         stats.add_result("多次前向传播 + 反向钩子", passed, 
                         f"钩子调用次数: {hook_call_count} (预期3)")
         
-        # 测试3: 缓存清理
-        print("测试单次前向传播后缓存清理...")
+        # 测试3: 单次反向的临时梯度清理
+
         module = SimpleLinearModule(10, 5)
-        
+
         def backward_hook_cache(module, grad_input, grad_output):
             return grad_input
-        
+
         module.register_full_backward_hook(backward_hook_cache)
-        
+
         input_data = adnn.ones(2, 10, requires_grad=True)
         output = module(input_data)
-        
-        cache_before = len(module._backward_hook_cache)
+
+        state = output._hook_state
+        hook_call = state.output_call
         output.sum().backward()
-        cache_after = len(module._backward_hook_cache)
-        
-        passed = cache_before > 0 and cache_after == 0
-        stats.add_result("单次前向传播后缓存清理", passed, 
-                        f"前向后: {cache_before}, 反向后: {cache_after}")
+
+        passed = (state.grad_clone is None
+                  and output._hook_state is state
+                  and state.output_call is hook_call)
+        stats.add_result("单次前向传播后临时梯度清理", passed,
+                        f"临时梯度清空: {state.grad_clone is None}, 调用元数据保留: {state.output_call is hook_call}")
         
         # 测试4: 复杂嵌套模块的钩子调用顺序
-        print("测试复杂嵌套模块的钩子调用顺序...")
+
         
         class MiddleModule(Module):
             def __init__(self):
@@ -2046,7 +2059,7 @@ def test_complex_scenarios(stats):
                         f"调用顺序: {call_order}, 所有钩子被调用: {all_hooks_called}")
         
         # 测试5: 参数共享模块的钩子行为
-        print("测试参数共享模块的钩子行为...")
+
         
         class SharedWeightModule(Module):
             def __init__(self):
@@ -2096,7 +2109,7 @@ def test_complex_scenarios(stats):
                         f"钩子1被调用: {hook1_called}, 钩子2被调用: {hook2_called}")
         
         # 测试6: 反向钩子验证grad_input值
-        print("测试反向钩子 - 验证grad_input值...")
+
         module = SimpleLinearModule(10, 5)
         hook_called = False
         grad_input_values = None
@@ -2123,7 +2136,7 @@ def test_complex_scenarios(stats):
                         f"钩子调用: {hook_called}, grad_input正确: {grad_input_correct}")
         
         # 测试7: 反向预处理钩子验证grad_output值
-        print("测试反向预处理钩子 - 验证grad_output值...")
+
         module = MultiOutputModule()
         hook_called = False
         grad_output_values = None
@@ -2150,7 +2163,7 @@ def test_complex_scenarios(stats):
                         f"钩子调用: {hook_called}, grad_output正确: {grad_output_correct}")
         
         # 测试8: 多个反向预处理钩子级联调用
-        print("测试多个反向预处理钩子级联调用...")
+
         module = SimpleLinearModule(10, 5)
         hook_calls = []
         hook2_received_correct = False
@@ -2193,7 +2206,7 @@ def test_complex_scenarios(stats):
                         f"hook3收到修改后梯度: {hook3_received_correct}, 梯度正确: {grad_correct}")
         
         # 测试9: 多个反向预处理钩子与反向钩子级联
-        print("测试多个反向预处理钩子与反向钩子级联...")
+
         module = SimpleLinearModule(5, 3)
         pre_hook1_grad = None
         pre_hook2_grad = None
@@ -2249,7 +2262,7 @@ def test_complex_scenarios(stats):
                         f"backward_hook收到4: {backward_hook_received_correct}")
         
         # 测试10: 多输出模块 - 部分输出requires_grad=False
-        print("测试多输出模块 - 部分输出requires_grad=False...")
+
         
         class MixedOutputModule(Module):
             def __init__(self):
@@ -2266,11 +2279,13 @@ def test_complex_scenarios(stats):
         module = MixedOutputModule()
         hook_called = False
         grad_output_count = 0
-        
+        grad_output_has_none = False
+
         def backward_pre_hook_mixed(module, grad_output):
-            nonlocal hook_called, grad_output_count
+            nonlocal hook_called, grad_output_count, grad_output_has_none
             hook_called = True
             grad_output_count = len(grad_output)
+            grad_output_has_none = grad_output[1] is None
             return grad_output
         
         module.register_full_backward_pre_hook(backward_pre_hook_mixed)
@@ -2281,12 +2296,15 @@ def test_complex_scenarios(stats):
         loss = y1.sum()
         loss.backward()
         
-        passed = hook_called and grad_output_count == 1 and not y2_requires_grad
+        # 与 PyTorch 一致：保留所有输出位置，不需要梯度的输出以 None 占位。
+        passed = (hook_called and grad_output_count == 2
+                  and grad_output_has_none and not y2_requires_grad)
         stats.add_result("多输出模块 - 部分输出requires_grad=False", passed,
-                        f"钩子被调用: {hook_called}, 收到梯度数量: {grad_output_count}, y2.requires_grad: {y2_requires_grad}")
+                        f"钩子被调用: {hook_called}, 梯度位置数: {grad_output_count}, "
+                        f"第二输出为None: {grad_output_has_none}, y2.requires_grad: {y2_requires_grad}")
         
         # 测试11: 多次前向传播的多输出模块
-        print("测试多次前向传播的多输出模块...")
+
         module = MultiOutputModule()
         hook_call_count = 0
         hook_outputs = []
@@ -2312,76 +2330,66 @@ def test_complex_scenarios(stats):
         stats.add_result("多次前向传播的多输出模块", passed,
                         f"钩子调用次数: {hook_call_count}, 每次输出数量: {hook_outputs}")
         
-        # 测试12: 多次前向传播后缓存清理
-        print("测试多次前向传播后缓存清理...")
+        # 测试12: 多次前向各自保留调用元数据，反向只清理临时梯度
+
         module = SimpleLinearModule(10, 5)
         hook_call_count = 0
-        
+
         def backward_hook_multi_cache(module, grad_input, grad_output):
             nonlocal hook_call_count
             hook_call_count += 1
             return grad_input
-        
+
         module.register_full_backward_hook(backward_hook_multi_cache)
-        
+
         input_data = adnn.ones((2, 10), requires_grad=True)
-        output1 = module(input_data)
-        cache_after_1st = len(module._backward_hook_cache)
-        
-        output2 = module(input_data)
-        cache_after_2nd = len(module._backward_hook_cache)
-        
-        output3 = module(input_data)
-        cache_after_3rd = len(module._backward_hook_cache)
-        
-        loss2 = output2.sum()
-        loss2.backward()
-        cache_after_2nd_backward = len(module._backward_hook_cache)
-        
-        loss1 = output1.sum()
-        loss1.backward()
-        cache_after_1st_backward = len(module._backward_hook_cache)
-        
-        loss3 = output3.sum()
-        loss3.backward()
-        cache_after_3rd_backward = len(module._backward_hook_cache)
-        
-        passed = (cache_after_3rd == 3 and
-                 cache_after_2nd_backward == 2 and
-                 cache_after_1st_backward == 1 and
-                 cache_after_3rd_backward == 0 and
-                 hook_call_count == 3)
-        stats.add_result("多次前向传播后缓存清理", passed,
-                        f"3次前向后: {cache_after_3rd}, 2nd反向后: {cache_after_2nd_backward}, "
-                        f"1st反向后: {cache_after_1st_backward}, 3rd反向后: {cache_after_3rd_backward}, "
-                        f"钩子调用: {hook_call_count}")
-        
-        # 测试13: 多输出模块缓存清理
-        print("测试多输出模块缓存清理...")
+        outputs = [module(input_data) for _ in range(3)]
+        states = [output._hook_state for output in outputs]
+        hook_calls = [state.output_call for state in states]
+        independent_calls = len({id(call) for call in hook_calls}) == 3
+
+        cleanup_checks = []
+        for index in (1, 0, 2):
+            outputs[index].sum().backward()
+            cleanup_checks.append(all(state.grad_clone is None for state in states))
+
+        metadata_retained = all(
+            state.output_call is hook_call
+            for state, hook_call in zip(states, hook_calls)
+        )
+        passed = (independent_calls and all(cleanup_checks)
+                  and metadata_retained and hook_call_count == 3)
+        stats.add_result("多次前向传播后钩子状态清理", passed,
+                        f"独立调用: {independent_calls}, 临时梯度清理: {cleanup_checks}, "
+                        f"元数据保留: {metadata_retained}, 钩子调用: {hook_call_count}")
+
+        # 测试13: 多输出共享调用元数据，但各自持有临时梯度
+
         module = MultiOutputModule()
         hook_called = False
-        
+
         def backward_hook_multi_out_cache(module, grad_input, grad_output):
             nonlocal hook_called
             hook_called = True
             return grad_input
-        
+
         module.register_full_backward_hook(backward_hook_multi_out_cache)
-        
+
         input_data = adnn.ones((2, 10), requires_grad=True)
         out1, out2 = module(input_data)
-        cache_after_forward = len(module._backward_hook_cache)
-        
+        shared_call = (out1._hook_state.output_call is not None
+                       and out1._hook_state.output_call is out2._hook_state.output_call)
+
         loss = out1.sum() + out2.sum()
         loss.backward()
-        cache_after_backward = len(module._backward_hook_cache)
+        grads_cleaned = out1._hook_state.grad_clone is None and out2._hook_state.grad_clone is None
+
+        passed = shared_call and grads_cleaned and hook_called
+        stats.add_result("多输出模块钩子状态清理", passed,
+                        f"共享调用: {shared_call}, 临时梯度清空: {grads_cleaned}, 钩子调用: {hook_called}")
         
-        passed = cache_after_forward == 2 and cache_after_backward == 0 and hook_called
-        stats.add_result("多输出模块缓存清理", passed,
-                        f"前向后: {cache_after_forward}, 反向后: {cache_after_backward}, 钩子调用: {hook_called}")
-        
-        # 测试14: 嵌套模块缓存清理
-        print("测试嵌套模块缓存清理...")
+        # 测试14: 嵌套模块钩子状态清理
+
         
         class InnerCacheModule(Module):
             def __init__(self):
@@ -2418,27 +2426,24 @@ def test_complex_scenarios(stats):
         
         input_data = adnn.ones((2, 10), requires_grad=True)
         output = outer(input_data)
-        inner_cache_before = len(outer.inner._backward_hook_cache)
-        outer_cache_before = len(outer._backward_hook_cache)
-        
+        inner_output = output.fromvars[0]
+        inner_state = inner_output._hook_state
+        outer_state = output._hook_state
+        metadata_correct = (inner_state.output_call.module is outer.inner
+                            and outer_state.output_call.module is outer)
+
         loss = output.sum()
         loss.backward()
-        inner_cache_after = len(outer.inner._backward_hook_cache)
-        outer_cache_after = len(outer._backward_hook_cache)
-        
-        passed = (inner_cache_before > 0 and
-                 outer_cache_before > 0 and
-                 inner_cache_after == 0 and
-                 outer_cache_after == 0 and
-                 inner_hook_called and
-                 outer_hook_called)
-        stats.add_result("嵌套模块缓存清理", passed,
-                        f"内部模块: 前{inner_cache_before}->后{inner_cache_after}, "
-                        f"外部模块: 前{outer_cache_before}->后{outer_cache_after}, "
+        grads_cleaned = inner_state.grad_clone is None and outer_state.grad_clone is None
+
+        passed = (metadata_correct and grads_cleaned
+                  and inner_hook_called and outer_hook_called)
+        stats.add_result("嵌套模块钩子状态清理", passed,
+                        f"调用归属正确: {metadata_correct}, 临时梯度清空: {grads_cleaned}, "
                         f"钩子调用: 内{inner_hook_called}/外{outer_hook_called}")
         
-        # 测试15: 无参数模块缓存清理
-        print("测试无参数模块缓存清理...")
+        # 测试15: 无参数模块钩子状态清理
+
         
         class SingleInputNoParamModule(Module):
             def forward(self, x):
@@ -2456,18 +2461,18 @@ def test_complex_scenarios(stats):
         
         input_data = adnn.ones((2, 10), requires_grad=True)
         output = module(input_data)
-        cache_after_forward = len(module._backward_hook_cache)
-        
+        state = output._hook_state
+
         loss = output.sum()
         loss.backward()
-        cache_after_backward = len(module._backward_hook_cache)
-        
-        passed = cache_after_forward > 0 and cache_after_backward == 0 and hook_called
-        stats.add_result("无参数模块缓存清理", passed,
-                        f"前向后: {cache_after_forward}, 反向后: {cache_after_backward}, 钩子调用: {hook_called}")
+
+        passed = state is not None and state.grad_clone is None and hook_called
+        stats.add_result("无参数模块钩子状态清理", passed,
+                        f"状态按需创建: {state is not None}, 临时梯度清空: {state.grad_clone is None}, "
+                        f"钩子调用: {hook_called}")
         
         # 测试16: 钩子抛出异常
-        print("测试钩子抛出异常...")
+
         module = SimpleLinearModule(10, 5)
         exception_raised = False
         exception_message_correct = False
@@ -2486,14 +2491,14 @@ def test_complex_scenarios(stats):
             exception_raised = True
             exception_message_correct = "测试异常" in str(e)
         
-        cache_cleaned = len(module._backward_hook_cache) == 0
-        passed = exception_raised and exception_message_correct and cache_cleaned
+        grad_cleaned = out._hook_state.grad_clone is None
+        passed = exception_raised and exception_message_correct and grad_cleaned
         stats.add_result("钩子抛出异常", passed,
                         f"异常抛出: {exception_raised}, 异常信息正确: {exception_message_correct}, "
-                        f"缓存清理: {cache_cleaned}")
+                        f"临时梯度清理: {grad_cleaned}")
 
-        # 测试17: no_grad 前向不建立反向钩子缓存
-        print("测试no_grad前向不建立反向钩子缓存...")
+        # 测试17: no_grad 前向不创建钩子状态
+
         module = SingleInputNoParamModule()
         module.register_full_backward_hook(lambda m, grad_input, grad_output: None)
         input_data = adnn.ones((2, 10), requires_grad=True)
@@ -2501,12 +2506,13 @@ def test_complex_scenarios(stats):
             for _ in range(3):
                 output = module(input_data)
                 assert not output.requires_grad
-        passed = len(module._backward_hook_cache) == 0
-        stats.add_result("no_grad前向不建立钩子缓存", passed,
-                         f"缓存数量: {len(module._backward_hook_cache)}")
+                assert output._hook_state is None
+        passed = not hasattr(module, "_backward_hook_cache")
+        stats.add_result("no_grad前向不创建钩子状态", passed,
+                         f"模块无反向缓存: {passed}")
 
         # 测试18: 多次前向传播 + 反向钩子 + 分别backward
-        print("测试多次前向传播 + 反向钩子 + 分别backward...")
+
         module = SimpleLinearModule(10, 5)
         hook_called = 0
         
@@ -2534,14 +2540,18 @@ def test_complex_scenarios(stats):
         hook_called_correct = hook_called == 3
         expected_grad = adnn.ones((2, 5)) @ module.weight.detach().numpy() * 3
         grad_correct = tensor_allclose(input_data.grad, expected_grad)
-        cache_cleaned = len(module._backward_hook_cache) == 0
-        
-        passed = hook_called_correct and grad_correct and cache_cleaned
+        grads_cleaned = all(
+            output._hook_state.grad_clone is None
+            for output in (output1, output2, output3)
+        )
+
+        passed = hook_called_correct and grad_correct and grads_cleaned
         stats.add_result("多次前向传播 + 反向钩子 + 分别backward", passed,
-                        f"钩子调用{hook_called}次(预期3), 梯度正确: {grad_correct}, 缓存清理: {cache_cleaned}")
+                        f"钩子调用{hook_called}次(预期3), 梯度正确: {grad_correct}, "
+                        f"临时梯度清理: {grads_cleaned}")
         
         # 测试18: 单输出模块 + 部分输出不参与损失
-        print("测试单输出模块 + 部分输出不参与损失...")
+
         module = SimpleLinearModule(10, 5)
         pre_hook_called = False
         backward_hook_called = False
@@ -2579,13 +2589,31 @@ def test_complex_scenarios(stats):
 
 
 def test_hook_regression_scenarios(stats):
-    """覆盖钩子重构涉及的边界传播与缓存复用场景。"""
+    """覆盖钩子重构涉及的边界传播与状态复用场景。"""
     stats.start_function("钩子回归场景")
 
     try:
         class IdentityModule(Module):
             def forward(self, x):
                 return x
+
+        # 普通张量、普通运算和无钩子模块都不应创建钩子状态对象或保留旧字段。
+        plain = adnn.ones(2, requires_grad=True)
+        transformed = plain * 2
+        plain_module = IdentityModule()
+        plain_output = plain_module(transformed)
+        legacy_hook_fields = (
+            "_output_of", "_output_hook_call", "_input_hook_call",
+            "_backward_hook_cache_entry", "_module_input_of",
+        )
+        passed = (
+            all(tensor._hook_state is None for tensor in (plain, transformed, plain_output))
+            and plain._inplace_jvp_steps is None
+            and all(field not in plain.__dict__ for field in legacy_hook_fields)
+            and not hasattr(plain_module, "_backward_hook_cache")
+        )
+        stats.add_result("非钩子张量不分配钩子状态", passed,
+                         f"TN字段数: {len(plain.__dict__)}, Module无缓存: {not hasattr(plain_module, '_backward_hook_cache')}")
 
         # 非叶子输入收到梯度后，还必须继续传播到其上游节点。
         nonleaf_checks = {}
@@ -2636,6 +2664,45 @@ def test_hook_regression_scenarios(stats):
         stats.add_result("full hook 链传递 list 梯度", passed,
                          f"后一钩子输入类型: {following_hook_input_types}")
 
+        # 同一张量图默认支持重复反向，每轮都必须重新执行钩子及其梯度替换。
+        class DoubleModule(Module):
+            def forward(self, x):
+                return x * 2
+
+        module = DoubleModule()
+        pre_calls = 0
+        full_calls = 0
+
+        def repeated_pre_hook(m, grad_output):
+            nonlocal pre_calls
+            pre_calls += 1
+            return tuple(grad * 2 for grad in grad_output)
+
+        def repeated_full_hook(m, grad_input, grad_output):
+            nonlocal full_calls
+            full_calls += 1
+            return tuple(grad * 3 for grad in grad_input)
+
+        module.register_full_backward_pre_hook(repeated_pre_hook)
+        module.register_full_backward_hook(repeated_full_hook)
+        x = adnn.ones(1, requires_grad=True)
+        output = module(x)
+        loss = output.sum()
+        state = output._hook_state
+        hook_call = state.output_call
+        loss.backward()
+        first_state_cleaned = (state.grad_clone is None
+                               and output._hook_state is state
+                               and state.output_call is hook_call)
+        loss.backward()
+        second_state_cleaned = state.grad_clone is None and state.output_call is hook_call
+        grad_correct = tensor_allclose(x.grad, adnn.full_like(x, 24))
+        passed = (pre_calls == 2 and full_calls == 2 and grad_correct
+                  and first_state_cleaned and second_state_cleaned)
+        stats.add_result("同一输出重复 backward 的钩子", passed,
+                         f"pre/full调用: {pre_calls}/{full_calls}, 梯度累计: {grad_correct}, "
+                         f"状态复用及清理: {first_state_cleaned}/{second_state_cleaned}")
+
         # 同一模块多次前向合并到一次损失，两个钩子按每次前向分别修改梯度。
         module = IdentityModule()
         pre_calls = 0
@@ -2659,13 +2726,13 @@ def test_hook_regression_scenarios(stats):
         passed = (pre_calls == 2 and full_calls == 2
                   and tensor_allclose(x.grad, adnn.full_like(x, 15))
                   and tensor_allclose(y.grad, adnn.full_like(y, 30))
-                  and len(module._backward_hook_cache) == 0)
+                  and not hasattr(module, "_backward_hook_cache"))
         stats.add_result("多次前向的组合钩子梯度", passed,
                          f"pre/full调用: {pre_calls}/{full_calls}, "
                          f"x/y梯度: {tensor_allclose(x.grad, adnn.full_like(x, 15))}/"
                          f"{tensor_allclose(y.grad, adnn.full_like(y, 30))}")
 
-        # pre-hook 单独注册时，多次前向的缓存和梯度累计应互不影响。
+        # pre-hook 单独注册时，多次前向的状态和梯度累计应互不影响。
         module = IdentityModule()
         pre_calls = 0
 
@@ -2677,19 +2744,19 @@ def test_hook_regression_scenarios(stats):
         module.register_full_backward_pre_hook(accumulating_pre_hook)
         x = adnn.ones(2, requires_grad=True)
         outputs = [module(x) for _ in range(3)]
-        remaining_cache_sizes = []
+        states = [output._hook_state for output in outputs]
+        cleanup_checks = []
         for index in (1, 0, 2):
             outputs[index].sum().backward()
-            remaining_cache_sizes.append(len(module._backward_hook_cache))
+            cleanup_checks.append(all(state.grad_clone is None for state in states))
 
         grad_correct = tensor_allclose(x.grad, adnn.full_like(x, 3))
-        passed = (pre_calls == 3 and grad_correct
-                  and remaining_cache_sizes == [2, 1, 0])
+        passed = pre_calls == 3 and grad_correct and all(cleanup_checks)
         stats.add_result("pre-hook 多次前向后分别 backward", passed,
                          f"调用次数: {pre_calls}, 梯度累计: {grad_correct}, "
-                         f"剩余缓存: {remaining_cache_sizes}")
+                         f"临时梯度清理: {cleanup_checks}")
 
-        # 多输出分组在不同反向中消费；retain_graph 下已清理的组内缓存可为空。
+        # 多输出分组在不同反向中消费；已结束反向的 grad_clone 必须清空。
         class ScaledMultiOutputModule(Module):
             def forward(self, x):
                 return x * 2, x * 3
@@ -2720,12 +2787,152 @@ def test_hook_regression_scenarios(stats):
         (first[1].sum() + second[0].sum()).backward()
         second_grads_correct = (tensor_allclose(x.grad, adnn.full_like(x, 5))
                                 and tensor_allclose(y.grad, adnn.full_like(y, 8)))
+        grads_cleaned = all(
+            output._hook_state.grad_clone is None
+            for output in first + second
+        )
         passed = (first_grads_correct and second_grads_correct
-                  and pre_calls == 4 and full_calls == 4
-                  and len(module._backward_hook_cache) == 0)
+                  and pre_calls == 4 and full_calls == 4 and grads_cleaned)
         stats.add_result("多输出分组跨两次反向传播", passed,
                          f"首次梯度: {first_grads_correct}, 累计梯度: {second_grads_correct}, "
                          f"pre/full调用: {pre_calls}/{full_calls}")
+
+        # 并列根可以同时已有种子梯度；pre-hook 的整组修改也必须作用于未出栈输出。
+        module = ScaledMultiOutputModule()
+        parallel_pre_calls = 0
+        parallel_full_calls = 0
+        full_grad_outputs = None
+
+        def parallel_pre_hook(m, grad_output):
+            nonlocal parallel_pre_calls
+            parallel_pre_calls += 1
+            return tuple(grad * 10 for grad in grad_output)
+
+        def parallel_full_hook(m, grad_input, grad_output):
+            nonlocal parallel_full_calls, full_grad_outputs
+            parallel_full_calls += 1
+            full_grad_outputs = tuple(grad.item() for grad in grad_output)
+
+        module.register_full_backward_pre_hook(parallel_pre_hook)
+        module.register_full_backward_hook(parallel_full_hook)
+        x = adnn.ones(1, requires_grad=True)
+        outputs = module(x)
+        adnn.autograd.backward(outputs, grad_tensors=[adnn.ones(1), adnn.ones(1)])
+
+        passed = (parallel_pre_calls == 1 and parallel_full_calls == 1
+                  and full_grad_outputs == (10.0, 10.0)
+                  and tensor_allclose(x.grad, adnn.full_like(x, 50))
+                  and all(output._hook_state.grad_clone is None for output in outputs))
+        stats.add_result("多输出并列根应用整组 pre-hook 梯度", passed,
+                         f"输入梯度: {x.grad.item()}, full收到的输出梯度: {full_grad_outputs}, "
+                         f"pre/full调用: {parallel_pre_calls}/{parallel_full_calls}")
+
+        # autograd.grad 与 backward 使用同一钩子链，但不向叶子累积 .grad。
+        module = DoubleModule()
+        grad_pre_calls = 0
+        grad_full_calls = 0
+
+        def grad_pre_hook(m, grad_output):
+            nonlocal grad_pre_calls
+            grad_pre_calls += 1
+            return tuple(grad * 3 for grad in grad_output)
+
+        def grad_full_hook(m, grad_input, grad_output):
+            nonlocal grad_full_calls
+            grad_full_calls += 1
+            return tuple(grad * 4 for grad in grad_input)
+
+        module.register_full_backward_pre_hook(grad_pre_hook)
+        module.register_full_backward_hook(grad_full_hook)
+        x = adnn.ones(1, requires_grad=True)
+        output = module(x)
+        grad_result = adnn.autograd.grad(output.sum(), x)[0]
+        passed = (grad_pre_calls == 1 and grad_full_calls == 1
+                  and tensor_allclose(grad_result, adnn.full_like(x, 24))
+                  and x.grad is None and output._hook_state.grad_clone is None)
+        stats.add_result("autograd.grad 执行钩子且不写 .grad", passed,
+                         f"pre/full调用: {grad_pre_calls}/{grad_full_calls}, "
+                         f"返回梯度: {grad_result.item()}, x.grad: {x.grad}")
+
+        # 与 PyTorch 一致：每次 forward 固定钩子快照，旧图不随后续增删改变。
+        def run_dynamic_case(pre_before=False, full_before=False, pre_after=False,
+                             full_after=False, remove_after=False):
+            events = []
+            module = DoubleModule()
+
+            def dynamic_pre_hook(m, grad_output):
+                events.append("pre")
+                return tuple(grad * 3 for grad in grad_output)
+
+            def dynamic_full_hook(m, grad_input, grad_output):
+                events.append("full")
+                return tuple(grad * 4 for grad in grad_input)
+
+            pre_handle = module.register_full_backward_pre_hook(dynamic_pre_hook) if pre_before else None
+            full_handle = module.register_full_backward_hook(dynamic_full_hook) if full_before else None
+            x = adnn.ones(1, requires_grad=True)
+            output = module(x)
+            if remove_after:
+                if pre_handle is not None:
+                    pre_handle.remove()
+                if full_handle is not None:
+                    full_handle.remove()
+            if pre_after:
+                module.register_full_backward_pre_hook(dynamic_pre_hook)
+            if full_after:
+                module.register_full_backward_hook(dynamic_full_hook)
+            output.sum().backward()
+            return events, x.grad.item()
+
+        dynamic_results = {
+            "none_then_pre": run_dynamic_case(pre_after=True),
+            "none_then_full": run_dynamic_case(full_after=True),
+            "pre_then_add_full": run_dynamic_case(pre_before=True, full_after=True),
+            "full_then_add_pre": run_dynamic_case(full_before=True, pre_after=True),
+            "both_then_remove": run_dynamic_case(
+                pre_before=True, full_before=True, remove_after=True
+            ),
+        }
+        expected_dynamic_results = {
+            "none_then_pre": ([], 2.0),
+            "none_then_full": ([], 2.0),
+            "pre_then_add_full": (["pre"], 6.0),
+            "full_then_add_pre": (["full"], 8.0),
+            "both_then_remove": (["pre", "full"], 24.0),
+        }
+        passed = dynamic_results == expected_dynamic_results
+        stats.add_result("前向后动态增删钩子保持 forward 快照", passed,
+                         f"实际结果: {dynamic_results}")
+
+        # 未参与反向的输出不能被长期存活的 Module 强引用。
+        module = IdentityModule()
+        module.register_full_backward_hook(lambda m, grad_input, grad_output: grad_input)
+        x = adnn.ones(2, requires_grad=True)
+        output = module(x)
+        output_ref = weakref.ref(output)
+        del x, output
+        gc.collect()
+        output_released = output_ref() is None
+        passed = output_released and not hasattr(module, "_backward_hook_cache")
+        stats.add_result("未反向输出随计算图释放", passed,
+                         f"输出释放: {output_released}, 模块无反向缓存: {not hasattr(module, '_backward_hook_cache')}")
+
+        # 部分前向完成反向后，其余未消费图也不应由 Module 保留。
+        module = IdentityModule()
+        module.register_full_backward_hook(lambda m, grad_input, grad_output: grad_input)
+        x = adnn.ones(2, requires_grad=True)
+        consumed = module(x)
+        unconsumed = module(x * 2)
+        consumed_ref = weakref.ref(consumed)
+        unconsumed_ref = weakref.ref(unconsumed)
+        consumed.sum().backward()
+        del x, consumed, unconsumed
+        gc.collect()
+        consumed_released = consumed_ref() is None
+        unconsumed_released = unconsumed_ref() is None
+        passed = consumed_released and unconsumed_released
+        stats.add_result("部分反向后的未消费输出释放", passed,
+                         f"已消费/未消费输出释放: {consumed_released}/{unconsumed_released}")
 
     finally:
         stats.end_function()
@@ -2741,8 +2948,6 @@ def run_all_tests():
     print("\n" + "="*80)
     print(f"{Colors.BOLD}adnn nn.Module 钩子处理测试套件（重构版）{Colors.ENDC}")
     print("="*80)
-    
-    start_time = time.time()
     
     # 创建共享的统计收集器
     stats = StatisticsCollector()
@@ -2767,27 +2972,9 @@ def run_all_tests():
             print(f"\n{Colors.FAIL}{name} 失败: {e}{Colors.ENDC}")
             results.append((name, False))
     
-    elapsed = time.time() - start_time
-    
-    # 在最后输出汇总的测试统计摘要
+    # 统计表已包含各用例组结果、通过率和耗时，不再重复输出总体结果。
     stats.print_summary()
-    
-    # 输出总体测试结果
-    print("\n" + "="*80)
-    print(f"{Colors.BOLD}总体测试结果{Colors.ENDC}")
-    print("="*80)
-    for name, passed in results:
-        status = f"{Colors.OKGREEN}通过{Colors.ENDC}" if passed else f"{Colors.FAIL}失败{Colors.ENDC}"
-        print(f"  {name}: {status}")
-    print(f"\n总耗时: {elapsed:.2f}秒")
-    
-    all_passed = all(passed for _, passed in results)
-    if all_passed:
-        print(f"\n{Colors.OKGREEN}所有测试通过！{Colors.ENDC}")
-    else:
-        print(f"\n{Colors.FAIL}部分测试失败！{Colors.ENDC}")
-    
-    return all_passed and stats.passed_cases == stats.total_cases
+    return all(passed for _, passed in results) and stats.passed_cases == stats.total_cases
 
 
 if __name__ == "__main__":
