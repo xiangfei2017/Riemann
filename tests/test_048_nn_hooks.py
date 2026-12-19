@@ -1672,6 +1672,90 @@ def test_backward_hooks(stats):
         passed = none_grad_correct and shared_grad_correct
         stats.add_result("反向钩子 - None元素与共享输入", passed,
                          f"无其他贡献时为None: {none_grad_correct}, 共享分支梯度: {shared_grad_correct}")
+
+        # 测试22: 非TN输入和输出保留位置，并在pre/full梯度元组中以None占位
+        class MixedIOModule(Module):
+            def forward(self, x, tag, y):
+                return x * 2, tag, y * 3
+
+        module = MixedIOModule()
+        received = {}
+
+        def mixed_pre_hook(m, grad_output):
+            received["pre_output"] = grad_output
+            return list(grad_output)
+
+        def mixed_full_hook(m, grad_input, grad_output):
+            received["full_input"] = grad_input
+            received["full_output"] = grad_output
+            return list(grad_input)
+
+        module.register_full_backward_pre_hook(mixed_pre_hook)
+        module.register_full_backward_hook(mixed_full_hook)
+        x = adnn.ones(2, requires_grad=True)
+        y = adnn.ones(2, requires_grad=True)
+        outputs = module(x, "meta", y)
+        (outputs[0].sum() + outputs[2].sum()).backward()
+
+        layout_correct = all(
+            len(received.get(name, ())) == 3
+            and received[name][1] is None
+            and received[name][0] is not None
+            and received[name][2] is not None
+            for name in ("pre_output", "full_input", "full_output")
+        )
+        grads_correct = (
+            tensor_allclose(x.grad, adnn.full_like(x, 2))
+            and tensor_allclose(y.grad, adnn.full_like(y, 3))
+        )
+        passed = layout_correct and grads_correct
+        stats.add_result("反向钩子 - 非TN输入输出保留None位置", passed,
+                         f"位置对齐: {layout_correct}, 输入梯度: {grads_correct}")
+
+        # 测试23: 无位置TN需要梯度时，full hook只能返回None或全None元组
+        class ScaledParameterModule(Module):
+            def __init__(self):
+                super().__init__()
+                self.p = Parameter(adnn.tensor(2.0))
+
+            def forward(self, x):
+                return x * self.p
+
+        def run_no_grad_return(return_kind):
+            module = ScaledParameterModule()
+
+            def no_grad_return_hook(m, grad_input, grad_output):
+                if return_kind == "numeric":
+                    return (adnn.ones_like(grad_output[0]),)
+                if return_kind == "all_none":
+                    return (None,)
+                if return_kind == "list_none":
+                    return [None]
+                return None
+
+            module.register_full_backward_hook(no_grad_return_hook)
+            try:
+                module(adnn.ones(2)).sum().backward()
+                return None, module.p.grad
+            except RuntimeError as exc:
+                return str(exc), module.p.grad
+
+        none_error, none_param_grad = run_no_grad_return("none")
+        all_none_error, all_none_param_grad = run_no_grad_return("all_none")
+        numeric_error, _ = run_no_grad_return("numeric")
+        list_none_error, _ = run_no_grad_return("list_none")
+        valid_correct = (
+            none_error is None and all_none_error is None
+            and tensor_allclose(none_param_grad, adnn.tensor(2.0))
+            and tensor_allclose(all_none_param_grad, adnn.tensor(2.0))
+        )
+        invalid_correct = all(
+            error is not None and "no input requires gradient" in error
+            for error in (numeric_error, list_none_error)
+        )
+        passed = valid_correct and invalid_correct
+        stats.add_result("反向钩子 - 无输入梯度时的返回值限制", passed,
+                         f"合法返回: {valid_correct}, 非法返回拦截: {invalid_correct}")
         
     finally:
         stats.end_function()
@@ -2941,6 +3025,181 @@ def test_hook_regression_scenarios(stats):
         )
 
 
+def test_hook_options(stats):
+    """测试prepend、with_kwargs和always_call的PyTorch兼容语义"""
+    stats.start_function("钩子扩展选项")
+
+    try:
+        # 四种钩子均支持prepend，且前插句柄仍可正常移除
+        class DoubleModule(Module):
+            def forward(self, x):
+                return x * 2
+
+        module = DoubleModule()
+        events = []
+        prepend_handles = []
+        for name in ("a", "b"):
+            module.register_forward_pre_hook(
+                lambda m, args, name=name: events.append(f"pre:{name}"))
+            module.register_forward_hook(
+                lambda m, args, output, name=name: events.append(f"post:{name}"))
+            module.register_full_backward_pre_hook(
+                lambda m, grad_output, name=name: events.append(f"backward_pre:{name}"))
+            module.register_full_backward_hook(
+                lambda m, grad_input, grad_output, name=name: events.append(f"backward:{name}"))
+
+        prepend_handles.append(module.register_forward_pre_hook(
+            lambda m, args: events.append("pre:c"), prepend=True))
+        prepend_handles.append(module.register_forward_hook(
+            lambda m, args, output: events.append("post:c"), prepend=True))
+        # 反向钩子的prepend既可作为位置参数，也可作为关键字参数
+        prepend_handles.append(module.register_full_backward_pre_hook(
+            lambda m, grad_output: events.append("backward_pre:c"), True))
+        prepend_handles.append(module.register_full_backward_hook(
+            lambda m, grad_input, grad_output: events.append("backward:c"), prepend=True))
+
+        x = adnn.ones(1, requires_grad=True)
+        module(x).sum().backward()
+        expected = [
+            "pre:c", "pre:a", "pre:b",
+            "post:c", "post:a", "post:b",
+            "backward_pre:c", "backward_pre:a", "backward_pre:b",
+            "backward:c", "backward:a", "backward:b",
+        ]
+        prepend_order_correct = events == expected and tensor_allclose(x.grad, adnn.full_like(x, 2))
+
+        for handle in prepend_handles:
+            handle.remove()
+        events.clear()
+        x = adnn.ones(1, requires_grad=True)
+        module(x).sum().backward()
+        expected_without_c = [event for event in expected if not event.endswith(":c")]
+        passed = prepend_order_correct and events == expected_without_c
+        stats.add_result("钩子选项 - 四种钩子的prepend顺序与移除", passed,
+                         f"前插顺序: {prepend_order_correct}, 移除后顺序正确: {events == expected_without_c}")
+
+        # with_kwargs可同时修改args/kwargs，forward hook可观察最终参数并修改输出
+        class AffineModule(Module):
+            def forward(self, x, *, scale, offset):
+                return x * scale + offset
+
+        module = AffineModule()
+        received = {}
+        always_calls = 0
+
+        def kwargs_pre_hook(m, args, kwargs):
+            received["pre_args"] = args
+            received["pre_kwargs"] = kwargs.copy()
+            new_kwargs = dict(kwargs, scale=3, offset=4)
+            return (args[0] * 2,), new_kwargs
+
+        def kwargs_forward_hook(m, args, kwargs, output):
+            nonlocal always_calls
+            always_calls += 1
+            received["post_args"] = args
+            received["post_kwargs"] = kwargs.copy()
+            received["post_output"] = output
+            return output * 2
+
+        module.register_forward_pre_hook(kwargs_pre_hook, with_kwargs=True)
+        module.register_forward_hook(
+            kwargs_forward_hook, with_kwargs=True, always_call=True)
+        x = adnn.ones(2)
+        output = module(x, scale=2, offset=1)
+        values_correct = (
+            tensor_allclose(output, adnn.full_like(x, 20))
+            and tensor_allclose(received["post_args"][0], adnn.full_like(x, 2))
+            and tensor_allclose(received["post_output"], adnn.full_like(x, 10))
+        )
+        kwargs_correct = (
+            received["pre_kwargs"] == {"scale": 2, "offset": 1}
+            and received["post_kwargs"] == {"scale": 3, "offset": 4}
+        )
+        passed = values_correct and kwargs_correct and always_calls == 1
+        stats.add_result("钩子选项 - with_kwargs参数修改与输出修改", passed,
+                         f"数值: {values_correct}, kwargs: {kwargs_correct}, 正常always调用次数: {always_calls}")
+
+        # with_kwargs预处理钩子可返回None；非法返回值必须报错，always hook仍执行
+        module = AffineModule()
+        none_kwargs_seen = []
+        module.register_forward_pre_hook(
+            lambda m, args, kwargs: none_kwargs_seen.append(kwargs.copy()), with_kwargs=True)
+        output = module(adnn.ones(1), scale=2, offset=1)
+        none_correct = (
+            none_kwargs_seen == [{"scale": 2, "offset": 1}]
+            and tensor_allclose(output, adnn.tensor([3.0]))
+        )
+
+        module = AffineModule()
+        always_outputs = []
+        module.register_forward_pre_hook(
+            lambda m, args, kwargs: (args[0],), with_kwargs=True)
+        module.register_forward_hook(
+            lambda m, args, output: always_outputs.append(output), always_call=True)
+        error_message = ""
+        try:
+            module(adnn.ones(1), scale=2, offset=1)
+        except RuntimeError as exc:
+            error_message = str(exc)
+        invalid_correct = (
+            "of (new_args, new_kwargs)" in error_message
+            and always_outputs == [None]
+        )
+        passed = none_correct and invalid_correct
+        stats.add_result("钩子选项 - with_kwargs返回值校验", passed,
+                         f"None返回: {none_correct}, 非法返回及always调用: {invalid_correct}")
+
+        # forward失败时，普通forward hook不执行；always hook收到None且异常不会覆盖原异常
+        class FailingModule(Module):
+            def forward(self, x, **kwargs):
+                raise ValueError("forward failed")
+
+        module = FailingModule()
+        events = []
+        module.register_forward_hook(lambda m, args, output: events.append("normal"))
+
+        def failing_always_hook(m, args, kwargs, output):
+            events.append(("bad", output))
+            raise KeyError("hook failed")
+
+        module.register_forward_hook(
+            failing_always_hook, with_kwargs=True, always_call=True)
+        module.register_forward_hook(
+            lambda m, args, output: events.append(("good", output)), always_call=True)
+        with pytest.warns(UserWarning, match="always_call=True"):
+            with pytest.raises(ValueError, match="forward failed"):
+                module(adnn.ones(1), scale=2)
+        passed = events == [("bad", None), ("good", None)]
+        stats.add_result("钩子选项 - always_call处理forward异常", passed,
+                         f"钩子事件: {events}")
+
+        # 后续钩子失败时，已执行的always hook不重复，剩余钩子收到当前输出
+        module = DoubleModule()
+        events = []
+
+        def first_always_hook(m, args, output):
+            events.append(("first", output.item()))
+            return output + 1
+
+        def later_failing_hook(m, args, output):
+            raise ValueError("later failed")
+
+        module.register_forward_hook(first_always_hook, always_call=True)
+        module.register_forward_hook(later_failing_hook)
+        module.register_forward_hook(
+            lambda m, args, output: events.append(("last", output.item())), always_call=True)
+        with pytest.raises(ValueError, match="later failed"):
+            module(adnn.tensor(3.0))
+        passed = events == [("first", 6.0), ("last", 7.0)]
+        stats.add_result("钩子选项 - always_call不重复且保留当前输出", passed,
+                         f"钩子事件: {events}")
+
+    finally:
+        stats.end_function()
+        assert stats.passed_cases == stats.total_cases, (
+            f"钩子扩展选项测试失败: {stats.passed_cases}/{stats.total_cases} 通过")
+
+
 # ==================== 主函数 ====================
 
 def run_all_tests():
@@ -2961,6 +3220,7 @@ def run_all_tests():
         ("组合钩子", test_combined_hooks),
         ("复杂场景", test_complex_scenarios),
         ("钩子回归场景", test_hook_regression_scenarios),
+        ("钩子扩展选项", test_hook_options),
     ]
     
     results = []

@@ -767,16 +767,16 @@ Module Class Main Methods
    * - ``add_module(name, module)``
      - Explicitly add submodule
      - ``self.add_module('linear', nn.Linear(10, 5))``
-   * - ``register_forward_pre_hook(hook)``
+   * - ``register_forward_pre_hook(hook, *, prepend=False, with_kwargs=False)``
      - Register forward pre-hook
      - ``handle = model.register_forward_pre_hook(my_hook)``
-   * - ``register_forward_hook(hook)``
+   * - ``register_forward_hook(hook, *, prepend=False, with_kwargs=False, always_call=False)``
      - Register forward post-hook
      - ``handle = model.register_forward_hook(my_hook)``
-   * - ``register_full_backward_pre_hook(hook)``
+   * - ``register_full_backward_pre_hook(hook, prepend=False)``
      - Register backward pre-hook
      - ``handle = model.register_full_backward_pre_hook(my_hook)``
-   * - ``register_full_backward_hook(hook)``
+   * - ``register_full_backward_hook(hook, prepend=False)``
      - Register backward post-hook
      - ``handle = model.register_full_backward_hook(my_hook)``
    * - ``apply(fn)``
@@ -1778,6 +1778,27 @@ Embedding layer, converts integer indices to fixed-size dense vector representat
     input_with_pad = adnn.tensor([0, 1, 2, 0])  # 0 is the padding index
     output = embedding_with_pad(input_with_pad)
 
+Module State Dictionaries
+=========================
+
+``state_dict`` recursively collects parameters and registered buffers. By default, each value is
+a detached TN that does not track gradients but still shares its underlying NumPy/CuPy storage
+with the module. With ``keep_vars=True``, the original Parameter/TN object is returned instead.
+Parameters and buffers registered as ``None`` are omitted, so modules such as ``Linear(bias=False)``
+can round-trip their own state dictionary.
+
+``load_state_dict`` accepts a mapping whose values are TN objects or NumPy/CuPy arrays. Shapes must
+match exactly; NumPy broadcasting is never used to resolve a mismatch. As in PyTorch, a scalar
+parameter can load a legacy one-dimensional value by taking its first element. Lists, scalars and
+other arbitrary objects are rejected, and failed conversions never silently fill parameters with
+zeros.
+
+Loading copies values in place and preserves the target object identity, dtype, device and the
+Parameter's ``requires_grad`` setting. Missing and unexpected keys are reported in registration
+order without duplicates. ``strict=True`` raises for either category; ``strict=False`` returns them
+in ``_IncompatibleKeys`` without raising, while invalid value types, shape mismatches and copy
+failures still raise errors.
+
 Module Hook Management
 ======================
 
@@ -1827,6 +1848,34 @@ Hook execution order during backward propagation:
 .. code-block:: text
 
     register_full_backward_pre_hook → (compute grad_input) → register_full_backward_hook
+
+Hook Registration Options
+~~~~~~~~~~~~~~~~~~~~~~~~~
+
+All four registration methods accept ``prepend``. Hooks run in registration order by default;
+``prepend=True`` inserts a hook before the hooks already registered. Removal through the returned
+handle preserves the remaining order.
+
+Forward pre-hooks and forward hooks also accept ``with_kwargs``:
+
+.. code-block:: python
+
+    # Default signatures
+    pre_hook(module, args)
+    forward_hook(module, args, output)
+
+    # with_kwargs=True
+    pre_hook(module, args, kwargs)
+    forward_hook(module, args, kwargs, output)
+
+A kwargs-aware pre-hook must return ``None`` or ``(new_args, new_kwargs)``. A kwargs-aware
+forward hook retains the usual ``None`` or modified-output return convention.
+
+Only forward hooks accept ``always_call``. If module execution raises an exception, hooks with
+``always_call=True`` still run once, while ordinary forward hooks are skipped. If ``forward`` did
+not produce an output, ``output`` is ``None``; if a later hook failed, the current output is passed.
+An exception raised by an always-called hook in this path emits a warning and does not replace the
+original module exception.
 
 Forward Pre-Hook (register_forward_pre_hook)
 --------------------------------------------

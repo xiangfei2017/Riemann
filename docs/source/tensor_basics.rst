@@ -2261,7 +2261,7 @@ The following table lists all shape and dimension manipulation functions support
     - Changes tensor shape without modifying data, supports -1 for auto-inference
     - ``x.reshape(3, 2)`` or ``x.reshape(-1, 2)``
   * - ``view``
-    - Alias for reshape, returns a view with the same data but different shape
+    - Returns a new tensor object sharing the same storage, even for an unchanged shape; raises an error instead of copying when the strides are incompatible, in which case ``reshape`` can be used explicitly
     - ``x.view(3, 2)``
   * - ``flatten``
     - Flattens a range of tensor dimensions into one dimension

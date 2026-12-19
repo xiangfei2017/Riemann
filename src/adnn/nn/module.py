@@ -65,7 +65,10 @@ between adnn and PyTorch frameworks.
 from __future__ import annotations
 
 from typing import Any, NamedTuple
+from collections import OrderedDict
+from collections.abc import Mapping
 import copy
+import warnings
 import numpy as np
 from ..core import *
 from ..core.tensordef import _TensorHookState
@@ -83,11 +86,11 @@ class _ModuleHookCall(NamedTuple):
 
     字段:
         module: 执行本次前向的模块实例，调用用户钩子时原样传回。
-        inputs: 模块实际收到的位置 TN 输入，按 forward 参数顺序排列；不包含
-            非 TN 参数和 kwargs。注册 full hook 时，这些输入已在 __call__ 中复制，
-            用于判断本模块输入梯度是否收齐并构造 grad_input。
-        outputs: __call__ 复制或分组后的 TN 输出，按模块输出位置排列；单输出
-            也是长度为 1 的元组，非 TN 输出不纳入。pre/full hook 共用该顺序。
+        inputs: 模块实际收到的位置输入，按 forward 参数顺序排列；非 TN 参数以
+            None 占位，不包含 kwargs。注册 full hook 时，其中的 TN 输入已在
+            __call__ 中复制，用于判断本模块输入梯度是否收齐并构造 grad_input。
+        outputs: __call__ 复制或分组后的输出，按模块输出位置排列；非 TN 输出以
+            None 占位。单输出也是长度为 1 的元组，pre/full hook 共用该顺序。
         is_multi_output: 经 forward hook 处理后的输出是否为 tuple/list，而不是
             TN 数量是否大于 1；它决定多输出梯度收集和同组传播策略。
         backward_pre_hooks: 本次调用入口保存的 pre-hook 函数元组，按注册顺序执行。
@@ -99,6 +102,12 @@ class _ModuleHookCall(NamedTuple):
     is_multi_output: bool
     backward_pre_hooks: tuple
     backward_hooks: tuple
+
+
+class _IncompatibleKeys(NamedTuple):
+    """状态字典加载结果，字段名称与 PyTorch 保持一致。"""
+    missing_keys: list[str]
+    unexpected_keys: list[str]
 
 
 class RemovableHandle:
@@ -441,12 +450,15 @@ class Module:
         self._buffers = {}      # {属性名: Tensor}，存储不可学习的缓冲区（如BN的running_mean）
 
         # 前向传播钩子
-        self._forward_pre_hooks = {}  # {钩子ID: hook_fn}，前向传播前钩子，可修改输入
-        self._forward_hooks = {}      # {钩子ID: hook_fn}，前向传播后钩子，可修改输出
+        self._forward_pre_hooks = OrderedDict()  # {钩子ID: hook_fn}，前向传播前钩子
+        self._forward_hooks = OrderedDict()      # {钩子ID: hook_fn}，前向传播后钩子
+        self._forward_pre_hooks_with_kwargs = set()
+        self._forward_hooks_with_kwargs = set()
+        self._forward_hooks_always_called = set()
 
         # 反向传播钩子
-        self._backward_pre_hooks = {}  # {钩子ID: hook_fn}，反向传播前钩子，可修改输出梯度
-        self._backward_hooks = {}      # {钩子ID: hook_fn}，反向传播后钩子，可修改输入梯度
+        self._backward_pre_hooks = OrderedDict()  # {钩子ID: hook_fn}，可修改输出梯度
+        self._backward_hooks = OrderedDict()      # {钩子ID: hook_fn}，可修改输入梯度
 
         # 训练模式标志
         self.training = True      
@@ -996,71 +1008,110 @@ class Module:
         - input_call 让 full hook 的复制输入定位同一前向，判断 grad_input 是否就绪
         - grad_clone 仅在单次反向期间保存输出梯度副本，结束后清回 None
 
-        反向梯度元组只包含位置参数中的 TN；kwargs 和非 TN 参数不参与 grad_input。
-        反向管理器据此收集多输出梯度、计算 grad_input 并调用钩子，无需模块级缓存。
+        反向梯度元组保留全部位置参数和输出位置，非 TN 项以 None 占位；kwargs 不参与
+        grad_input。反向管理器据此收集多输出梯度、计算 grad_input 并调用钩子。
             
         Note:
             - 这是模块的标准调用方式，推荐使用module(x)而非module.forward(x)
             - 前向钩子可以修改输入/输出，但应谨慎使用以避免副作用
+            - 四种钩子支持prepend；前向钩子支持with_kwargs，forward hook另支持always_call
             - 反向钩子须在本次 module(...) 前注册；每次 forward 固定钩子快照，
               之后的注册或移除不影响已生成的计算图，与 PyTorch 一致
             - 多输出模块的所有输出共享同一个 output_call，反向时按调用分组
         """
-        # 在任意用户代码执行前固定本次调用的反向钩子链，与 PyTorch 的快照语义一致。
-        backward_pre_hooks = tuple(self._backward_pre_hooks.values())
-        backward_hooks = tuple(self._backward_hooks.values())
+        if not (self._forward_pre_hooks or self._forward_hooks
+                or self._backward_pre_hooks or self._backward_hooks):
+            return self.forward(*args, **kwargs)
 
-        # 调用前向传播前钩子
-        if self._forward_pre_hooks:
-            for hook in self._forward_pre_hooks.values():
-                result = hook(self, args)
-                if result is not None:
-                    if not isinstance(result, tuple):
-                        result = (result,)
-                    args = result
-        
-        # 如果模块注册了反向钩子，clone输入可以将多模块共享输入改造为不共享输入
-        # 用于避免多模块共享输入时的梯度聚合问题，确保只要本模块将梯度都传播给输入了，反向钩子就会被调用
-        if backward_hooks:
-            args = tuple(arg.clone() if isinstance(arg, TN) else arg for arg in args)
-        
-        # 执行前向传播
-        output = self.forward(*args, **kwargs)
-        
-        # 调用前向传播钩子
-        if self._forward_hooks:
-            for hook in self._forward_hooks.values():
-                hook_result = hook(self, args, output)
+        output = None
+        called_always_called_hooks = set()
+
+        def inner():
+            nonlocal args, kwargs, output
+
+            # 在任意用户代码执行前固定本次调用的反向钩子链，与 PyTorch 的快照语义一致。
+            backward_pre_hooks = tuple(self._backward_pre_hooks.values())
+            backward_hooks = tuple(self._backward_hooks.values())
+
+            for hook_id, hook in self._forward_pre_hooks.items():
+                if hook_id in self._forward_pre_hooks_with_kwargs:
+                    result = hook(self, args, kwargs)
+                    if result is not None:
+                        if isinstance(result, tuple) and len(result) == 2:
+                            args, kwargs = result
+                        else:
+                            raise RuntimeError(
+                                "forward pre-hook must return None or a tuple "
+                                f"of (new_args, new_kwargs), but got {result}."
+                            )
+                else:
+                    result = hook(self, args)
+                    if result is not None:
+                        if not isinstance(result, tuple):
+                            result = (result,)
+                        args = result
+
+            # clone 输入用于隔离多模块共享输入的梯度聚合，保持本框架的边界语义。
+            if backward_hooks:
+                args = tuple(arg.clone() if isinstance(arg, TN) else arg for arg in args)
+
+            output = self.forward(*args, **kwargs)
+
+            for hook_id, hook in self._forward_hooks.items():
+                if hook_id in self._forward_hooks_always_called:
+                    called_always_called_hooks.add(hook_id)
+                if hook_id in self._forward_hooks_with_kwargs:
+                    hook_result = hook(self, args, kwargs, output)
+                else:
+                    hook_result = hook(self, args, output)
                 if hook_result is not None:
                     output = hook_result
-        
-        # 仅为可微输出按需创建反向钩子状态。
-        if output is not None:
-            # 快速退出：如果模块没有注册反向钩子，跳过所有钩子相关处理
-            if not backward_hooks and not backward_pre_hooks:
-                return output
-            
-            forward_input_tensors = [arg for arg in args if isinstance(arg, TN)]
-            forward_inputs = tuple(forward_input_tensors)
-            
-            if isinstance(output, (tuple, list)):
-                all_outputs = tuple(out for out in output if isinstance(out, TN))
-                # 无可微输出时不会触发反向钩子，无需创建钩子状态。
-                if any(out.requires_grad for out in all_outputs):
-                    # 多输出模块：复制输出并建立零梯度连接，统一协调组内输出梯度
-                    output = map_value_connect_grad(output)
-                    all_outputs = tuple(out for out in output if isinstance(out, TN))
-                    self._setup_backward_hook_metadata(
-                        all_outputs, forward_inputs, True, backward_pre_hooks, backward_hooks
-                    )
-            elif isinstance(output, TN) and output.requires_grad:
-                # 单输出也复制，避免嵌套模块直接返回内部输出时覆盖其 output_call。
-                output = output.clone()
-                self._setup_backward_hook_metadata(
-                    (output,), forward_inputs, False, backward_pre_hooks, backward_hooks
-                )
 
-        return output
+            # 仅为可微输出按需创建反向钩子状态。
+            if output is not None and (backward_hooks or backward_pre_hooks):
+                # 与 PyTorch 一致：保留全部位置，非 TN 参数/输出在梯度元组中为 None
+                forward_inputs = tuple(arg if isinstance(arg, TN) else None for arg in args)
+
+                if isinstance(output, (tuple, list)):
+                    # 无可微输出时不会触发反向钩子，无需创建钩子状态。
+                    if any(isinstance(out, TN) and out.requires_grad for out in output):
+                        # 多输出模块：复制输出并建立零梯度连接，统一协调组内输出梯度
+                        output = map_value_connect_grad(output)
+                        all_outputs = tuple(out if isinstance(out, TN) else None for out in output)
+                        self._setup_backward_hook_metadata(
+                            all_outputs, forward_inputs, True, backward_pre_hooks, backward_hooks
+                        )
+                elif isinstance(output, TN) and output.requires_grad:
+                    # 单输出也复制，避免嵌套模块直接返回内部输出时覆盖其 output_call。
+                    output = output.clone()
+                    self._setup_backward_hook_metadata(
+                        (output,), forward_inputs, False, backward_pre_hooks, backward_hooks
+                    )
+
+            return output
+
+        try:
+            return inner()
+        except Exception:
+            # forward 或任一前向钩子失败时，尚未执行的 always-call 钩子仍运行一次。
+            # 此时钩子异常只发警告，不能覆盖正在传播的原始异常。
+            for hook_id, hook in self._forward_hooks.items():
+                if (hook_id in self._forward_hooks_always_called
+                        and hook_id not in called_always_called_hooks):
+                    try:
+                        if hook_id in self._forward_hooks_with_kwargs:
+                            hook_result = hook(self, args, kwargs, output)
+                        else:
+                            hook_result = hook(self, args, output)
+                        if hook_result is not None:
+                            output = hook_result
+                    except Exception as hook_error:
+                        warnings.warn(
+                            "module forward hook with ``always_call=True`` raised an exception "
+                            "that was silenced as another error was raised in forward: "
+                            f"{str(hook_error)}"
+                        )
+            raise
 
     def _setup_backward_hook_metadata(self, outputs: tuple, forward_inputs: tuple,
                                       is_multi_output: bool, backward_pre_hooks: tuple,
@@ -1076,9 +1127,9 @@ class Module:
         普通非钩子张量的 _hook_state 始终为 None。
 
         Args:
-            outputs: 已建立输出边界的 TN 元组；单输出时长度为 1，包含不可微输出
-            forward_inputs: forward_pre_hook 处理后的位置 TN 输入；full hook 场景下
-                这些输入已经复制，不包含 kwargs 或非 TN 参数
+            outputs: 已建立输出边界的等长输出元组，非 TN 项为 None；单输出长度为 1
+            forward_inputs: forward_pre_hook 处理后的等长位置输入；非 TN 参数为 None，
+                full hook 场景下其中的 TN 输入已经复制，不包含 kwargs
             is_multi_output: 经 forward hook 处理后的输出是否为 tuple/list，用于分组调度
             backward_pre_hooks: __call__ 入口固定的 pre-hook 函数元组
             backward_hooks: __call__ 入口固定的 full hook 函数元组
@@ -1089,13 +1140,17 @@ class Module:
         )
 
         for out in outputs:
+            if out is None:
+                continue
             # 输出已在 __call__ 中复制，每次前向都有独立且随图存活的调用元数据。
             # 不可微输出也保留位置；其 grad_clone 始终为 None，钩子可据此对齐 tuple。
             out._hook_state = _TensorHookState(output_call=hook_call)
 
-        # full hook 的输入也已复制，可直接记录其所属调用；pre-hook 不需要输入状态。
+        # full hook 的 TN 输入也已复制，可直接记录其所属调用；pre-hook 不需要输入状态。
         if backward_hooks:
             for inp in forward_inputs:
+                if inp is None:
+                    continue
                 state = inp._hook_state
                 if state is None:
                     state = _TensorHookState()
@@ -1306,7 +1361,7 @@ class Module:
                 sub_prefix = f"{prefix}{module_name}."
                 yield from module.named_modules(sub_prefix, recurse)
 
-    def register_forward_pre_hook(self, hook):
+    def register_forward_pre_hook(self, hook, *, prepend=False, with_kwargs=False):
         """
         注册前向传播前钩子 (Register Forward Pre-Hook)
         
@@ -1321,14 +1376,17 @@ class Module:
         钩子函数签名:
         --------------
         hook(module, input) -> None or modified input
+        with_kwargs=True 时为 hook(module, input, kwargs)，返回None或(new_args, new_kwargs)
         
         参数:
             module (Module): 当前被调用的模块实例
-            input (tuple): 包含所有输入张量的元组，即使只有一个输入也是元组形式
+            input (tuple): 包含所有位置参数的元组，即使只有一个输入也是元组形式
+            kwargs (dict): with_kwargs=True 时传入的关键字参数
         
         返回值:
             - None: 表示不修改输入，使用原始输入继续执行
-            - Tensor or tuple: 返回修改后的输入，将替换原始输入传递给forward
+            - 默认返回Tensor或tuple，替换位置参数
+            - with_kwargs=True 时返回二元组(new_args, new_kwargs)
         
         多钩子行为:
         -----------
@@ -1340,6 +1398,8 @@ class Module:
         
         Args:
             hook (callable): 钩子函数，接收模块和输入参数，可以返回修改后的输入
+            prepend (bool): True时将钩子插入已有钩子之前，默认为False
+            with_kwargs (bool): True时向钩子传入kwargs，默认为False
             
         Returns:
             RemovableHandle: 钩子句柄，调用其remove()可移除注册
@@ -1385,9 +1445,13 @@ class Module:
         """
         handle = RemovableHandle(self._forward_pre_hooks)
         self._forward_pre_hooks[handle.id] = hook
+        if with_kwargs:
+            self._forward_pre_hooks_with_kwargs.add(handle.id)
+        if prepend:
+            self._forward_pre_hooks.move_to_end(handle.id, last=False)
         return handle
 
-    def register_forward_hook(self, hook):
+    def register_forward_hook(self, hook, *, prepend=False, with_kwargs=False, always_call=False):
         """
         注册前向传播钩子 (Register Forward Hook)
         
@@ -1402,11 +1466,13 @@ class Module:
         钩子函数签名:
         --------------
         hook(module, input, output) -> None or modified output
+        with_kwargs=True 时为 hook(module, input, kwargs, output)
         
         参数:
             module (Module): 当前被调用的模块实例
-            input (tuple): 包含所有输入张量的元组（forward接收的原始输入）
-            output (Tensor or tuple): forward方法的返回值，可能是单个张量或张量元组
+            input (tuple): 包含所有位置参数的元组，为forward实际接收的版本
+            kwargs (dict): with_kwargs=True 时传入的关键字参数
+            output (Tensor or tuple): forward方法或前一个forward hook的返回值
         
         返回值:
             - None: 表示不修改输出，使用原始输出作为模块返回值
@@ -1422,6 +1488,9 @@ class Module:
         
         Args:
             hook (callable): 钩子函数，接收模块、输入和输出，可以返回修改后的输出
+            prepend (bool): True时将钩子插入已有钩子之前，默认为False
+            with_kwargs (bool): True时向钩子传入kwargs，默认为False
+            always_call (bool): 模块调用抛异常时仍调用该钩子，默认为False
             
         Returns:
             RemovableHandle: 钩子句柄，调用其remove()可移除注册
@@ -1478,13 +1547,21 @@ class Module:
             - 如果只需要观察而不修改，建议返回None
             - 修改输出时务必保持输出的shape和dtype一致，否则可能导致后续层错误
             - 在多输出情况下，即使只修改一个输出，也需要返回完整的元组
+            - always_call=True 时，异常路径不会重复调用已执行的钩子；若原调用已失败，
+              钩子自身异常仅产生警告，原异常继续抛出；forward失败时output为None
             - 常用于特征提取、输出监控和调试
         """
         handle = RemovableHandle(self._forward_hooks)
         self._forward_hooks[handle.id] = hook
+        if with_kwargs:
+            self._forward_hooks_with_kwargs.add(handle.id)
+        if always_call:
+            self._forward_hooks_always_called.add(handle.id)
+        if prepend:
+            self._forward_hooks.move_to_end(handle.id, last=False)
         return handle
 
-    def register_full_backward_pre_hook(self, hook):
+    def register_full_backward_pre_hook(self, hook, prepend=False):
         """
         注册反向传播前钩子 (Register Full Backward Pre-Hook)
         
@@ -1505,7 +1582,7 @@ class Module:
             grad_output (tuple): 包含所有输出梯度的元组
                 - 单输出模块: (grad_output_tensor,)
                 - 多输出模块: (grad_output1, grad_output2, ...)
-                - 不需要梯度或未参与本次反向的输出，对应位置为None
+                - 非TN输出、不需要梯度或未参与本次反向的输出，对应位置为None
         
         返回值:
             - None: 表示不修改梯度，使用当前grad_output继续计算
@@ -1521,6 +1598,7 @@ class Module:
         
         Args:
             hook (callable): 钩子函数，接收模块和输出梯度，可以返回修改后的梯度
+            prepend (bool): True时将钩子插入已有钩子之前，默认为False
             
         Returns:
             RemovableHandle: 钩子句柄，调用其remove()可移除注册；已生成的计算图
@@ -1584,9 +1662,11 @@ class Module:
         """
         handle = RemovableHandle(self._backward_pre_hooks)
         self._backward_pre_hooks[handle.id] = hook
+        if prepend:
+            self._backward_pre_hooks.move_to_end(handle.id, last=False)
         return handle
 
-    def register_full_backward_hook(self, hook):
+    def register_full_backward_hook(self, hook, prepend=False):
         """
         注册反向传播钩子 (Register Full Backward Hook)
         
@@ -1607,8 +1687,8 @@ class Module:
             grad_input (tuple): 包含所有输入梯度的元组
                 - 单输入模块: (grad_input_tensor,)
                 - 多输入模块: (grad_input1, grad_input2, ...)
-                - 混合输入中，不需要梯度的位置为零梯度；全部输入均不需要梯度时为None
-                - 只包含位置参数中的TN，kwargs和非TN参数不进入该元组
+                - 混合输入中，不需要梯度的TN位置为零梯度；全部TN输入均不需要梯度时为None
+                - 保留全部位置参数，非TN参数为None；kwargs不进入该元组
             grad_output (tuple): 按模块全部输出位置排列的梯度元组；不可微或未参与
                 本次反向的输出为None。若pre-hook修改了梯度，这里收到修改后的值
 
@@ -1626,6 +1706,7 @@ class Module:
         
         Args:
             hook (callable): 钩子函数，接收模块、输入梯度和输出梯度
+            prepend (bool): True时将钩子插入已有钩子之前，默认为False
             
         Returns:
             RemovableHandle: 钩子句柄，调用其remove()可移除注册；已生成的计算图
@@ -1698,9 +1779,12 @@ class Module:
             - 与register_full_backward_pre_hook的区别：本钩子在grad_input计算之后调用
             - grad_output参数可用于关联输入和输出梯度的关系
             - 每次 forward 固定钩子快照，之后的注册或移除不影响已有计算图
+            - 没有位置TN输入需要梯度时，只能返回None或全为None的元组，不能注入新梯度
         """
         handle = RemovableHandle(self._backward_hooks)
         self._backward_hooks[handle.id] = hook
+        if prepend:
+            self._backward_hooks.move_to_end(handle.id, last=False)
         return handle
 
     def train(self, mode=True):
@@ -1873,7 +1957,8 @@ class Module:
         Args:
             destination (dict, optional): 目标字典。如果为None，会创建新的有序字典
             prefix (str, optional): 参数和缓冲区名称的前缀。默认值: ''
-            keep_vars (bool, optional): 是否保持变量对象而非张量数据。默认值: False
+            keep_vars (bool, optional): True时保留原Parameter/TN对象；False时返回
+                脱离计算图但仍共享底层存储的TN。默认值: False
             
         Returns:
             dict: 包含模块状态的有序字典
@@ -1896,8 +1981,9 @@ class Module:
             state_dict()方法的特点：
             - 包含所有参数和缓冲区
             - 递归包含所有子模块的状态，名称带前缀
-            - 默认返回张量的数据而非张量对象本身
-            - 返回的字典是有序的，保证一致性
+            - 默认返回detached TN而非NumPy/CuPy裸数组，且与模块共享存储
+            - 返回字典按键插入顺序排列，保证一致性
+            - 注册为None的参数和缓冲区不进入状态字典
             - 常用于模型保存和迁移学习
             - 与load_state_dict()配对使用
             - keep_vars=True时返回实际张量对象，用于调试
@@ -1913,7 +1999,8 @@ class Module:
                 if keep_vars:
                     destination[prefix + name] = param
                 else:
-                    destination[prefix + name] = param._array
+                    # 与 PyTorch 一致：默认返回脱离计算图但仍共享存储的 TN
+                    destination[prefix + name] = param.detach()
         
         # 保存缓冲区
         for name, buffer in self._buffers.items():
@@ -1921,7 +2008,7 @@ class Module:
                 if keep_vars:
                     destination[prefix + name] = buffer
                 else:
-                    destination[prefix + name] = buffer._array
+                    destination[prefix + name] = buffer.detach()
         
         # 递归保存子模块
         for name, module in self._modules.items():
@@ -1930,17 +2017,17 @@ class Module:
         
         return destination
 
-    def load_state_dict(self, state_dict: dict[str, Any], strict: bool = True):
+    def load_state_dict(self, state_dict: Mapping[str, Any], strict: bool = True):
         """将状态字典复制到模块中 (Load State Dictionary)
         
         将state_dict中的参数和缓冲区复制到当前模块中。这是state_dict()
         的逆操作，常用于加载保存的模型参数。
         
         Args:
-            state_dict (dict): 包含参数和缓冲区的状态字典
+            state_dict (Mapping): 包含参数和缓冲区的状态字典；值支持TN及NumPy/CuPy数组
             strict (bool, optional): 是否严格要求状态字典与模块结构完全匹配。
                                     如果为True，缺失或多余的键会引发错误。
-                                    如果为False，会忽略不匹配的键。默认值: True
+                                    如果为False，仅在结果中报告这些键；类型、形状和复制错误仍会报错。
             
         Returns:
             NamedTuple: (missing_keys, unexpected_keys)
@@ -1948,7 +2035,8 @@ class Module:
                 unexpected_keys: state_dict中存在但模块中不存在的键列表
         
         Raises:
-            RuntimeError: 当strict=True且存在缺失或意外的键时
+            TypeError: state_dict不是Mapping时抛出
+            RuntimeError: strict=True且存在缺失或多余键，或任何模式下存在类型、形状及复制错误时抛出
         
         Examples::
         
@@ -1969,121 +2057,130 @@ class Module:
             - 支持严格模式和非严格模式加载
             - 严格模式下确保状态完全匹配，适合完整模型加载
             - 非严格模式下支持部分加载，适合迁移学习
-            - 返回缺失和意外的键信息，便于调试
-            - 会覆盖模块中的现有参数和缓冲区
-            - 不影响模块结构，只更新状态值
+            - 返回缺失和多余键，顺序与模块注册顺序一致且不重复
+            - None注册项不是必需键，显式提供对应输入键时报告为多余键
+            - 形状必须精确匹配，不允许广播；仅保留旧版一维值到标量参数的兼容规则
+            - 不接受list、标量等非张量值，不在转换失败时填零
+            - 默认原地复制，保留目标对象、dtype、设备及Parameter的requires_grad
+            - 即使strict=False，类型、形状和复制错误也不会被忽略
             - 是模型加载的标准方式
             - 与state_dict()配合实现模型的序列化/反序列化
         """
-        from collections import namedtuple
-        MissingAndUnexpected = namedtuple('MissingAndUnexpected', ['missing_keys', 'unexpected_keys'])
-        
+        if not isinstance(state_dict, Mapping):
+            raise TypeError(f"Expected state_dict to be dict-like, got {type(state_dict)}.")
+
         missing_keys = []
         unexpected_keys = []
         error_msgs = []
-        
-        # 获取当前模块的所有参数和缓冲区
-        local_state = {**self._parameters, **self._buffers}
-        
-        # 分离本地键和子模块键
-        local_keys = set(local_state.keys())
-        child_state_dict = {}
-        
-        for key, value in state_dict.items():
-            if '.' in key:
-                # 子模块的键，格式为 "child_name.param_name"
-                child_state_dict[key] = value
-            elif key in local_state:
-                # 当前模块的键
-                if local_state[key] is None:
+
+        # 与 PyTorch 一致：加载过程使用浅拷贝，避免辅助逻辑修改调用者的字典。
+        state_dict = OrderedDict(state_dict)
+
+        def load(module, local_state_dict, prefix=""):
+            # None 表示未注册的参数/缓冲区，不是必需状态；显式提供对应键时按多余键处理。
+            local_state = {
+                name: value
+                for name, value in (*module._parameters.items(), *module._buffers.items())
+                if value is not None
+            }
+
+            for name, target in local_state.items():
+                key = prefix + name
+                if key not in local_state_dict:
                     missing_keys.append(key)
-                else:
-                    try:
-                        # 统一处理：获取目标对象的底层数组
-                        target_data = local_state[key]._array
-                        
-                        # 如果value是张量对象（keep_vars=True的情况），获取其data属性
-                        if isinstance(value, (TN, Parameter)):
-                            source_data = value._array
-                        else:
-                            source_data = value
-                        
-                        # 处理数组类型转换（CuPy/NumPy互转）
-                        is_cupy_to_numpy = False
-                        is_numpy_to_cupy = False
-                        
-                        if cp is not None:
-                            is_cupy_to_numpy = isinstance(source_data, cp.ndarray) and isinstance(target_data, np.ndarray)
-                            is_numpy_to_cupy = isinstance(source_data, np.ndarray) and isinstance(target_data, cp.ndarray)
-                        
-                        if is_cupy_to_numpy:
+                    continue
+
+                value = local_state_dict[key]
+                is_array = isinstance(value, np.ndarray) or (
+                    cp is not None and isinstance(value, cp.ndarray)
+                )
+                if not isinstance(value, TN) and not is_array:
+                    error_msgs.append(
+                        f'While copying the parameter named "{key}", expected TN, '
+                        f'NumPy ndarray or CuPy ndarray from checkpoint but received {type(value)}'
+                    )
+                    continue
+
+                source_data = value._array if isinstance(value, TN) else value
+                target_data = target._array
+                target_shape = tuple(target.shape)
+                input_shape = tuple(value.shape)
+
+                # PyTorch 对旧版一维检查点到标量参数的兼容规则
+                if len(target_shape) == 0 and len(input_shape) == 1:
+                    source_data = source_data[0]
+                    input_shape = ()
+
+                if input_shape != target_shape:
+                    error_msgs.append(
+                        f"size mismatch for {key}: copying a param with shape {input_shape} "
+                        f"from checkpoint, the shape in current model is {target_shape}."
+                    )
+                    continue
+
+                try:
+                    if cp is not None:
+                        if isinstance(source_data, cp.ndarray) and isinstance(target_data, np.ndarray):
                             source_data = source_data.get()
-                        elif is_numpy_to_cupy:
+                        elif isinstance(source_data, np.ndarray) and isinstance(target_data, cp.ndarray):
                             source_data = cp.asarray(source_data)
-                        
-                        # 确保source_data是数组
-                        if not isinstance(source_data, (np.ndarray, cp.ndarray if cp is not None else type(None))):
-                            # 如果source_data不是数组，尝试将其转换为数组
-                            try:
-                                # 尝试根据target_data的类型选择合适的数组库
-                                if cp is not None and isinstance(target_data, cp.ndarray):
-                                    source_data = cp.array(source_data)
-                                else:
-                                    source_data = np.array(source_data)
-                            except Exception:
-                                # 如果转换失败，使用默认值
-                                import warnings
-                                original_shape = getattr(value, 'shape', 'unknown')
-                                if cp is not None and isinstance(target_data, cp.ndarray):
-                                    source_data = cp.zeros(target_data.shape, dtype=target_data.dtype)
-                                else:
-                                    source_data = np.zeros(target_data.shape, dtype=target_data.dtype)
-                                warnings.warn(
-                                    f"Warning: Failed to convert parameter '{key}' from checkpoint to array. "
-                                    f"Original shape: {original_shape}, "
-                                    f"Expected shape: {target_data.shape}. "
-                                    f"Filling with zeros.")
-                        
-                        # 统一数组赋值（无论维度多少）
-                        target_data[()] = source_data
-                    except Exception as e:
-                        error_msgs.append(f'While copying the parameter named "{key}", '
-                                        f'whose dimensions in the model are {local_state[key].shape} and '
-                                        f'whose dimensions in the checkpoint are {getattr(value, "shape", "unknown")}, '
-                                        f'an exception occurred : {e}')
-            else:
-                unexpected_keys.append(key)
-        
-        # 递归处理子模块
-        for name, module in self._modules.items():
-            if module is not None:
-                # 筛选属于该子模块的键
-                child_prefix = f"{name}."
-                child_keys = {k: v for k, v in child_state_dict.items() if k.startswith(child_prefix)}
-                
-                # 移除前缀，只保留参数名
-                child_keys_stripped = {k[len(child_prefix):]: v for k, v in child_keys.items()}
-                
-                if child_keys_stripped:
-                    child_result = module.load_state_dict(child_keys_stripped, strict=False)
-                    missing_keys.extend([f"{name}.{k}" for k in child_result.missing_keys])
-                    unexpected_keys.extend([f"{name}.{k}" for k in child_result.unexpected_keys])
-        
-        # 检查缺失的键（只检查当前模块的键）
-        state_dict_local_keys = {k for k in state_dict.keys() if '.' not in k}
-        missing_keys.extend(list(local_keys - state_dict_local_keys))
-        
-        # 处理严格模式
+
+                    # 直接写入底层数组，不建立自动微分操作；目标对象、dtype和设备保持不变。
+                    target_data[()] = source_data
+                except Exception as exc:
+                    error_msgs.append(
+                        f'While copying the parameter named "{key}", whose dimensions in the model '
+                        f'are {target_shape} and whose dimensions in the checkpoint are {input_shape}, '
+                        f'an exception occurred: {exc}'
+                    )
+
+            # 每个输入键只在无法匹配当前模块及其后代时报告一次。
+            for key in local_state_dict:
+                if not key.startswith(prefix):
+                    continue
+                input_name = key[len(prefix):].split(".", 1)
+                if len(input_name) > 1:
+                    if input_name[0] not in module._modules:
+                        unexpected_keys.append(key)
+                elif input_name[0] not in local_state:
+                    unexpected_keys.append(key)
+
+            # 即使子模块没有任何输入键，也必须递归，才能完整收集其缺失键。
+            for name, child in module._modules.items():
+                if child is None:
+                    continue
+                child_prefix = prefix + name + "."
+                child_state_dict = {
+                    key: value for key, value in local_state_dict.items()
+                    if key.startswith(child_prefix)
+                }
+                load(child, child_state_dict, child_prefix)
+
+        load(self, state_dict)
+
         if strict:
-            if len(unexpected_keys) > 0:
-                error_msgs.append(f'Unexpected key(s) in state_dict: {unexpected_keys}')
-            if len(missing_keys) > 0:
-                error_msgs.append(f'Missing key(s) in state_dict: {missing_keys}')
-        
-        if len(error_msgs) > 0:
-            raise RuntimeError('\n'.join(error_msgs))
-        
-        return MissingAndUnexpected(missing_keys, unexpected_keys)
+            if unexpected_keys:
+                error_msgs.insert(
+                    0,
+                    "Unexpected key(s) in state_dict: {}. ".format(
+                        ", ".join(f'"{key}"' for key in unexpected_keys)
+                    ),
+                )
+            if missing_keys:
+                error_msgs.insert(
+                    0,
+                    "Missing key(s) in state_dict: {}. ".format(
+                        ", ".join(f'"{key}"' for key in missing_keys)
+                    ),
+                )
+
+        if error_msgs:
+            raise RuntimeError(
+                "Error(s) in loading state_dict for {}:\n\t{}".format(
+                    self.__class__.__name__, "\n\t".join(error_msgs)
+                )
+            )
+        return _IncompatibleKeys(missing_keys, unexpected_keys)
 
     def apply(self, fn):
         """递归地将函数fn应用到每个子模块 (Apply Function)

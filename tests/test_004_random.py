@@ -1089,13 +1089,16 @@ class TestRandomFunctions(unittest.TestCase):
                     stats.add_result(case_name, False, [str(e)])
                     print(f"测试用例: {case_name} - {Colors.FAIL}错误{Colors.ENDC} ({time_taken:.4f}秒) - {str(e)}")
                 raise
-            # 整型权重
-            case_name = f"multinomial int weights - 设备:{device_name}"
+            # 无放回：正权重不足时，正权重抽完后允许抽取零权重类别
+            case_name = f"multinomial insufficient positive weights - 设备:{device_name}"
             start_time = time.time()
             try:
-                si = adnn.multinomial(adnn.tensor([1, 0, 1, 0, 0], device=device), 100, replacement=True)
-                si_np = self._to_np(si)
-                self.assertTrue(set(np.unique(si_np)).issubset({0, 2}))
+                sw = adnn.multinomial(adnn.tensor([1.0, 0.0, 0.0, 0.0], device=device),
+                                      4, replacement=False)
+                sw_np = self._to_np(sw)
+                self.assertEqual(sw.shape, (4,))
+                self.assertEqual(len(np.unique(sw_np)), 4)
+                self.assertEqual(sw_np[0], 0)
                 passed = True
                 time_taken = time.time() - start_time
                 if IS_RUNNING_AS_SCRIPT:
@@ -1107,13 +1110,35 @@ class TestRandomFunctions(unittest.TestCase):
                     stats.add_result(case_name, False, [str(e)])
                     print(f"测试用例: {case_name} - {Colors.FAIL}错误{Colors.ENDC} ({time_taken:.4f}秒) - {str(e)}")
                 raise
-            # 全零行 -> 均匀
-            case_name = f"multinomial all-zero uniform - 设备:{device_name}"
+            # 有限float32权重直接求和会溢出，缩放归一化后仍可抽样
+            case_name = f"multinomial sum overflow - 设备:{device_name}"
             start_time = time.time()
             try:
-                sz = adnn.multinomial(adnn.tensor([0.0, 0.0, 0.0, 0.0], device=device), 200, replacement=True)
-                sz_np = self._to_np(sz)
-                self.assertEqual(len(np.unique(sz_np)), 4)
+                w_overflow = np.full(4, np.finfo(np.float32).max, dtype=np.float32)
+                so = adnn.multinomial(adnn.tensor(w_overflow, device=device), 100, replacement=True)
+                so_np = self._to_np(so)
+                self.assertEqual(so.shape, (100,))
+                self.assertTrue(set(np.unique(so_np)).issubset({0, 1, 2, 3}))
+                passed = True
+                time_taken = time.time() - start_time
+                if IS_RUNNING_AS_SCRIPT:
+                    stats.add_result(case_name, passed)
+                    print(f"测试用例: {case_name} - {Colors.OKGREEN}通过{Colors.ENDC} ({time_taken:.4f}秒)")
+            except Exception as e:
+                time_taken = time.time() - start_time
+                if IS_RUNNING_AS_SCRIPT:
+                    stats.add_result(case_name, False, [str(e)])
+                    print(f"测试用例: {case_name} - {Colors.FAIL}错误{Colors.ENDC} ({time_taken:.4f}秒) - {str(e)}")
+                raise
+            # 全零行：有放回和无放回均与PyTorch一致地拒绝
+            case_name = f"multinomial all-zero raises - 设备:{device_name}"
+            start_time = time.time()
+            try:
+                zeros = adnn.tensor([0.0, 0.0, 0.0, 0.0], device=device)
+                with self.assertRaises(RuntimeError):
+                    adnn.multinomial(zeros, 2, replacement=True)
+                with self.assertRaises(RuntimeError):
+                    adnn.multinomial(zeros, 2, replacement=False)
                 passed = True
                 time_taken = time.time() - start_time
                 if IS_RUNNING_AS_SCRIPT:
@@ -1149,6 +1174,9 @@ class TestRandomFunctions(unittest.TestCase):
         # 错误检查子用例
         error_cases = [
             ("negative raises", lambda: adnn.multinomial(adnn.tensor([1.0, -1.0]), 2), RuntimeError),
+            ("int weights raises", lambda: adnn.multinomial(adnn.tensor([1, 0, 1]), 1), RuntimeError),
+            ("complex weights raises",
+             lambda: adnn.multinomial(adnn.tensor(np.array([1 + 0j, 2 + 0j])), 1), RuntimeError),
             ("3d raises", lambda: adnn.multinomial(adnn.tensor(np.zeros((2, 2, 2))), 1), RuntimeError),
             ("too many without replacement raises",
              lambda: adnn.multinomial(adnn.tensor([1.0, 2.0, 3.0]), 5, replacement=False), RuntimeError),

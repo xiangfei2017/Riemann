@@ -2353,21 +2353,57 @@ class TN:
         return self._reshape(tuple(processed_shape))
         
     def view(self, *new_shape):
-        """返回具有相同数据但不同形状的新张量视图。
-        
-        该函数是reshape函数的别名，直接调用reshape来实现相同的功能。
-        新形状必须与原张量的元素总数兼容。
-        
-        参数:
-            *new_shape: 整数序列，指定新的张量形状
-        
-        返回:
-            TN: 具有新形状的张量
-        
-        异常:
-            RuntimeError: 当形状参数包含非整数或形状不兼容时抛出
+        """返回共享底层数据的新张量视图，语义与 ``torch.Tensor.view`` 一致。
+
+        即使解析后的形状与原形状相同，也返回独立的 TN 对象和自动微分节点。
+        新形状最多包含一个 -1；若目标形状无法在不复制数据的情况下建立，
+        则抛出 RuntimeError，调用方可显式改用 reshape。
         """
-        return self.reshape(*new_shape)
+        if not new_shape:
+            raise TypeError("view() requires a shape argument")
+
+        if len(new_shape) == 1 and isinstance(new_shape[0], (tuple, list)):
+            shape = new_shape[0]
+        else:
+            shape = new_shape
+
+        normalized_shape = []
+        for d in shape:
+            if isinstance(d, (bool, np.bool_)) or not isinstance(d, (int, np.integer)):
+                raise TypeError("view(): shape dimensions must be integers")
+            d = int(d)
+            if d < -1:
+                raise RuntimeError(f"invalid shape dimension {d} in view shape {tuple(shape)}")
+            normalized_shape.append(d)
+        shape = tuple(normalized_shape)
+
+        try:
+            ret = self.reshape(shape)
+        except ZeroDivisionError:
+            # reshape 的零已知维度推断会触发除零；view 与 torch 一样报告无效形状
+            raise RuntimeError(
+                f"shape '{list(shape)}' is invalid for input of size {self._array.size}") from None
+
+        if ret is self:
+            # reshape 的同形状快速路径不满足 view 的对象及自动微分语义
+            original_shape = self.shape
+            ret = TN(self._array.view(),
+                     requires_grad=(is_grad_enabled() and self.requires_grad))
+            if ret.requires_grad or forward_ad_trace_active():
+                ret.fromvars = (self,)
+                ret.parms = ((original_shape, original_shape),)
+                ret._grad_rule = _reshape_grad
+                ret._jvp_rule = _reshape_jvp
+            return ret
+
+        # NumPy/CuPy reshape 可能静默复制；view 必须保证共享存储
+        if self._array.size != 0:
+            arrlib = self._get_array_lib()
+            if not arrlib.shares_memory(self._array, ret._array):
+                raise RuntimeError(
+                    "view size is not compatible with input tensor's size and stride; "
+                    "use .reshape(...) instead")
+        return ret
 
     def _reshape(self, new_shape):
         """
@@ -3242,7 +3278,8 @@ class _BackwardHookManager:
 
         if hook_call.is_multi_output:
             for other_output in hook_call.outputs:
-                if other_output is tensor or other_output._grad_value is None:
+                if (other_output is None or other_output is tensor
+                        or other_output._grad_value is None):
                     continue
                 other_state = other_output._hook_state
                 # 已有副本可能已被 pre-hook 更新，不能再用原始 _grad_value 覆盖。
@@ -3266,7 +3303,8 @@ class _BackwardHookManager:
                 or state.grad_clone is None or not tensor.requires_grad):
             return None
 
-        if all(out._rcv_grad_count == 0 for out in hook_call.outputs if out.requires_grad):
+        if all(out._rcv_grad_count == 0 for out in hook_call.outputs
+               if out is not None and out.requires_grad):
             return state
         return None
     
@@ -3328,7 +3366,7 @@ class _BackwardHookManager:
         grad_outputs = tuple(
             (out._hook_state.grad_clone
              if out._hook_state.grad_clone is not None else out._grad_value)
-            if out.requires_grad else None
+            if out is not None and out.requires_grad else None
             for out in hook_call.outputs
         )
 
@@ -3338,7 +3376,7 @@ class _BackwardHookManager:
         if current_grad_output is not grad_outputs:
             for out, grad_output in zip(hook_call.outputs, current_grad_output):
                 # 与 PyTorch 一致：不需要梯度的输出仅保留位置，不接受梯度替换。
-                if not out.requires_grad:
+                if out is None or not out.requires_grad:
                     continue
                 grad = grad_output if grad_output is not None else zeros_like(out, requires_grad=False)
                 grad_updates[out] = grad
@@ -3411,7 +3449,7 @@ class _BackwardHookManager:
 
         active_state = next((
             out._hook_state for out in hook_call.outputs
-            if out._hook_state is not None
+            if out is not None and out._hook_state is not None
             and out._hook_state.output_call is hook_call
             and out._hook_state.grad_clone is not None
         ), None)
@@ -3421,7 +3459,7 @@ class _BackwardHookManager:
         # “计数归零”说明梯度已收齐，“已经出栈”保证主干已执行钩子处理；
         # 两者同时满足，才能在本模块内部形成完整的 grad_input。
         if any(
-            inp.requires_grad
+            inp is not None and inp.requires_grad
             and (inp._rcv_grad_count > 0 or id(inp) not in self._popped_tensors)
             for inp in hook_call.inputs
         ):
@@ -3429,13 +3467,13 @@ class _BackwardHookManager:
         return active_state
 
     def _call_backward_hooks(self, state: _TensorHookState) -> dict:
-        """执行一次前向调用的 full hook 链，返回输入梯度替换。
+        """依次执行同一次模块前向关联的 full backward hooks，返回需要写回的输入梯度字典。
 
-        grad_input 只包含位置 TN 输入：可微位置使用已累计的 _grad_value；混合
-        输入中的不可微位置使用零梯度，以保持位置并符合 PyTorch；若所有输入都
-        不可微，则这些位置为 None。kwargs 和非 TN 参数不进入该元组。
+        grad_input 保留全部位置参数，非 TN 项为 None；可微 TN 使用已累计的
+        _grad_value，混合输入中的不可微 TN 使用零梯度。若没有任何位置 TN 需要
+        梯度，则全部位置为 None，kwargs 不进入该元组。
         grad_output 按全部输出位置排列，从 grad_clone 取得，因此包含 pre-hook
-        的修改，并为不可微或未参与反向的输出保留 None。
+        的修改，并为非 TN、不可微或未参与反向的输出保留 None。
 
         多个 full hook 按快照顺序链式执行，返回 None 表示保留当前 grad_input。
         与 pre-hook 的逐位置零梯度转换不同，full hook 返回值中的 None 会原样
@@ -3445,19 +3483,43 @@ class _BackwardHookManager:
         hook_call = state.output_call
         module = hook_call.module
         forward_inputs = hook_call.inputs
-
-        # 先固定“全部不可微”这一情形，避免混合输入中的不可微位置误用 None。
-        all_inputs_no_grad = all(not inp.requires_grad for inp in forward_inputs)
-        grad_input_tuple = tuple(
-            inp._grad_value if inp._grad_value is not None else zeros_like(inp, requires_grad=False)
-            if inp.requires_grad else
-            (None if all_inputs_no_grad else zeros_like(inp, requires_grad=False))
-            for inp in forward_inputs
+        has_input_requires_grad = any(
+            inp is not None and inp.requires_grad for inp in forward_inputs
         )
+
+        grad_inputs = []
+        for inp in forward_inputs:
+            if inp is None:
+                grad_inputs.append(None)
+            elif inp.requires_grad:
+                grad_inputs.append(
+                    inp._grad_value if inp._grad_value is not None
+                    else zeros_like(inp, requires_grad=False)
+                )
+            elif has_input_requires_grad:
+                grad_inputs.append(zeros_like(inp, requires_grad=False))
+            else:
+                grad_inputs.append(None)
+        grad_input_tuple = tuple(grad_inputs)
         grad_output_tuple = tuple(
-            out._hook_state.grad_clone if out._hook_state is not None else None
+            out._hook_state.grad_clone
+            if out is not None and out._hook_state is not None else None
             for out in hook_call.outputs
         )
+
+        if not has_input_requires_grad:
+            # 与 PyTorch 一致：此分支在输出侧触发，不能注入新的输入梯度
+            for hook in hook_call.backward_hooks:
+                hook_result = hook(module, grad_input_tuple, grad_output_tuple)
+                if hook_result is not None and not (
+                        isinstance(hook_result, tuple)
+                        and all(grad is None for grad in hook_result)):
+                    raise RuntimeError(
+                        "Backward hook for Modules where no input requires gradient "
+                        "should always return None or None for all gradients."
+                    )
+            self._backward_hooks_processed.add(id(hook_call))
+            return {}
 
         current_grad_input = grad_input_tuple
         for hook in hook_call.backward_hooks:
@@ -3479,7 +3541,8 @@ class _BackwardHookManager:
         grad_updates = {}
         if current_grad_input is not grad_input_tuple:
             for inp, grad_input in zip(forward_inputs, current_grad_input):
-                grad_updates[inp] = grad_input
+                if inp is not None:
+                    grad_updates[inp] = grad_input
 
         self._backward_hooks_processed.add(id(hook_call))
         return grad_updates
@@ -3502,7 +3565,8 @@ class _BackwardHookManager:
                 return set()
             return {
                 out for out in output_call.outputs
-                if id(out) in self._popped_tensors and out._grad_value is not None
+                if out is not None and id(out) in self._popped_tensors
+                and out._grad_value is not None
             }
 
         if input_call is not None and input_call.backward_hooks:
@@ -3510,7 +3574,8 @@ class _BackwardHookManager:
                 return set()
             return {
                 inp for inp in input_call.inputs
-                if id(inp) in self._popped_tensors and inp._grad_value is not None
+                if inp is not None and id(inp) in self._popped_tensors
+                and inp._grad_value is not None
             }
 
         return {tensor}

@@ -298,9 +298,9 @@ class MultiheadAttention(Module):
                 )
             src_len += 1  # 更新src_len
         
-        q = q.view(tgt_len, bsz * self.num_heads, self.head_dim).transpose(0, 1)
-        k = k.view(-1, bsz * self.num_heads, self.head_dim).transpose(0, 1)
-        v = v.view(-1, bsz * self.num_heads, self.head_dim).transpose(0, 1)
+        q = q.reshape(tgt_len, bsz * self.num_heads, self.head_dim).transpose(0, 1)
+        k = k.reshape(-1, bsz * self.num_heads, self.head_dim).transpose(0, 1)
+        v = v.reshape(-1, bsz * self.num_heads, self.head_dim).transpose(0, 1)
         
         # 计算注意力分数
         attn_scores = q @ k.mT / math.sqrt(self.head_dim)
@@ -358,7 +358,7 @@ class MultiheadAttention(Module):
             attn_output = attn_weights @ v
             attn_output_weights = None
         
-        attn_output = attn_output.transpose(0, 1).view(tgt_len, bsz, self.embed_dim)
+        attn_output = attn_output.transpose(0, 1).reshape(tgt_len, bsz, self.embed_dim)
         attn_output = self.out_proj(attn_output)
         
         if self.batch_first:

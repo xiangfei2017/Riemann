@@ -455,6 +455,94 @@ class TestShapeOperations(unittest.TestCase):
                         stats.add_result(case_name, False, [str(e)])
                         print(f"测试用例: {case_name} - {Colors.FAIL}错误{Colors.ENDC} ({time_taken:.4f}秒) - {str(e)}")
                     raise
+
+    def test_view_torch_semantics(self):
+        """测试view的独立对象、共享存储、自动微分与参数校验语义"""
+        devices = ["cpu"]
+        if CUDA_AVAILABLE:
+            devices.append("cuda")
+
+        for device in devices:
+            case_name = f"view - PyTorch完整语义 - {device}"
+            start_time = time.time()
+            try:
+                arrlib = np if device == "cpu" else cp
+
+                # 同形状也必须是新对象，并建立独立的自动微分节点
+                x = adnn.tensor(np.arange(6.), device=device, requires_grad=True)
+                y = x.view(x.shape)
+                self.assertIsNot(y, x)
+                self.assertIsNot(y.array(), x.array())
+                self.assertTrue(arrlib.shares_memory(y.array(), x.array()))
+                self.assertTrue(x.is_leaf)
+                self.assertFalse(y.is_leaf)
+                self.assertIsNotNone(y._grad_rule)
+                with self.assertRaises(RuntimeError):
+                    y.requires_grad_(False)
+                y.sum().backward()
+                self.assertIsNotNone(x.grad)
+                self.assertIsNone(y.grad)
+
+                # 经-1解析为相同形状时同样不能返回self
+                inferred = x.view(-1)
+                self.assertIsNot(inferred, x)
+                self.assertFalse(inferred.is_leaf)
+
+                # 不同形状及同形状视图都必须共享数据，写入相互可见
+                x = adnn.tensor(np.arange(6.).reshape(2, 3), device=device)
+                y = x.view(3, 2)
+                y[0, 0] = 99
+                self.assertEqual(float(x.array()[0, 0]), 99)
+                same_shape = x.view(x.shape)
+                same_shape[0, 1] = 55
+                self.assertEqual(float(x.array()[0, 1]), 55)
+
+                # 非连续但步长兼容时允许建立视图
+                stepped = adnn.tensor(np.arange(12.), device=device)[::2]
+                stepped_view = stepped.view(2, 3)
+                self.assertTrue(arrlib.shares_memory(stepped.array(), stepped_view.array()))
+
+                # 无法共享存储时必须报错，不能像reshape一样静默复制
+                transposed = adnn.tensor(np.arange(12.).reshape(3, 4), device=device).T
+                with self.assertRaises(RuntimeError):
+                    transposed.view(12)
+
+                # 形状参数与PyTorch对齐：支持NumPy整数，拒绝布尔和浮点维度
+                x = adnn.tensor(np.arange(6.), device=device)
+                self.assertIsNot(x.view(np.int64(6)), x)
+                self.assertEqual(x.view([np.int64(2), 3]).shape, (2, 3))
+                with self.assertRaises(TypeError):
+                    x.view()
+                with self.assertRaises(TypeError):
+                    x.view(True)
+                with self.assertRaises(TypeError):
+                    x.view(2.0)
+                with self.assertRaises(RuntimeError):
+                    x.view(6, 1, -2)
+                with self.assertRaises(RuntimeError):
+                    x.view(0, -1)
+                with self.assertRaises(RuntimeError):
+                    x.view(-1, -1)
+
+                # 标量支持view(())，但无参数view()不合法
+                scalar = adnn.tensor(1., device=device)
+                scalar_view = scalar.view(())
+                self.assertIsNot(scalar_view, scalar)
+                self.assertEqual(scalar_view.shape, ())
+                with self.assertRaises(TypeError):
+                    scalar.view()
+
+                passed = True
+                time_taken = time.time() - start_time
+                if IS_RUNNING_AS_SCRIPT:
+                    stats.add_result(case_name, passed)
+                    print(f"测试用例: {case_name} - {Colors.OKGREEN}通过{Colors.ENDC} ({time_taken:.4f}秒)")
+            except Exception as e:
+                time_taken = time.time() - start_time
+                if IS_RUNNING_AS_SCRIPT:
+                    stats.add_result(case_name, False, [str(e)])
+                    print(f"测试用例: {case_name} - {Colors.FAIL}错误{Colors.ENDC} ({time_taken:.4f}秒) - {str(e)}")
+                raise
     
     def test_flatten(self):
         """测试flatten函数"""

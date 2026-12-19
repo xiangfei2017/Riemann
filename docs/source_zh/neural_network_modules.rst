@@ -791,16 +791,16 @@ Module 类主要方法
    * - ``add_module(name, module)``
      - 显式添加子模块
      - ``self.add_module('linear', nn.Linear(10, 5))``
-   * - ``register_forward_pre_hook(hook)``
+   * - ``register_forward_pre_hook(hook, *, prepend=False, with_kwargs=False)``
      - 注册前向传播前钩子
      - ``handle = model.register_forward_pre_hook(my_hook)``
-   * - ``register_forward_hook(hook)``
+   * - ``register_forward_hook(hook, *, prepend=False, with_kwargs=False, always_call=False)``
      - 注册前向传播后钩子
      - ``handle = model.register_forward_hook(my_hook)``
-   * - ``register_full_backward_pre_hook(hook)``
+   * - ``register_full_backward_pre_hook(hook, prepend=False)``
      - 注册反向传播前钩子
      - ``handle = model.register_full_backward_pre_hook(my_hook)``
-   * - ``register_full_backward_hook(hook)``
+   * - ``register_full_backward_hook(hook, prepend=False)``
      - 注册反向传播后钩子
      - ``handle = model.register_full_backward_hook(my_hook)``
    * - ``apply(fn)``
@@ -1799,6 +1799,23 @@ Embedding 层
     input_with_pad = adnn.tensor([0, 1, 2, 0])  # 0 是填充索引
     output = embedding_with_pad(input_with_pad)
 
+模块状态字典
+============
+
+``state_dict`` 递归收集参数和已注册缓冲区。默认情况下，每个值都是脱离计算图的 detached TN，
+不跟踪梯度，但仍与模块共享底层 NumPy/CuPy 存储。使用 ``keep_vars=True`` 时则返回原
+Parameter/TN 对象。注册为 ``None`` 的参数和缓冲区不会进入状态字典，因此
+``Linear(bias=False)`` 等模块可以正常加载自身保存的状态。
+
+``load_state_dict`` 接受值为 TN 或 NumPy/CuPy 数组的 Mapping。输入形状必须与目标精确匹配，
+不会利用 NumPy 广播解决形状不一致。与 PyTorch 一样，标量参数可以加载旧版一维值并取其第一个
+元素。list、标量及其他任意对象会被拒绝，转换失败也不会静默地用零填充参数。
+
+加载采用原地复制，保留目标对象身份、dtype、设备及 Parameter 的 ``requires_grad`` 设置。
+缺失键和多余键按注册顺序报告且不会重复。``strict=True`` 遇到任一类键都会抛出异常；
+``strict=False`` 通过 ``_IncompatibleKeys`` 返回这些键，但非法值类型、形状不匹配和复制失败
+仍然会抛出异常。
+
 模块钩子管理
 ============
 
@@ -1848,6 +1865,31 @@ adnn 支持四种类型的模块钩子，分别在前向传播和反向传播的
 .. code-block:: text
 
     register_full_backward_pre_hook → (计算 grad_input) → register_full_backward_hook
+
+钩子注册选项
+~~~~~~~~~~~~
+
+四种注册方法均支持 ``prepend``。钩子默认按注册顺序执行；``prepend=True`` 会将新钩子插入
+已有钩子之前。通过返回句柄移除钩子后，其余钩子的相对顺序保持不变。
+
+前向预处理钩子和前向钩子还支持 ``with_kwargs``：
+
+.. code-block:: python
+
+    # 默认签名
+    pre_hook(module, args)
+    forward_hook(module, args, output)
+
+    # with_kwargs=True
+    pre_hook(module, args, kwargs)
+    forward_hook(module, args, kwargs, output)
+
+接收 kwargs 的前向预处理钩子必须返回 ``None`` 或 ``(new_args, new_kwargs)``。接收 kwargs
+的前向钩子仍按原约定返回 ``None`` 或修改后的输出。
+
+仅前向钩子支持 ``always_call``。模块调用抛出异常时，``always_call=True`` 的钩子仍会执行一次，
+普通前向钩子则跳过。若 ``forward`` 尚未产生输出，``output`` 为 ``None``；若后续钩子执行失败，
+则传入当前输出。此路径中 always-call 钩子自身抛出的异常只产生警告，不会覆盖原始模块异常。
 
 前向预处理钩子 (register_forward_pre_hook)
 ------------------------------------------

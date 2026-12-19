@@ -604,16 +604,16 @@ def multinomial(input: TN, num_samples: int, replacement: bool = False, *, gener
     """
     按照输入张量给出的多项分布权重进行抽样，返回类别的索引。
 
-    接口与PyTorch的torch.multinomial()兼容，基于numpy/cupy的random.choice实现：
+    接口与PyTorch的torch.multinomial()兼容，基于numpy/cupy随机数实现：
     - 输入为1-D张量时，返回形状为(num_samples,)的索引张量
     - 输入为2-D张量（m行）时，对每一行独立抽样，返回形状为(m, num_samples)的索引张量
 
     输入行不需要求和为1，元素值被当作相对权重自动归一化；
-    权重必须非负且有限，当某一行权重全为0时按均匀分布抽样（与PyTorch一致）。
+    权重必须非负、有限且每行至少包含一个正权重。
     replacement=False时，num_samples不能超过类别数。
 
     参数:
-        input (TN): 1-D或2-D的权重张量，可以是浮点或整型（整型会转为浮点权重）
+        input (TN): 1-D或2-D的浮点权重张量
         num_samples (int): 抽样次数
         replacement (bool): True为有放回抽样，False为无放回抽样，默认为False
         generator: 为与PyTorch签名兼容而保留，当前忽略，使用numpy/cupy全局随机流
@@ -652,10 +652,11 @@ def multinomial(input: TN, num_samples: int, replacement: bool = False, *, gener
 
     arrlib = input._get_array_lib()
 
-    # choice要求概率为浮点类型，整型权重先转换
+    # 与PyTorch一致，仅接受浮点权重，避免复数静默丢弃虚部
     weights = input._array
     if weights.dtype.kind != 'f':
-        weights = weights.astype(float64)
+        raise RuntimeError(
+            f"multinomial only supports floating-point dtypes for input, got: {input.dtype}")
 
     # 与PyTorch一致：权重必须非负且有限
     if bool(arrlib.any(weights < 0)):
@@ -664,21 +665,23 @@ def multinomial(input: TN, num_samples: int, replacement: bool = False, *, gener
         raise RuntimeError("prob_dist must be finite")
 
     def _normalize(row):
-        # 将一行权重归一化为概率；整行为0时退化为均匀分布（与PyTorch行为一致）
-        total = row.sum()
-        n = row.shape[0]
-        if total <= 0:
-            return arrlib.full((n,), 1.0 / n, dtype=row.dtype)
-        return row / total
+        # 先缩放再求和，避免有限权重在float16/float32直接求和时溢出
+        if row.shape[0] == 0:
+            raise RuntimeError("invalid multinomial distribution (empty probability vector)")
+        weights = row.astype(float64)
+        max_weight = weights.max()
+        if max_weight <= 0:
+            raise RuntimeError("invalid multinomial distribution (sum of probabilities <= 0)")
+        scaled = weights / max_weight
+        return scaled / scaled.sum()
 
     def _sample(probs):
         """按概率 probs 抽样，返回 int64 索引数组。
 
         - 有放回(replacement=True)：直接用 numpy/cupy 的 random.choice
-        - 无放回(replacement=False)：numpy 用 random.choice；
-          cupy 的 choice 不支持 replace=False+p 组合，改用 Gumbel-max trick
+        - 无放回(replacement=False)：统一使用 Gumbel-max trick
           (对每类生成 Gumbel 噪声，取 log(p)+Gumbel 分数最大的 k 个)，
-          数学上等价于按概率无放回抽样。
+          数学上等价于按概率无放回抽样，并允许在正权重不足后抽取零权重类别。
         """
         # num_samples=0 时统一跳过 choice 调用，避免无意义的 probs 校验
         if num_samples == 0:
@@ -687,20 +690,15 @@ def multinomial(input: TN, num_samples: int, replacement: bool = False, *, gener
             out = arrlib.random.choice(
                 n_categories, size=num_samples, replace=True, p=probs)
         else:
-            if arrlib is np:
-                out = np.random.choice(
-                    n_categories, size=num_samples, replace=False, p=probs)
-            else:
-                # Gumbel-max trick：cupy 不支持 choice(replace=False, p=...)
-                u = arrlib.random.uniform(1e-30, 1.0, size=n_categories)
-                gumbel = -arrlib.log(-arrlib.log(u))
-                # 避免 log(0)：probs=0 处用 log(1)=0 占位，再置为 -inf 使其不被选中
-                safe_p = arrlib.where(probs > 0, probs, 1.0)
-                log_p = arrlib.where(probs > 0, arrlib.log(safe_p), -arrlib.inf)
-                scores = log_p + gumbel
-                # 升序后反转切片得到降序，避免创建 -scores 临时浮点数组
-                order = arrlib.argsort(scores)[::-1]
-                out = order[:num_samples]
+            u = arrlib.random.uniform(1e-30, 1.0, size=n_categories)
+            gumbel = -arrlib.log(-arrlib.log(u))
+            # 避免 log(0)：probs=0 处用 log(1)=0 占位，再置为 -inf 使其最后才被选中
+            safe_p = arrlib.where(probs > 0, probs, 1.0)
+            log_p = arrlib.where(probs > 0, arrlib.log(safe_p), -arrlib.inf)
+            scores = log_p + gumbel
+            # 升序后反转切片得到降序，避免创建 -scores 临时浮点数组
+            order = arrlib.argsort(scores)[::-1]
+            out = order[:num_samples]
         return out.astype(arrlib.int64)
 
     with device_context(input):

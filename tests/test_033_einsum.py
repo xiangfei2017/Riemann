@@ -390,8 +390,8 @@ class TestEinsum(unittest.TestCase):
         if case.get('complex'):
             # 复数场景需显式传入复数上游梯度，标量输出取 1+0j
             if result.ndim == 0:
-                r_grad = adnn.tensor(1 + 0j, dtype=result.dtype)
-                t_grad = torch.tensor(1 + 0j, dtype=torch.complex64)
+                r_grad = adnn.tensor(1 + 0j, dtype=result.dtype, **dev_kwargs)
+                t_grad = torch.tensor(1 + 0j, dtype=torch.complex64, **dev_kwargs)
             else:
                 r_grad = adnn.ones_like(result)
                 t_grad = torch.ones_like(result_torch, dtype=torch.complex64)

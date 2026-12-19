@@ -514,6 +514,154 @@ def test_state_management():
         stats.end_function()
         stats.raise_if_failed()
 
+# ==================== 状态字典 PyTorch 兼容测试 ====================
+def test_state_dict_pytorch_parity():
+    """测试状态字典的正确性、键对齐和detached TN语义"""
+    stats.start_function("状态字典PyTorch兼容")
+
+    try:
+        # 默认返回共享存储的detached TN；keep_vars=True保留原对象
+        module = Linear(2, 3)
+        state = module.state_dict()
+        detached_correct = all(
+            isinstance(value, adnn.TN) and not value.requires_grad
+            for value in state.values()
+        )
+        shares_storage = all(
+            np.shares_memory(state[name].array(), getattr(module, name).array())
+            for name in ("weight", "bias")
+        )
+        kept = module.state_dict(keep_vars=True)
+        identity_correct = kept["weight"] is module.weight and kept["bias"] is module.bias
+        destination = {"existing": 1}
+        returned = module.state_dict(destination=destination, prefix="layer.")
+        destination_correct = (
+            returned is destination and destination["existing"] == 1
+            and "layer.weight" in destination and "layer.bias" in destination
+        )
+        passed = detached_correct and shares_storage and identity_correct and destination_correct
+        stats.add_result("state_dict默认detached TN与共享存储", passed,
+                         f"detached: {detached_correct}, 共享存储: {shares_storage}, "
+                         f"keep_vars身份: {identity_correct}, destination: {destination_correct}")
+
+        # 即使输入为空，也必须按注册顺序报告全部后代缺失键
+        model = Sequential(Linear(3, 4), Dropout(), Linear(4, 2))
+        expected_missing = ["0.weight", "0.bias", "2.weight", "2.bias"]
+        result = model.load_state_dict({}, strict=False)
+        non_strict_correct = (
+            result.missing_keys == expected_missing and result.unexpected_keys == []
+        )
+        strict_error = ""
+        try:
+            model.load_state_dict({})
+        except RuntimeError as exc:
+            strict_error = str(exc)
+        strict_correct = all(key in strict_error for key in expected_missing)
+        passed = non_strict_correct and strict_correct
+        stats.add_result("load_state_dict空输入递归与键顺序", passed,
+                         f"missing_keys: {result.missing_keys}, strict报错完整: {strict_correct}")
+
+        # 未知根嵌套键和已知子模块下的未知键都必须完整报告且不重复
+        state = model.state_dict()
+        state["unknown.weight"] = state["0.weight"]
+        state["0.unknown"] = state["0.weight"]
+        result = model.load_state_dict(state, strict=False)
+        expected_unexpected = ["unknown.weight", "0.unknown"]
+        non_strict_correct = (
+            result.missing_keys == [] and result.unexpected_keys == expected_unexpected
+        )
+        strict_error = ""
+        try:
+            model.load_state_dict(state)
+        except RuntimeError as exc:
+            strict_error = str(exc)
+        passed = non_strict_correct and all(key in strict_error for key in expected_unexpected)
+        stats.add_result("load_state_dict未知嵌套键检测", passed,
+                         f"unexpected_keys: {result.unexpected_keys}")
+
+        # None参数/缓冲区不是必需键；显式提供时应报告unexpected
+        model = Linear(3, 2, bias=False)
+        result = model.load_state_dict(model.state_dict())
+        roundtrip_correct = result.missing_keys == [] and result.unexpected_keys == []
+        state = model.state_dict()
+        state["bias"] = adnn.zeros(2)
+        result = model.load_state_dict(state, strict=False)
+        explicit_none_correct = result.missing_keys == [] and result.unexpected_keys == ["bias"]
+        passed = roundtrip_correct and explicit_none_correct
+        stats.add_result("load_state_dict的None项与bias=False往返", passed,
+                         f"往返: {roundtrip_correct}, 显式None键: {explicit_none_correct}")
+
+        class WeightOnlyModule(Module):
+            def __init__(self, shape, dtype=np.float64):
+                super().__init__()
+                self.weight = Parameter(adnn.zeros(shape, dtype=dtype))
+
+        # 可广播但不相等的形状必须拒绝，失败不能修改目标；保留标量兼容规则
+        model = WeightOnlyModule((2, 3))
+        original = model.weight.detach().numpy().copy()
+        shape_error = ""
+        try:
+            model.load_state_dict({"weight": np.ones(3, dtype=np.float32)}, strict=False)
+        except RuntimeError as exc:
+            shape_error = str(exc)
+        shape_correct = "size mismatch for weight" in shape_error and np.array_equal(
+            model.weight.detach().numpy(), original
+        )
+        scalar = WeightOnlyModule(())
+        scalar.load_state_dict({"weight": adnn.tensor([7.0])})
+        scalar_correct = tensor_allclose(scalar.weight, adnn.tensor(7.0))
+        passed = shape_correct and scalar_correct
+        stats.add_result("load_state_dict精确形状与标量兼容", passed,
+                         f"拒绝广播且不改参数: {shape_correct}, 标量兼容: {scalar_correct}")
+
+        # 非张量值及损坏数据不得被转换或填零，非Mapping输入直接报TypeError
+        invalid_errors = []
+        invalid_unchanged = []
+        for value in ([[3.0, 4.0]], 3.0, [[1.0], [2.0, 3.0]]):
+            model = WeightOnlyModule((1, 2))
+            try:
+                model.load_state_dict({"weight": value}, strict=False)
+            except RuntimeError as exc:
+                invalid_errors.append(str(exc))
+            invalid_unchanged.append(np.array_equal(model.weight.detach().numpy(), np.zeros((1, 2))))
+        invalid_correct = (
+            len(invalid_errors) == 3
+            and all("expected TN" in error for error in invalid_errors)
+            and all(invalid_unchanged)
+        )
+        try:
+            WeightOnlyModule((1,)).load_state_dict([])
+            mapping_error = ""
+        except TypeError as exc:
+            mapping_error = str(exc)
+        mapping_correct = "Expected state_dict to be dict-like" in mapping_error
+        passed = invalid_correct and mapping_correct
+        stats.add_result("load_state_dict非法输入与禁止填零", passed,
+                         f"非法值拒绝且参数不变: {invalid_correct}, Mapping校验: {mapping_correct}")
+
+        # 默认复制接受NumPy数组，同时保留目标对象、dtype、设备和requires_grad
+        model = WeightOnlyModule((2, 3), dtype=np.float64)
+        model.weight.requires_grad = False
+        original_weight = model.weight
+        model.load_state_dict({"weight": np.full((2, 3), 7, dtype=np.float32)})
+        passed = (
+            model.weight is original_weight
+            and model.weight.dtype == np.dtype(np.float64)
+            and not model.weight.requires_grad
+            and tensor_allclose(model.weight, adnn.full((2, 3), fill_value=7, dtype=np.float64))
+        )
+        stats.add_result("load_state_dict默认复制保留目标属性", passed,
+                         f"对象身份: {model.weight is original_weight}, dtype: {model.weight.dtype}, "
+                         f"requires_grad: {model.weight.requires_grad}")
+
+    except Exception as e:
+        stats.add_result("状态字典PyTorch兼容异常", False, str(e))
+
+    finally:
+        stats.end_function()
+        stats.raise_if_failed()
+
+
 # ==================== 模式控制测试 ====================
 def test_mode_control():
     """测试训练/评估模式控制"""
@@ -1090,6 +1238,7 @@ def run_all_tests():
         test_buffers_management,
         test_submodules_management,
         test_state_management,
+        test_state_dict_pytorch_parity,
         test_mode_control,
         test_gradient_management,
         test_type_conversion,
