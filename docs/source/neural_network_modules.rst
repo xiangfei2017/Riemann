@@ -755,15 +755,33 @@ Module Class Main Methods
    * - ``state_dict(destination=None, prefix='', keep_vars=False)``
      - Return module state dictionary
      - ``state = model.state_dict()``
-   * - ``load_state_dict(state_dict)``
+   * - ``load_state_dict(state_dict, strict=True, assign=False)``
      - Load state dictionary into module
-     - ``model.load_state_dict(state)``
+     - ``model.load_state_dict(state, assign=True)``
+   * - ``get_extra_state()``
+     - Return extra state to save in the state dictionary
+     - ``return self.extra_state``
+   * - ``set_extra_state(state)``
+     - Restore extra state loaded from the state dictionary
+     - ``self.extra_state = state``
+   * - ``register_state_dict_pre_hook(hook)``
+     - Run a hook before saving each module's state
+     - ``handle = model.register_state_dict_pre_hook(hook)``
+   * - ``register_state_dict_post_hook(hook)``
+     - Modify a state dictionary in place after saving
+     - ``handle = model.register_state_dict_post_hook(hook)``
+   * - ``register_load_state_dict_pre_hook(hook)``
+     - Run a hook before loading each module's state
+     - ``handle = model.register_load_state_dict_pre_hook(hook)``
+   * - ``register_load_state_dict_post_hook(hook)``
+     - Inspect or modify incompatible keys after loading
+     - ``handle = model.register_load_state_dict_post_hook(hook)``
    * - ``register_parameter(name, param)``
      - Register parameter to module
      - ``self.register_parameter('weight', nn.Parameter(adnn.randn(10, 5)))``
-   * - ``register_buffer(name, tensor)``
-     - Register buffer to module
-     - ``self.register_buffer('running_mean', adnn.zeros(10))``
+   * - ``register_buffer(name, tensor, persistent=True)``
+     - Register a persistent or non-persistent buffer
+     - ``self.register_buffer('temporary', adnn.zeros(10), persistent=False)``
    * - ``add_module(name, module)``
      - Explicitly add submodule
      - ``self.add_module('linear', nn.Linear(10, 5))``
@@ -1781,23 +1799,488 @@ Embedding layer, converts integer indices to fixed-size dense vector representat
 Module State Dictionaries
 =========================
 
-``state_dict`` recursively collects parameters and registered buffers. By default, each value is
-a detached TN that does not track gradients but still shares its underlying NumPy/CuPy storage
-with the module. With ``keep_vars=True``, the original Parameter/TN object is returned instead.
-Parameters and buffers registered as ``None`` are omitted, so modules such as ``Linear(bias=False)``
-can round-trip their own state dictionary.
+Purpose and Contents
+--------------------
 
-``load_state_dict`` accepts a mapping whose values are TN objects or NumPy/CuPy arrays. Shapes must
-match exactly; NumPy broadcasting is never used to resolve a mismatch. As in PyTorch, a scalar
-parameter can load a legacy one-dimensional value by taking its first element. Lists, scalars and
-other arbitrary objects are rejected, and failed conversions never silently fill parameters with
-zeros.
+A module state dictionary is a checkpoint-friendly mapping from names to saved values. Use it to
+save checkpoints during training, restore a model before resuming training or running inference,
+and transfer learned weights into another compatible module. For a complete training checkpoint,
+the model state can be stored alongside values such as the current epoch and optimizer state. For
+inference, only the model state and a separately constructed module architecture are needed.
 
-Loading copies values in place and preserves the target object identity, dtype, device and the
-Parameter's ``requires_grad`` setting. Missing and unexpected keys are reported in registration
-order without duplicates. ``strict=True`` raises for either category; ``strict=False`` returns them
-in ``_IncompatibleKeys`` without raising, while invalid value types, shape mismatches and copy
-failures still raise errors.
+A state dictionary contains **state only**. It does not contain the module's Python class or its
+``forward`` implementation, so loading a checkpoint does not recreate the architecture. Construct
+the module first, then load the state into it.
+
+.. list-table:: State Dictionary Contents
+   :widths: 20 25 55
+   :header-rows: 1
+
+   * - State Kind
+     - Example Keys
+     - Save and Load Rule
+   * - Parameters
+     - ``weight``, ``0.weight``, ``0.bias``
+     - Every registered ``Parameter`` whose value is not ``None`` is saved recursively. The same
+       keys are used to restore the parameters.
+   * - Persistent buffers
+     - ``running_mean``, ``bn.running_var``
+     - Buffers registered with ``persistent=True`` are saved when their value is not ``None`` and
+       are required when their module is loaded.
+   * - Non-persistent buffers
+     - No state-dictionary key
+     - Buffers registered with ``persistent=False`` remain available on the module but are omitted
+       from the state dictionary and are not required during loading.
+   * - Extra state
+     - ``_extra_state``, ``encoder._extra_state``
+     - A subclass that overrides ``get_extra_state()`` saves its return value under
+       ``<prefix>_extra_state``, even when that value is ``None``. An overridden
+       ``set_extra_state(state)`` restores the value.
+
+The following example saves and restores a small ``Sequential`` model. The numeric indices in the
+keys identify the positions of the two ``Linear`` layers in the container.
+
+.. code-block:: python
+
+    import adnn
+    import adnn.nn as nn
+
+    model = nn.Sequential(
+        nn.Linear(4, 8),
+        nn.ReLU(),
+        nn.Linear(8, 2)
+    )
+
+    state = model.state_dict()
+    print(list(state.keys()))
+    # ['0.weight', '0.bias', '2.weight', '2.bias']
+    adnn.save(state, 'sequential_state.pt')
+
+    # Later, or in another process, construct the same architecture first.
+    restored_model = nn.Sequential(
+        nn.Linear(4, 8),
+        nn.ReLU(),
+        nn.Linear(8, 2)
+    )
+    loaded_state = adnn.load('sequential_state.pt')
+    result = restored_model.load_state_dict(loaded_state)
+    print(result)
+    # <All keys matched successfully>
+
+For transfer learning, load a filtered state dictionary with ``strict=False`` so that intentionally
+uninitialized or incompatible architectural entries can be handled explicitly; shape errors are
+still reported as described below.
+
+state_dict: Saving Module State
+-------------------------------
+
+Use ``state_dict`` to collect the parameters, persistent buffers, extra state, and corresponding
+state of every descendant module. The resulting mapping can be passed directly to ``adnn.save`` or
+inspected and filtered before saving.
+
+.. code-block:: python
+
+    Module.state_dict(destination=None, prefix='', keep_vars=False)
+
+**Parameters**:
+
+- ``destination``: An optional dictionary to populate. When omitted, a new ``OrderedDict`` is
+  created. Supplying a destination is useful when combining state from several modules.
+- ``prefix``: A string prepended to every key saved by this module and its descendants. The default
+  is ``''``. For example, ``prefix='encoder.'`` produces keys such as ``'encoder.weight'``.
+- ``keep_vars``: Controls the tensor objects placed in the result. With the default ``False``, each
+  parameter or persistent buffer is represented by a detached TN that does not track gradients but
+  still shares its underlying NumPy/CuPy storage with the module. With ``True``, the original
+  Parameter/TN objects are returned.
+
+**Returns**:
+
+- The newly created ``OrderedDict`` when ``destination`` is omitted, or the exact ``destination``
+  object supplied by the caller.
+
+Keys are recursive and dot-separated. A local parameter named ``weight`` has the key ``weight``;
+the same parameter inside a child named ``encoder`` has the key ``encoder.weight``. Parameters and
+buffers registered as ``None`` are omitted. Consequently, a module such as ``Linear(bias=False)``
+can save and load its own state without requiring a ``bias`` entry.
+
+.. code-block:: python
+
+    from collections import OrderedDict
+
+    destination = OrderedDict()
+    returned = model.state_dict(destination=destination, prefix='student.')
+
+    assert returned is destination
+    assert 'student.0.weight' in destination
+
+.. note::
+
+   The default result is not an independent copy of tensor storage. Its detached TN values share
+   storage with the module, so later in-place changes to the module can also change values already
+   present in the state dictionary. Serialize the state before such changes, or make an independent
+   copy when a stable in-memory snapshot is required.
+
+load_state_dict: Restoring Module State
+---------------------------------------
+
+Use ``load_state_dict`` to restore a saved mapping into an existing module and all of its
+descendants. This is the inverse of ``state_dict``: construct the architecture, load the serialized
+mapping with ``adnn.load`` if necessary, and then call this method.
+
+.. code-block:: python
+
+    Module.load_state_dict(state_dict, strict=True, assign=False)
+
+**Parameters**:
+
+- ``state_dict``: A mapping from state-dictionary keys to values. Parameter and buffer values may be
+  TN objects, NumPy arrays, or CuPy arrays. An ``_extra_state`` value may contain the custom object
+  expected by the module's ``set_extra_state`` implementation.
+- ``strict``: If ``True`` (the default), missing keys and unexpected keys cause a ``RuntimeError``.
+  If ``False``, those two categories are returned for inspection instead of causing an exception.
+  This option does not relax value validation.
+- ``assign``: If ``False`` (the default), copy values into the module's existing parameter and buffer
+  objects. If ``True``, replace those registered objects with objects based on the input values.
+  The two modes are compared below.
+
+**Returns**:
+
+- An ``_IncompatibleKeys`` NamedTuple with two list fields:
+
+  - ``missing_keys``: Keys required by the module but absent from ``state_dict``.
+  - ``unexpected_keys``: Keys present in ``state_dict`` that do not match module state.
+
+  Keys are reported in registration order without duplicates. When both lists are empty, the
+  result displays ``<All keys matched successfully>``.
+
+**Exceptions**:
+
+- ``TypeError``: ``state_dict`` is not a mapping.
+- ``RuntimeError``: ``strict=True`` and missing or unexpected keys remain after hooks run. A
+  ``RuntimeError`` is also raised for invalid parameter/buffer value types, shape mismatches, copy
+  failures, and exceptions from an extra-state setter. These errors are not suppressed by
+  ``strict=False``.
+
+Parameter and buffer shapes must match exactly; broadcasting is never used to resolve a mismatch.
+For compatibility with legacy checkpoints, a one-dimensional value loaded into a scalar parameter
+or buffer is reduced to its first element. Lists, Python scalars, and other arbitrary objects are not valid
+parameter or buffer values, and a failed conversion never silently fills a parameter with zeros.
+
+**Loading a subset for transfer learning**:
+
+Remove entries that should retain the target model's initialization, then use ``strict=False`` and
+inspect the returned lists. In this example, the output layer of ``fine_tuned`` keeps its existing
+initialization.
+
+.. code-block:: python
+
+    pretrained = nn.Sequential(
+        nn.Linear(4, 8),
+        nn.ReLU(),
+        nn.Linear(8, 2)
+    )
+    fine_tuned = nn.Sequential(
+        nn.Linear(4, 8),
+        nn.ReLU(),
+        nn.Linear(8, 2)
+    )
+
+    transferred_state = pretrained.state_dict()
+    del transferred_state['2.weight']
+    del transferred_state['2.bias']
+
+    result = fine_tuned.load_state_dict(transferred_state, strict=False)
+    assert result.missing_keys == ['2.weight', '2.bias']
+    assert result.unexpected_keys == []
+
+**Choosing between copying and assignment**:
+
+.. list-table:: Effects of ``assign``
+   :widths: 22 39 39
+   :header-rows: 1
+
+   * - Aspect
+     - ``assign=False``
+     - ``assign=True``
+   * - Object identity
+     - Existing Parameter/TN objects are retained and updated in place.
+     - Registered parameter and buffer objects are replaced. An input Parameter is reused; other
+       TN inputs are wrapped as Parameter where necessary. NumPy/CuPy inputs are converted to TN
+       or Parameter rather than registered as bare arrays.
+   * - Dtype and device
+     - The target object's dtype and device are preserved while values are copied.
+     - The replacement adopts the input value's dtype and device.
+   * - ``requires_grad``
+     - Each target Parameter retains its existing setting.
+     - Each replacement Parameter retains the target module parameter's previous setting, even
+       when an input Parameter object is reused.
+
+.. code-block:: python
+
+    source = nn.Linear(3, 2)
+    target = nn.Linear(3, 2)
+    target.weight.requires_grad = False
+    previous_weight = target.weight
+
+    target.load_state_dict(source.state_dict(), assign=True)
+
+    assert target.weight is not previous_weight
+    assert target.weight.requires_grad is False
+
+Create optimizers **after** an ``assign=True`` load. An optimizer created earlier can hold references
+to parameter objects that the assignment load has replaced.
+
+Non-Persistent Buffers
+----------------------
+
+Register a non-persistent buffer when a module needs tensor state for computation but that state
+should not become part of a checkpoint, such as a temporary workspace or a recreatable cache.
+Unlike a parameter, a buffer is not a learned model parameter; unlike a persistent buffer, a
+non-persistent buffer is not serialized by ``state_dict``.
+
+.. code-block:: python
+
+    Module.register_buffer(name, a_tensor, persistent=True)
+
+**Parameters**:
+
+- ``name``: The buffer name. It is used for attribute access, buffer iteration, and, for persistent
+  buffers, the local state-dictionary key.
+- ``a_tensor``: The TN to register, or ``None`` for an empty registered placeholder.
+- ``persistent``: If ``True`` (the default), include a non-``None`` buffer in ``state_dict`` and
+  require it during loading. If ``False``, omit it from the state dictionary and do not require it
+  during loading.
+
+**Returns**:
+
+- ``None``. Access the registered value through the module attribute or buffer iterators.
+
+.. code-block:: python
+
+    import adnn
+    import adnn.nn as nn
+
+    module = nn.Linear(3, 2)
+    module.register_buffer('temporary', adnn.zeros(2), persistent=False)
+
+    # The buffer remains accessible and is still a registered buffer.
+    print(module.temporary)
+    assert 'temporary' in dict(module.named_buffers())
+
+    # It is neither saved nor required when loading.
+    state = module.state_dict()
+    assert 'temporary' not in state
+    module.load_state_dict(state)
+
+    # Explicitly supplying an omitted key makes it unexpected.
+    state_with_temporary = dict(state)
+    state_with_temporary['temporary'] = adnn.ones(2)
+    result = module.load_state_dict(state_with_temporary, strict=False)
+    assert result.unexpected_keys == ['temporary']
+
+Non-persistent buffers are available through attribute access, ``buffers()``, and
+``named_buffers()``. Assigning a new TN to an existing buffer attribute preserves its persistence
+setting. Calling ``register_buffer`` again updates that setting according to the new ``persistent``
+argument; in particular, re-registering with ``persistent=True`` makes the buffer persistent.
+Deleting the attribute with ``del module.temporary`` removes both the buffer and its non-persistent
+marker, so a later registration uses the newly supplied ``persistent`` argument.
+
+extra-state: Saving Custom State
+--------------------------------
+
+Use extra state for custom serializable information that is neither a parameter nor a buffer, such
+as module-specific options or bookkeeping needed to reproduce behavior. Each module stores this
+information under its own ``<prefix>_extra_state`` key, so nested modules have independent entries.
+
+**Module.get_extra_state()**
+
+.. code-block:: python
+
+    Module.get_extra_state()
+
+Purpose: return the custom object that ``state_dict`` should save for this module. There are no
+explicit parameters beyond ``self``. The base implementation returns ``None``, but merely calling
+the base implementation does not create an entry. When a subclass overrides this method,
+``state_dict`` always writes ``<prefix>_extra_state``, even if the overridden getter returns
+``None``. The return value can be any object supported by the serialization used for the checkpoint.
+
+**Module.set_extra_state(state)**
+
+.. code-block:: python
+
+    Module.set_extra_state(state)
+
+Purpose: restore the object previously returned by ``get_extra_state``.
+
+- ``state``: The value stored under this module's ``<prefix>_extra_state`` key.
+- Return value: the value returned by the setter is ignored; implementations conventionally return
+  ``None`` after updating the module in place.
+
+Overriding the setter makes the extra-state key required during loading. A missing key is included
+in ``missing_keys``; it raises ``RuntimeError`` with ``strict=True`` and is returned with
+``strict=False``. Exceptions raised by the setter become load errors even with ``strict=False``.
+Conversely, if an input mapping supplies an extra-state key to a class that has not overridden the
+setter, that key is reported as unexpected. A subclass that saves extra state should therefore
+normally override both methods.
+
+The following complete example saves and restores both a weight Parameter and an ``options``
+dictionary.
+
+.. code-block:: python
+
+    import adnn
+    import adnn.nn as nn
+
+    class StatefulModule(nn.Module):
+        def __init__(self, options=None):
+            super().__init__()
+            self.weight = nn.Parameter(adnn.tensor([1.0, 2.0]))
+            self.options = {} if options is None else options
+
+        def get_extra_state(self):
+            return self.options
+
+        def set_extra_state(self, state):
+            self.options = state
+
+        def forward(self, x):
+            return x * self.weight
+
+    source = StatefulModule({'mode': 'fast', 'use_cache': True})
+    adnn.save(source.state_dict(), 'stateful_module.pt')
+
+    restored = StatefulModule()
+    restored.load_state_dict(adnn.load('stateful_module.pt'))
+
+    assert restored.options == {'mode': 'fast', 'use_cache': True}
+    assert restored.weight.detach().numpy().tolist() == [1.0, 2.0]
+
+State Dictionary Hooks
+----------------------
+
+State-dictionary hooks customize checkpoint migration, filtering, and diagnostics. They run only
+during ``state_dict`` and ``load_state_dict``; they are distinct from forward and backward hooks and
+do not run during module computation or gradient propagation.
+
+Register them with the following methods:
+
+.. code-block:: python
+
+    Module.register_state_dict_pre_hook(hook)
+    Module.register_state_dict_post_hook(hook)
+    Module.register_load_state_dict_pre_hook(hook)
+    Module.register_load_state_dict_post_hook(hook)
+
+Each method accepts one ``hook`` argument, a callable with the corresponding signature documented
+below, and returns a ``RemovableHandle``. Call ``handle.remove()`` to unregister that hook.
+
+For a module tree, saving proceeds in pre-order and finishes in post-order: run the current module's
+state pre-hooks, save its local parameters, persistent buffers, and extra state, recursively save
+each child, and then run the current module's state post-hooks. Loading likewise runs the current
+module's load pre-hooks before copying local values, recursively loads each child, and runs its load
+post-hooks after all descendants have loaded. Multiple hooks of the same kind on one module run in
+registration order.
+
+**State-dictionary pre-hook**
+
+.. code-block:: python
+
+    state_pre_hook(module, prefix, keep_vars)
+
+Purpose: inspect or prepare a module immediately before its local state is saved.
+
+- ``module``: The Module currently being saved.
+- ``prefix``: The prefix applied to this module's keys; it is ``''`` for an unprefixed root module.
+- ``keep_vars``: The Boolean value passed to ``state_dict``.
+
+The hook should return ``None``; its return value is not used. It does not receive the destination
+mapping, so use a state-dictionary post-hook when entries must be added, removed, or replaced.
+
+**State-dictionary post-hook**
+
+.. code-block:: python
+
+    state_post_hook(module, state_dict, prefix, local_metadata)
+
+Purpose: inspect or modify the destination after the current module and all of its descendants have
+been saved.
+
+- ``module``: The Module whose save operation has just completed.
+- ``state_dict``: The shared destination mapping, including entries saved by descendants. Modify
+  this mapping in place; use ``prefix`` to construct keys local to the current module.
+- ``prefix``: The prefix applied to the current module's keys.
+- ``local_metadata``: Metadata local to this save operation. adnn does not attach version metadata
+  to state dictionaries, so this dictionary is empty during saving.
+
+The hook must modify ``state_dict`` in place and return ``None``. Returning any non-``None`` value
+raises ``RuntimeError``.
+
+**Load-state-dictionary pre-hook**
+
+.. code-block:: python
+
+    load_pre_hook(module, state_dict, prefix, local_metadata, strict,
+                  missing_keys, unexpected_keys, error_msgs)
+
+Purpose: inspect or adjust input before the current module's local values are loaded, for example
+to supply or rename legacy entries.
+
+- ``module``: The Module currently being loaded.
+- ``state_dict``: The mutable internal mapping used for loading this module. At the root, adnn
+  makes a shallow copy of the caller's mapping before running hooks. Inserting, deleting, or
+  replacing entries therefore affects loading without changing the caller's original mapping.
+- ``prefix``: The prefix used to match keys for the current module and its descendants.
+- ``local_metadata``: Metadata for this load operation. It contains
+  ``assign_to_params_buffers=True`` when the outer call uses ``assign=True`` and is otherwise empty.
+- ``strict``: The internal key-collection flag, which is ``True`` so that complete results can be
+  collected even when the outer call uses ``strict=False``. The outer ``strict`` argument still
+  controls the final missing/unexpected-key exception; this callback argument does not replace it.
+- ``missing_keys``: The shared mutable list accumulating required keys that were not supplied.
+- ``unexpected_keys``: The shared mutable list accumulating supplied keys that match no state.
+- ``error_msgs``: The shared mutable list of load error messages that will be included in a
+  ``RuntimeError`` if errors remain.
+
+The hook should return ``None``; its return value is not used. Modify the provided mapping or lists
+in place when adjustments are needed.
+
+**Load-state-dictionary post-hook**
+
+.. code-block:: python
+
+    load_post_hook(module, incompatible_keys)
+
+Purpose: inspect or adjust compatibility results after the current module and all of its
+descendants have loaded.
+
+- ``module``: The Module whose load operation has just completed.
+- ``incompatible_keys``: An ``_IncompatibleKeys`` NamedTuple whose ``missing_keys`` and
+  ``unexpected_keys`` fields are the shared mutable lists used to build the final result.
+
+The hook must return ``None``; returning any non-``None`` value raises ``AssertionError``. Modify
+the two lists in place rather than returning a replacement. These edits affect both the returned
+result and the outer ``strict`` check: clearing both lists can suppress a strict
+missing/unexpected-key error, while adding entries can cause one. They do not suppress independent
+type, shape, copy, or setter errors.
+
+**Registration and removal example**
+
+.. code-block:: python
+
+    import adnn.nn as nn
+
+    model = nn.Sequential(nn.Linear(2, 1))
+    events = []
+
+    def before_save(module, prefix, keep_vars):
+        events.append((prefix, keep_vars))
+
+    handle = model.register_state_dict_pre_hook(before_save)
+    model.state_dict(keep_vars=True)
+    assert events == [('', True)]
+
+    handle.remove()
+    model.state_dict()
+    assert len(events) == 1  # The removed hook is not called again.
 
 Module Hook Management
 ======================
@@ -1827,11 +2310,11 @@ adnn supports four types of module hooks, executed at different stages of forwar
      - Module output (``output``)
    * - Full Backward Pre-Hook
      - ``register_full_backward_pre_hook``
-     - Called when all module outputs requiring gradients have received gradients
+     - Called after gradients are ready for all differentiable outputs involved in the current backward pass, before ``grad_input`` is computed
      - Output gradients (``grad_output``)
    * - Full Backward Hook
      - ``register_full_backward_hook``
-     - Called when all module inputs requiring gradients have received gradients
+     - Called after the module's input gradients are computed, before they propagate to preceding layers
      - Input gradients (``grad_input``)
 
 Hook Execution Order
@@ -1871,11 +2354,15 @@ Forward pre-hooks and forward hooks also accept ``with_kwargs``:
 A kwargs-aware pre-hook must return ``None`` or ``(new_args, new_kwargs)``. A kwargs-aware
 forward hook retains the usual ``None`` or modified-output return convention.
 
-Only forward hooks accept ``always_call``. If module execution raises an exception, hooks with
-``always_call=True`` still run once, while ordinary forward hooks are skipped. If ``forward`` did
-not produce an output, ``output`` is ``None``; if a later hook failed, the current output is passed.
-An exception raised by an always-called hook in this path emits a warning and does not replace the
-original module exception.
+Only forward hooks accept ``always_call``. If module execution raises an exception, each not-yet-run
+hook with ``always_call=True`` runs once, while not-yet-run ordinary forward hooks are skipped.
+Always-called hooks that already ran are not run again. If ``forward`` did not produce an output,
+``output`` is ``None``; if a later hook failed, the current output is passed. An exception raised by
+an always-called hook in this path emits a warning and does not replace the original module exception.
+
+The backward hook chain is snapshotted at each module call. Registering or removing backward hooks
+after ``forward`` affects only subsequent module calls; it does not change the backward hook chain
+in an existing computation graph.
 
 Forward Pre-Hook (register_forward_pre_hook)
 --------------------------------------------
@@ -1895,12 +2382,16 @@ Forward Pre-Hook (register_forward_pre_hook)
 **Parameters**:
 
 - ``module``: The module instance being called
-- ``input``: A tuple containing all input tensors (even a single input is wrapped in a tuple)
+- ``input``: A tuple containing all positional arguments, even when there is only one. Non-Tensor
+  arguments are preserved, while keyword arguments are excluded. With ``with_kwargs=True``,
+  ``kwargs`` is passed separately as a dictionary
 
 **Return Value**:
 
-- ``None``: Indicates no modification to input, continue execution with original input
-- ``Tensor`` or ``tuple``: Returns modified input, which will replace the original input passed to ``forward``
+- ``None``: Indicates no modification to input; continue execution with the current input
+- ``Tensor`` or ``tuple``: In the default mode, replaces the current positional arguments. A Tensor
+  is wrapped in a one-element tuple. With ``with_kwargs=True``, the hook must instead return
+  ``None`` or ``(new_args, new_kwargs)``
 
 **Usage Example**:
 
@@ -1950,24 +2441,24 @@ Forward Hook (register_forward_hook)
 **Parameters**:
 
 - ``module``: The module instance being called
-- ``input``: A tuple containing all input tensors passed to ``forward``
+- ``input``: A tuple containing all positional arguments actually received by ``forward``
   
   - **Always a tuple**: Even for single-input modules, ``input`` is a tuple with one element: ``(input_tensor,)``
-  - Multi-input modules: ``(input1, input2, ...)``
+  - Multi-input modules: ``(input1, input2, ...)``; non-Tensor arguments are also preserved
+  - Keyword arguments are excluded. With ``with_kwargs=True``, ``kwargs`` is passed separately as a dictionary
   - **Note**: If a forward pre-hook modified the input, this will be the modified version, not the original input
   
-- ``output``: The return value of ``forward`` method
+- ``output``: The current module output. The first forward hook receives the return value of
+  ``forward``; subsequent hooks may receive the value modified by the preceding hook
   
-  - Single-output modules: A single tensor
-  - Multi-output modules: A tuple of tensors ``(output1, output2, ...)``
+  - Single-output modules: Usually a single Tensor
+  - Multi-output modules: Preserves the current output structure, such as ``(output1, output2, ...)`` or a list
 
 **Return Value**:
 
-- ``None``: Indicates no modification to output, use original output as module return value
-- ``Tensor`` or ``tuple``: Returns modified output, which will replace the original output
-  
-  - For single-output modules, return a tensor
-  - For multi-output modules, return a tuple with the same structure
+- ``None``: Indicates no modification; preserves the current output for the next hook or as the module return value
+- Any non-``None`` value: Replaces the current output. Single-output modules usually return a Tensor;
+  multi-output modules should return a complete structure compatible with subsequent computations
 
 **Usage Example**:
 
@@ -2010,7 +2501,7 @@ Full Backward Pre-Hook (register_full_backward_pre_hook)
 
 **Purpose**:
 
-- Modify or inspect output gradients (``grad_output``) at the start of backward propagation
+- Modify or inspect output gradients (``grad_output``) before computing the module's input gradients
 - Implement gradient clipping, gradient scaling, or gradient monitoring
 - Commonly used for preventing gradient explosion and adjusting gradient flow
 
@@ -2023,18 +2514,27 @@ Full Backward Pre-Hook (register_full_backward_pre_hook)
 **Parameters**:
 
 - ``module``: The module instance in backward propagation
-- ``grad_output``: A tuple containing all output gradients
+- ``grad_output``: A gradient tuple aligned with all module output positions. The first hook receives
+  the initial gradients; subsequent hooks may receive the version modified by the preceding hook
   
   - Single-output module: ``(grad_output_tensor,)``
   - Multi-output module: ``(grad_output1, grad_output2, ...)``
-  - For outputs that don't require gradients, the corresponding position is ``None``
+  - In the initial tuple, non-Tensor outputs, outputs that do not require gradients, and
+    differentiable outputs not involved in the current backward pass all have ``None`` at their
+    corresponding positions
 
 **Return Value**:
 
-- ``None``: Indicates no modification to gradients, continue computation with original ``grad_output``
-- ``tuple``: Returns modified ``grad_output``, which will be used for subsequent gradient computation
+- ``None``: Indicates no modification; the current ``grad_output`` is passed to subsequent hooks
+  and used for gradient computation
+- ``Tensor``, ``tuple``, or ``list``: Returns modified ``grad_output``. A single output may be
+  returned directly as a Tensor. A tuple/list must contain one entry for every module output position
   
-  **Important**: If you only want to modify some gradients, the returned tuple must contain **all** output gradients. For positions you don't want to modify, return the original gradient value; if you return ``None`` for a position, that gradient will be **zeroed** (set to 0)
+  **Important**: To leave an existing gradient unchanged, return its original value at that position.
+  When a new gradient sequence is returned as a replacement, ``None`` at a differentiable output
+  position is converted to a zero-gradient tensor with the same shape as the output. Non-Tensor and
+  non-differentiable output positions are placeholders only; their returned values are not used for
+  gradient replacement
 
 **Usage Example**:
 
@@ -2076,7 +2576,7 @@ Full Backward Hook (register_full_backward_hook)
 
 **Purpose**:
 
-- Modify or inspect input gradients (``grad_input``) at the end of backward propagation
+- Modify or inspect input gradients (``grad_input``) after the module's input gradients are computed
 - Implement gradient monitoring, debugging, and visualization
 - Commonly used for analyzing gradient flow and detecting vanishing or exploding gradients
 
@@ -2089,30 +2589,43 @@ Full Backward Hook (register_full_backward_hook)
 **Parameters**:
 
 - ``module``: The module instance in backward propagation
-- ``grad_input``: A tuple containing all input gradients
+- ``grad_input``: A gradient tuple aligned with all positional inputs; keyword arguments are excluded.
+  The first backward hook receives the computed initial gradients, while subsequent hooks may receive
+  the current version modified by preceding hooks
   
   - Single-input module: ``(grad_input_tensor,)``
   - Multi-input module: ``(grad_input1, grad_input2, ...)``
-  - For inputs that don't require gradients, the corresponding position is ``None``
+  - Non-Tensor arguments are always ``None``
+  - If at least one positional Tensor input requires gradients, every other positional Tensor input
+    that does not require gradients is represented by a zero-gradient tensor of the same shape
+  - If no positional Tensor input requires gradients, all positions are ``None``. Keyword-only
+    Tensor inputs are not included in this tuple
 
-- ``grad_output``: A tuple containing all output gradients
+- ``grad_output``: A gradient tuple aligned with all module output positions. Non-Tensor outputs and
+  outputs that do not require gradients are always ``None``. A differentiable output not involved in
+  the current backward pass is initially ``None``, but a backward pre-hook may replace that position
   
-  - **Note**: If a backward pre-hook modified the gradients, this will be the modified version
+  - **Note**: If a backward pre-hook modified the gradients, this is the modified version, including
+    zero gradients converted from per-position ``None`` values
 
 **Return Value**:
 
-- ``None``: Indicates no modification to gradients, continue propagation with original ``grad_input``
-- ``tuple``: Returns modified ``grad_input``, which will replace the original gradients propagated to the previous layer
+- ``None``: Indicates no modification; preserves the current ``grad_input`` for the next hook or
+  subsequent propagation
+- ``tuple`` or ``list``: Returns modified ``grad_input``, with one entry for every positional input.
+  After all hooks finish, the resulting gradients propagate to preceding layers. If no positional
+  Tensor input requires gradients, the hook may only return ``None`` or a tuple whose entries are
+  all ``None``; it cannot inject new input gradients
   
-  **Important**: If you only want to modify some gradients, the returned tuple must contain **all** input gradients. For positions you don't want to modify, return the original gradient value; if you return ``None`` for a position, that gradient will be **zeroed** (set to 0)
+  **Important**: If you only want to modify some gradients, the returned tuple/list must contain
+  **all** positional inputs. For positions you don't want to modify, return the current gradient
+  value. Returning ``None`` for a position **cancels that input's numeric gradient contribution in
+  the current backward pass**; no zero-gradient tensor is created
   
   .. note::
-     This behavior differs from PyTorch. In PyTorch, returning ``None`` for a position keeps the gradient as ``None``.
-     adnn chooses to zero out the gradient for the following reasons:
-     
-     1. **Semantic Consistency**: Consistent with backward pre-hook behavior (returning ``None`` means zeroing)
-     2. **Practicality**: Zeroing is an intuitive way to block gradient propagation, while ``None`` requires extra handling
-     3. **Safety**: A gradient of 0 is a valid numeric value that won't cause errors in subsequent computations
+     If the input has no numeric gradient contribution in the current backward pass, that pass will not populate its ``.grad``. For inputs shared by multiple branches, gradients from other branches still accumulate normally.
+     adnn and PyTorch behave consistently in this case: returning ``None`` for a position means no numeric gradient contribution, rather than creating a zero-gradient tensor.
+     This differs from the per-position behavior of backward pre-hooks, which convert ``None`` at a differentiable output position into a zero-gradient tensor of the same shape.
 
 **Usage Example**:
 
@@ -2465,51 +2978,66 @@ Important Notes
 
 1. **Hook Return Values**
 
-   If a hook doesn't need to modify data, it should return ``None`` to avoid unnecessary side effects. When modification is needed, return a tensor or tuple with the same structure as the input.
+   If a hook doesn't need to modify data, it should return ``None`` to preserve the current value.
+   When modification is needed, follow the return-type and positional-alignment contract of that
+   hook. Returning ``None`` does not undo modifications made by preceding hooks.
 
 2. **Multi-Input/Multi-Output Module Handling**
 
-   For modules with multiple inputs or outputs, hooks receive tuples containing all inputs/outputs:
+   For modules with multiple inputs or outputs, forward arguments and backward gradients are aligned by position:
 
-   - **Multi-input modules**: ``input`` and ``grad_input`` are tuples containing all input tensors/gradients
-   - **Multi-output modules**: ``output`` and ``grad_output`` are tuples containing all output tensors/gradients
+   - **Multi-input modules**: ``input`` and ``grad_input`` contain all positional inputs. Non-Tensor
+     arguments are preserved in ``input`` and represented by ``None`` in ``grad_input``. Keyword
+     arguments are excluded from both tuples
+   - **Multi-output modules**: ``output`` preserves the current output structure, while
+     ``grad_output`` is always a tuple aligned with every output position
    - **Important**:
      
-     - For multi-output modules, **backward pre-hooks** are called only when **all output gradients** (outputs with requires_grad=True that participate in loss computation) are ready
-     - For multi-input modules, **backward hooks** are called only when **all input gradients** (inputs with requires_grad=True) are ready
+     - Backward pre-hooks run after gradients are ready for all differentiable outputs involved in
+       the current backward pass; outputs not involved in that pass are ``None``
+     - Backward hooks run after gradient computation is complete for every positional Tensor input
+       requiring gradients; they do not require every output to have a numeric gradient
      
-     This ensures the hook receives complete gradient information
+     This gives hooks complete positional alignment; it does not imply that every position has a
+     non-``None`` gradient
    
-   When modifying gradients, always return a complete tuple with the same structure, even if you only modify some elements.
+   When modifying backward gradients, return a complete tuple/list containing every position as
+   required by the specific hook, even if you only modify some positions.
 
 3. **Multiple Hooks Chain**
 
-   A module can register multiple hooks of the same type, which form a call chain in registration order:
+   A module can register multiple hooks of the same type. By default they form a call chain in
+   registration order; ``prepend=True`` can change that order:
 
-   - **Forward Pre-Hook Chain**: The return value of the previous hook becomes the input to the next hook
+   - **Forward Pre-Hook Chain**
      
-     - If a hook returns ``None``: The original input is passed to the next hook
-     - If a hook returns non-``None``: That return value is used as the next hook's input
-     - The last hook's output determines the final input passed to ``forward``
+     - If a hook returns ``None``: The current input is preserved and passed to the next hook;
+       modifications made by preceding hooks are not undone
+     - If a hook returns non-``None``: That return value replaces the current input and is passed to the next hook
+     - The current input after all hooks finish determines the final arguments passed to ``forward``
    
-   - **Forward Hook Chain**: The return value of the previous hook becomes the output to the next hook
+   - **Forward Hook Chain**
      
-     - If a hook returns ``None``: The original output is passed to the next hook
-     - If a hook returns non-``None``: That return value is used as the next hook's output
-     - The last hook's output determines the module's final return value
+     - If a hook returns ``None``: The current output is preserved and passed to the next hook;
+       modifications made by preceding hooks are not undone
+     - If a hook returns non-``None``: That return value replaces the current output and is passed to the next hook
+     - The current output after all hooks finish determines the module's final return value
    
    - **Backward Pre-Hook Chain**: Can modify ``grad_output``
      
      - The ``grad_output`` received by a hook may be the modified version from the previous hook
-     - If a hook returns ``None``: The current ``grad_output`` is used to compute ``grad_input``
-     - If a hook returns non-``None``: That return value replaces ``grad_output`` and is used to compute ``grad_input``
+     - If a hook returns ``None``: The current ``grad_output`` is preserved and passed to the next hook
+     - If a hook returns non-``None``: That return value replaces the current ``grad_output``
+     - The current ``grad_output`` after all hooks finish is used to compute ``grad_input``
    
    - **Backward Hook Chain**: Can modify ``grad_input``
      
-     - The ``grad_input`` received by a hook is the computed input gradient
+     - The first hook receives the computed ``grad_input``; subsequent hooks receive the current
+       version, including modifications made by preceding hooks
      - The ``grad_output`` received by a hook may be the modified version from backward pre-hooks
-     - If a hook returns ``None``: The original ``grad_input`` is propagated to the previous layer
-     - If a hook returns non-``None``: That return value replaces ``grad_input`` and is propagated to the previous layer
+     - If a hook returns ``None``: The current ``grad_input`` is preserved, without undoing earlier modifications
+     - If a hook returns non-``None``: That return value replaces the current ``grad_input``
+     - The current ``grad_input`` after all hooks finish is propagated to preceding layers
 
    .. code-block:: python
 
@@ -2521,15 +3049,16 @@ Important Notes
        module = MultiOutputModule()
        
        def grad_hook(module, grad_input, grad_output):
-           # grad_output contains gradients for BOTH outputs
-           # This hook is called only when both output gradients are ready
-           print(f"Output 1 grad shape: {grad_output[0].shape}")
-           print(f"Output 2 grad shape: {grad_output[1].shape}")
+           # grad_output is aligned with both output positions; an output not involved
+           # in the current backward pass is None
+           # The full hook runs when positional input gradients are ready; it does not
+           # require both outputs to have numeric gradients
+           print(f"Output gradient shapes: {[g.shape if g is not None else None for g in grad_output]}")
            return None
        
        module.register_full_backward_hook(grad_hook)
 
-3. **Gradient Computation Flow**
+4. **Gradient Computation Flow**
 
    Understanding the gradient computation flow helps correctly use backward hooks:
 
@@ -2544,30 +3073,34 @@ Important Notes
        2. register_full_backward_pre_hook called (can modify grad_output)
        3. Compute grad_input using (possibly modified) grad_output
        4. register_full_backward_hook called (can modify grad_input)
-       5. Modified grad_input propagated to previous layers
+       5. The final (possibly modified) grad_input is propagated to previous layers
 
-4. **Hook Execution Conditions**
+5. **Hook Execution Conditions**
 
-   Backward hooks have specific execution conditions to ensure meaningful gradient modification:
+   Both kinds of backward hooks require at least one differentiable output of the module call to
+   participate in the current backward pass. If there is no differentiable output, or no
+   differentiable output participates in that pass, neither kind runs.
 
-   - At least one module input must require gradients, **OR**
-   - The module must have parameters that require gradients
-   
-   If neither condition is met, backward hooks won't be called because there's no gradient to modify.
+   Positional inputs not requiring gradients do not necessarily prevent execution: differentiable
+   parameters or keyword-only Tensor inputs, for example, can make an output differentiable and
+   trigger backward hooks. In this case, the full hook's ``grad_input`` may be empty or contain only
+   ``None``. If no positional Tensor input requires gradients, return values cannot inject new input
+   gradients.
 
-5. **Performance Considerations**
+6. **Performance Considerations**
 
    - Hooks add extra function call overhead. For production inference, remove all debugging and monitoring hooks
    - Avoid time-consuming operations in hooks, especially in training loops
    - When multiple hooks are registered on the same module, they execute sequentially, compounding the overhead
 
-6. **Memory Management**
+7. **Memory Management**
 
-   - Be careful about memory leaks when saving tensor references in hooks. Saved tensors retain the computation graph
-   - Always use ``.clone()`` or ``.detach()`` to create copies when storing tensors for later analysis
-   - Cached gradients are automatically cleaned up after backward propagation completes
+   - Saving tensor references in hooks may extend the computation graph's lifetime; be mindful of memory usage
+   - Use ``.detach()`` when only the values are needed without the graph, and ``.detach().clone()``
+     when an independent data copy is also required
+   - Output-gradient copies cached by the hook scheduler are automatically cleaned up after backward propagation
 
-7. **Interaction with Computational Graph**
+8. **Interaction with Computational Graph**
 
    When modifying gradients in hooks, be aware of the computational graph:
 

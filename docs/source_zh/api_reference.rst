@@ -9,7 +9,7 @@ API 参考
 张量创建函数
 ~~~~~~~~~~~~
 
-.. function:: adnn.tensor(data, dtype=None, requires_grad=False)
+.. function:: adnn.tensor(data, dtype=None, device=None, requires_grad=False)
 
    从数据创建张量。
 
@@ -17,12 +17,43 @@ API 参考
    :type data: array_like
    :param dtype: 张量的期望数据类型
    :type dtype: numpy.dtype, optional
+   :param device: 目标设备；为 None 时使用当前默认设备或沿用输入设备
+   :type device: str, int, Device, optional
    :param requires_grad: 是否跟踪此张量上的操作
    :type requires_grad: bool, optional
    :return: 包含给定数据的张量
    :rtype: adnn.TN
 
-.. function:: adnn.zeros(*shape, dtype=None, requires_grad=False)
+.. function:: adnn.as_tensor(data, dtype=None, device=None, requires_grad=False)
+
+   将输入数据转换为张量，并在设备和 dtype 匹配时尽可能共享底层内存；与 ``tensor`` 的总是复制语义不同。
+
+   若 ``data`` 已是 TN 且 dtype、device 均匹配，则直接返回原对象，且不修改其 ``requires_grad`` 属性。
+
+   :param data: 标量、嵌套序列、NumPy/CuPy 数组、TN 或支持数组/DLPack 协议的对象
+   :param dtype: 目标数据类型；None 时保留数组输入的 dtype 或按框架规则推断
+   :type dtype: numpy.dtype, optional
+   :param device: 目标设备；None 时沿用输入设备，纯 Python 数据使用当前默认设备
+   :type device: str, int, Device, optional
+   :param requires_grad: 新建张量是否跟踪梯度
+   :type requires_grad: bool, optional
+   :return: 转换后的张量，可能与输入共享内存
+   :rtype: adnn.TN
+
+.. function:: adnn.from_dlpack(ext_tensor, *, device=None, copy=None)
+
+   通过 DLPack 协议从外部张量或数组创建张量，默认零拷贝并共享底层存储。
+
+   :param ext_tensor: 实现 ``__dlpack__`` 和 ``__dlpack_device__`` 协议的对象
+   :param device: 目标设备，仅关键字参数；None 表示沿用来源设备，设备不同时需要复制
+   :type device: str, int, Device, optional
+   :param copy: 仅关键字参数；None 表示仅在跨设备时复制，True 表示总是复制，False 禁止复制
+   :type copy: bool, optional
+   :return: 新张量，默认 ``requires_grad=False``；未复制时与来源共享存储
+   :rtype: adnn.TN
+   :raises RuntimeError: ``copy=False`` 但必须复制，或来源设备不可用
+
+.. function:: adnn.zeros(*shape, dtype=None, device=None, requires_grad=False)
 
    创建一个填充零的张量。
 
@@ -30,12 +61,14 @@ API 参考
    :type shape: int 或整数元组
    :param dtype: 张量的期望数据类型
    :type dtype: numpy.dtype, optional
+   :param device: 目标设备；为 None 时使用当前默认设备或沿用输入设备
+   :type device: str, int, Device, optional
    :param requires_grad: 是否跟踪此张量上的操作
    :type requires_grad: bool, optional
    :return: 填充零的张量
    :rtype: adnn.TN
 
-.. function:: adnn.ones(*shape, dtype=None, requires_grad=False)
+.. function:: adnn.ones(*shape, dtype=None, device=None, requires_grad=False)
 
    创建一个填充一的张量。
 
@@ -43,12 +76,14 @@ API 参考
    :type shape: int 或整数元组
    :param dtype: 张量的期望数据类型
    :type dtype: numpy.dtype, optional
+   :param device: 目标设备；为 None 时使用当前默认设备或沿用输入设备
+   :type device: str, int, Device, optional
    :param requires_grad: 是否跟踪此张量上的操作
    :type requires_grad: bool, optional
    :return: 填充一的张量
    :rtype: adnn.TN
 
-.. function:: adnn.empty(*shape, dtype=None, requires_grad=False)
+.. function:: adnn.empty(*shape, dtype=None, device=None, requires_grad=False)
 
    创建一个未初始化的张量。
 
@@ -56,12 +91,14 @@ API 参考
    :type shape: int 或整数元组
    :param dtype: 张量的期望数据类型
    :type dtype: numpy.dtype, optional
+   :param device: 目标设备；为 None 时使用当前默认设备或沿用输入设备
+   :type device: str, int, Device, optional
    :param requires_grad: 是否跟踪此张量上的操作
    :type requires_grad: bool, optional
    :return: 未初始化的张量
    :rtype: adnn.TN
 
-.. function:: adnn.full(*shape, fill_value, dtype=None, requires_grad=False)
+.. function:: adnn.full(*shape, fill_value, dtype=None, device=None, requires_grad=False)
 
    创建一个填充特定值的张量。
 
@@ -71,12 +108,14 @@ API 参考
    :type fill_value: 标量
    :param dtype: 张量的期望数据类型
    :type dtype: numpy.dtype, optional
+   :param device: 目标设备；为 None 时使用当前默认设备或沿用输入设备
+   :type device: str, int, Device, optional
    :param requires_grad: 是否跟踪此张量上的操作
    :type requires_grad: bool, optional
    :return: 填充指定值的张量
    :rtype: adnn.TN
 
-.. function:: adnn.eye(n, m=None, dtype=None, requires_grad=False)
+.. function:: adnn.eye(n, m=None, dtype=None, device=None, requires_grad=False)
 
    创建一个对角线为一，其余为零的二维张量。
 
@@ -86,12 +125,14 @@ API 参考
    :type m: int, optional
    :param dtype: 张量的期望数据类型
    :type dtype: numpy.dtype, optional
+   :param device: 目标设备；为 None 时使用当前默认设备或沿用输入设备
+   :type device: str, int, Device, optional
    :param requires_grad: 是否跟踪此张量上的操作
    :type requires_grad: bool, optional
    :return: 对角线为一的二维张量
    :rtype: adnn.TN
 
-.. function:: adnn.zeros_like(tsr, dtype=None, requires_grad=False)
+.. function:: adnn.zeros_like(tsr, dtype=None, device=None, requires_grad=False)
 
    创建一个与输入张量形状相同的零张量。
 
@@ -99,12 +140,14 @@ API 参考
    :type tsr: adnn.TN
    :param dtype: 张量的期望数据类型
    :type dtype: numpy.dtype, optional
+   :param device: 目标设备；为 None 时使用当前默认设备或沿用输入设备
+   :type device: str, int, Device, optional
    :param requires_grad: 是否跟踪此张量上的操作
    :type requires_grad: bool, optional
    :return: 与输入张量形状相同的零张量
    :rtype: adnn.TN
 
-.. function:: adnn.ones_like(tsr, dtype=None, requires_grad=False)
+.. function:: adnn.ones_like(tsr, dtype=None, device=None, requires_grad=False)
 
    创建一个与输入张量形状相同的一张量。
 
@@ -112,12 +155,14 @@ API 参考
    :type tsr: adnn.TN
    :param dtype: 张量的期望数据类型
    :type dtype: numpy.dtype, optional
+   :param device: 目标设备；为 None 时使用当前默认设备或沿用输入设备
+   :type device: str, int, Device, optional
    :param requires_grad: 是否跟踪此张量上的操作
    :type requires_grad: bool, optional
    :return: 与输入张量形状相同的一张量
    :rtype: adnn.TN
 
-.. function:: adnn.empty_like(tsr, dtype=None, requires_grad=False)
+.. function:: adnn.empty_like(tsr, dtype=None, device=None, requires_grad=False)
 
    创建一个与输入张量形状相同的未初始化张量。
 
@@ -125,12 +170,14 @@ API 参考
    :type tsr: adnn.TN
    :param dtype: 张量的期望数据类型
    :type dtype: numpy.dtype, optional
+   :param device: 目标设备；为 None 时使用当前默认设备或沿用输入设备
+   :type device: str, int, Device, optional
    :param requires_grad: 是否跟踪此张量上的操作
    :type requires_grad: bool, optional
    :return: 与输入张量形状相同的未初始化张量
    :rtype: adnn.TN
 
-.. function:: adnn.full_like(tsr, fill_value, dtype=None, requires_grad=False)
+.. function:: adnn.full_like(tsr, fill_value, dtype=None, device=None, requires_grad=False)
 
    创建一个与输入张量形状相同的填充特定值的张量。
 
@@ -140,6 +187,8 @@ API 参考
    :type fill_value: 标量
    :param dtype: 张量的期望数据类型
    :type dtype: numpy.dtype, optional
+   :param device: 目标设备；为 None 时使用当前默认设备或沿用输入设备
+   :type device: str, int, Device, optional
    :param requires_grad: 是否跟踪此张量上的操作
    :type requires_grad: bool, optional
    :return: 与输入张量形状相同的填充指定值的张量
@@ -148,7 +197,7 @@ API 参考
 随机数生成
 ~~~~~~~~~~
 
-.. function:: adnn.rand(*size, requires_grad=False, dtype=None)
+.. function:: adnn.rand(*size, requires_grad=False, dtype=None, device=None)
 
    创建一个填充来自 [0, 1) 均匀分布的随机数的张量。
 
@@ -158,10 +207,12 @@ API 参考
    :type requires_grad: bool, optional
    :param dtype: 张量的期望数据类型
    :type dtype: numpy.dtype, optional
+   :param device: 目标设备；为 None 时使用当前默认设备
+   :type device: str, int, Device, optional
    :return: 填充随机值的张量
    :rtype: adnn.TN
 
-.. function:: adnn.randn(*size, requires_grad=False, dtype=None)
+.. function:: adnn.randn(*size, requires_grad=False, dtype=None, device=None)
 
    创建一个填充来自标准正态分布的随机数的张量。
 
@@ -171,23 +222,27 @@ API 参考
    :type requires_grad: bool, optional
    :param dtype: 张量的期望数据类型
    :type dtype: numpy.dtype, optional
+   :param device: 目标设备；为 None 时使用当前默认设备
+   :type device: str, int, Device, optional
    :return: 填充随机值的张量
    :rtype: adnn.TN
 
-.. function:: adnn.randint(low, high, size, requires_grad=False, dtype=int64)
+.. function:: adnn.randint(low, high=None, size=None, dtype=int64, device=None, requires_grad=False)
 
    创建一个填充从 low（包含）到 high（不包含）的随机整数的张量。
 
    :param low: 要抽取的最小整数
    :type low: int
-   :param high: 要抽取的最大整数加一
-   :type high: int
-   :param size: 张量的形状
-   :type size: int 或整数元组
-   :param requires_grad: 是否跟踪此张量上的操作
-   :type requires_grad: bool, optional
+   :param high: 要抽取的最大整数加一；为 None 时从 0 到 low（不包含）抽样
+   :type high: int, optional
+   :param size: 张量的形状；为 None 时返回 0 维张量
+   :type size: int 或整数元组, optional
    :param dtype: 张量的期望数据类型
    :type dtype: numpy.dtype, optional
+   :param device: 目标设备；为 None 时使用当前默认设备
+   :type device: str, int, Device, optional
+   :param requires_grad: 是否跟踪此张量上的操作
+   :type requires_grad: bool, optional
    :return: 填充随机整数的张量
    :rtype: adnn.TN
 
@@ -197,14 +252,16 @@ API 参考
 
    :param n: 上限（不包含）
    :type n: int
-   :param requires_grad: 是否跟踪此张量上的操作
-   :type requires_grad: bool, optional
-   :param dtype: 张量的期望数据类型
+   :param dtype: 张量的期望数据类型，仅关键字参数
    :type dtype: numpy.dtype, optional
+   :param device: 目标设备，仅关键字参数；为 None 时使用当前默认设备
+   :type device: str, int, Device, optional
+   :param requires_grad: 是否跟踪此张量上的操作，仅关键字参数
+   :type requires_grad: bool, optional
    :return: 包含随机排列整数的张量
    :rtype: adnn.TN
 
-.. function:: adnn.normal(mean, std, size, dtype=None)
+.. function:: adnn.normal(mean, std, size, dtype=None, device=None, requires_grad=False)
 
    创建一个填充来自正态分布的随机数的张量。
 
@@ -216,6 +273,10 @@ API 参考
    :type size: int 或整数元组
    :param dtype: 张量的期望数据类型
    :type dtype: numpy.dtype, optional
+   :param device: 目标设备；为 None 时使用当前默认设备
+   :type device: str, int, Device, optional
+   :param requires_grad: 是否跟踪此张量上的操作
+   :type requires_grad: bool, optional
    :return: 填充随机值的张量
    :rtype: adnn.TN
 
@@ -251,7 +312,7 @@ API 参考
 序列和范围函数
 ~~~~~~~~~~~~~~
 
-.. function:: adnn.arange(start, end=None, step=1.0, dtype=None, requires_grad=False)
+.. function:: adnn.arange(start, end=None, step=1.0, dtype=None, device=None, requires_grad=False)
 
    创建一个从 start 到 end 以 step 为步长的 1-D 张量。
 
@@ -263,12 +324,14 @@ API 参考
    :type step: float, optional
    :param dtype: 张量的期望数据类型
    :type dtype: numpy.dtype, optional
+   :param device: 目标设备；为 None 时使用当前默认设备或沿用输入设备
+   :type device: str, int, Device, optional
    :param requires_grad: 是否跟踪此张量上的操作
    :type requires_grad: bool, optional
    :return: 包含等间距值的 1-D 张量
    :rtype: adnn.TN
 
-.. function:: adnn.linspace(start, end, steps=100, endpoint=True, dtype=None, requires_grad=False)
+.. function:: adnn.linspace(start, end, steps=100, endpoint=True, dtype=None, device=None, requires_grad=False)
 
    创建一个在给定区间内包含等间距值的 1-D 张量。
 
@@ -282,10 +345,21 @@ API 参考
    :type endpoint: bool, optional
    :param dtype: 张量的期望数据类型
    :type dtype: numpy.dtype, optional
+   :param device: 目标设备；为 None 时使用当前默认设备或沿用输入设备
+   :type device: str, int, Device, optional
    :param requires_grad: 是否跟踪此张量上的操作
    :type requires_grad: bool, optional
    :return: 包含等间距值的 1-D 张量
    :rtype: adnn.TN
+
+.. class:: adnn.TN(data=None, requires_grad=False)
+
+   adnn 的张量类型，存储多维数据并可参与自动微分。
+
+   :param data: 初始化张量的数据；为 None 时创建空数据张量
+   :type data: array_like, optional
+   :param requires_grad: 是否跟踪此张量上的操作
+   :type requires_grad: bool, optional
 
 张量属性
 ~~~~~~~~
@@ -421,49 +495,41 @@ API 参考
 张量形状操作
 ~~~~~~~~~~~~
 
-.. function:: adnn.reshape(input, shape)
+.. method:: adnn.TN.reshape(*new_shape)
 
-   返回一个具有相同数据但不同形状的张量。
+   返回一个具有相同数据但不同形状的张量；支持一个 -1 维度自动推断。
 
-   :param input: 输入张量
-   :type input: adnn.TN
-   :param shape: 新形状
-   :type shape: 整数元组
+   :param new_shape: 新形状，可传入多个整数或单个形状元组
+   :type new_shape: int 或整数元组
    :return: 具有新形状的张量
    :rtype: adnn.TN
 
-.. function:: adnn.squeeze(input, dim=None)
+.. method:: adnn.TN.squeeze(dim=None)
 
-   从张量的形状中移除大小为 1 的维度。
+   从张量的形状中移除大小为 1 的维度；未移除任何维度时返回张量自身。
 
-   :param input: 输入张量
-   :type input: adnn.TN
-   :param dim: 要压缩的维度
-   :type dim: int, optional
+   :param dim: 要压缩的维度；None 表示移除所有大小为 1 的维度，也可传入维度元组
+   :type dim: int, tuple, optional
    :return: 压缩维度后的张量
    :rtype: adnn.TN
 
-.. function:: adnn.unsqueeze(input, dim)
+.. method:: adnn.TN.unsqueeze(dim=None)
 
-   在指定位置插入大小为 1 的维度。
+   在指定位置插入大小为 1 的维度，也可通过维度元组同时插入多个维度。
 
-   :param input: 输入张量
-   :type input: adnn.TN
-   :param dim: 要扩展的维度
-   :type dim: int
+   :param dim: 要扩展的维度或维度元组；None 或空元组表示不扩展并返回张量自身
+   :type dim: int, tuple, optional
    :return: 扩展维度后的张量
    :rtype: adnn.TN
 
-.. function:: adnn.transpose(input, dim0, dim1)
+.. method:: adnn.TN.transpose(dim1, dim2)
 
    交换张量的两个维度。
 
-   :param input: 输入张量
-   :type input: adnn.TN
-   :param dim0: 要交换的第一个维度
-   :type dim0: int
-   :param dim1: 要交换的第二个维度
+   :param dim1: 要交换的第一个维度
    :type dim1: int
+   :param dim2: 要交换的第二个维度
+   :type dim2: int
    :return: 交换维度后的张量
    :rtype: adnn.TN
 
@@ -476,21 +542,10 @@ API 参考
    :return: 转置后的张量
    :rtype: adnn.TN
 
-.. function:: adnn.is_contiguous(input)
+.. method:: adnn.TN.contiguous()
 
-   检查张量的内存是否连续。
+   返回内存连续的张量；若张量已连续，则返回张量自身。
 
-   :param input: 输入张量
-   :type input: adnn.TN
-   :return: 内存是否连续
-   :rtype: bool
-
-.. function:: adnn.contiguous(input)
-
-   返回一个内存连续的张量。
-
-   :param input: 输入张量
-   :type input: adnn.TN
    :return: 内存连续的张量
    :rtype: adnn.TN
 
@@ -555,6 +610,8 @@ API 参考
 
    按索引元组非原地写入 ``values``；``accumulate=False`` 时覆盖，为 True 时累加重复索引。也可使用 ``input.index_put(...)``，原地版本为 ``index_put_``。
 
+   :param input: 输入张量
+   :type input: adnn.TN
    :param indices: 整数索引张量或其元组
    :param values: 写入值，须可广播到选中区域，dtype 与输入一致
    :param accumulate: 是否累加而非覆盖
@@ -565,6 +622,8 @@ API 参考
 
    沿 ``dim`` 将一维索引选中的位置覆盖为 ``source``；也可使用同名 ``TN`` 方法（方法不提供 out）。
 
+   :param input: 输入张量
+   :type input: adnn.TN
    :param dim: 写入维度
    :param index: 一维整数索引张量
    :param source: 与选中区域形状一致的来源张量
@@ -576,6 +635,8 @@ API 参考
 
    沿 ``dim`` 将 ``alpha * source`` 累加到一维索引选中的位置，重复索引累加；也可使用同名 ``TN`` 方法（方法不提供 out）。
 
+   :param input: 输入张量
+   :type input: adnn.TN
    :param dim: 写入维度
    :param index: 一维整数索引张量
    :param source: 来源张量
@@ -588,6 +649,8 @@ API 参考
 
    沿 ``dim`` 将一维索引选中的位置填充为标量或 0 维张量 ``value``；也可使用同名 ``TN`` 方法。
 
+   :param input: 输入张量
+   :type input: adnn.TN
    :param dim: 写入维度
    :param index: 一维整数索引张量
    :param value: 标量或 0 维张量，dtype 与输入一致
@@ -598,6 +661,8 @@ API 参考
 
    沿 ``dim`` 对一维索引执行非原地归约，仅支持浮点输入；也可使用同名 ``TN`` 方法（方法不提供 out）。
 
+   :param input: 输入张量
+   :type input: adnn.TN
    :param dim: 归约维度
    :param index: 一维整数索引张量
    :param source: 来源张量，其形状须与索引规则一致
@@ -611,6 +676,8 @@ API 参考
 
    将输入按行主序展平后按 ``index`` 写入 ``source``，再恢复原形状；支持覆盖或重复索引累加，也可使用同名 ``TN`` 方法。
 
+   :param input: 输入张量
+   :type input: adnn.TN
    :param index: 展平后的整数下标
    :param source: 来源张量，须可广播到 index 的形状
    :param accumulate: 是否累加而非覆盖
@@ -621,21 +688,27 @@ API 参考
 
    将 ``src`` 非原地写入 ``input.select(dim, index)`` 对应的位置；也可使用同名 ``TN`` 方法。
 
+   :param input: 输入张量
+   :type input: adnn.TN
    :param src: 与目标切片形状一致的来源张量
    :param dim: 选择维度
    :param index: 整数位置，支持负索引
    :return: 与输入同形状的新张量
    :rtype: adnn.TN
 
-.. function:: adnn.slice_scatter(input, src, dim=0, start=None, end=None, step=1)
+.. function:: adnn.slice_scatter(input, src, dim=0, start=None, end=None, step=1, *, out=None)
 
    将 ``src`` 非原地写入指定维度上的切片区域；也可使用同名 ``TN`` 方法。
 
+   :param input: 输入张量
+   :type input: adnn.TN
    :param src: 与目标切片形状一致的来源张量
    :param dim: 切片维度
    :param start: 切片起点，默认为 None
    :param end: 切片终点，默认为 None
    :param step: 切片步长，默认为 1
+   :param out: 可选输出张量，仅关键字参数；使用时不支持自动微分
+   :type out: adnn.TN, optional
    :return: 与输入同形状的新张量
    :rtype: adnn.TN
 
@@ -643,15 +716,85 @@ API 参考
 
    按布尔掩码非原地写入来源元素。``input`` 与 ``mask`` 可双向广播，结果采用广播后的形状；``source`` 按行主序消费，允许存在多余元素。也可使用同名 ``TN`` 方法。
 
+   :param input: 输入张量
+   :type input: adnn.TN
    :param mask: 可广播的布尔掩码
    :param source: 来源张量，元素数不得少于掩码中 True 的数量
    :return: 写入后的新张量，支持输入和 source 的梯度及 JVP
+   :rtype: adnn.TN
+
+.. function:: adnn.setat(input, index, val)
+
+   非原地执行 ``input[index] = val``，返回写入后的新张量。
+
+   :param input: 输入张量
+   :type input: adnn.TN
+   :param index: NumPy 风格索引或其元组
+   :param val: 写入值，须可广播到选中区域
+   :return: 写入后的新张量
+   :rtype: adnn.TN
+
+.. function:: adnn.addat(input, index, val)
+
+   非原地执行 ``input[index] += val``，重复索引的值累加。
+
+   :param input: 输入张量
+   :type input: adnn.TN
+   :param index: NumPy 风格索引或其元组
+   :param val: 要加到选中区域的值
+   :return: 运算后的新张量
+   :rtype: adnn.TN
+
+.. function:: adnn.subat(input, index, val)
+
+   非原地执行 ``input[index] -= val``。
+
+   :param input: 输入张量
+   :type input: adnn.TN
+   :param index: NumPy 风格索引或其元组
+   :param val: 要从选中区域减去的值
+   :return: 运算后的新张量
+   :rtype: adnn.TN
+
+.. function:: adnn.mulat(input, index, val)
+
+   非原地执行 ``input[index] *= val``。
+
+   :param input: 输入张量
+   :type input: adnn.TN
+   :param index: NumPy 风格索引或其元组
+   :param val: 选中区域的乘数
+   :return: 运算后的新张量
+   :rtype: adnn.TN
+
+.. function:: adnn.divat(input, index, val)
+
+   非原地执行 ``input[index] /= val``。
+
+   :param input: 输入张量
+   :type input: adnn.TN
+   :param index: NumPy 风格索引或其元组
+   :param val: 选中区域的除数
+   :return: 运算后的新张量
+   :rtype: adnn.TN
+
+.. function:: adnn.powat(input, index, val)
+
+   非原地执行 ``input[index] **= val``。
+
+   :param input: 输入张量
+   :type input: adnn.TN
+   :param index: NumPy 风格索引或其元组
+   :param val: 选中区域的指数
+   :return: 运算后的新张量
    :rtype: adnn.TN
 
 .. function:: adnn.floordivat(input, index, val)
 
    按 NumPy 风格索引非原地执行向下整除归约；同名 ``TN`` 方法及原地版本 ``floordivat_`` 亦可用。该运算不可微。
 
+   :param input: 输入张量
+   :type input: adnn.TN
    :param index: 整数、切片、整数数组、布尔掩码或其元组
    :param val: 右值，须可广播到选中区域
    :return: 运算后的新张量
@@ -661,6 +804,8 @@ API 参考
 
    按 NumPy 风格索引非原地执行取余归约；同名 ``TN`` 方法及原地版本 ``modat_`` 亦可用。
 
+   :param input: 输入张量
+   :type input: adnn.TN
    :param index: 整数、切片、整数数组、布尔掩码或其元组
    :param val: 右值，须可广播到选中区域
    :return: 运算后的新张量，支持梯度及 JVP
@@ -670,6 +815,8 @@ API 参考
 
    按 NumPy 风格索引执行非原地最大值归约；同一目标被重复索引时，原值与所有来源值共同归约。也可使用同名 ``TN`` 方法。
 
+   :param input: 输入张量
+   :type input: adnn.TN
    :param index: 整数、切片、整数数组、布尔掩码或其元组
    :param val: 参与最大值归约的右值
    :return: 归约后的新张量，支持梯度及 JVP；不支持复数
@@ -679,9 +826,82 @@ API 参考
 
    按 NumPy 风格索引执行非原地最小值归约；同一目标被重复索引时，原值与所有来源值共同归约。也可使用同名 ``TN`` 方法。
 
+   :param input: 输入张量
+   :type input: adnn.TN
    :param index: 整数、切片、整数数组、布尔掩码或其元组
    :param val: 参与最小值归约的右值
    :return: 归约后的新张量，支持梯度及 JVP；不支持复数
+   :rtype: adnn.TN
+
+.. function:: adnn.index_select(input, dim, index, *, out=None)
+
+   沿指定维度按一维整数索引选择元素。
+
+   :param input: 输入张量
+   :type input: adnn.TN
+   :param dim: 选择维度，支持负数
+   :type dim: int
+   :param index: 一维整数索引张量
+   :type index: adnn.TN
+   :param out: 可选输出张量，仅关键字参数；使用时不支持自动微分
+   :type out: adnn.TN, optional
+   :return: 选择后的张量，其 ``dim`` 维长度等于索引长度
+   :rtype: adnn.TN
+
+.. function:: adnn.masked_select(input, mask, *, out=None)
+
+   按可广播到输入形状的布尔掩码选择元素。
+
+   :param input: 输入张量
+   :type input: adnn.TN
+   :param mask: 布尔掩码张量
+   :type mask: adnn.TN
+   :param out: 可选输出张量，仅关键字参数；使用时不支持自动微分
+   :type out: adnn.TN, optional
+   :return: 按行主序排列的选中元素组成的一维张量
+   :rtype: adnn.TN
+
+.. function:: adnn.take(input, index)
+
+   将输入按行主序视为一维数据，并按索引取值。
+
+   :param input: 输入张量
+   :type input: adnn.TN
+   :param index: 任意形状的整数索引张量
+   :type index: adnn.TN
+   :return: 形状与 ``index`` 相同的张量
+   :rtype: adnn.TN
+
+.. function:: adnn.unfold(tensor_obj, dimension, size, step=None)
+
+   将指定维度展开为连续窗口切片，并在末尾追加窗口大小维度。
+
+   :param tensor_obj: 输入张量
+   :type tensor_obj: adnn.TN
+   :param dimension: 要展开的维度
+   :type dimension: int
+   :param size: 窗口大小
+   :type size: int
+   :param step: 窗口步长；None 表示使用 ``size``
+   :type step: int, optional
+   :return: 展开后的张量
+   :rtype: adnn.TN
+
+.. function:: adnn.fold(tensor_obj, dimension, size, step=None, output_size=None)
+
+   将 ``unfold`` 产生的窗口维度折叠回指定维度，重叠位置累加。
+
+   :param tensor_obj: 窗口展开后的输入张量
+   :type tensor_obj: adnn.TN
+   :param dimension: 要折叠的维度
+   :type dimension: int
+   :param size: 原窗口大小
+   :type size: int
+   :param step: 原窗口步长；None 表示使用 ``size``
+   :type step: int, optional
+   :param output_size: 折叠后的目标维度大小；None 时按窗口数量、步长和窗口大小计算
+   :type output_size: int, optional
+   :return: 折叠后的张量
    :rtype: adnn.TN
 
 .. function:: adnn.broadcast_to(input, size)
@@ -706,14 +926,14 @@ API 参考
    :return: 翻转后的张量
    :rtype: adnn.TN
 
-.. function:: adnn.split(ts, split_indices, dim=0)
+.. function:: adnn.split(input, split_size_or_sections, dim=0)
 
-   将张量拆分为多个子张量。
+   将张量按每段大小或拆分位置拆分为多个子张量。
 
-   :param ts: 输入张量
-   :type ts: adnn.TN
-   :param split_indices: 拆分的索引
-   :type split_indices: int 或整数列表
+   :param input: 输入张量
+   :type input: adnn.TN
+   :param split_size_or_sections: 每段大小，或各段大小/拆分位置的整数列表
+   :type split_size_or_sections: int 或整数列表
    :param dim: 沿其拆分的维度
    :type dim: int, optional
    :return: 张量列表
@@ -844,123 +1064,123 @@ adnn框架支持丰富的张量运算符，包括算术运算符、比较运算�
 算术运算符
 ``````````
 
-.. method:: __add__(other)
+.. method:: adnn.TN.__add__(right_obj)
 
    张量加法运算符，等价于 `+`。
 
-   :param other: 另一个张量或标量值
-   :type other: adnn.TN 或 int 或 float 或 complex
+   :param right_obj: 另一个张量或标量值
+   :type right_obj: adnn.TN 或 int 或 float 或 complex
    :return: 加法结果张量
    :rtype: adnn.TN
 
-.. method:: __radd__(other)
+.. method:: adnn.TN.__radd__(left_obj)
 
    反向张量加法运算符，当左操作数不是张量时使用。
 
-   :param other: 非张量左操作数
-   :type other: int 或 float 或 complex
+   :param left_obj: 非张量左操作数
+   :type left_obj: int 或 float 或 complex
    :return: 加法结果张量
    :rtype: adnn.TN
 
-.. method:: __sub__(other)
+.. method:: adnn.TN.__sub__(right_obj)
 
    张量减法运算符，等价于 `-`。
 
-   :param other: 另一个张量或标量值
-   :type other: adnn.TN 或 int 或 float 或 complex
+   :param right_obj: 另一个张量或标量值
+   :type right_obj: adnn.TN 或 int 或 float 或 complex
    :return: 减法结果张量
    :rtype: adnn.TN
 
-.. method:: __rsub__(other)
+.. method:: adnn.TN.__rsub__(left_obj)
 
    反向张量减法运算符，当左操作数不是张量时使用。
 
-   :param other: 非张量左操作数
-   :type other: int 或 float 或 complex
+   :param left_obj: 非张量左操作数
+   :type left_obj: int 或 float 或 complex
    :return: 减法结果张量
    :rtype: adnn.TN
 
-.. method:: __mul__(other)
+.. method:: adnn.TN.__mul__(right_obj)
 
    张量乘法运算符，等价于 `*`。
 
-   :param other: 另一个张量或标量值
-   :type other: adnn.TN 或 int 或 float 或 complex
+   :param right_obj: 另一个张量或标量值
+   :type right_obj: adnn.TN 或 int 或 float 或 complex
    :return: 乘法结果张量
    :rtype: adnn.TN
 
-.. method:: __rmul__(other)
+.. method:: adnn.TN.__rmul__(left_obj)
 
    反向张量乘法运算符，当左操作数不是张量时使用。
 
-   :param other: 非张量左操作数
-   :type other: int 或 float 或 complex
+   :param left_obj: 非张量左操作数
+   :type left_obj: int 或 float 或 complex
    :return: 乘法结果张量
    :rtype: adnn.TN
 
-.. method:: __matmul__(other)
+.. method:: adnn.TN.__matmul__(right_obj)
 
    张量矩阵乘法运算符，等价于 `@`。
 
-   :param other: 另一个张量
-   :type other: adnn.TN
+   :param right_obj: 另一个张量
+   :type right_obj: adnn.TN
    :return: 矩阵乘法结果张量
    :rtype: adnn.TN
    :raises RuntimeError: 如果任一操作数是标量
 
-.. method:: __rmatmul__(other)
+.. method:: adnn.TN.__rmatmul__(left_obj)
 
    反向张量矩阵乘法运算符，当左操作数不是张量时使用。
 
-   :param other: 非张量左操作数
-   :type other: int 或 float 或 complex
+   :param left_obj: 非张量左操作数
+   :type left_obj: int 或 float 或 complex
    :return: 矩阵乘法结果张量
    :rtype: adnn.TN
 
-.. method:: __truediv__(other)
+.. method:: adnn.TN.__truediv__(right_obj)
 
    张量除法运算符，等价于 `/`。
 
-   :param other: 另一个张量或标量值
-   :type other: adnn.TN 或 int 或 float 或 complex
+   :param right_obj: 另一个张量或标量值
+   :type right_obj: adnn.TN 或 int 或 float 或 complex
    :return: 除法结果张量
    :rtype: adnn.TN
 
-.. method:: __rtruediv__(other)
+.. method:: adnn.TN.__rtruediv__(left_obj)
 
    反向张量除法运算符，当左操作数不是张量时使用。
 
-   :param other: 非张量左操作数
-   :type other: int 或 float 或 complex
+   :param left_obj: 非张量左操作数
+   :type left_obj: int 或 float 或 complex
    :return: 除法结果张量
    :rtype: adnn.TN
 
-.. method:: __pow__(other)
+.. method:: adnn.TN.__pow__(right_obj)
 
    张量幂运算符，等价于 `**`。
 
-   :param other: 指数张量或标量值
-   :type other: adnn.TN 或 int 或 float 或 complex
+   :param right_obj: 指数张量或标量值
+   :type right_obj: adnn.TN 或 int 或 float 或 complex
    :return: 幂运算结果张量
    :rtype: adnn.TN
 
-.. method:: __rpow__(other)
+.. method:: adnn.TN.__rpow__(left_obj)
 
    反向张量幂运算符，当左操作数不是张量时使用。
 
-   :param other: 非张量左操作数
-   :type other: int 或 float 或 complex
+   :param left_obj: 非张量左操作数
+   :type left_obj: int 或 float 或 complex
    :return: 幂运算结果张量
    :rtype: adnn.TN
 
-.. method:: __pos__()
+.. method:: adnn.TN.__pos__()
 
    张量正号运算符，等价于 `+`。
 
    :return: 原张量
    :rtype: adnn.TN
 
-.. method:: __neg__()
+.. method:: adnn.TN.__neg__()
 
    张量负号运算符，等价于 `-`。
 
@@ -970,7 +1190,7 @@ adnn框架支持丰富的张量运算符，包括算术运算符、比较运算�
 比较运算符
 ``````````
 
-.. method:: __lt__(other)
+.. method:: adnn.TN.__lt__(other)
 
    张量小于运算符，等价于 `<`。
 
@@ -980,7 +1200,7 @@ adnn框架支持丰富的张量运算符，包括算术运算符、比较运算�
    :rtype: adnn.TN
    :raises TypeError: 如果other是None
 
-.. method:: __le__(other)
+.. method:: adnn.TN.__le__(other)
 
    张量小于等于运算符，等价于 `<=`。
 
@@ -990,7 +1210,7 @@ adnn框架支持丰富的张量运算符，包括算术运算符、比较运算�
    :rtype: adnn.TN
    :raises TypeError: 如果other是None
 
-.. method:: __gt__(other)
+.. method:: adnn.TN.__gt__(other)
 
    张量大于运算符，等价于 `>`。
 
@@ -1000,7 +1220,7 @@ adnn框架支持丰富的张量运算符，包括算术运算符、比较运算�
    :rtype: adnn.TN
    :raises TypeError: 如果other是None
 
-.. method:: __ge__(other)
+.. method:: adnn.TN.__ge__(other)
 
    张量大于等于运算符，等价于 `>=`。
 
@@ -1010,7 +1230,7 @@ adnn框架支持丰富的张量运算符，包括算术运算符、比较运算�
    :rtype: adnn.TN
    :raises TypeError: 如果other是None
 
-.. method:: __eq__(other)
+.. method:: adnn.TN.__eq__(other)
 
    张量等于运算符，等价于 `==`。
 
@@ -1019,7 +1239,7 @@ adnn框架支持丰富的张量运算符，包括算术运算符、比较运算�
    :return: 布尔结果张量
    :rtype: adnn.TN
 
-.. method:: __ne__(other)
+.. method:: adnn.TN.__ne__(other)
 
    张量不等于运算符，等价于 `!=`。
 
@@ -1031,7 +1251,7 @@ adnn框架支持丰富的张量运算符，包括算术运算符、比较运算�
 位运算符
 ````````
 
-.. method:: __and__(other)
+.. method:: adnn.TN.__and__(other)
 
    张量按位与运算符，等价于 `&`。
 
@@ -1040,7 +1260,7 @@ adnn框架支持丰富的张量运算符，包括算术运算符、比较运算�
    :return: 按位与结果张量
    :rtype: adnn.TN
 
-.. method:: __or__(other)
+.. method:: adnn.TN.__or__(other)
 
    张量按位或运算符，等价于 `|`。
 
@@ -1049,7 +1269,7 @@ adnn框架支持丰富的张量运算符，包括算术运算符、比较运算�
    :return: 按位或结果张量
    :rtype: adnn.TN
 
-.. method:: __xor__(other)
+.. method:: adnn.TN.__xor__(other)
 
    张量按位异或运算符，等价于 `^`。
 
@@ -1058,14 +1278,14 @@ adnn框架支持丰富的张量运算符，包括算术运算符、比较运算�
    :return: 按位异或结果张量
    :rtype: adnn.TN
 
-.. method:: __invert__()
+.. method:: adnn.TN.__invert__()
 
    张量按位取反运算符，等价于 `~`。
 
    :return: 按位取反结果张量
    :rtype: adnn.TN
 
-.. method:: __lshift__(other)
+.. method:: adnn.TN.__lshift__(other)
 
    张量左移位运算符，等价于 `<<`。
 
@@ -1074,7 +1294,7 @@ adnn框架支持丰富的张量运算符，包括算术运算符、比较运算�
    :return: 左移位结果张量
    :rtype: adnn.TN
 
-.. method:: __rshift__(other)
+.. method:: adnn.TN.__rshift__(other)
 
    张量右移位运算符，等价于 `>>`。
 
@@ -1083,7 +1303,7 @@ adnn框架支持丰富的张量运算符，包括算术运算符、比较运算�
    :return: 右移位结果张量
    :rtype: adnn.TN
 
-.. method:: __rand__(other)
+.. method:: adnn.TN.__rand__(other)
 
    反射张量按位与运算符，等价于 `other & tensor`，左操作数为标量时调用。
 
@@ -1092,7 +1312,7 @@ adnn框架支持丰富的张量运算符，包括算术运算符、比较运算�
    :return: 按位与结果张量
    :rtype: adnn.TN
 
-.. method:: __ror__(other)
+.. method:: adnn.TN.__ror__(other)
 
    反射张量按位或运算符，等价于 `other | tensor`。
 
@@ -1101,7 +1321,7 @@ adnn框架支持丰富的张量运算符，包括算术运算符、比较运算�
    :return: 按位或结果张量
    :rtype: adnn.TN
 
-.. method:: __rxor__(other)
+.. method:: adnn.TN.__rxor__(other)
 
    反射张量按位异或运算符，等价于 `other ^ tensor`。
 
@@ -1110,7 +1330,7 @@ adnn框架支持丰富的张量运算符，包括算术运算符、比较运算�
    :return: 按位异或结果张量
    :rtype: adnn.TN
 
-.. method:: __rlshift__(other)
+.. method:: adnn.TN.__rlshift__(other)
 
    反射张量左移位运算符，等价于 `other << tensor`。
 
@@ -1119,7 +1339,7 @@ adnn框架支持丰富的张量运算符，包括算术运算符、比较运算�
    :return: 左移位结果张量
    :rtype: adnn.TN
 
-.. method:: __rrshift__(other)
+.. method:: adnn.TN.__rrshift__(other)
 
    反射张量右移位运算符，等价于 `other >> tensor`。
 
@@ -1131,7 +1351,7 @@ adnn框架支持丰富的张量运算符，包括算术运算符、比较运算�
 原地运算符
 ``````````
 
-.. method:: __iadd__(other)
+.. method:: adnn.TN.__iadd__(other)
 
    张量原地加法运算符，等价于 `+=`。
 
@@ -1141,7 +1361,7 @@ adnn框架支持丰富的张量运算符，包括算术运算符、比较运算�
    :rtype: adnn.TN
    :raises RuntimeError: 如果张量是需要梯度的叶子节点
 
-.. method:: __isub__(other)
+.. method:: adnn.TN.__isub__(other)
 
    张量原地减法运算符，等价于 `-=`。
 
@@ -1151,7 +1371,7 @@ adnn框架支持丰富的张量运算符，包括算术运算符、比较运算�
    :rtype: adnn.TN
    :raises RuntimeError: 如果张量是需要梯度的叶子节点
 
-.. method:: __imul__(other)
+.. method:: adnn.TN.__imul__(other)
 
    张量原地乘法运算符，等价于 `*=`。
 
@@ -1161,7 +1381,7 @@ adnn框架支持丰富的张量运算符，包括算术运算符、比较运算�
    :rtype: adnn.TN
    :raises RuntimeError: 如果张量是需要梯度的叶子节点
 
-.. method:: __itruediv__(other)
+.. method:: adnn.TN.__itruediv__(other)
 
    张量原地除法运算符，等价于 `/=`。
 
@@ -1171,7 +1391,7 @@ adnn框架支持丰富的张量运算符，包括算术运算符、比较运算�
    :rtype: adnn.TN
    :raises RuntimeError: 如果张量是需要梯度的叶子节点
 
-.. method:: __ipow__(other)
+.. method:: adnn.TN.__ipow__(other)
 
    张量原地幂运算符，等价于 `**=`。
 
@@ -1184,70 +1404,70 @@ adnn框架支持丰富的张量运算符，包括算术运算符、比较运算�
 数学运算
 ~~~~~~~~
 
-.. function:: adnn.add(input, other, *, alpha=1)
+.. function:: adnn.add(x, y, *, alpha=1)
 
-   逐元素加法，等价于 ``input + alpha * other``；运算符 ``input + other`` 内部调用该函数。
+   逐元素加法，等价于 ``x + alpha * y``；运算符 ``x + y`` 内部调用该函数。
 
-   :param input: 左操作数（张量、数组、序列或标量）
-   :param other: 右操作数（张量、数组、序列或标量）
+   :param x: 左操作数（张量、数组、序列或标量）
+   :param y: 右操作数（张量、数组、序列或标量）
    :param alpha: 右操作数的乘数，关键字参数，默认 1
    :return: 逐元素相加的结果
    :rtype: adnn.TN
 
-.. function:: adnn.sub(input, other, *, alpha=1)
+.. function:: adnn.sub(x, y, *, alpha=1)
 
-   逐元素减法，等价于 ``input - alpha * other``；运算符 ``input - other`` 内部调用该函数。
+   逐元素减法，等价于 ``x - alpha * y``；运算符 ``x - y`` 内部调用该函数。
 
-   :param input: 被减数（张量、数组、序列或标量）
-   :param other: 减数（张量、数组、序列或标量）
+   :param x: 被减数（张量、数组、序列或标量）
+   :param y: 减数（张量、数组、序列或标量）
    :param alpha: 减数的乘数，关键字参数，默认 1
    :return: 逐元素相减的结果
    :rtype: adnn.TN
 
-.. function:: adnn.mul(input, other)
+.. function:: adnn.mul(x, y)
 
-   逐元素乘法，等价于 ``input * other``。
+   逐元素乘法，等价于 ``x * y``。
 
-   :param input: 左操作数（张量、数组、序列或标量）
-   :param other: 右操作数（张量、数组、序列或标量）
+   :param x: 左操作数（张量、数组、序列或标量）
+   :param y: 右操作数（张量、数组、序列或标量）
    :return: 逐元素相乘的结果
    :rtype: adnn.TN
 
-.. function:: adnn.div(input, other)
+.. function:: adnn.div(x, y)
 
-   逐元素真除法，等价于 ``input / other``。
+   逐元素真除法，等价于 ``x / y``。
 
-   :param input: 被除数（张量、数组、序列或标量）
-   :param other: 除数（张量、数组、序列或标量）
+   :param x: 被除数（张量、数组、序列或标量）
+   :param y: 除数（张量、数组、序列或标量）
    :return: 逐元素相除的结果
    :rtype: adnn.TN
 
-.. function:: adnn.floor_divide(input, other)
+.. function:: adnn.floor_divide(x, y)
 
-   逐元素向下取整除法，等价于 ``input // other``。与 PyTorch 一致，该运算不提供反向梯度。
+   逐元素向下取整除法，等价于 ``x // y``。与 PyTorch 一致，该运算不提供反向梯度。
 
-   :param input: 被除数（张量、数组、序列或标量）
-   :param other: 除数（张量、数组、序列或标量）
+   :param x: 被除数（张量、数组、序列或标量）
+   :param y: 除数（张量、数组、序列或标量）
    :return: 逐元素向下取整除法的结果
    :rtype: adnn.TN
 
-.. function:: adnn.remainder(input, other)
+.. function:: adnn.remainder(x, y)
 
-   逐元素取余，等价于 ``input % other``，余数符号与除数一致。
+   逐元素取余，等价于 ``x % y``，余数符号与除数一致。
 
-   :param input: 被除数（张量、数组、序列或标量）
-   :param other: 除数（张量、数组、序列或标量）
+   :param x: 被除数（张量、数组、序列或标量）
+   :param y: 除数（张量、数组、序列或标量）
    :return: 逐元素取余的结果
    :rtype: adnn.TN
 
-.. function:: adnn.matmul(input, other)
+.. function:: adnn.matmul(x, y)
 
    两个张量的矩阵乘法。
 
-   :param input: 第一个张量
-   :type input: adnn.TN
-   :param other: 第二个张量
-   :type other: adnn.TN
+   :param x: 第一个张量
+   :type x: adnn.TN
+   :param y: 第二个张量
+   :type y: adnn.TN
    :return: 张量的矩阵乘积
    :rtype: adnn.TN
 
@@ -1273,17 +1493,15 @@ adnn框架支持丰富的张量运算符，包括算术运算符、比较运算�
    :return: 外积结果
    :rtype: adnn.TN
 
-.. function:: adnn.cross(input, other, dim=-1)
+.. function:: adnn.batch_outer(x, y)
 
-   计算两个张量的矢量积（叉积）。
+   计算批量向量的外积，输入最后一维为向量，批次维度必须一致。
 
-   :param input: 第一个张量
-   :type input: adnn.TN
-   :param other: 第二个张量
-   :type other: adnn.TN
-   :param dim: 进行叉积计算的维度，默认为最后一个维度
-   :type dim: int, optional
-   :return: 矢量积结果
+   :param x: 形状为 (..., M) 的输入张量
+   :type x: adnn.TN
+   :param y: 形状为 (..., N) 的输入张量
+   :type y: adnn.TN
+   :return: 形状为 (..., M, N) 的批量外积
    :rtype: adnn.TN
 
 .. function:: adnn.einsum(equation, *operands)
@@ -1404,21 +1622,6 @@ adnn框架支持丰富的张量运算符，包括算术运算符、比较运算�
    :return: 元素的标准差
    :rtype: adnn.TN
 
-.. function:: adnn.norm(x, p="fro", dim=None, keepdim=False)
-
-   计算张量的范数。
-
-   :param x: 输入张量
-   :type x: adnn.TN
-   :param p: 范数阶数
-   :type p: int, float, str, optional
-   :param dim: 要计算范数的维度
-   :type dim: int 或整数元组, optional
-   :param keepdim: 是否保持缩减的维度
-   :type keepdim: bool, optional
-   :return: 张量的范数
-   :rtype: adnn.TN
-
 .. function:: adnn.max(x, dim=None, keepdim=False, *, out=None)
 
    计算跨维度元素的最大值。
@@ -1449,73 +1652,65 @@ adnn框架支持丰富的张量运算符，包括算术运算符、比较运算�
    :return: 最小值
    :rtype: adnn.TN
 
-.. function:: adnn.argmax(x, dim=None, keepdim=False, *, out=None)
+.. method:: adnn.TN.argmax(dim=None, keepdim=False)
 
    计算跨维度元素的最大值索引。
 
-   :param x: 输入张量
-   :type x: adnn.TN
-   :param dim: 要查找最大值索引的维度
+   :param dim: 要查找最大值索引的维度；None 表示在展平后的张量中查找
    :type dim: int, optional
    :param keepdim: 是否保持缩减的维度
    :type keepdim: bool, optional
-   :param out: 输出张量
-   :type out: adnn.TN, optional
    :return: 最大值索引
    :rtype: adnn.TN
 
-.. function:: adnn.argmin(x, dim=None, keepdim=False, *, out=None)
+.. method:: adnn.TN.argmin(dim=None, keepdim=False)
 
    计算跨维度元素的最小值索引。
 
-   :param x: 输入张量
-   :type x: adnn.TN
-   :param dim: 要查找最小值索引的维度
+   :param dim: 要查找最小值索引的维度；None 表示在展平后的张量中查找
    :type dim: int, optional
    :param keepdim: 是否保持缩减的维度
    :type keepdim: bool, optional
-   :param out: 输出张量
-   :type out: adnn.TN, optional
    :return: 最小值索引
    :rtype: adnn.TN
 
-.. function:: adnn.neg(input)
+.. function:: adnn.neg(x)
 
-   逐元素取负，等价于 ``-input``。
+   逐元素取负，等价于 ``-x``。
 
    布尔张量不支持取负（抛 ``NotImplementedError``）；无符号整型按位宽回绕并保持 dtype。
 
-   :param input: 输入张量
-   :type input: adnn.TN
+   :param x: 输入张量
+   :type x: adnn.TN
    :return: 逐元素取负的结果
    :rtype: adnn.TN
 
-.. function:: adnn.neg_(input)
+.. function:: adnn.neg_(x)
 
    就地取负（等价于 ``torch.neg_``）：直接修改输入张量并返回它本身。
 
-   :param input: 输入张量
-   :type input: adnn.TN
+   :param x: 输入张量
+   :type x: adnn.TN
    :return: 修改后的输入张量（与输入是同一对象）
    :rtype: adnn.TN
    :raises RuntimeError: 输入是需要梯度的叶子节点
    :raises NotImplementedError: 输入是布尔张量
 
-.. function:: adnn.positive(input)
+.. function:: adnn.positive(x)
 
-   逐元素取正，返回输入张量本身，等价于 ``+input``。
+   逐元素取正，返回输入张量本身，等价于 ``+x``。
 
-   :param input: 输入张量
-   :type input: adnn.TN
+   :param x: 输入张量
+   :type x: adnn.TN
    :return: 输入张量
    :rtype: adnn.TN
 
-.. function:: adnn.abs_(input)
+.. function:: adnn.abs_(x)
 
    就地取绝对值（等价于 ``torch.abs_``）：直接修改输入张量并返回它本身。
 
-   :param input: 输入张量
-   :type input: adnn.TN
+   :param x: 输入张量
+   :type x: adnn.TN
    :return: 修改后的输入张量（与输入是同一对象）
    :rtype: adnn.TN
    :raises RuntimeError: 输入是需要梯度的叶子节点，或复数张量
@@ -1529,6 +1724,13 @@ adnn框架支持丰富的张量运算符，包括算术运算符、比较运算�
    :type x: adnn.TN
    :return: 每个元素的绝对值
    :rtype: adnn.TN
+
+.. function:: adnn.conj(x)
+
+   计算输入的逐元素复数共轭；实数的共轭为其自身。
+
+   :param x: TN、NumPy/CuPy 数组或 Python 数值
+   :return: 与输入类型对应的共轭结果
 
 .. function:: adnn.sqrt(x)
 
@@ -1676,6 +1878,15 @@ adnn框架支持丰富的张量运算符，包括算术运算符、比较运算�
    :return: 每个元素的反正弦
    :rtype: adnn.TN
 
+.. function:: adnn.arcsin(x)
+
+   计算每个元素的反正弦，等价于 ``asin(x)``。
+
+   :param x: 输入张量
+   :type x: adnn.TN
+   :return: 每个元素的反正弦
+   :rtype: adnn.TN
+
 .. function:: adnn.acos(x)
 
    计算每个元素的反余弦。
@@ -1685,9 +1896,27 @@ adnn框架支持丰富的张量运算符，包括算术运算符、比较运算�
    :return: 每个元素的反余弦
    :rtype: adnn.TN
 
+.. function:: adnn.arccos(x)
+
+   计算每个元素的反余弦，等价于 ``acos(x)``。
+
+   :param x: 输入张量
+   :type x: adnn.TN
+   :return: 每个元素的反余弦
+   :rtype: adnn.TN
+
 .. function:: adnn.atan(x)
 
    计算每个元素的反正切。
+
+   :param x: 输入张量
+   :type x: adnn.TN
+   :return: 每个元素的反正切
+   :rtype: adnn.TN
+
+.. function:: adnn.arctan(x)
+
+   计算每个元素的反正切，等价于 ``atan(x)``。
 
    :param x: 输入张量
    :type x: adnn.TN
@@ -1736,6 +1965,13 @@ adnn框架支持丰富的张量运算符，包括算术运算符、比较运算�
 .. function:: adnn.arctan2(input, other)
 
    ``atan2`` 的别名。
+
+   :param input: y 坐标张量
+   :type input: adnn.TN
+   :param other: x 坐标张量或标量
+   :type other: adnn.TN 或 float
+   :return: 弧度制角度，取值范围 (-π, π]
+   :rtype: adnn.TN
 
 .. function:: adnn.sinh(x)
 
@@ -1926,7 +2162,7 @@ adnn框架支持丰富的张量运算符，包括算术运算符、比较运算�
    :return: 元素级最小值组成的张量
    :rtype: adnn.TN
 
-.. function:: adnn.diagonal(input, offset=0, dim1=-2, dim2=-1)
+.. function:: adnn.diagonal(input, offset=0, dim1=0, dim2=1)
 
    返回张量的对角线。
 
@@ -2049,19 +2285,17 @@ adnn框架支持丰富的张量运算符，包括算术运算符、比较运算�
 
    :param tensors: 要广播的张量序列
    :type tensors: adnn.TN
-   :return: 广播后的张量列表
-   :rtype: list of adnn.TN
+   :return: 广播后的张量元组
+   :rtype: tuple of adnn.TN
 
-.. function:: adnn.repeat(input, repeats, dim=None)
+.. function:: adnn.repeat(input, repeats)
 
-   沿指定维度重复张量元素。
+   按各维度指定的次数重复整个张量。
 
    :param input: 输入张量
    :type input: adnn.TN
-   :param repeats: 每个元素的重复次数
-   :type repeats: int
-   :param dim: 要重复的维度，默认为None（展平后重复）
-   :type dim: int, optional
+   :param repeats: 各维度的重复次数，可传入整数序列
+   :type repeats: int 或整数序列
    :return: 重复后的张量
    :rtype: adnn.TN
 
@@ -2090,48 +2324,112 @@ adnn框架支持丰富的张量运算符，包括算术运算符、比较运算�
    :return: 指示不等性的布尔张量
    :rtype: bool
 
-.. function:: adnn.lt(input, other)
-              adnn.le(input, other)
-              adnn.gt(input, other)
-              adnn.ge(input, other)
-              adnn.eq(input, other)
-              adnn.ne(input, other)
+.. function:: adnn.lt(x, y)
 
-   逐元素比较，分别等价于 ``<``、``<=``、``>``、``>=``、``==``、``!=``，返回布尔张量。
+   逐元素小于比较，等价于 ``x < y``。
 
-   :param input: 左操作数（张量、数组、序列或标量）
-   :param other: 右操作数（张量、数组、序列或标量）
-   :return: 比较结果的布尔张量
+   :param x: 左操作数
+   :param y: 右操作数
+   :return: 布尔张量
    :rtype: adnn.TN
 
-.. function:: adnn.bitwise_and(input, other)
-              adnn.bitwise_or(input, other)
-              adnn.bitwise_xor(input, other)
+.. function:: adnn.le(x, y)
 
-   逐元素按位与/或/异或，分别等价于 ``&``、``|``、``^``。
+   逐元素小于等于比较，等价于 ``x <= y``。
 
-   :param input: 左操作数（张量、数组、序列或标量）
-   :param other: 右操作数（张量、数组、序列或标量）
-   :return: 按位运算的结果
+   :param x: 左操作数
+   :param y: 右操作数
+   :return: 布尔张量
    :rtype: adnn.TN
 
-.. function:: adnn.bitwise_not(input)
+.. function:: adnn.gt(x, y)
 
-   逐元素按位取反，等价于 ``~input``。
+   逐元素大于比较，等价于 ``x > y``。
 
-   :param input: 输入张量
-   :type input: adnn.TN
+   :param x: 左操作数
+   :param y: 右操作数
+   :return: 布尔张量
+   :rtype: adnn.TN
+
+.. function:: adnn.ge(x, y)
+
+   逐元素大于等于比较，等价于 ``x >= y``。
+
+   :param x: 左操作数
+   :param y: 右操作数
+   :return: 布尔张量
+   :rtype: adnn.TN
+
+.. function:: adnn.eq(x, y)
+
+   逐元素相等比较，等价于 ``x == y``。
+
+   :param x: 左操作数
+   :param y: 右操作数
+   :return: 布尔张量
+   :rtype: adnn.TN
+
+.. function:: adnn.ne(x, y)
+
+   逐元素不等比较，等价于 ``x != y``。
+
+   :param x: 左操作数
+   :param y: 右操作数
+   :return: 布尔张量
+   :rtype: adnn.TN
+
+.. function:: adnn.bitwise_and(x, y)
+
+   逐元素按位与，等价于 ``x & y``。
+
+   :param x: 左操作数
+   :param y: 右操作数
+   :return: 按位与结果
+   :rtype: adnn.TN
+
+.. function:: adnn.bitwise_or(x, y)
+
+   逐元素按位或，等价于 ``x | y``。
+
+   :param x: 左操作数
+   :param y: 右操作数
+   :return: 按位或结果
+   :rtype: adnn.TN
+
+.. function:: adnn.bitwise_xor(x, y)
+
+   逐元素按位异或，等价于 ``x ^ y``。
+
+   :param x: 左操作数
+   :param y: 右操作数
+   :return: 按位异或结果
+   :rtype: adnn.TN
+
+.. function:: adnn.bitwise_not(x)
+
+   逐元素按位取反，等价于 ``~x``。
+
+   :param x: 输入张量
+   :type x: adnn.TN
    :return: 按位取反的结果
    :rtype: adnn.TN
 
-.. function:: adnn.bitwise_left_shift(input, other)
-              adnn.bitwise_right_shift(input, other)
+.. function:: adnn.bitwise_left_shift(x, y)
 
-   逐元素左移/右移，分别等价于 ``<<``、``>>``。
+   逐元素左移，等价于 ``x << y``。
 
-   :param input: 左操作数（张量、数组、序列或标量）
-   :param other: 位移位数（张量、数组、序列或标量）
-   :return: 位移运算的结果
+   :param x: 左操作数
+   :param y: 位移位数
+   :return: 左移结果
+   :rtype: adnn.TN
+
+.. function:: adnn.bitwise_right_shift(x, y)
+
+   逐元素右移，等价于 ``x >> y``。
+
+   :param x: 左操作数
+   :param y: 位移位数
+   :return: 右移结果
    :rtype: adnn.TN
 
 .. function:: adnn.allclose(a, b, rtol=1e-5, atol=1e-8, equal_nan=False)
@@ -2211,12 +2509,12 @@ adnn框架支持丰富的张量运算符，包括算术运算符、比较运算�
    :return: 布尔类型张量，恰好一个输入非零的位置为 True
    :rtype: adnn.TN
 
-.. function:: adnn.logical_not(input)
+.. function:: adnn.logical_not(x)
 
    逐元素计算逻辑非，非零值视为 True。
 
-   :param input: 输入张量
-   :type input: adnn.TN
+   :param x: 输入张量
+   :type x: adnn.TN
    :return: 布尔类型张量，输入为零的位置为 True
    :rtype: adnn.TN
 
@@ -2472,6 +2770,142 @@ adnn框架支持丰富的张量运算符，包括算术运算符、比较运算�
    :return: 原地修改后的张量
    :rtype: adnn.TN
 
+.. function:: adnn.clamp_(input, min=None, max=None)
+
+   原地将输入张量的元素限制在指定范围内，并返回输入张量自身。
+
+   :param input: 要原地修改的张量
+   :type input: adnn.TN
+   :param min: 最小值，标量或张量；None 表示不限制最小值
+   :param max: 最大值，标量或张量；None 表示不限制最大值
+   :return: 原地修改后的输入张量
+   :rtype: adnn.TN
+   :raises RuntimeError: 输入是需要梯度的叶子节点
+
+.. function:: adnn.setat_(input, index, val)
+
+   原地执行 ``input[index] = val``，返回输入张量。
+
+   :param input: 要修改的张量
+   :param index: NumPy 风格索引或其元组
+   :param val: 写入值，须可广播到选中区域
+   :return: 原地修改后的张量
+   :rtype: adnn.TN
+
+.. function:: adnn.addat_(input, index, val)
+
+   原地执行 ``input[index] += val``，重复索引的值累加。
+
+   :param input: 要修改的张量
+   :param index: NumPy 风格索引或其元组
+   :param val: 要加到选中区域的值
+   :return: 原地修改后的张量
+   :rtype: adnn.TN
+
+.. function:: adnn.subat_(input, index, val)
+
+   原地执行 ``input[index] -= val``。
+
+   :param input: 要修改的张量
+   :param index: NumPy 风格索引或其元组
+   :param val: 要减去的值
+   :return: 原地修改后的张量
+   :rtype: adnn.TN
+
+.. function:: adnn.mulat_(input, index, val)
+
+   原地执行 ``input[index] *= val``。
+
+   :param input: 要修改的张量
+   :param index: NumPy 风格索引或其元组
+   :param val: 选中区域的乘数
+   :return: 原地修改后的张量
+   :rtype: adnn.TN
+
+.. function:: adnn.divat_(input, index, val)
+
+   原地执行 ``input[index] /= val``。
+
+   :param input: 要修改的张量
+   :param index: NumPy 风格索引或其元组
+   :param val: 选中区域的除数
+   :return: 原地修改后的张量
+   :rtype: adnn.TN
+
+.. function:: adnn.powat_(input, index, val)
+
+   原地执行 ``input[index] **= val``。
+
+   :param input: 要修改的张量
+   :param index: NumPy 风格索引或其元组
+   :param val: 选中区域的指数
+   :return: 原地修改后的张量
+   :rtype: adnn.TN
+
+.. function:: adnn.floordivat_(input, index, val)
+
+   原地执行 ``input[index] //= val``；该运算不可微。
+
+   :param input: 要修改的张量
+   :param index: NumPy 风格索引或其元组
+   :param val: 选中区域的除数
+   :return: 原地修改后的张量
+   :rtype: adnn.TN
+
+.. function:: adnn.modat_(input, index, val)
+
+   原地执行 ``input[index] %= val``。
+
+   :param input: 要修改的张量
+   :param index: NumPy 风格索引或其元组
+   :param val: 选中区域的除数
+   :return: 原地修改后的张量
+   :rtype: adnn.TN
+
+.. function:: adnn.index_put_(input, indices, values, accumulate=False)
+
+   按索引元组原地写入 ``values``；``accumulate=False`` 时覆盖，为 True 时累加重复索引。
+
+   :param input: 要修改的张量
+   :type input: adnn.TN
+   :param indices: 整数索引张量、布尔掩码张量或其元组
+   :param values: 写入值，须可广播到选中区域
+   :param accumulate: 是否累加而非覆盖
+   :type accumulate: bool, optional
+   :return: 原地修改后的张量
+   :rtype: adnn.TN
+
+.. function:: adnn.scatter_(input, dim, index, src=None, *, value=None)
+
+   沿指定维度将来源张量或标量值原地写入输入张量。
+
+   :param input: 要修改的张量
+   :type input: adnn.TN
+   :param dim: 写入维度
+   :type dim: int
+   :param index: 索引张量
+   :type index: adnn.TN
+   :param src: 来源张量，与 ``value`` 互斥
+   :type src: adnn.TN, optional
+   :param value: 标量写入值，仅关键字参数，与 ``src`` 互斥
+   :return: 原地修改后的张量
+   :rtype: adnn.TN
+
+.. function:: adnn.scatter_add_(input, dim, index, src)
+
+   沿指定维度将 ``src`` 原地累加到输入张量，重复索引全部累加。
+
+   :param input: 要修改的张量
+   :type input: adnn.TN
+   :param dim: 写入维度
+   :type dim: int
+   :param index: 索引张量
+   :type index: adnn.TN
+   :param src: 来源张量
+   :type src: adnn.TN
+   :return: 原地修改后的张量
+   :rtype: adnn.TN
+
 .. function:: adnn.masked_fill_(input, mask, value)
 
    原地版本的 masked_fill 函数，根据掩码填充值到张量中；也可使用 ``input.masked_fill_(mask, value)``。
@@ -2594,25 +3028,22 @@ adnn框架支持丰富的张量运算符，包括算术运算符、比较运算�
 
 数据转换
 ~~~~~~~~
-.. function:: adnn.from_numpy(arr, requires_grad=False)
+.. function:: adnn.from_numpy(arr)
 
-   将 NumPy 数组转换为 adnn 张量。
+   将 NumPy 数组转换为共享底层内存的 adnn 张量。
 
    :param arr: 输入 NumPy 数组
    :type arr: numpy.ndarray
-   :param requires_grad: 是否跟踪此张量上的操作
-   :type requires_grad: bool, optional
    :return: adnn 张量
    :rtype: adnn.TN
 
-.. function:: adnn.item(tensor)
+.. method:: adnn.TN.item()
 
-   将单个元素的张量转换为 Python 标量。
+   将仅含一个元素的张量转换为 Python 标量。
 
-   :param tensor: 输入张量
-   :type tensor: adnn.TN
    :return: Python 标量
-   :rtype: int, float, etc.
+   :rtype: int, float, complex
+   :raises RuntimeError: 张量包含多个元素
 
 .. method:: adnn.TN.tolist()
 
@@ -2635,26 +3066,20 @@ adnn框架支持丰富的张量运算符，包括算术运算符、比较运算�
    位置参数支持 device 与 dtype 两种顺序（如 ``x.to('cuda:0', adnn.float64)``
    或 ``x.to(adnn.float64, 'cuda:0')``），也可传入另一个张量 ``x.to(other)``。
 
-   :param other: 另一个张量，使用其 dtype 和 device 作为目标
-   :type other: adnn.TN, optional
-   :param dtype: 目标数据类型
-   :type dtype: dtype, optional
-   :param device: 目标设备
-   :type device: str, Device, optional
-   :param non_blocking: CPU→GPU 传输是否异步；False（默认）时返回前等待拷贝完成。GPU→CPU 始终同步
-   :type non_blocking: bool, optional
-   :param copy: 即使 dtype 与 device 均未变化也强制返回副本
-   :type copy: bool, optional
+   :param args: 位置参数；支持目标 device、dtype，或另一个以其 dtype 和 device 为目标的张量
+   :param kwargs: 关键字参数；支持 dtype、device、non_blocking 和 copy。non_blocking 控制 CPU→GPU 是否异步，copy=True 强制返回副本
    :return: 转换后的张量；若目标 dtype 和 device 均未变化且 copy=False，返回张量自身
    :rtype: adnn.TN
 
-.. method:: adnn.TN.type(dtype=None)
+.. method:: adnn.TN.type(dtype=None, non_blocking=False)
 
    返回或转换张量的数据类型。
 
    :param dtype: 数据类型，如果为None则返回当前数据类型
    :type dtype: dtype, optional
-   :return: 如果dtype为None返回当前数据类型，否则返回转换后的数据类型
+   :param non_blocking: 转换为其他设备时是否允许异步复制
+   :type non_blocking: bool, optional
+   :return: 如果dtype为None返回当前数据类型，否则返回转换后的张量
    :rtype: dtype or adnn.TN
 
 .. method:: adnn.TN.type_as(other)
@@ -2690,12 +3115,10 @@ adnn框架支持丰富的张量运算符，包括算术运算符、比较运算�
 副本函数
 ~~~~~~~~
 
-.. function:: adnn.clone(tensor)
+.. method:: adnn.TN.clone()
 
-   返回张量的副本。
+   返回具有独立内存的张量副本，并保留对原张量的自动微分依赖。
 
-   :param tensor: 输入张量
-   :type tensor: adnn.TN
    :return: 张量副本
    :rtype: adnn.TN
 
@@ -2706,12 +3129,10 @@ adnn框架支持丰富的张量运算符，包括算术运算符、比较运算�
    :return: 张量副本
    :rtype: adnn.TN
 
-.. function:: adnn.detach(tensor)
+.. method:: adnn.TN.detach()
 
-   从计算图中分离张量，停止梯度跟踪。
+   返回与原张量共享数据但断开计算图的新张量。
 
-   :param tensor: 输入张量
-   :type tensor: adnn.TN
    :return: 分离后的张量
    :rtype: adnn.TN
 
@@ -2850,6 +3271,24 @@ adnn框架支持丰富的张量运算符，包括算术运算符、比较运算�
    :param v: 要检查的值
    :type v: Any
    :return: 值是否为数值类型
+   :rtype: bool
+
+.. function:: adnn.is_float(dtype)
+
+   检查数据类型是否为浮点类型。
+
+   :param dtype: 要检查的数据类型
+   :type dtype: numpy.dtype
+   :return: 是否为浮点类型
+   :rtype: bool
+
+.. function:: adnn.is_complex(dtype)
+
+   检查数据类型是否为复数类型。
+
+   :param dtype: 要检查的数据类型
+   :type dtype: numpy.dtype
+   :return: 是否为复数类型
    :rtype: bool
 
 .. function:: adnn.is_float_or_complex(dtype)
@@ -3073,14 +3512,14 @@ CUDA支持
 
 .. module:: adnn.cuda
 
-.. class:: adnn.cuda.Device(device='cpu')
+.. class:: adnn.cuda.Device(type, index=None)
 
    表示一个设备（CPU或CUDA GPU）。
 
-   :param device: 设备类型或索引。可以是：
-       - 字符串：'cpu'、'cuda'或'cuda:0'、'cuda:1'
-       - 整数：CUDA设备索引
-   :type device: str 或 int
+   :param type: 设备类型、设备字符串或 CUDA 设备索引；支持 'cpu'、'cuda'、'cuda:0' 等形式
+   :type type: str 或 int 或 Device
+   :param index: 可选的 CUDA 设备索引；设备类型为 'cuda' 且未提供时使用当前 CUDA 设备
+   :type index: int, optional
 
    示例：
        >>> import adnn
@@ -3104,9 +3543,15 @@ CUDA支持
 
       退出设备上下文，将默认设备与CUDA当前设备恢复为进入前的状态。
 
+      :param exc_type: 异常类型
+      :param exc_val: 异常值
+      :param exc_tb: 异常回溯对象
+
    .. method:: __eq__(other)
 
       与另一个设备比较。
+
+      :param other: 要比较的对象
 
    .. method:: __str__()
 
@@ -3164,7 +3609,7 @@ CUDA支持
    :param device: 要同步的设备，默认为当前设备
    :type device: str, int, or Device, optional
 
-.. function:: adnn.memory_allocated(device_idx=None)
+.. function:: adnn.cuda.memory_allocated(device_idx=None)
 
    返回给定CUDA设备上分配的内存量。
 
@@ -3236,7 +3681,7 @@ CUDA支持
    :return: None
    :rtype: None
 
-.. function:: adnn.autograd.grad(outputs, inputs, grad_outputs=None, retain_graph=False, create_graph=False, allow_unused=False)
+.. function:: adnn.autograd.grad(outputs, inputs, retain_graph=False, grad_outputs=None, create_graph=False, allow_unused=False)
 
    计算并返回输出相对于输入的梯度。
    这里“根”指前向计算产生的输出张量，也是反向传播的起点。
@@ -3256,10 +3701,10 @@ CUDA支持
    :type outputs: adnn.TN or list/tuple of adnn.TN
    :param inputs: 要计算梯度的输入张量或输入张量列表/元组
    :type inputs: adnn.TN or list/tuple of adnn.TN
-   :param grad_outputs: 各根对应的初始余切（即初始梯度、上游梯度）。显式余切可为任意形状，但必须与对应根同形状、同设备；可为单个张量（仅单输出）或与 outputs 等长的序列，序列元素可为 TN 或 None。整体或元素为 None 时该位置隐式使用 1.0，仅对应根为实标量时允许；非标量根必须显式提供余切
-   :type grad_outputs: adnn.TN or list/tuple of (adnn.TN or None) or None, optional
    :param retain_graph: 此参数用于PyTorch兼容性，adnn反向传播不依赖于此参数
    :type retain_graph: bool, optional
+   :param grad_outputs: 各根对应的初始余切（即初始梯度、上游梯度）。显式余切必须与对应根同形状、同设备；可为单个张量（仅单输出）或与 outputs 等长的序列，序列元素可为 TN 或 None。整体或元素为 None 时该位置隐式使用 1.0，仅对应根为实标量时允许；非标量根必须显式提供余切
+   :type grad_outputs: adnn.TN or list/tuple of (adnn.TN or None) or None, optional
    :param create_graph: 是否在梯度计算过程中创建计算图
    :type create_graph: bool, optional
    :param allow_unused: 是否允许未使用的输入
@@ -3267,48 +3712,57 @@ CUDA支持
    :return: 对应于输入的梯度张量元组
    :rtype: tuple of adnn.TN
 
-.. function:: adnn.autograd.higher_order_grad(outputs, inputs, n, create_graph=False)
+.. function:: adnn.autograd.diff(tensor, *args, create_graph=False)
 
-   计算标量张量输出相对于inputs中每个张量的n阶导数。
+   计算标量张量对指定变量的高阶偏导数或混合偏导数，也是 ``TN.d`` 的底层实现。
 
-   此函数通过递归调用grad()来计算高阶导数。对于每个输入张量，
-   它计算n阶导数并返回与输入列表对应的导数元组。
+   变量可以为任意形状，同一变量可重复出现以累加求导阶数。结果形状为各变量形状按求导顺序扁平拼接。
 
-   :param outputs: 要计算高阶导数的标量张量输出
-   :type outputs: adnn.TN
-   :param inputs: 要计算高阶导数的输入张量或输入张量列表/元组
-   :type inputs: adnn.TN or list/tuple of adnn.TN
-   :param n: 导数的阶数，必须是非负整数
-   :type n: int
-   :param create_graph: 是否在梯度计算过程中创建计算图
+   :param tensor: 待求导的标量张量，必须 ``requires_grad=True``
+   :type tensor: adnn.TN
+   :param args: 导数规格；每项为变量 TN（一阶）或二元组 (TN, k)（k 阶，k >= 1），两种形式可混用
+   :param create_graph: 是否追踪结果的计算图，以支持继续高阶微分；仅关键字参数
    :type create_graph: bool, optional
-   :return: 对应于输入的n阶导数张量元组
-   :rtype: tuple of adnn.TN
+   :return: 高阶偏导数或混合偏导数张量
+   :rtype: adnn.TN
+   :raises ValueError: ``tensor`` 非标量或未启用梯度，或 ``args`` 含非法项
 
-.. function:: adnn.autograd.gradcheck(func, inputs, eps=1e-6, atol=1e-5, rtol=1e-3, raise_exception=True, check_sparse_nnz=False, fast_mode=False)
+.. function:: adnn.autograd.gradcheck(func, inputs, *, eps=1e-06, atol=1e-05, rtol=0.001, raise_exception=True, nondet_tol=0.0, check_undefined_grad=True, check_grad_dtypes=False, check_batched_grad=False, check_batched_forward_grad=False, check_forward_ad=False, check_backward_ad=True, fast_mode=False, masked=None)
 
-   通过比较数值梯度和解析梯度来验证给定函数的梯度计算是否正确。
+   通过逐元素比较中心差分数值 Jacobian 与自动求导的解析 Jacobian，验证函数梯度。
 
-   此函数通过向输入参数添加小扰动来计算数值梯度（使用有限差分），
-   并将其与使用自动求导计算的解析梯度进行比较。
+   ``inputs`` 必须为启用梯度的 float64 实值张量或其序列；多输出会逐输出元素检查。
 
-   :param func: 要验证梯度的函数
+   :param func: 要验证的函数，返回单个张量或多输出元组/列表
    :type func: callable
-   :param inputs: 测试用的输入张量元组
-   :type inputs: tuple of adnn.TN
-   :param eps: 数值梯度计算的小扰动
+   :param inputs: 输入张量或其序列，必须 ``requires_grad=True`` 且为 float64
+   :type inputs: adnn.TN 或 adnn.TN 的序列
+   :param eps: 中心差分扰动步长，仅关键字参数
    :type eps: float, optional
-   :param atol: 绝对误差容差
+   :param atol: 绝对误差容限，仅关键字参数
    :type atol: float, optional
-   :param rtol: 相对误差容差
+   :param rtol: 相对误差容限，仅关键字参数
    :type rtol: float, optional
-   :param raise_exception: 如果梯度检查失败是否抛出异常
+   :param raise_exception: 检查失败时是否抛出 RuntimeError
    :type raise_exception: bool, optional
-   :param check_sparse_nnz: 是否检查稀疏张量非零元素（当前版本不支持）
-   :type check_sparse_nnz: bool, optional
-   :param fast_mode: 是否使用快速模式（仅检查第一个元素）
+   :param nondet_tol: 非确定性容限；绝对误差小于该值时视为通过
+   :type nondet_tol: float, optional
+   :param check_undefined_grad: 解析梯度为 None 时是否按零梯度参与比较
+   :type check_undefined_grad: bool, optional
+   :param check_grad_dtypes: 是否额外校验解析梯度的 dtype 与输入一致
+   :type check_grad_dtypes: bool, optional
+   :param check_batched_grad: 批量梯度检查；当前置 True 会抛出 NotImplementedError
+   :type check_batched_grad: bool, optional
+   :param check_batched_forward_grad: 批量前向梯度检查；当前置 True 会抛出 NotImplementedError
+   :type check_batched_forward_grad: bool, optional
+   :param check_forward_ad: 前向模式检查；当前置 True 会抛出 NotImplementedError
+   :type check_forward_ad: bool, optional
+   :param check_backward_ad: 是否执行反向模式检查；当前仅支持 True
+   :type check_backward_ad: bool, optional
+   :param fast_mode: 是否用随机方向投影比较 ``v^T(Ju)`` 与 ``(v^T J)u``，以减少数值前向次数
    :type fast_mode: bool, optional
-   :return: 如果梯度检查通过则为True，否则为False
+   :param masked: 稀疏张量掩码检查；当前非 None 会抛出 NotImplementedError
+   :return: 检查通过返回 True；失败且 ``raise_exception=False`` 时返回 False
    :rtype: bool
 
 .. function:: adnn.register_grad_rule(grad_func)
@@ -3468,6 +3922,9 @@ CUDA支持
 
    返回 ``func`` 的导函数，同时返回前向输出值。
 
+   :param func: 可微函数，输出为 0 维张量；``has_aux=True`` 时返回 ``(value, aux)``
+   :param argnums: 求导参数位置，int 或 tuple[int, ...]，默认 0
+   :param has_aux: 是否同时返回辅助输出
    :return: 导函数，返回 ``(梯度, value)``；``has_aux=True`` 时返回
             ``(梯度, value, aux)``
 
@@ -3493,6 +3950,7 @@ CUDA支持
 
    计算向量与雅可比矩阵的乘积（反向模式自动微分），前向只求值一次。
 
+   :param func: 可微函数
    :param primals: 求值点输入，按 ``func`` 的位置参数顺序给出
    :param has_aux: 为 True 时 ``func`` 返回 ``(output, aux)``
    :return: ``(输出值, vjp_fn)`` 或 ``(输出值, vjp_fn, aux)``。``vjp_fn`` 的调用方式为
@@ -3517,6 +3975,7 @@ CUDA支持
 
    通过反向模式计算 Jacobian 矩阵，实现为 vmap(vjp)，前向只执行一次。
 
+   :param func: 待计算 Jacobian 的函数
    :param argnums: 求导参数位置，int 或 tuple[int, ...]，默认 0；多位置时返回元组
    :param has_aux: 关键字参数。为 True 时返回 ``(jacobian, aux)``
    :param chunk_size: 关键字参数。每次处理的输出基向量个数，None 表示一次处理全部
@@ -3526,6 +3985,7 @@ CUDA支持
    返回计算 Jacobian 矩阵的函数（前向模式），基于 ``adnn.func.jvp``：primal 图只
    记录一次，每个输入基向量复用该图重新传播 one-hot tangent。
 
+   :param func: 待计算 Jacobian 的函数
    :param argnums: 输入位置，int、tuple[int, ...] 或 None（None 表示全部参数），默认 0
    :param has_aux: 为 True 时返回 ``(jacobian, aux)``
    :param randomness: 关键字参数，取值 ``'error'`` / ``'different'`` / ``'same'``，
@@ -3545,6 +4005,7 @@ CUDA支持
    向量化映射：沿指定批次维度循环调用 ``func`` 并堆叠结果（接口与 ``torch.func.vmap``
    对齐）。
 
+   :param func: 待向量化映射的函数
    :param in_dims: 输入批次维度，int 或与输入个数等长的 tuple（元素可为 None，表示
                    该输入不批处理）；顶层 None 非法（与 ``torch.func`` 一致）
    :param out_dims: 输出批次维度，语义同 ``in_dims``；给 tuple 时长度必须与输出个数
@@ -3720,20 +4181,28 @@ CUDA支持
 上下文管理器
 ------------
 
-.. function:: adnn.no_grad()
+.. function:: adnn.no_grad(func=None)
 
-   上下文管理器，用于禁用梯度计算。在这个上下文中的操作不会被记录在计算图中。
+   上下文管理器，用于禁用梯度计算。在这个上下文中的操作不会被记录在计算图中，也可作为装饰器使用。
 
-.. function:: adnn.enable_grad()
+   :param func: 作为装饰器时传入的可调用对象
+   :type func: callable, optional
 
-   上下文管理器，用于启用梯度计算。
+.. function:: adnn.enable_grad(func=None)
 
-.. function:: adnn.set_grad_enabled(mode)
+   上下文管理器，用于启用梯度计算，也可作为装饰器使用。
 
-   上下文管理器，根据 mode 参数启用或禁用梯度计算。
+   :param func: 作为装饰器时传入的可调用对象
+   :type func: callable, optional
+
+.. function:: adnn.set_grad_enabled(mode=True, func=None)
+
+   上下文管理器，根据 mode 参数启用或禁用梯度计算，也可作为装饰器使用。
 
    :param mode: 启用梯度计算为 True，禁用为 False
-   :type mode: bool
+   :type mode: bool, optional
+   :param func: 作为装饰器时传入的可调用对象
+   :type func: callable, optional
 
 线性代数模块
 ------------
@@ -3743,28 +4212,28 @@ CUDA支持
 矩阵运算
 ~~~~~~~~
 
-.. function:: adnn.linalg.matmul(a, b, *, out=None)
+.. function:: adnn.linalg.matmul(A, B, *, out=None)
 
    计算两个张量的矩阵乘积。
 
-   :param a: 第一个输入张量
-   :type a: adnn.TN
-   :param b: 第二个输入张量
-   :type b: adnn.TN
+   :param A: 第一个输入张量
+   :type A: adnn.TN
+   :param B: 第二个输入张量
+   :type B: adnn.TN
    :param out: 可选的输出张量。必须是 ``adnn.TN``，且形状、dtype、device 与计算结果一致；传入时计算结果写入该张量并返回该张量本身。任一输入或 out 自身需要梯度时不支持该参数（抛出 RuntimeError）。
    :type out: adnn.TN, optional
    :return: 矩阵乘积结果
    :rtype: adnn.TN
 
-.. function:: adnn.linalg.cross(a, b, dim=-1, out=None)
+.. function:: adnn.linalg.cross(input, other, *, dim=-1, out=None)
 
    计算两个张量的叉积（向量积）。
 
-   :param a: 第一个输入张量
-   :type a: adnn.TN
-   :param b: 第二个输入张量
-   :type b: adnn.TN
-   :param dim: 计算叉积的维度，默认为-1
+   :param input: 第一个输入张量
+   :type input: adnn.TN
+   :param other: 第二个输入张量
+   :type other: adnn.TN
+   :param dim: 计算叉积的维度，仅关键字参数，默认为-1
    :type dim: int, optional
    :param out: 可选的输出张量。必须是 ``adnn.TN``，且形状、dtype、device 与计算结果一致；传入时计算结果写入该张量并返回该张量本身。任一输入或 out 自身需要梯度时不支持该参数（抛出 RuntimeError）。
    :type out: adnn.TN, optional
@@ -3883,7 +4352,7 @@ CUDA支持
    :return: 斜对称矩阵
    :rtype: adnn.TN
 
-.. function:: adnn.linalg.svd(A, full_matrices=True, out=None)
+.. function:: adnn.linalg.svd(A, full_matrices=True, driver=None, out=None)
 
    计算矩阵的奇异值分解（SVD）。
 
@@ -3891,6 +4360,8 @@ CUDA支持
    :type A: adnn.TN
    :param full_matrices: 是否返回完整的U和Vh矩阵
    :type full_matrices: bool, optional
+   :param driver: CUDA 后端驱动选择；当前仅为兼容保留并忽略
+   :type driver: str, optional
    :param out: 可选的输出张量元组，元素个数与返回值一致（顺序为 (U, S, Vh)）；每个元素必须是 ``adnn.TN`` 且形状、dtype、device 与对应结果一致；传入时结果写入这些张量并原样返回该元组。任一输入或 out 元素需要梯度时不支持该参数（抛出 RuntimeError）。
    :type out: tuple of adnn.TN, optional
    :return: (U, S, Vh)元组
@@ -3916,7 +4387,7 @@ CUDA支持
 特征值分解
 ~~~~~~~~~~~~
 
-.. function:: adnn.linalg.eig(A, out=None)
+.. function:: adnn.linalg.eig(A, *, out=None)
 
    计算方阵的特征值和特征向量。
 
@@ -3927,7 +4398,7 @@ CUDA支持
    :return: (特征值, 特征向量)元组
    :rtype: tuple
 
-.. function:: adnn.linalg.eigh(A, UPLO='L', out=None)
+.. function:: adnn.linalg.eigh(A, *, UPLO='L', out=None)
 
    计算厄米特矩阵（或实对称矩阵）的特征值和特征向量。
 
@@ -3958,7 +4429,7 @@ CUDA支持
    :return: (最小二乘解, 残差平方和, 秩, 奇异值) 元组
    :rtype: tuple
 
-.. function:: adnn.linalg.lu(A, pivot=True, out=None)
+.. function:: adnn.linalg.lu(A, *, pivot=True, out=None)
 
    计算矩阵的LU分解。
 
@@ -3971,20 +4442,37 @@ CUDA支持
    :return: (P, L, U)元组
    :rtype: tuple
 
-.. function:: adnn.linalg.solve(A, b, out=None)
+.. function:: adnn.linalg.solve(A, B, *, left=True, out=None)
 
-   求解线性方程组 Ax = b。
+   求解线性方程组 ``A·X = B``（``left=True``）或 ``X·A = B``（``left=False``），支持批量广播。
 
-   :param A: 系数矩阵
+   :param A: 系数矩阵，形状为 ``(*, n, n)``
    :type A: adnn.TN
-   :param b: 右侧向量或矩阵
-   :type b: adnn.TN
+   :param B: 右侧向量或矩阵，dtype 与 A 一致
+   :type B: adnn.TN
+   :param left: 是否求解左乘方程，仅关键字参数
+   :type left: bool, optional
    :param out: 可选的输出张量。必须是 ``adnn.TN``，且形状、dtype、device 与计算结果一致；传入时计算结果写入该张量并返回该张量本身。任一输入或 out 自身需要梯度时不支持该参数（抛出 RuntimeError）。
    :type out: adnn.TN, optional
    :return: 解向量或矩阵
    :rtype: adnn.TN
 
-.. function:: adnn.linalg.qr(A, mode='reduced', out=None)
+.. function:: adnn.linalg.solve_triangular(A, B, *, upper=False, unit_diagonal=False)
+
+   求解批量三角线性方程组 ``A·X = B``，结果与 B 同形，支持自动微分。
+
+   :param A: 形状为 (..., n, n) 的三角系数矩阵
+   :type A: adnn.TN
+   :param B: 形状为 (..., n, p) 的右端项矩阵
+   :type B: adnn.TN
+   :param upper: A 是否按上三角矩阵处理；False 表示下三角，仅关键字参数
+   :type upper: bool, optional
+   :param unit_diagonal: 是否忽略 A 的对角线并按 1 处理，仅关键字参数
+   :type unit_diagonal: bool, optional
+   :return: 方程组的解 X
+   :rtype: adnn.TN
+
+.. function:: adnn.linalg.qr(A, mode='reduced', *, out=None)
 
    计算矩阵的QR分解。
 
@@ -3997,12 +4485,12 @@ CUDA支持
    :return: (Q, R)元组
    :rtype: tuple
 
-.. function:: adnn.linalg.cholesky(A, upper=False, out=None)
+.. function:: adnn.linalg.cholesky(input, upper=False, *, out=None)
 
    计算正定矩阵的Cholesky分解。
 
-   :param A: 输入正定矩阵
-   :type A: adnn.TN
+   :param input: 输入实对称或 Hermitian 正定矩阵
+   :type input: adnn.TN
    :param upper: 是否返回上三角矩阵，默认为False（下三角）
    :type upper: bool, optional
    :param out: 可选的输出张量。必须是 ``adnn.TN``，且形状、dtype、device 与计算结果一致；传入时计算结果写入该张量并返回该张量本身。任一输入或 out 自身需要梯度时不支持该参数（抛出 RuntimeError）。
@@ -4032,21 +4520,132 @@ CUDA支持
       :param kwargs: 关键字参数
       :return: 前向传播的输出
 
-   .. method:: parameters()
+   .. method:: parameters(recurse=True)
 
       获取所有可训练参数。
 
-      :return: 参数列表
-      :rtype: list of adnn.TN
+      :param recurse: 是否递归包含子模块的参数
+      :type recurse: bool, optional
+      :return: 参数迭代器
+      :rtype: iterator of adnn.nn.Parameter
+
+   .. method:: register_buffer(name, a_tensor, persistent=True)
+
+      向模块注册缓冲区。
+
+      :param name: 缓冲区名称
+      :type name: str
+      :param a_tensor: 要注册的 ``adnn.TN`` 或 ``None``
+      :param persistent: 是否将缓冲区包含在 ``state_dict()`` 中。为 ``False`` 时仍可正常访问和加载属性，但保存时省略该键；加载时该键不是必需项，显式提供会被报告为多余键
+      :type persistent: bool, optional
+
+   .. method:: get_extra_state()
+
+      返回要包含在 ``state_dict()`` 中的额外状态，默认不保存任何状态。
+
+      子类可覆盖此方法以保存任意可序列化对象，并应同时覆盖 ``set_extra_state()``。
+      覆盖后，即使返回 ``None``，也会以 ``<prefix>_extra_state`` 为键保存。
+
+      :return: 额外状态
+      :rtype: Any
+
+   .. method:: set_extra_state(state)
+
+      设置从 ``state_dict`` 加载的额外状态，默认实现忽略该状态。
+
+      子类覆盖此方法后，对应的 ``_extra_state`` 键会成为加载时的必需键。
+
+      :param state: 要恢复的额外状态
+      :type state: Any
+
+   .. method:: state_dict(destination=None, prefix='', keep_vars=False)
+
+      返回包含参数、持久化缓冲区及额外状态的有序状态字典，并递归处理子模块。
+
+      :param destination: 可选目标字典；为 ``None`` 时创建新的 ``OrderedDict``
+      :param prefix: 添加到状态键前面的前缀
+      :type prefix: str
+      :param keep_vars: 为 ``True`` 时保留原参数和缓冲区对象；默认为 ``False``，返回脱离计算图但仍共享底层存储的 ``TN``
+      :type keep_vars: bool
+      :return: 状态字典
+      :rtype: collections.OrderedDict
+
+   .. method:: load_state_dict(state_dict, strict=True, assign=False)
+
+      将状态字典加载到当前模块及其子模块。
+
+      :param state_dict: 状态 Mapping；值支持 ``TN``、NumPy 数组和 CuPy 数组
+      :param strict: 是否严格要求状态键完全匹配。为 ``False`` 时返回缺失键和多余键，但类型、形状、复制及 extra-state setter 错误仍会抛出
+      :type strict: bool
+      :param assign: 为 ``True`` 时替换参数和缓冲区对象，采用输入的 dtype/device，并保留目标参数的 ``requires_grad``；默认为 ``False``，原地复制并保留目标对象属性
+      :type assign: bool
+      :return: 包含 ``missing_keys`` 和 ``unexpected_keys`` 的 NamedTuple；两者均为空时显示 ``<All keys matched successfully>``
+      :raises TypeError: ``state_dict`` 不是 Mapping
+      :raises RuntimeError: 严格模式下存在缺失或多余键，或加载过程中发生类型、形状及复制错误
+
+   .. method:: register_state_dict_pre_hook(hook)
+
+      注册保存当前模块状态前执行的前置钩子。
+
+      钩子签名为 ``hook(module, prefix, keep_vars) -> None``。
+
+      :param hook: 要注册的钩子
+      :return: 可用于移除钩子的句柄
+      :rtype: RemovableHandle
+
+   .. method:: register_state_dict_post_hook(hook)
+
+      注册当前模块及其子模块保存完成后执行的后置钩子。
+
+      钩子签名为 ``hook(module, state_dict, prefix, local_metadata) -> None``，
+      可原地修改状态字典；返回非 ``None`` 会抛出 ``RuntimeError``。
+
+      :param hook: 要注册的钩子
+      :return: 可用于移除钩子的句柄
+      :rtype: RemovableHandle
+
+   .. method:: register_load_state_dict_pre_hook(hook)
+
+      注册加载当前模块状态前执行的前置钩子。
+
+      钩子签名为 ``hook(module, state_dict, prefix, local_metadata, strict, missing_keys, unexpected_keys, error_msgs) -> None``。
+      钩子修改的是加载过程的浅拷贝，不会直接改变调用者的 Mapping。
+
+      :param hook: 要注册的钩子
+      :return: 可用于移除钩子的句柄
+      :rtype: RemovableHandle
+
+   .. method:: register_load_state_dict_post_hook(hook)
+
+      注册当前模块及其子模块加载完成后执行的后置钩子。
+
+      钩子签名为 ``hook(module, incompatible_keys) -> None``，可原地修改
+      ``missing_keys`` 和 ``unexpected_keys``，从而影响最终严格检查；
+      返回非 ``None`` 会抛出 ``AssertionError``。
+
+      :param hook: 要注册的钩子
+      :return: 可用于移除钩子的句柄
+      :rtype: RemovableHandle
 
 .. class:: adnn.nn.Parameter(data=None, requires_grad=True)
 
    可训练参数类，用于存储模型参数。
 
-   :param data: 参数数据
-   :type data: array_like, optional
+   :param data: 参数张量，或为 ``None`` 以创建空参数
+   :type data: adnn.TN, optional
    :param requires_grad: 是否跟踪梯度
    :type requires_grad: bool, optional
+
+.. class:: adnn.nn.RemovableHandle(hook_dict)
+
+   模块钩子注册返回的可移除句柄。
+
+   :param hook_dict: 存储钩子的字典
+   :type hook_dict: dict
+
+   .. method:: remove()
+
+      从对应字典中移除该钩子；句柄不存在时不执行操作。
 
 容器模块
 ~~~~~~~~
@@ -4097,7 +4696,7 @@ CUDA支持
 线性层
 ~~~~~~
 
-.. class:: adnn.nn.Linear(in_features, out_features, bias=True)
+.. class:: adnn.nn.Linear(in_features, out_features, bias=True, device=None, dtype=None)
 
    全连接线性层。
 
@@ -4107,11 +4706,45 @@ CUDA支持
    :type out_features: int
    :param bias: 是否包含偏置项
    :type bias: bool, optional
+   :param device: 参数所在的设备
+   :type device: str, int, Device, optional
+   :param dtype: 参数的数据类型
+   :type dtype: numpy.dtype, optional
+
+.. class:: adnn.nn.KANLinear(in_features, out_features, grid_size=5, spline_order=3, scale_noise=0.1, scale_base=1.0, scale_spline=1.0, enable_standalone_scale_spline=True, base_activation=SiLU, grid_eps=0.02, grid_range=[-1, 1])
+
+   Kolmogorov-Arnold 网络的基本线性层，以可学习 B 样条路径和基函数路径计算输出。
+
+   :param in_features: 输入特征维度
+   :param out_features: 输出特征维度
+   :param grid_size: 网格大小，控制 B 样条分段数
+   :param spline_order: B 样条阶数
+   :param scale_noise: 初始化时的噪声缩放系数
+   :param scale_base: 基函数权重缩放系数
+   :param scale_spline: 样条权重缩放系数
+   :param enable_standalone_scale_spline: 是否启用独立的样条缩放
+   :param base_activation: 基函数激活类，默认为 SiLU
+   :param grid_eps: 网格更新插值系数
+   :param grid_range: 网格取值范围
+
+.. class:: adnn.nn.KAN(layers_hidden, grid_size=5, spline_order=3, scale_noise=0.1, scale_base=1.0, scale_spline=1.0, base_activation=SiLU, grid_eps=0.02, grid_range=[-1, 1])
+
+   由多个 KANLinear 层堆叠而成的多层 Kolmogorov-Arnold 网络。
+
+   :param layers_hidden: 各层维度列表，例如 ``[28*28, 64, 10]``
+   :param grid_size: 网格大小
+   :param spline_order: B 样条阶数
+   :param scale_noise: 初始化时的噪声缩放系数
+   :param scale_base: 基函数权重缩放系数
+   :param scale_spline: 样条权重缩放系数
+   :param base_activation: 基函数激活类，默认为 SiLU
+   :param grid_eps: 网格更新插值系数
+   :param grid_range: 网格取值范围
 
 卷积层
 ~~~~~~
 
-.. class:: adnn.nn.Conv1d(in_channels, out_channels, kernel_size, stride=1, padding=0, dilation=1, groups=1, bias=True, padding_mode='zeros')
+.. class:: adnn.nn.Conv1d(in_channels, out_channels, kernel_size, stride=1, padding=0, dilation=1, groups=1, bias=True, dtype=None, device=None)
 
    一维卷积层。
 
@@ -4133,10 +4766,12 @@ CUDA支持
    :type groups: int, 可选
    :param bias: 是否使用偏置项
    :type bias: bool, 可选
-   :param padding_mode: 填充模式
-   :type padding_mode: str, 可选
+   :param dtype: 参数的数据类型
+   :type dtype: numpy.dtype, optional
+   :param device: 参数所在的设备
+   :type device: str, int, Device, optional
 
-.. class:: adnn.nn.Conv2d(in_channels, out_channels, kernel_size, stride=1, padding=0, dilation=1, groups=1, bias=True, padding_mode='zeros')
+.. class:: adnn.nn.Conv2d(in_channels, out_channels, kernel_size, stride=1, padding=0, dilation=1, groups=1, bias=True, dtype=None, device=None)
 
    二维卷积层。
 
@@ -4158,10 +4793,12 @@ CUDA支持
    :type groups: int, 可选
    :param bias: 是否使用偏置项
    :type bias: bool, 可选
-   :param padding_mode: 填充模式
-   :type padding_mode: str, 可选
+   :param dtype: 参数的数据类型
+   :type dtype: numpy.dtype, optional
+   :param device: 参数所在的设备
+   :type device: str, int, Device, optional
 
-.. class:: adnn.nn.Conv3d(in_channels, out_channels, kernel_size, stride=1, padding=0, dilation=1, groups=1, bias=True, padding_mode='zeros')
+.. class:: adnn.nn.Conv3d(in_channels, out_channels, kernel_size, stride=1, padding=0, dilation=1, groups=1, bias=True, dtype=None, device=None)
 
    三维卷积层。
 
@@ -4179,13 +4816,19 @@ CUDA支持
    :type padding: int 或 tuple, 可选
    :param dilation: 核元素之间的间隔
    :type dilation: int 或 tuple, 可选
-   :param padding_mode: 填充模式
-   :type padding_mode: str, 可选
+   :param groups: 输入通道与输出通道之间的分组
+   :type groups: int, 可选
+   :param bias: 是否使用偏置项
+   :type bias: bool, 可选
+   :param dtype: 参数的数据类型
+   :type dtype: numpy.dtype, optional
+   :param device: 参数所在的设备
+   :type device: str, int, Device, optional
 
 池化层
 ~~~~~~
 
-.. class:: adnn.nn.MaxPool1d(kernel_size, stride=None, padding=0, dilation=1, return_indices=False, ceil_mode=False)
+.. class:: adnn.nn.MaxPool1d(kernel_size, stride=None, padding=0, dilation=1, ceil_mode=False, return_indices=False)
 
    一维最大池化层。
 
@@ -4199,12 +4842,12 @@ CUDA支持
    :type padding: int 或 tuple, 可选
    :param dilation: 池化窗口元素之间的间隔
    :type dilation: int 或 tuple, 可选
-   :param return_indices: 是否返回最大值的索引
-   :type return_indices: bool, 可选
    :param ceil_mode: 是否使用向上取整来计算输出形状
    :type ceil_mode: bool, 可选
+   :param return_indices: 是否返回最大值的索引
+   :type return_indices: bool, 可选
 
-.. class:: adnn.nn.MaxPool2d(kernel_size, stride=None, padding=0, dilation=1, return_indices=False, ceil_mode=False)
+.. class:: adnn.nn.MaxPool2d(kernel_size, stride=None, padding=0, dilation=1, ceil_mode=False, return_indices=False)
 
    二维最大池化层。
 
@@ -4218,12 +4861,12 @@ CUDA支持
    :type padding: int 或 tuple, 可选
    :param dilation: 池化窗口元素之间的间隔
    :type dilation: int 或 tuple, 可选
-   :param return_indices: 是否返回最大值的索引
-   :type return_indices: bool, 可选
    :param ceil_mode: 是否使用向上取整来计算输出形状
    :type ceil_mode: bool, 可选
+   :param return_indices: 是否返回最大值的索引
+   :type return_indices: bool, 可选
 
-.. class:: adnn.nn.MaxPool3d(kernel_size, stride=None, padding=0, dilation=1, return_indices=False, ceil_mode=False)
+.. class:: adnn.nn.MaxPool3d(kernel_size, stride=None, padding=0, dilation=1, ceil_mode=False, return_indices=False)
 
    三维最大池化层。
 
@@ -4237,10 +4880,10 @@ CUDA支持
    :type padding: int 或 tuple, 可选
    :param dilation: 池化窗口元素之间的间隔
    :type dilation: int 或 tuple, 可选
-   :param return_indices: 是否返回最大值的索引
-   :type return_indices: bool, 可选
    :param ceil_mode: 是否使用向上取整来计算输出形状
    :type ceil_mode: bool, 可选
+   :param return_indices: 是否返回最大值的索引
+   :type return_indices: bool, 可选
 
 .. class:: adnn.nn.AvgPool1d(kernel_size, stride=None, padding=0, ceil_mode=False, count_include_pad=True, divisor_override=None)
 
@@ -4365,7 +5008,7 @@ CUDA支持
 归一化层
 ~~~~~~~~
 
-.. class:: adnn.nn.BatchNorm1d(num_features, eps=1e-05, momentum=0.1, affine=True, track_running_stats=True)
+.. class:: adnn.nn.BatchNorm1d(num_features, eps=1e-05, momentum=0.1, affine=True, track_running_stats=True, device=None, dtype=None)
 
    一维批量归一化层。
 
@@ -4381,8 +5024,12 @@ CUDA支持
    :type affine: bool, 可选
    :param track_running_stats: 是否跟踪运行均值和方差
    :type track_running_stats: bool, 可选
+   :param device: 参数和缓冲区的设备
+   :type device: str, int, Device, optional
+   :param dtype: 参数和缓冲区的数据类型
+   :type dtype: numpy.dtype, optional
 
-.. class:: adnn.nn.BatchNorm2d(num_features, eps=1e-05, momentum=0.1)
+.. class:: adnn.nn.BatchNorm2d(num_features, eps=1e-05, momentum=0.1, affine=True, track_running_stats=True, device=None, dtype=None)
 
    二维批量归一化层。
 
@@ -4392,8 +5039,16 @@ CUDA支持
    :type eps: float, optional
    :param momentum: 运行统计的动量
    :type momentum: float, optional
+   :param affine: 是否包含可学习的仿射参数
+   :type affine: bool, optional
+   :param track_running_stats: 是否跟踪运行均值和方差
+   :type track_running_stats: bool, optional
+   :param device: 参数和缓冲区的设备
+   :type device: str, int, Device, optional
+   :param dtype: 参数和缓冲区的数据类型
+   :type dtype: numpy.dtype, optional
 
-.. class:: adnn.nn.BatchNorm3d(num_features, eps=1e-05, momentum=0.1, affine=True, track_running_stats=True)
+.. class:: adnn.nn.BatchNorm3d(num_features, eps=1e-05, momentum=0.1, affine=True, track_running_stats=True, device=None, dtype=None)
 
    三维批量归一化层。
 
@@ -4409,6 +5064,10 @@ CUDA支持
    :type affine: bool, 可选
    :param track_running_stats: 是否跟踪运行均值和方差
    :type track_running_stats: bool, 可选
+   :param device: 参数和缓冲区的设备
+   :type device: str, int, Device, optional
+   :param dtype: 参数和缓冲区的数据类型
+   :type dtype: numpy.dtype, optional
 
 .. class:: adnn.nn.LayerNorm(normalized_shape, eps=1e-05, affine=True, device=None, dtype=None)
 
@@ -4427,6 +5086,20 @@ CUDA支持
    :param dtype: 参数和缓冲区的数据类型
    :type dtype: optional
 
+.. class:: adnn.nn.RMSNorm(normalized_shape, eps=1e-05, elementwise_affine=True, device=None, dtype=None)
+
+   对末尾若干维度执行均方根归一化，不减去均值；可选应用可学习权重，无偏置项。
+
+   :param normalized_shape: 要归一化的末尾维度，整数或整数元组
+   :param eps: 加到均方值上以避免除零的小值
+   :type eps: float, optional
+   :param elementwise_affine: 是否学习逐元素仿射权重
+   :type elementwise_affine: bool, optional
+   :param device: 参数所在的设备
+   :type device: str, int, Device, optional
+   :param dtype: 参数的数据类型
+   :type dtype: numpy.dtype, optional
+
 .. class:: adnn.nn.Flatten(start_dim=1, end_dim=-1)
 
    展平张量维度的层，移除从 start_dim 到 end_dim 的所有维度。
@@ -4441,27 +5114,22 @@ CUDA支持
 激活函数模块
 ~~~~~~~~~~~~
 
-.. class:: adnn.nn.ReLU(inplace=False)
+.. class:: adnn.nn.ReLU()
 
    ReLU 激活函数
 
    应用整流线性单元函数逐元素处理输入，ReLU(x) = max(0, x)
 
-   :param inplace: 是否就地操作
-   :type inplace: bool, 可选
-
-.. class:: adnn.nn.LeakyReLU(negative_slope=0.01, inplace=False)
+.. class:: adnn.nn.LeakyReLU(alpha=0.01)
 
    Leaky ReLU 激活函数
 
-   应用带泄漏的整流线性单元函数逐元素处理输入，LeakyReLU(x) = max(x, negative_slope * x)
+   应用带泄漏的整流线性单元函数逐元素处理输入，LeakyReLU(x) = max(x, alpha * x)
 
-   :param negative_slope: 负数区域的斜率
-   :type negative_slope: float, 可选
-   :param inplace: 是否就地操作
-   :type inplace: bool, 可选
+   :param alpha: 负数区域的斜率
+   :type alpha: float, 可选
 
-.. class:: adnn.nn.RReLU(lower=0.125, upper=0.3333333333333333, inplace=False)
+.. class:: adnn.nn.RReLU(lower=0.125, upper=0.3333333333333333)
 
    随机化 Leaky ReLU 激活函数
 
@@ -4471,8 +5139,6 @@ CUDA支持
    :type lower: float, 可选
    :param upper: 均匀分布的上限
    :type upper: float, 可选
-   :param inplace: 是否就地操作
-   :type inplace: bool, 可选
 
 .. class:: adnn.nn.PReLU(num_parameters=1, init=0.25)
 
@@ -4497,7 +5163,47 @@ CUDA支持
 
    应用双曲正切函数逐元素处理输入，将值映射到 [-1, 1] 区间
 
-.. class:: adnn.nn.Softmax(dim=None)
+.. class:: adnn.nn.CELU(alpha=1.0, inplace=False)
+
+   连续可微指数线性单元，负值区域计算 ``alpha * (exp(x / alpha) - 1)``。
+
+   :param alpha: CELU 公式中的缩放系数
+   :type alpha: float, optional
+   :param inplace: 是否原地执行
+   :type inplace: bool, optional
+
+.. class:: adnn.nn.ELU(alpha=1.0, inplace=False)
+
+   指数线性单元，负值区域计算 ``alpha * (exp(x) - 1)``。
+
+   :param alpha: 负值区域的饱和程度系数
+   :type alpha: float, optional
+   :param inplace: 是否原地执行
+   :type inplace: bool, optional
+
+.. class:: adnn.nn.SELU(inplace=False)
+
+   自归一化指数线性单元，使用固定的 alpha 和 scale 保持输出均值与方差稳定。
+
+   :param inplace: 是否原地执行
+   :type inplace: bool, optional
+
+.. class:: adnn.nn.SiLU()
+
+   Sigmoid 线性单元（Swish），逐元素计算 ``x * sigmoid(x)``。
+
+.. class:: adnn.nn.SwiGLU(in_features, hidden_features=None, bias=True)
+
+   门控前馈模块，将线性投影分为 gate 和 up 两部分，计算 ``silu(gate) * up``。
+
+   :param in_features: 输入特征维度
+   :type in_features: int
+   :param hidden_features: 输出特征维度；None 表示使用 ``in_features``
+   :type hidden_features: int, optional
+   :param bias: 线性投影是否使用偏置
+   :type bias: bool, optional
+
+.. class:: adnn.nn.Softmax(dim=-1)
 
    Softmax 激活函数
 
@@ -4506,7 +5212,7 @@ CUDA支持
    :param dim: 应用 softmax 的维度
    :type dim: int, 可选
 
-.. class:: adnn.nn.LogSoftmax(dim=None)
+.. class:: adnn.nn.LogSoftmax(dim=-1)
 
    Log-Softmax 激活函数
 
@@ -4535,12 +5241,14 @@ CUDA支持
 Dropout 层
 ~~~~~~~~~~
 
-.. class:: adnn.nn.Dropout(p=0.5)
+.. class:: adnn.nn.Dropout(p=0.5, inplace=False)
 
    Dropout 层，用于防止过拟合。
 
    :param p: 丢弃概率
    :type p: float, optional
+   :param inplace: 是否原地操作
+   :type inplace: bool, optional
 
 .. class:: adnn.nn.Dropout2d(p=0.5, inplace=False)
 
@@ -4569,7 +5277,7 @@ Dropout 层
 嵌入层
 ~~~~~~
 
-.. class:: adnn.nn.Embedding(num_embeddings, embedding_dim, padding_idx=None, max_norm=None, norm_type=2.0, scale_grad_by_freq=False, sparse=False, dtype=None, device=None)
+.. class:: adnn.nn.Embedding(num_embeddings, embedding_dim, padding_idx=None, max_norm=None, norm_type=2.0, scale_grad_by_freq=False, sparse=False, device=None, dtype=None)
 
    嵌入层，将整数索引转换为密集向量。
 
@@ -4589,65 +5297,51 @@ Dropout 层
    :type scale_grad_by_freq: bool, 可选
    :param sparse: 如果为True，权重的梯度将是稀疏张量
    :type sparse: bool, 可选
-   :param dtype: 嵌入权重的数据类型
-   :type dtype: np.dtype, 可选
    :param device: 嵌入权重的设备
    :type device: str|int|Device, 可选
+   :param dtype: 嵌入权重的数据类型
+   :type dtype: np.dtype, 可选
 
 损失函数模块
 ~~~~~~~~~~~~
 
-.. class:: adnn.nn.L1Loss(size_average=None, reduce=None, reduction='mean')
+.. class:: adnn.nn.L1Loss(reduction='mean')
 
    平均绝对误差损失，计算输入与目标值之间的绝对值误差。
 
-   :param size_average: 已弃用
-   :type size_average: bool, optional
-   :param reduce: 已弃用
-   :type reduce: bool, optional
    :param reduction: 指定输出的聚合方式
    :type reduction: str, optional
 
-.. class:: adnn.nn.MSELoss(size_average=None, reduce=None, reduction='mean')
+.. class:: adnn.nn.MSELoss(reduction='mean')
 
    均方误差损失，计算输入与目标值之间的平方误差。
 
-   :param size_average: 已弃用
-   :type size_average: bool, optional
-   :param reduce: 已弃用
-   :type reduce: bool, optional
    :param reduction: 指定输出的聚合方式
    :type reduction: str, optional
 
-.. class:: adnn.nn.NLLLoss(weight=None, size_average=None, ignore_index=-100, reduce=None, reduction='mean')
+.. class:: adnn.nn.NLLLoss(weight=None, ignore_index=-100, reduction='mean')
 
    负对数似然损失，用于分类任务中的概率预测。
 
    :param weight: 每个类别的手动缩放权重
    :type weight: adnn.TN, optional
-   :param size_average: 已弃用
-   :type size_average: bool, optional
    :param ignore_index: 指定要忽略的目标值
    :type ignore_index: int, optional
-   :param reduce: 已弃用
-   :type reduce: bool, optional
    :param reduction: 指定输出的聚合方式
    :type reduction: str, optional
 
-.. class:: adnn.nn.CrossEntropyLoss(weight=None, size_average=None, ignore_index=-100, reduce=None, reduction='mean')
+.. class:: adnn.nn.CrossEntropyLoss(weight=None, ignore_index=-100, reduction='mean', label_smoothing=0.0)
 
    交叉熵损失，结合了 LogSoftmax 和 NLLLoss 于一个类中，常用于多分类任务。
 
    :param weight: 每个类别的手动缩放权重
    :type weight: adnn.TN, optional
-   :param size_average: 已弃用
-   :type size_average: bool, optional
    :param ignore_index: 指定要忽略的目标值
    :type ignore_index: int, optional
-   :param reduce: 已弃用
-   :type reduce: bool, optional
    :param reduction: 指定输出的聚合方式
    :type reduction: str, optional
+   :param label_smoothing: 标签平滑系数，取值范围为 [0.0, 1.0]
+   :type label_smoothing: float, optional
 
 .. class:: adnn.nn.BCELoss(weight=None, reduction='mean')
 
@@ -4659,42 +5353,32 @@ Dropout 层
    :param reduction: 指定输出的聚合方式
    :type reduction: str, optional
 
-.. class:: adnn.nn.BCEWithLogitsLoss(weight=None, size_average=None, reduce=None, reduction='mean')
+.. class:: adnn.nn.BCEWithLogitsLoss(weight=None, pos_weight=None, reduction='mean')
 
    带logits的二元交叉熵损失，直接对输入logits计算二元交叉熵。
 
    :param weight: 每个批次元素的手动缩放权重
    :type weight: adnn.TN, optional
-   :param size_average: 已弃用
-   :type size_average: bool, optional
-   :param reduce: 已弃用
-   :type reduce: bool, optional
+   :param pos_weight: 正类别的权重
+   :type pos_weight: adnn.TN, optional
    :param reduction: 指定输出的聚合方式
    :type reduction: str, optional
 
-.. class:: adnn.nn.HuberLoss(delta=1.0, size_average=None, reduce=None, reduction='mean')
+.. class:: adnn.nn.HuberLoss(delta=1.0, reduction='mean')
 
    Huber损失函数，当误差小于delta时使用平方误差，否则使用线性误差。
 
    :param delta: 损失函数从二次变为线性的阈值
    :type delta: float, optional
-   :param size_average: 已弃用
-   :type size_average: bool, optional
-   :param reduce: 已弃用
-   :type reduce: bool, optional
    :param reduction: 指定输出的聚合方式
    :type reduction: str, optional
 
-.. class:: adnn.nn.SmoothL1Loss(beta=1.0, size_average=None, reduce=None, reduction='mean')
+.. class:: adnn.nn.SmoothL1Loss(beta=1.0, reduction='mean')
 
    平滑L1损失，结合了L1损失和L2损失的优点，在小误差时使用二次损失，大误差时使用线性损失。
 
    :param beta: 控制从二次损失到线性损失的转换阈值
    :type beta: float, optional
-   :param size_average: 已弃用
-   :type size_average: bool, optional
-   :param reduce: 已弃用
-   :type reduce: bool, optional
    :param reduction: 指定输出的聚合方式
    :type reduction: str, optional
 
@@ -4901,12 +5585,12 @@ Transformer模块
 激活函数
 ````````
 
-.. function:: adnn.nn.functional.sigmoid(input)
+.. function:: adnn.nn.functional.sigmoid(x)
 
    应用逐元素的 sigmoid 函数：sigmoid(x) = 1 / (1 + exp(-x))
 
-   :param input: 输入张量
-   :type input: adnn.TN
+   :param x: 输入张量
+   :type x: adnn.TN
    :return: 输出张量
    :rtype: adnn.TN
 
@@ -5020,6 +5704,20 @@ Dropout函数
    :return: 归一化后的张量，形状与输入相同
    :rtype: adnn.TN
 
+.. function:: adnn.nn.functional.rms_norm(input, normalized_shape, weight=None, eps=1e-05)
+
+   对末尾若干维度按输入平方的均方根归一化，不减去均值，可选应用仿射权重且无偏置。
+
+   :param input: 输入张量
+   :type input: adnn.TN
+   :param normalized_shape: 要归一化的末尾维度，整数或整数元组
+   :param weight: 可选的逐元素仿射权重
+   :type weight: adnn.TN, optional
+   :param eps: 加到均方值上以避免除零的小值
+   :type eps: float, optional
+   :return: 与输入同形状的归一化张量
+   :rtype: adnn.TN
+
 嵌入函数
 ````````
 
@@ -5044,65 +5742,65 @@ Dropout函数
    :return: 输出张量，形状为 (``*``, embedding_dim)，其中``*``是输入的形状
    :rtype: adnn.TN
 
-.. function:: adnn.nn.functional.softmax(input, dim)
+.. function:: adnn.nn.functional.softmax(x, dim)
 
    沿指定维度应用 softmax 函数
 
-   :param input: 输入张量
-   :type input: adnn.TN
+   :param x: 输入张量
+   :type x: adnn.TN
    :param dim: 计算 softmax 的维度
    :type dim: int
    :return: 输出张量
    :rtype: adnn.TN
 
-.. function:: adnn.nn.functional.log_softmax(input, dim=-1)
+.. function:: adnn.nn.functional.log_softmax(x, dim=-1)
 
    应用对数 softmax 函数以获得数值稳定性
 
-   :param input: 输入张量
-   :type input: adnn.TN
+   :param x: 输入张量
+   :type x: adnn.TN
    :param dim: 计算 log_softmax 的维度
    :type dim: int, optional
    :return: 输出张量
    :rtype: adnn.TN
 
-.. function:: adnn.nn.functional.relu(input)
+.. function:: adnn.nn.functional.relu(x)
 
    应用整流线性单元激活函数：relu(x) = max(0, x)
 
-   :param input: 输入张量
-   :type input: adnn.TN
+   :param x: 输入张量
+   :type x: adnn.TN
    :return: 输出张量
    :rtype: adnn.TN
 
-.. function:: adnn.nn.functional.leaky_relu(input, alpha=0.01)
+.. function:: adnn.nn.functional.leaky_relu(x, alpha=0.01)
 
    应用带泄漏的整流线性单元激活函数
 
-   :param input: 输入张量
-   :type input: adnn.TN
+   :param x: 输入张量
+   :type x: adnn.TN
    :param alpha: 负区域的斜率
    :type alpha: float, optional
    :return: 输出张量
    :rtype: adnn.TN
 
-.. function:: adnn.nn.functional.prelu(input, alpha)
+.. function:: adnn.nn.functional.prelu(x, alpha)
 
    应用参数化整流线性单元激活函数
 
-   :param input: 输入张量
-   :type input: adnn.TN
+   :param x: 输入张量
+   :type x: adnn.TN
    :param alpha: 可学习的参数张量
    :type alpha: adnn.TN
    :return: 输出张量
    :rtype: adnn.TN
 
-.. function:: adnn.nn.functional.rrelu(input, lower=1.0/8.0, upper=1.0/3.0, training=True)
+.. function:: adnn.nn.functional.rrelu(x, lower=0.125, upper=0.3333333333333333, training=True)
 
    应用随机化整流线性单元激活函数
 
-   :param input: 输入张量
-   :type input: adnn.TN
+   :param x: 输入张量
+   :type x: adnn.TN
    :param lower: 均匀分布的下限
    :type lower: float, optional
    :param upper: 均匀分布的上限
@@ -5112,21 +5810,52 @@ Dropout函数
    :return: 输出张量
    :rtype: adnn.TN
 
-.. function:: adnn.nn.functional.gelu(input)
+.. function:: adnn.nn.functional.celu(x, alpha=1.0)
+
+   逐元素应用 CELU：``max(0, x) + min(0, alpha * (exp(x / alpha) - 1))``。
+
+   :param x: 输入张量
+   :type x: adnn.TN
+   :param alpha: CELU 公式中的缩放系数
+   :type alpha: float, optional
+   :return: 激活后的张量
+   :rtype: adnn.TN
+
+.. function:: adnn.nn.functional.elu(x, alpha=1.0)
+
+   逐元素应用 ELU：正值保持原值，非正值计算 ``alpha * (exp(x) - 1)``。
+
+   :param x: 输入张量
+   :type x: adnn.TN
+   :param alpha: 负值区域的饱和程度系数
+   :type alpha: float, optional
+   :return: 激活后的张量
+   :rtype: adnn.TN
+
+.. function:: adnn.nn.functional.selu(x)
+
+   逐元素应用带固定 alpha 和 scale 的 SELU 激活函数。
+
+   :param x: 输入张量
+   :type x: adnn.TN
+   :return: 激活后的张量
+   :rtype: adnn.TN
+
+.. function:: adnn.nn.functional.gelu(x)
 
    应用高斯误差线性单元激活函数
 
-   :param input: 输入张量
-   :type input: adnn.TN
+   :param x: 输入张量
+   :type x: adnn.TN
    :return: 输出张量
    :rtype: adnn.TN
 
-.. function:: adnn.nn.functional.softplus(input, beta=1.0, threshold=20.0)
+.. function:: adnn.nn.functional.softplus(x, beta=1.0, threshold=20.0)
 
    应用 Softplus 激活函数：softplus(x) = (1 / beta) * log(1 + exp(beta * x))
 
-   :param input: 输入张量
-   :type input: adnn.TN
+   :param x: 输入张量
+   :type x: adnn.TN
    :param beta: 线性部分的斜率
    :type beta: float, optional
    :param threshold: 数值稳定性的阈值
@@ -5545,6 +6274,78 @@ Dropout函数
    :return: 输出张量，形状为 (N, C, D_out, H_out, W_out)
    :rtype: adnn.TN
 
+.. function:: adnn.nn.functional.adaptive_avg_pool1d(input, output_size)
+
+   对形状为 (N, C, L_in) 的输入应用一维自适应平均池化。
+
+   :param input: 输入张量
+   :type input: adnn.TN
+   :param output_size: 目标输出长度
+   :type output_size: int
+   :return: 形状为 (N, C, output_size) 的张量
+   :rtype: adnn.TN
+
+.. function:: adnn.nn.functional.adaptive_avg_pool2d(input, output_size)
+
+   对形状为 (N, C, H_in, W_in) 的输入应用二维自适应平均池化。
+
+   :param input: 输入张量
+   :type input: adnn.TN
+   :param output_size: 目标尺寸 (H_out, W_out)，或表示正方形输出的整数
+   :type output_size: int or tuple
+   :return: 形状为 (N, C, H_out, W_out) 的张量
+   :rtype: adnn.TN
+
+.. function:: adnn.nn.functional.adaptive_avg_pool3d(input, output_size)
+
+   对形状为 (N, C, D_in, H_in, W_in) 的输入应用三维自适应平均池化。
+
+   :param input: 输入张量
+   :type input: adnn.TN
+   :param output_size: 目标尺寸 (D_out, H_out, W_out)，或表示立方体输出的整数
+   :type output_size: int or tuple
+   :return: 形状为 (N, C, D_out, H_out, W_out) 的张量
+   :rtype: adnn.TN
+
+.. function:: adnn.nn.functional.adaptive_max_pool1d(input, output_size, return_indices=False)
+
+   对形状为 (N, C, L_in) 的输入应用一维自适应最大池化。
+
+   :param input: 输入张量
+   :type input: adnn.TN
+   :param output_size: 目标输出长度
+   :type output_size: int
+   :param return_indices: 是否同时返回最大值索引
+   :type return_indices: bool, optional
+   :return: 池化张量；``return_indices=True`` 时返回 ``(output, indices)``
+   :rtype: adnn.TN or tuple
+
+.. function:: adnn.nn.functional.adaptive_max_pool2d(input, output_size, return_indices=False)
+
+   对形状为 (N, C, H_in, W_in) 的输入应用二维自适应最大池化。
+
+   :param input: 输入张量
+   :type input: adnn.TN
+   :param output_size: 目标尺寸 (H_out, W_out)，或表示正方形输出的整数
+   :type output_size: int or tuple
+   :param return_indices: 是否同时返回最大值在输入空间中的扁平索引
+   :type return_indices: bool, optional
+   :return: 池化张量；``return_indices=True`` 时返回 ``(output, indices)``
+   :rtype: adnn.TN or tuple
+
+.. function:: adnn.nn.functional.adaptive_max_pool3d(input, output_size, return_indices=False)
+
+   对形状为 (N, C, D_in, H_in, W_in) 的输入应用三维自适应最大池化。
+
+   :param input: 输入张量
+   :type input: adnn.TN
+   :param output_size: 目标尺寸 (D_out, H_out, W_out)，或表示立方体输出的整数
+   :type output_size: int or tuple
+   :param return_indices: 是否同时返回最大值在输入空间中的扁平索引
+   :type return_indices: bool, optional
+   :return: 池化张量；``return_indices=True`` 时返回 ``(output, indices)``
+   :rtype: adnn.TN or tuple
+
 工具函数
 ````````
 
@@ -5595,7 +6396,7 @@ Dropout函数
    :return: 折叠后的张量，形状为 (N, C, H, W)
    :rtype: adnn.TN
 
-.. function:: adnn.nn.functional.unfold2d(input, kernel_size, dilation=1, padding=0, stride=1)
+.. function:: adnn.nn.functional.unfold2d(input, kernel_size, dilation=1, padding=0, padvalue=0.0, stride=None, ceil_mode=False, check_pad=True)
 
    从2D输入张量中提取滑动局部块（unfold的2D专用版本）
 
@@ -5607,12 +6408,18 @@ Dropout函数
    :type dilation: int or tuple, optional
    :param padding: 添加到输入两侧的零填充
    :type padding: int or tuple, optional
-   :param stride: 滑动块的步长
+   :param padvalue: 填充值
+   :type padvalue: float, optional
+   :param stride: 滑动块的步长；None 表示使用 kernel_size
    :type stride: int or tuple, optional
-   :return: 展开后的张量，形状为 (N, C * kernel_size[0] * kernel_size[1], L)
-   :rtype: adnn.TN
+   :param ceil_mode: 是否使用向上取整计算输出尺寸
+   :type ceil_mode: bool, optional
+   :param check_pad: 是否检查 padding 是否超过有效卷积核大小的一半
+   :type check_pad: bool, optional
+   :return: ``(输出张量, H_out, W_out)``；输出形状为 (N, C, kernel_size[0], kernel_size[1], H_out, W_out)
+   :rtype: tuple
 
-.. function:: adnn.nn.functional.unfold3d(input, kernel_size, dilation=1, padding=0, stride=1)
+.. function:: adnn.nn.functional.unfold3d(input, kernel_size, dilation=1, padding=0, padvalue=0.0, stride=None, ceil_mode=False, check_pad=True)
 
    从3D输入张量中提取滑动局部块（unfold的3D专用版本）
 
@@ -5624,9 +6431,201 @@ Dropout函数
    :type dilation: int or tuple, optional
    :param padding: 添加到输入所有侧面的零填充
    :type padding: int or tuple, optional
-   :param stride: 滑动块的步长
+   :param padvalue: 填充值
+   :type padvalue: float, optional
+   :param stride: 滑动块的步长；None 表示使用 kernel_size
    :type stride: int or tuple, optional
-   :return: 展开后的张量，形状为 (N, C * kernel_size[0] * kernel_size[1] * kernel_size[2], L)
+   :param ceil_mode: 是否使用向上取整计算输出尺寸
+   :type ceil_mode: bool, optional
+   :param check_pad: 是否检查 padding 是否超过有效卷积核大小的一半
+   :type check_pad: bool, optional
+   :return: ``(输出张量, D_out, H_out, W_out)``；输出形状为 (N, C, kd, kh, kw, D_out, H_out, W_out)
+   :rtype: tuple
+
+参数初始化
+~~~~~~~~~~
+
+.. module:: adnn.nn.init
+
+以下函数均原地初始化并返回输入张量。
+
+.. function:: adnn.nn.init.calculate_gain(nonlinearity, param=None)
+
+   返回给定非线性函数的推荐增益值；Leaky ReLU 使用 ``param`` 作为负斜率。
+
+   :param nonlinearity: 非线性函数名称，如 'linear'、'sigmoid'、'tanh'、'relu'、'leaky_relu'、'selu'
+   :type nonlinearity: str
+   :param param: 非线性函数的可选参数
+   :type param: int or float, optional
+   :return: 推荐增益值
+   :rtype: float
+
+.. function:: adnn.nn.init.constant_(tensor, val)
+
+   用常数填充张量。
+
+   :param tensor: 要初始化的张量
+   :type tensor: adnn.TN
+   :param val: 填充值
+   :type val: float
+   :return: 填充后的输入张量
+   :rtype: adnn.TN
+
+.. function:: adnn.nn.init.dirac_(tensor, groups=1)
+
+   用 Dirac delta 函数填充 3、4 或 5 维卷积核，尽可能保留各组输入通道的恒等映射。
+
+   :param tensor: 要初始化的 3、4 或 5 维张量
+   :type tensor: adnn.TN
+   :param groups: 卷积分组数
+   :type groups: int, optional
+   :return: 初始化后的输入张量
+   :rtype: adnn.TN
+
+.. function:: adnn.nn.init.eye_(tensor)
+
+   用单位矩阵填充二维张量。
+
+   :param tensor: 要初始化的二维张量
+   :type tensor: adnn.TN
+   :return: 初始化后的输入张量
+   :rtype: adnn.TN
+
+.. function:: adnn.nn.init.kaiming_normal_(tensor, a=0, mode='fan_in', nonlinearity='leaky_relu')
+
+   使用 Kaiming 正态分布填充张量，标准差为 ``gain / sqrt(fan_mode)``。
+
+   :param tensor: 要初始化的张量
+   :type tensor: adnn.TN
+   :param a: Leaky ReLU 的负斜率
+   :type a: float, optional
+   :param mode: 'fan_in' 或 'fan_out'，分别保持前向或反向传播的方差
+   :type mode: str, optional
+   :param nonlinearity: 用于计算增益的非线性函数名称
+   :type nonlinearity: str, optional
+   :return: 初始化后的输入张量
+   :rtype: adnn.TN
+
+.. function:: adnn.nn.init.kaiming_uniform_(tensor, a=0, mode='fan_in', nonlinearity='leaky_relu')
+
+   使用 Kaiming 均匀分布填充张量，分布边界为 ``gain * sqrt(3 / fan_mode)``。
+
+   :param tensor: 要初始化的张量
+   :type tensor: adnn.TN
+   :param a: Leaky ReLU 的负斜率
+   :type a: float, optional
+   :param mode: 'fan_in' 或 'fan_out'，分别保持前向或反向传播的方差
+   :type mode: str, optional
+   :param nonlinearity: 用于计算增益的非线性函数名称
+   :type nonlinearity: str, optional
+   :return: 初始化后的输入张量
+   :rtype: adnn.TN
+
+.. function:: adnn.nn.init.normal_(tensor, mean=0.0, std=1.0)
+
+   从正态分布 ``N(mean, std**2)`` 采样并填充张量。
+
+   :param tensor: 要初始化的张量
+   :type tensor: adnn.TN
+   :param mean: 正态分布均值
+   :type mean: float, optional
+   :param std: 正态分布标准差
+   :type std: float, optional
+   :return: 初始化后的输入张量
+   :rtype: adnn.TN
+
+.. function:: adnn.nn.init.ones_(tensor)
+
+   用 1 填充张量。
+
+   :param tensor: 要初始化的张量
+   :type tensor: adnn.TN
+   :return: 填充后的输入张量
+   :rtype: adnn.TN
+
+.. function:: adnn.nn.init.orthogonal_(tensor, gain=1.0)
+
+   用（半）正交矩阵填充至少二维的张量；更高维张量的尾部维度会展平。
+
+   :param tensor: 要初始化的张量，维数至少为 2
+   :type tensor: adnn.TN
+   :param gain: 缩放因子
+   :type gain: float, optional
+   :return: 初始化后的输入张量
+   :rtype: adnn.TN
+
+.. function:: adnn.nn.init.sparse_(tensor, sparsity, std=0.01)
+
+   将二维张量初始化为稀疏矩阵，每列按比例置零，非零元素来自正态分布。
+
+   :param tensor: 要初始化的二维张量
+   :type tensor: adnn.TN
+   :param sparsity: 每列中置零元素的比例
+   :type sparsity: float
+   :param std: 非零元素所用正态分布的标准差
+   :type std: float, optional
+   :return: 初始化后的输入张量
+   :rtype: adnn.TN
+
+.. function:: adnn.nn.init.trunc_normal_(tensor, mean=0.0, std=1.0, a=-2.0, b=2.0)
+
+   从截断正态分布采样并填充张量，超出 [a, b] 的值会重新采样。
+
+   :param tensor: 要初始化的张量
+   :type tensor: adnn.TN
+   :param mean: 原正态分布均值
+   :type mean: float, optional
+   :param std: 原正态分布标准差
+   :type std: float, optional
+   :param a: 最小截断值
+   :type a: float, optional
+   :param b: 最大截断值
+   :type b: float, optional
+   :return: 初始化后的输入张量
+   :rtype: adnn.TN
+
+.. function:: adnn.nn.init.uniform_(tensor, a=0.0, b=1.0)
+
+   从均匀分布 ``U(a, b)`` 采样并填充张量。
+
+   :param tensor: 要初始化的张量
+   :type tensor: adnn.TN
+   :param a: 分布下界
+   :type a: float, optional
+   :param b: 分布上界
+   :type b: float, optional
+   :return: 初始化后的输入张量
+   :rtype: adnn.TN
+
+.. function:: adnn.nn.init.xavier_normal_(tensor, gain=1.0)
+
+   使用 Xavier 正态分布填充张量，标准差为 ``gain * sqrt(2 / (fan_in + fan_out))``。
+
+   :param tensor: 要初始化的张量
+   :type tensor: adnn.TN
+   :param gain: 缩放因子
+   :type gain: float, optional
+   :return: 初始化后的输入张量
+   :rtype: adnn.TN
+
+.. function:: adnn.nn.init.xavier_uniform_(tensor, gain=1.0)
+
+   使用 Xavier 均匀分布填充张量，边界为 ``gain * sqrt(6 / (fan_in + fan_out))``。
+
+   :param tensor: 要初始化的张量
+   :type tensor: adnn.TN
+   :param gain: 缩放因子
+   :type gain: float, optional
+   :return: 初始化后的输入张量
+   :rtype: adnn.TN
+
+.. function:: adnn.nn.init.zeros_(tensor)
+
+   用 0 填充张量。
+
+   :param tensor: 要初始化的张量
+   :type tensor: adnn.TN
+   :return: 填充后的输入张量
    :rtype: adnn.TN
 
 数据集
@@ -5647,6 +6646,8 @@ Dropout函数
 
       根据给定索引获取数据集中的单个样本。
 
+      :param index: 样本索引
+
 .. class:: adnn.utils.TensorDataset(*tensors)
 
    简单的张量数据集实现，将多个张量的第一个维度作为数据集维度。
@@ -5658,9 +6659,11 @@ Dropout函数
 
       返回数据集的大小，即张量的第一个维度大小。
 
-   .. method:: __getitem__(index)
+   .. method:: __getitem__(idx)
 
       获取指定索引处的样本数据。
+
+      :param idx: 样本索引
 
 数据加载器
 ~~~~~~~~~~
@@ -5701,6 +6704,20 @@ Dropout函数
    :type batch: list
    :return: 根据输入类型组合成的批次数据。
 
+.. function:: adnn.utils.get_project_root()
+
+   获取当前 adnn 源码项目的根目录。
+
+   :return: 项目根目录的绝对路径
+   :rtype: str
+
+.. function:: adnn.utils.get_data_root()
+
+   获取项目根目录下的 ``data`` 目录路径。
+
+   :return: 数据根目录路径
+   :rtype: str
+
 .. function:: adnn.utils.clip_grad_norm_(parameters, max_norm, norm_type=2.0, error_if_nonfinite=False)
 
    按范数裁剪梯度。
@@ -5735,7 +6752,7 @@ Dropout函数
 数据集
 ~~~~~~
 
-.. class:: adnn.vision.datasets.MNIST(root, train=True, transform=None, target_transform=None)
+.. class:: adnn.vision.datasets.MNIST(root, train=True, transform=None, target_transform=None, download=False)
 
    MNIST数据集类，用于加载和处理MNIST手写数字数据集。
 
@@ -5747,6 +6764,8 @@ Dropout函数
    :type transform: callable, optional
    :param target_transform: 应用于目标的变换函数
    :type target_transform: callable, optional
+   :param download: 如果数据集不存在是否下载，默认为 False
+   :type download: bool, optional
 
    .. method:: __len__()
 
@@ -5755,6 +6774,8 @@ Dropout函数
    .. method:: __getitem__(index)
 
       根据给定索引获取数据集中的单个样本。
+
+      :param index: 样本索引
 
 .. class:: adnn.vision.datasets.EasyMNIST(root, train=True, onehot_label=True, download=False)
 
@@ -5776,6 +6797,8 @@ Dropout函数
    .. method:: __getitem__(index)
 
       获取指定索引处的样本数据。
+
+      :param index: 样本索引
 
 .. class:: adnn.vision.datasets.FashionMNIST(root, train=True, transform=None, target_transform=None, download=False)
 
@@ -5804,6 +6827,8 @@ Dropout函数
 
       根据给定索引获取数据集中的单个样本。
 
+      :param index: 样本索引
+
 .. class:: adnn.vision.datasets.CIFAR10(root, train=True, transform=None, target_transform=None, download=False)
 
    CIFAR-10数据集类，用于加载和处理CIFAR-10图像数据集。
@@ -5827,6 +6852,35 @@ Dropout函数
 
       获取指定索引处的样本数据。
 
+      :param index: 样本索引
+
+.. class:: adnn.vision.datasets.CIFAR100(root, train=True, transform=None, target_transform=None, download=False, coarse=False)
+
+   CIFAR-100 图像数据集，包含 100 个细分类别和 20 个超类。
+
+   :param root: 数据集的根目录
+   :type root: str
+   :param train: 是否加载训练集；False 表示加载测试集
+   :type train: bool, optional
+   :param transform: 应用于 PIL 图像的变换函数
+   :type transform: callable, optional
+   :param target_transform: 应用于目标的变换函数
+   :type target_transform: callable, optional
+   :param download: 数据集不存在时是否下载
+   :type download: bool, optional
+   :param coarse: 是否使用 20 个超类标签；False 表示使用 100 个细分类别标签
+   :type coarse: bool, optional
+
+   .. method:: __len__()
+
+      返回数据集中的样本数量。
+
+   .. method:: __getitem__(index)
+
+      获取指定索引处的图像和标签。
+
+      :param index: 样本索引
+
 .. class:: adnn.vision.datasets.Flowers102(root, split='train', transform=None, target_transform=None, download=False)
 
    Oxford 102 Flower数据集类，用于加载和处理花卉分类数据集。
@@ -5846,9 +6900,11 @@ Dropout函数
 
       返回数据集的大小。
 
-   .. method:: __getitem__(index)
+   .. method:: __getitem__(idx)
 
       获取指定索引处的样本数据。
+
+      :param idx: 样本索引
 
 .. class:: adnn.vision.datasets.OxfordIIITPet(root, split='trainval', target_types='category', transform=None, target_transform=None, download=False)
 
@@ -5871,9 +6927,11 @@ Dropout函数
 
       返回数据集的大小。
 
-   .. method:: __getitem__(index)
+   .. method:: __getitem__(idx)
 
       获取指定索引处的样本数据。
+
+      :param idx: 样本索引
 
 .. class:: adnn.vision.datasets.LFWPeople(root, split='10fold', image_set='funneled', transform=None, target_transform=None, download=False)
 
@@ -5900,9 +6958,11 @@ Dropout函数
 
       返回数据集的大小。
 
-   .. method:: __getitem__(index)
+   .. method:: __getitem__(idx)
 
       获取指定索引处的样本数据。
+
+      :param idx: 样本索引
 
 .. class:: adnn.vision.datasets.SVHN(root, split='train', transform=None, target_transform=None, download=False)
 
@@ -5926,6 +6986,8 @@ Dropout函数
    .. method:: __getitem__(index)
 
       获取指定索引处的样本数据。
+
+      :param index: 样本索引
 
 .. class:: adnn.vision.datasets.DatasetFolder(root, loader, extensions=None, transform=None, target_transform=None, is_valid_file=None, allow_empty=False)
 
@@ -5962,7 +7024,9 @@ Dropout函数
 
       根据给定索引获取数据集中的单个样本。
 
-.. class:: adnn.vision.datasets.ImageFolder(root, transform=None, target_transform=None, loader=None, is_valid_file=None)
+      :param index: 样本索引
+
+.. class:: adnn.vision.datasets.ImageFolder(root, transform=None, target_transform=None, loader=default_loader, is_valid_file=None, allow_empty=False)
 
    图像文件夹数据集类，继承自 DatasetFolder，用于从文件夹加载图像数据集。
 
@@ -5976,6 +7040,8 @@ Dropout函数
    :type loader: callable, optional
    :param is_valid_file: 验证文件是否有效的函数
    :type is_valid_file: callable, optional
+   :param allow_empty: 是否允许类别文件夹为空
+   :type allow_empty: bool, optional
 
    .. attribute:: classes
 
@@ -5993,10 +7059,70 @@ Dropout函数
 
       根据给定索引获取数据集中的单个样本。
 
+      :param index: 样本索引
+
+数据集辅助函数
+~~~~~~~~~~~~~~
+
+.. function:: adnn.vision.datasets.check_md5(filepath, expected_md5)
+
+   检查文件的 MD5 校验值是否匹配。
+
+   :param filepath: 文件路径
+   :type filepath: str
+   :param expected_md5: 期望的 MD5 值
+   :type expected_md5: str
+   :return: 校验值是否匹配
+   :rtype: bool
+
+.. function:: adnn.vision.datasets.default_loader(path)
+
+   使用 PIL 打开图像文件。
+
+   :param path: 图像文件路径
+   :type path: str
+   :return: 打开的图像
+   :rtype: PIL.Image.Image
+
+.. function:: adnn.vision.datasets.download_file(url, filepath, expected_md5=None)
+
+   从 URL 下载文件，可选择进行 MD5 校验；文件已存在且校验通过时不重复下载。
+
+   :param url: 下载 URL
+   :type url: str
+   :param filepath: 保存路径
+   :type filepath: str
+   :param expected_md5: 可选的期望 MD5 值
+   :type expected_md5: str, optional
+   :return: 下载成功或已有文件校验通过时返回 True
+   :rtype: bool
+   :raises RuntimeError: 下载失败
+
+.. function:: adnn.vision.datasets.extract_archive(filepath, extract_dir, archive_type='auto')
+
+   将压缩文件解压到指定目录。
+
+   :param filepath: 压缩文件路径
+   :type filepath: str
+   :param extract_dir: 解压目标目录
+   :type extract_dir: str
+   :param archive_type: 'auto'、'gzip' 或 'tar'；'auto' 表示自动检测
+   :type archive_type: str, optional
+   :raises ValueError: 压缩类型不受支持
+   :raises RuntimeError: 解压失败
+
 图像变换
 ~~~~~~~~
 
 .. module:: adnn.vision.transforms
+
+.. class:: adnn.vision.transforms.InterpolationMode(*values)
+
+   图像变换使用的插值模式枚举，与 torchvision 的同名枚举兼容。
+
+   成员包括 ``NEAREST``、``NEAREST_EXACT``、``BILINEAR``、``BICUBIC``、``BOX``、``HAMMING`` 和 ``LANCZOS``。
+
+   :param values: 枚举基类的构造参数；通常直接访问枚举成员，无需自行实例化
 
 .. class:: adnn.vision.transforms.Transform
 
@@ -6005,6 +7131,8 @@ Dropout函数
    .. method:: __call__(img)
 
       执行变换。
+
+      :param img: 输入图像
 
 .. class:: adnn.vision.transforms.Compose(transforms)
 
@@ -6032,7 +7160,7 @@ Dropout函数
    :param inplace: 是否原地操作，默认为False
    :type inplace: bool, optional
 
-.. class:: adnn.vision.transforms.Resize(size, interpolation=BILINEAR)
+.. class:: adnn.vision.transforms.Resize(size, interpolation=Image.Resampling.BILINEAR)
 
    调整PIL图像大小。
 
@@ -6062,7 +7190,7 @@ Dropout函数
    :param p: 翻转概率，默认为0.5
    :type p: float, optional
 
-.. class:: adnn.vision.transforms.RandomRotation(degrees, resample=NEAREST, expand=False, center=None)
+.. class:: adnn.vision.transforms.RandomRotation(degrees, resample=Image.Resampling.NEAREST, expand=False, center=None)
 
    随机旋转。
 
@@ -6111,7 +7239,7 @@ Dropout函数
    :param padding: 填充大小，默认为None
    :type padding: int or tuple, optional
 
-.. class:: adnn.vision.transforms.RandomResizedCrop(size, scale=(0.08, 1.0), ratio=(3/4, 4/3), interpolation=BILINEAR)
+.. class:: adnn.vision.transforms.RandomResizedCrop(size, scale=(0.08, 1.0), ratio=(0.75, 1.3333333333333333), interpolation=Image.Resampling.BILINEAR)
 
    随机裁剪并调整大小。
 
@@ -6169,16 +7297,16 @@ Dropout函数
    :param dtype: 目标数据类型
    :type dtype: torch.dtype
 
-.. class:: adnn.vision.transforms.GaussianBlur(kernel_size, sigma=(0.1, 2.0))
+.. class:: adnn.vision.transforms.GaussianBlur(kernel_size, sigma=None)
 
    对图像应用高斯模糊。
 
    :param kernel_size: 高斯核的大小
    :type kernel_size: int or tuple
-   :param sigma: 高斯核的标准差范围
+   :param sigma: 高斯核的标准差范围；None 表示使用 (0.1, 2.0)
    :type sigma: tuple, optional
 
-.. class:: adnn.vision.transforms.RandomAffine(degrees, translate=None, scale=None, shear=None, resample=NEAREST, fillcolor=0)
+.. class:: adnn.vision.transforms.RandomAffine(degrees, translate=None, scale=None, shear=None, interpolation=InterpolationMode.NEAREST, fill=0, center=None)
 
    随机仿射变换。
 
@@ -6190,12 +7318,14 @@ Dropout函数
    :type scale: tuple, optional
    :param shear: 剪切角度范围
    :type shear: float or tuple, optional
-   :param resample: 重采样模式
-   :type resample: int, optional
-   :param fillcolor: 填充颜色
-   :type fillcolor: int, optional
+   :param interpolation: 插值模式
+   :type interpolation: InterpolationMode, optional
+   :param fill: 填充颜色
+   :type fill: int or tuple, optional
+   :param center: 旋转中心；None 表示图像中心
+   :type center: tuple, optional
 
-.. class:: adnn.vision.transforms.RandomPerspective(distortion_scale=0.5, p=0.5, interpolation=BILINEAR, fill=0)
+.. class:: adnn.vision.transforms.RandomPerspective(distortion_scale=0.5, p=0.5, interpolation=InterpolationMode.BILINEAR, fill=0)
 
    随机透视变换。
 
@@ -6223,14 +7353,18 @@ Dropout函数
    :param inplace: 是否原地操作
    :type inplace: bool
 
-.. class:: adnn.vision.transforms.AutoAugment(policy=AutoAugmentPolicy.IMAGENET)
+.. class:: adnn.vision.transforms.AutoAugment(policy='imagenet', interpolation=InterpolationMode.NEAREST, fill=None)
 
    自动数据增强，基于学习策略。
 
-   :param policy: 增强策略
-   :type policy: AutoAugmentPolicy
+   :param policy: 增强策略名称或 AutoAugmentPolicy
+   :type policy: str or AutoAugmentPolicy, optional
+   :param interpolation: 插值模式
+   :type interpolation: InterpolationMode, optional
+   :param fill: 填充值
+   :type fill: int or tuple, optional
 
-.. class:: adnn.vision.transforms.RandAugment(num_ops=2, magnitude=9, num_magnitude_bins=31, interpolation=BILINEAR, fill=None)
+.. class:: adnn.vision.transforms.RandAugment(num_ops=2, magnitude=9, num_magnitude_bins=31, interpolation=InterpolationMode.NEAREST, fill=None)
 
    随机数据增强。
 
@@ -6245,7 +7379,7 @@ Dropout函数
    :param fill: 填充值
    :type fill: int or tuple or None
 
-.. class:: adnn.vision.transforms.TrivialAugmentWide(num_magnitude_bins=31, interpolation=BILINEAR, fill=None)
+.. class:: adnn.vision.transforms.TrivialAugmentWide(num_magnitude_bins=31, interpolation=InterpolationMode.NEAREST, fill=None)
 
    宽范围简单增强。
 
@@ -6256,14 +7390,14 @@ Dropout函数
    :param fill: 填充值
    :type fill: int or tuple or None
 
-.. class:: adnn.vision.transforms.SanitizeBoundingBox(labels_format='xyxy', min_size=1)
+.. class:: adnn.vision.transforms.SanitizeBoundingBox(min_size=1.0, labels_getter=None)
 
-   边界框清理。
+   移除尺寸小于 ``min_size`` 的边界框及其关联标签。
 
-   :param labels_format: 边界框格式
-   :type labels_format: str
-   :param min_size: 最小尺寸
-   :type min_size: int
+   :param min_size: 保留边界框所需的最小宽度和高度
+   :type min_size: float, optional
+   :param labels_getter: 从变换输入中获取标签的可调用对象；None 表示使用默认标签获取方式
+   :type labels_getter: callable, optional
 
 .. class:: adnn.vision.transforms.Invert
 
@@ -6276,7 +7410,7 @@ Dropout函数
    :param bits: 保留的位数
    :type bits: int
 
-.. class:: adnn.vision.transforms.Solarize(threshold)
+.. class:: adnn.vision.transforms.Solarize(threshold=128)
 
    反转高于阈值的像素。
 
@@ -6461,6 +7595,42 @@ Dropout函数
 
       执行单个优化步骤
 
+.. class:: adnn.optim.Adadelta(params, lr=1.0, rho=0.9, eps=1e-06, weight_decay=0.0)
+
+   Adadelta 优化器，使用梯度平方与更新量平方的指数移动平均自适应缩放步长。
+
+   :param params: 待优化参数的迭代器或参数组字典列表
+   :param lr: 学习率缩放系数
+   :type lr: float, optional
+   :param rho: 指数移动平均的衰减系数
+   :type rho: float, optional
+   :param eps: 添加到分母以提高数值稳定性的项
+   :type eps: float, optional
+   :param weight_decay: 权重衰减系数
+   :type weight_decay: float, optional
+
+   .. method:: step()
+
+      执行单个优化步骤。
+
+.. class:: adnn.optim.Adamax(params, lr=0.002, betas=(0.9, 0.999), eps=1e-08, weight_decay=0.0)
+
+   Adamax 优化器，即 Adam 的无穷范数变体。
+
+   :param params: 待优化参数的迭代器或参数组字典列表
+   :param lr: 学习率
+   :type lr: float, optional
+   :param betas: 一阶矩估计与无穷范数指数的衰减系数
+   :type betas: Tuple[float, float], optional
+   :param eps: 数值稳定项
+   :type eps: float, optional
+   :param weight_decay: 权重衰减系数
+   :type weight_decay: float, optional
+
+   .. method:: step()
+
+      执行单个优化步骤。
+
 .. class:: adnn.optim.LBFGS(params, lr=1.0, max_iter=20, max_eval=None, tolerance_grad=1e-05, tolerance_change=1e-09, history_size=100, line_search_fn=None)
 
    L-BFGS（Limited-memory Broyden-Fletcher-Goldfarb-Shanno）优化器
@@ -6482,12 +7652,12 @@ Dropout函数
    :param line_search_fn: 线搜索函数
    :type line_search_fn: callable, optional
 
-   .. method:: step(closure)
+   .. method:: step(closure=None)
 
       执行单个优化步骤
 
       :param closure: 重新评估模型并返回损失的闭包
-      :type closure: callable
+      :type closure: callable, optional
       :return: 损失值
       :rtype: float
 

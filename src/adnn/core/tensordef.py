@@ -2377,32 +2377,28 @@ class TN:
             normalized_shape.append(d)
         shape = tuple(normalized_shape)
 
+        original_shape = self.shape
         try:
-            ret = self.reshape(shape)
-        except ZeroDivisionError:
-            # reshape 的零已知维度推断会触发除零；view 与 torch 一样报告无效形状
+            # 底层数组负责解析-1；不经过TN.reshape的同形状self快速路径。
+            new_array = self._array.reshape(shape)
+        except (ValueError, ZeroDivisionError):
             raise RuntimeError(
                 f"shape '{list(shape)}' is invalid for input of size {self._array.size}") from None
-
-        if ret is self:
-            # reshape 的同形状快速路径不满足 view 的对象及自动微分语义
-            original_shape = self.shape
-            ret = TN(self._array.view(),
-                     requires_grad=(is_grad_enabled() and self.requires_grad))
-            if ret.requires_grad or forward_ad_trace_active():
-                ret.fromvars = (self,)
-                ret.parms = ((original_shape, original_shape),)
-                ret._grad_rule = _reshape_grad
-                ret._jvp_rule = _reshape_jvp
-            return ret
 
         # NumPy/CuPy reshape 可能静默复制；view 必须保证共享存储
         if self._array.size != 0:
             arrlib = self._get_array_lib()
-            if not arrlib.shares_memory(self._array, ret._array):
+            if not arrlib.shares_memory(self._array, new_array):
                 raise RuntimeError(
                     "view size is not compatible with input tensor's size and stride; "
                     "use .reshape(...) instead")
+
+        ret = TN(new_array, requires_grad=(is_grad_enabled() and self.requires_grad))
+        if ret.requires_grad or forward_ad_trace_active():
+            ret.fromvars = (self,)
+            ret.parms = ((original_shape, ret.shape),)
+            ret._grad_rule = _reshape_grad
+            ret._jvp_rule = _reshape_jvp
         return ret
 
     def _reshape(self, new_shape):
@@ -5889,7 +5885,7 @@ def _reshape_jvp(frame, result_tensor: TN):
     tangent = frame.tangent(result_tensor.fromvars[0])
     if tangent is None:
         return None
-    return tangent.reshape(*new_shape)
+    return tangent._reshape(new_shape)
 
 
 def _expand_jvp(frame, result_tensor: TN):

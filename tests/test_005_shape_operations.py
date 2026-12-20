@@ -371,8 +371,8 @@ class TestShapeOperations(unittest.TestCase):
                         print(f"测试用例: {case_name} - {Colors.FAIL}错误{Colors.ENDC} ({time_taken:.4f}秒) - {str(e)}")
                     raise
     
-    def test_view(self):
-        """测试view函数（通常与reshape功能类似）"""
+    def _run_view_cases(self):
+        """运行view的基础数值、设备与反向传播用例"""
         test_cases = [
             {"name": "基本view", "shape": (2, 3, 4), "new_shape": (2, 12)},
             {"name": "带-1参数的view", "shape": (2, 3, 4), "new_shape": (-1, 4)},
@@ -456,11 +456,17 @@ class TestShapeOperations(unittest.TestCase):
                         print(f"测试用例: {case_name} - {Colors.FAIL}错误{Colors.ENDC} ({time_taken:.4f}秒) - {str(e)}")
                     raise
 
-    def test_view_torch_semantics(self):
-        """测试view的独立对象、共享存储、自动微分与参数校验语义"""
+    def _run_view_torch_semantics_cases(self):
+        """运行view的独立对象、共享存储、自动微分与参数校验用例"""
         devices = ["cpu"]
         if CUDA_AVAILABLE:
             devices.append("cuda")
+
+        def record_success(case_name, start_time):
+            if IS_RUNNING_AS_SCRIPT:
+                time_taken = time.time() - start_time
+                stats.add_result(case_name, True)
+                print(f"测试用例: {case_name} - {Colors.OKGREEN}通过{Colors.ENDC} ({time_taken:.4f}秒)")
 
         for device in devices:
             case_name = f"view - PyTorch完整语义 - {device}"
@@ -531,18 +537,79 @@ class TestShapeOperations(unittest.TestCase):
                 self.assertEqual(scalar_view.shape, ())
                 with self.assertRaises(TypeError):
                     scalar.view()
+                record_success(case_name, start_time)
 
-                passed = True
-                time_taken = time.time() - start_time
-                if IS_RUNNING_AS_SCRIPT:
-                    stats.add_result(case_name, passed)
-                    print(f"测试用例: {case_name} - {Colors.OKGREEN}通过{Colors.ENDC} ({time_taken:.4f}秒)")
+                # 非均匀梯度必须按元素位置映射回原始形状
+                case_name = f"view - 非均匀梯度 - {device}"
+                start_time = time.time()
+                x = adnn.tensor(np.arange(6.).reshape(2, 3), device=device, requires_grad=True)
+                grad_values = np.arange(1., 7.).reshape(3, 2)
+                x.view(3, 2).backward(adnn.tensor(grad_values, device=device))
+                np.testing.assert_allclose(
+                    x.grad.detach().cpu().numpy(), grad_values.reshape(2, 3)
+                )
+                record_success(case_name, start_time)
+
+                # 零元素张量支持合法推断及含零形状，但(0, -1)存在歧义
+                case_name = f"view - 零元素张量 - {device}"
+                start_time = time.time()
+                empty = adnn.tensor(np.array([]), device=device)
+                inferred_empty = empty.view(-1)
+                self.assertIsNot(inferred_empty, empty)
+                self.assertEqual(inferred_empty.shape, (0,))
+                self.assertEqual(empty.view(0, 2).shape, (0, 2))
+                self.assertEqual(empty.view(2, 0).shape, (2, 0))
+                with self.assertRaises(RuntimeError):
+                    empty.view(0, -1)
+                record_success(case_name, start_time)
+
+                # 连续view链共享原始存储，非均匀梯度可穿过多级节点
+                case_name = f"view - 连续视图链 - {device}"
+                start_time = time.time()
+                x = adnn.tensor(
+                    np.arange(24.).reshape(2, 3, 4), device=device, requires_grad=True
+                )
+                chained = x.view(6, 4).view(2, 12)
+                self.assertTrue(arrlib.shares_memory(x.array(), chained.array()))
+                chain_grad = np.arange(1., 25.).reshape(2, 12)
+                chained.backward(adnn.tensor(chain_grad, device=device))
+                np.testing.assert_allclose(
+                    x.grad.detach().cpu().numpy(), chain_grad.reshape(2, 3, 4)
+                )
+                record_success(case_name, start_time)
+
+                # 普通张量和no_grad视图都返回新对象并共享存储，但不建立autograd节点
+                case_name = f"view - 普通张量与no_grad - {device}"
+                start_time = time.time()
+                plain = adnn.tensor(np.arange(6.), device=device)
+                plain_view = plain.view(2, 3)
+                self.assertIsNot(plain_view, plain)
+                self.assertTrue(arrlib.shares_memory(plain.array(), plain_view.array()))
+                self.assertTrue(plain_view.is_leaf)
+                self.assertIsNone(plain_view._grad_rule)
+
+                requires_grad = adnn.tensor(
+                    np.arange(6.), device=device, requires_grad=True
+                )
+                with adnn.no_grad():
+                    no_grad_view = requires_grad.view(6)
+                self.assertIsNot(no_grad_view, requires_grad)
+                self.assertTrue(arrlib.shares_memory(requires_grad.array(), no_grad_view.array()))
+                self.assertFalse(no_grad_view.requires_grad)
+                self.assertTrue(no_grad_view.is_leaf)
+                self.assertIsNone(no_grad_view._grad_rule)
+                record_success(case_name, start_time)
             except Exception as e:
                 time_taken = time.time() - start_time
                 if IS_RUNNING_AS_SCRIPT:
                     stats.add_result(case_name, False, [str(e)])
                     print(f"测试用例: {case_name} - {Colors.FAIL}错误{Colors.ENDC} ({time_taken:.4f}秒) - {str(e)}")
                 raise
+
+    def test_view(self):
+        """在同一个用例组中运行全部view相关场景"""
+        self._run_view_cases()
+        self._run_view_torch_semantics_cases()
     
     def test_flatten(self):
         """测试flatten函数"""

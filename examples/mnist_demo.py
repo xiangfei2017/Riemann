@@ -13,7 +13,7 @@ from tkinter import ttk, messagebox, filedialog
 import threading
 import time
 import numpy as np
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageOps
 
 
 # 导入adnn库模块
@@ -229,15 +229,15 @@ class MNISTGUI:
         image_frame = ttk.Frame(main_frame)
         image_frame.pack(fill=tk.X, pady=5)
         
-        # 创建手写区域框架（正方形）
-        draw_frame = ttk.LabelFrame(image_frame, text="手写区域 (28x28)", padding="5")
+        # 创建手写区域框架（识别时自动归一化为28x28）
+        draw_frame = ttk.LabelFrame(image_frame, text="手写区域（自动转换为 28x28）", padding="5")
         draw_frame.pack(side=tk.LEFT, padx=2)
         
         # 设置手写区域为正方形（稍大以容纳画布、标题栏和边框）
         draw_frame.config(width=290, height=310)
         draw_frame.pack_propagate(False)
         
-        # 创建画布（28x28像素，放大显示）
+        # 创建高分辨率画布，避免直接在28x28低分辨率图像上绘制
         self.canvas = tk.Canvas(draw_frame, width=280, height=280, bg="white", borderwidth=1, relief=tk.SUNKEN)
         self.canvas.pack(fill=tk.BOTH, expand=True, pady=5)
         
@@ -263,8 +263,8 @@ class MNISTGUI:
         self.pen_width = 15
         self.pen_color = "black"
         
-        # 创建PIL图像用于处理（实际大小28x28）
-        self.image = Image.new("L", (28, 28), color=255)
+        # 使用高分辨率PIL图像保留笔画边缘，预处理时再缩小到28x28
+        self.image = Image.new("L", (280, 280), color=255)
         self.draw = ImageDraw.Draw(self.image)
         
         # 创建按钮框架（放在区域外部）
@@ -563,50 +563,70 @@ class MNISTGUI:
         except Exception as e:
             self.log(f"测试失败: {str(e)}")
     
+    def _canvas_to_image(self, x, y):
+        """按画布实际尺寸映射坐标，并同步缩放画笔宽度。"""
+        canvas_width = max(1, self.canvas.winfo_width())
+        canvas_height = max(1, self.canvas.winfo_height())
+        scale_x = self.image.width / canvas_width
+        scale_y = self.image.height / canvas_height
+        pen_width = max(1, int(round(self.pen_width * min(scale_x, scale_y))))
+        return x * scale_x, y * scale_y, pen_width
+
     def start_draw(self, event):
-        """开始绘制"""
-        # 画布大小是280x280，映射到28x28的PIL图像
-        scaled_x = int(event.x * 28 / 280)
-        scaled_y = int(event.y * 28 / 280)
+        """记录起笔并绘制圆点，确保单击和短笔画也会进入模型图像。"""
+        scaled_x, scaled_y, pen_width = self._canvas_to_image(event.x, event.y)
+
+        radius = self.pen_width / 2
+        self.canvas.create_oval(
+            event.x - radius, event.y - radius,
+            event.x + radius, event.y + radius,
+            fill=self.pen_color, outline=self.pen_color
+        )
+        scaled_radius = pen_width / 2
+        self.draw.ellipse(
+            [scaled_x - scaled_radius, scaled_y - scaled_radius,
+             scaled_x + scaled_radius, scaled_y + scaled_radius],
+            fill=0
+        )
+
         self.last_x, self.last_y = event.x, event.y
         self.last_scaled_x, self.last_scaled_y = scaled_x, scaled_y
-    
+
     def draw(self, event):
-        """绘制"""
-        if self.last_x and self.last_y:
-            # 在画布上绘制
-            self.canvas.create_line(
-                self.last_x, self.last_y, event.x, event.y,
-                width=self.pen_width, fill=self.pen_color,
-                capstyle=tk.ROUND, joinstyle=tk.ROUND
-            )
-            
-            # 映射到28x28的PIL图像
-            scaled_x = int(event.x * 28 / 280)
-            scaled_y = int(event.y * 28 / 280)
-            
-            # 计算合适的画笔宽度（根据缩放比例，适中增大以匹配MNIST样本的笔画粗细）
-            scaled_pen_width = max(2, int(self.pen_width * 28 / 280 * 1.2))
-            
-            # 在PIL图像上绘制
-            self.draw.line(
-                [(self.last_scaled_x, self.last_scaled_y), (scaled_x, scaled_y)],
-                fill=0, width=scaled_pen_width  # 使用缩放后的画笔宽度
-            )
-            
-            # 更新坐标
-            self.last_x, self.last_y = event.x, event.y
-            self.last_scaled_x, self.last_scaled_y = scaled_x, scaled_y
-            
-            # 动态预测
-            if self.dynamic_var.get() and self.model:
-                self.recognize_digit()
+        """在高分辨率PIL图像上绘制连续、圆角的笔画。"""
+        if self.last_x is None or self.last_y is None:
+            return
+
+        self.canvas.create_line(
+            self.last_x, self.last_y, event.x, event.y,
+            width=self.pen_width, fill=self.pen_color,
+            capstyle=tk.ROUND, joinstyle=tk.ROUND
+        )
+
+        scaled_x, scaled_y, pen_width = self._canvas_to_image(event.x, event.y)
+        self.draw.line(
+            [(self.last_scaled_x, self.last_scaled_y), (scaled_x, scaled_y)],
+            fill=0, width=pen_width
+        )
+        # PIL线段默认不是圆头，在线段末端补圆点以保持连接平滑
+        scaled_radius = pen_width / 2
+        self.draw.ellipse(
+            [scaled_x - scaled_radius, scaled_y - scaled_radius,
+             scaled_x + scaled_radius, scaled_y + scaled_radius],
+            fill=0
+        )
+
+        self.last_x, self.last_y = event.x, event.y
+        self.last_scaled_x, self.last_scaled_y = scaled_x, scaled_y
+
+        if self.dynamic_var.get() and self.model:
+            self.recognize_digit()
     
     def clear_canvas(self):
         """清除画布"""
         self.canvas.delete("all")
         self.processed_canvas.delete("all")
-        self.image = Image.new("L", (28, 28), color=255)
+        self.image = Image.new("L", (280, 280), color=255)
         self.draw = ImageDraw.Draw(self.image)
         self.last_x, self.last_y = None, None
         self.last_scaled_x, self.last_scaled_y = None, None
@@ -616,6 +636,57 @@ class MNISTGUI:
         for widget in self.prob_frame.winfo_children():
             widget.destroy()
     
+    @staticmethod
+    def _preprocess_digit_image(image):
+        """将白底黑字的高分辨率图像转换为与MNIST分布接近的归一化数组。
+
+        保留灰度，裁剪有效笔画，将长边等比缩放到20像素，放入28x28
+        画布后按质心居中。空白图像返回None。
+        """
+        inverted = ImageOps.invert(image)
+        bbox = inverted.getbbox()
+        if bbox is None:
+            return None
+
+        digit = inverted.crop(bbox)
+        scale = 20.0 / max(digit.size)
+        resized_size = (
+            max(1, int(round(digit.width * scale))),
+            max(1, int(round(digit.height * scale)))
+        )
+        digit = digit.resize(resized_size, Image.LANCZOS)
+
+        canvas = Image.new("L", (28, 28), color=0)
+        offset = ((28 - digit.width) // 2, (28 - digit.height) // 2)
+        canvas.paste(digit, offset)
+
+        img_array = np.asarray(canvas, dtype=np.float32)
+        total = float(img_array.sum())
+        if total == 0.0:
+            return None
+
+        # 将笔画质心移动到MNIST常用的(14, 14)中心，避免画布位置影响预测
+        y_coords, x_coords = np.indices((28, 28), dtype=np.float32)
+        center_x = float((x_coords * img_array).sum() / total)
+        center_y = float((y_coords * img_array).sum() / total)
+        shift_x = int(round(14.0 - center_x))
+        shift_y = int(round(14.0 - center_y))
+
+        if shift_x or shift_y:
+            shifted = np.zeros_like(img_array)
+            src_x0, src_x1 = max(0, -shift_x), min(28, 28 - shift_x)
+            src_y0, src_y1 = max(0, -shift_y), min(28, 28 - shift_y)
+            dst_x0, dst_x1 = max(0, shift_x), min(28, 28 + shift_x)
+            dst_y0, dst_y1 = max(0, shift_y), min(28, 28 + shift_y)
+            if src_x1 > src_x0 and src_y1 > src_y0:
+                shifted[dst_y0:dst_y1, dst_x0:dst_x1] = img_array[
+                    src_y0:src_y1, src_x0:src_x1
+                ]
+            img_array = shifted
+
+        img_array = (img_array / 255.0 - 0.1307) / 0.3081
+        return img_array.astype(np.float32, copy=False)
+
     def recognize_digit(self):
         """识别手写数字"""
         if not self.model:
@@ -623,36 +694,13 @@ class MNISTGUI:
             return
         
         try:
-            # 调整图像大小为28x28
-            img = self.image.resize((28, 28), Image.NEAREST)
-            
-            # 转换为numpy数组
-            img_array = np.array(img, dtype=np.float32)
-            
-            # 反转颜色（MNIST是黑底白字，我们的画布是白底黑字）
-            img_array = 255.0 - img_array
-            
-            # 二值化处理
-            threshold = 128.0
-            img_array = np.where(img_array > threshold, 255.0, 0.0)
-            
-            # 确保img_array是28x28大小
-            if img_array.shape != (28, 28):
-                # 如果不是28x28大小，创建一个新的28x28图像
-                temp_img = np.ones((28, 28)) * 255.0
-                # 计算居中位置
-                h, w = img_array.shape
-                start_h = (28 - h) // 2
-                start_w = (28 - w) // 2
-                # 将原始图像放入居中位置
-                temp_img[start_h:start_h+h, start_w:start_w+w] = img_array
-                img_array = temp_img
-            
-            # 归一化
-            img_array = img_array / 255.0
-            img_array = (img_array - 0.1307) / 0.3081
-            
-            # 转换为tensor
+            # 保留灰度，并按MNIST方式裁剪、等比缩放和质心居中
+            img_array = self._preprocess_digit_image(self.image)
+            if img_array is None:
+                self.result_var.set("请先手写数字")
+                return
+
+            # 转换为模型需要的NCHW输入
             img_tensor = tensor(img_array).reshape(1, 1, 28, 28)
             
             # 将输入数据迁移到模型所在设备
@@ -674,14 +722,6 @@ class MNISTGUI:
             # 将28x28的处理后图像放大到280x280显示
             processed_img_data = ((img_array * 0.3081) + 0.1307) * 255.0
             processed_img_data = np.clip(processed_img_data, 0, 255).astype(np.uint8)
-            # 确保processed_img_data是28x28大小
-            if processed_img_data.shape != (28, 28):
-                temp_data = np.ones((28, 28), dtype=np.uint8) * 255
-                h, w = processed_img_data.shape
-                start_h = (28 - h) // 2
-                start_w = (28 - w) // 2
-                temp_data[start_h:start_h+h, start_w:start_w+w] = processed_img_data
-                processed_img_data = temp_data
             # 创建并显示图像
             processed_img = Image.fromarray(processed_img_data)
             processed_img = processed_img.resize((280, 280), Image.NEAREST)

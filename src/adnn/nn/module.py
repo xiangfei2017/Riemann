@@ -109,6 +109,16 @@ class _IncompatibleKeys(NamedTuple):
     missing_keys: list[str]
     unexpected_keys: list[str]
 
+    def __repr__(self) -> str:
+        if not self.missing_keys and not self.unexpected_keys:
+            return "<All keys matched successfully>"
+        return (
+            f"_IncompatibleKeys(missing_keys={self.missing_keys!r}, "
+            f"unexpected_keys={self.unexpected_keys!r})"
+        )
+
+    __str__ = __repr__
+
 
 class RemovableHandle:
     """
@@ -448,6 +458,7 @@ class Module:
         self._modules = {}      # {属性名: 子模块}，存储子模块
         self._parameters = {}   # {属性名: Parameter}，存储可学习参数
         self._buffers = {}      # {属性名: Tensor}，存储不可学习的缓冲区（如BN的running_mean）
+        self._non_persistent_buffers_set = set()  # 不进入state_dict的缓冲区名称
 
         # 前向传播钩子
         self._forward_pre_hooks = OrderedDict()  # {钩子ID: hook_fn}，前向传播前钩子
@@ -459,6 +470,12 @@ class Module:
         # 反向传播钩子
         self._backward_pre_hooks = OrderedDict()  # {钩子ID: hook_fn}，可修改输出梯度
         self._backward_hooks = OrderedDict()      # {钩子ID: hook_fn}，可修改输入梯度
+
+        # 状态字典钩子
+        self._state_dict_pre_hooks = OrderedDict()
+        self._state_dict_hooks = OrderedDict()
+        self._load_state_dict_pre_hooks = OrderedDict()
+        self._load_state_dict_post_hooks = OrderedDict()
 
         # 训练模式标志
         self.training = True      
@@ -606,19 +623,19 @@ class Module:
             raise TypeError(f"Cannot assign '{type(param)}' as parameter '{name}'")
         self._parameters[name] = param
 
-    def register_buffer(self, name: str, a_tensor: Any) -> None:
+    def register_buffer(self, name: str, a_tensor: Any, persistent: bool = True) -> None:
         """注册缓冲区 (Register Buffer)
         
-        向模块添加一个持久化的缓冲区。缓冲区是模型状态的一部分，
-        但不是参数（即不参与梯度计算）。常用于存储运行时统计信息，
-        如BatchNorm中的均值和方差。
+        向模块添加一个缓冲区。缓冲区不是参数（即不参与梯度计算），
+        常用于存储运行时统计信息，如BatchNorm中的均值和方差。
         
-        缓冲区可以通过buffers()和named_buffers()方法访问，
-        并且会包含在state_dict()和load_state_dict()中。
+        缓冲区可以通过buffers()和named_buffers()方法访问。持久化缓冲区
+        会包含在state_dict()中；非持久化缓冲区不会保存，也不是加载时的必需键。
         
         Args:
             name (str): 缓冲区名称
-            a_tensor (Tensor): 要注册的张量。如果为None，则删除该缓冲区
+            a_tensor (Tensor): 要注册的张量，也支持None
+            persistent (bool): 是否将缓冲区包含在state_dict中，默认为True
             
         Examples::
         
@@ -639,7 +656,8 @@ class Module:
         
         Note:
             缓冲区的特点和用途：
-            - 是模型状态的一部分，会随模型一起保存/加载
+            - persistent=True时是模型状态的一部分，会随模型一起保存/加载
+            - persistent=False时不进入state_dict，也不是加载时的必需键
             - 不参与梯度计算，requires_grad通常为False
             - 可以通过属性访问，如self.running_mean
             - 常用于BatchNorm、LayerNorm等层的运行时统计
@@ -651,6 +669,10 @@ class Module:
         if a_tensor is not None and not isinstance(a_tensor, TN):
             raise TypeError(f"Cannot assign '{type(a_tensor)}' as buffer '{name}'. Expected TN tensor or None.")
         self._buffers[name] = a_tensor
+        if persistent:
+            self._non_persistent_buffers_set.discard(name)
+        else:
+            self._non_persistent_buffers_set.add(name)
 
     def register_parameters_batch(self, **parameters) -> None:
         """批量注册参数 (Batch Register Parameters)
@@ -754,7 +776,7 @@ class Module:
             - 避免在__init__外频繁调用，可能影响性能
         """
         # 特殊属性直接设置
-        if name in ['_modules', '_parameters', '_buffers', 'training']:
+        if name in ['_modules', '_parameters', '_buffers', '_non_persistent_buffers_set', 'training']:
             super().__setattr__(name, value)
             return
         
@@ -858,6 +880,7 @@ class Module:
             _buffers = object.__getattribute__(self, '_buffers')
             if name in _buffers:
                 del _buffers[name]
+                self._non_persistent_buffers_set.discard(name)
                 return
             
             # 从模块字典删除
@@ -1948,14 +1971,72 @@ class Module:
             p.requires_grad = requires_grad
         return self
 
+    def register_state_dict_pre_hook(self, hook):
+        """注册state_dict前置钩子。
+
+        签名为hook(module, prefix, keep_vars) -> None，在保存当前模块状态前调用。
+        返回的RemovableHandle可用于移除钩子。
+        """
+        handle = RemovableHandle(self._state_dict_pre_hooks)
+        self._state_dict_pre_hooks[handle.id] = hook
+        return handle
+
+    def register_state_dict_post_hook(self, hook):
+        """注册state_dict后置钩子。
+
+        签名为hook(module, state_dict, prefix, local_metadata) -> None，
+        在当前模块及其子模块保存完成后调用，可原地修改state_dict。
+        必须返回None，否则抛出RuntimeError。
+        """
+        handle = RemovableHandle(self._state_dict_hooks)
+        self._state_dict_hooks[handle.id] = hook
+        return handle
+
+    def register_load_state_dict_pre_hook(self, hook):
+        """注册load_state_dict前置钩子。
+
+        签名为hook(module, state_dict, prefix, local_metadata, strict,
+        missing_keys, unexpected_keys, error_msgs) -> None，在加载当前模块前调用。
+        """
+        handle = RemovableHandle(self._load_state_dict_pre_hooks)
+        self._load_state_dict_pre_hooks[handle.id] = hook
+        return handle
+
+    def register_load_state_dict_post_hook(self, hook):
+        """注册load_state_dict后置钩子。
+
+        签名为hook(module, incompatible_keys) -> None，在当前模块及其子模块
+        加载完成后调用，可原地修改missing_keys和unexpected_keys，从而影响strict检查。
+        必须返回None，否则抛出AssertionError。
+        """
+        handle = RemovableHandle(self._load_state_dict_post_hooks)
+        self._load_state_dict_post_hooks[handle.id] = hook
+        return handle
+
+    def get_extra_state(self) -> Any:
+        """返回要包含在state_dict中的额外状态，默认不保存任何状态。
+
+        子类可覆盖此方法保存任意可序列化对象，并同时覆盖set_extra_state()
+        以在load_state_dict()时恢复该对象。
+        """
+        return None
+
+    def set_extra_state(self, state: Any) -> None:
+        """设置从state_dict加载的额外状态，默认忽略该状态。
+
+        子类覆盖get_extra_state()时，通常也应覆盖此方法。
+        """
+        pass
+
     def state_dict(self, destination=None, prefix: str = '', keep_vars: bool = False):
         """返回模块的状态字典 (State Dictionary)
         
-        返回包含模块整个状态的字典。状态字典包括参数和持久化缓冲区。
+        返回包含模块整个状态的字典。状态字典包括参数、持久化缓冲区，
+        以及子类通过get_extra_state()提供的额外状态。
         这个字典可以用于保存模型，后续可以通过load_state_dict()恢复。
         
         Args:
-            destination (dict, optional): 目标字典。如果为None，会创建新的有序字典
+            destination (dict, optional): 目标字典。如果为None，会创建新的OrderedDict
             prefix (str, optional): 参数和缓冲区名称的前缀。默认值: ''
             keep_vars (bool, optional): True时保留原Parameter/TN对象；False时返回
                 脱离计算图但仍共享底层存储的TN。默认值: False
@@ -1979,9 +2060,10 @@ class Module:
             
         Note:
             state_dict()方法的特点：
-            - 包含所有参数和缓冲区
+            - 包含所有参数和持久化缓冲区，不包含persistent=False的缓冲区
             - 递归包含所有子模块的状态，名称带前缀
-            - 默认返回detached TN而非NumPy/CuPy裸数组，且与模块共享存储
+            - 覆盖get_extra_state()时，以_extra_state为后缀保存其返回值，包括None
+            - 参数和缓冲区默认返回detached TN而非NumPy/CuPy裸数组，且与模块共享存储
             - 返回字典按键插入顺序排列，保证一致性
             - 注册为None的参数和缓冲区不进入状态字典
             - 常用于模型保存和迁移学习
@@ -1989,9 +2071,15 @@ class Module:
             - keep_vars=True时返回实际张量对象，用于调试
             - 是模型序列化的标准方式
             - 支持前缀机制，便于模块嵌套和状态管理
+            - 保存前置钩子在当前模块保存前执行，后置钩子在子模块保存后执行
+            - 公开保存后置钩子必须返回None，只能原地修改状态字典
         """
         if destination is None:
-            destination = {}
+            destination = OrderedDict()
+
+        local_metadata = {}
+        for hook in self._state_dict_pre_hooks.values():
+            hook(self, prefix, keep_vars)
         
         # 保存参数
         for name, param in self._parameters.items():
@@ -2002,22 +2090,33 @@ class Module:
                     # 与 PyTorch 一致：默认返回脱离计算图但仍共享存储的 TN
                     destination[prefix + name] = param.detach()
         
-        # 保存缓冲区
+        # 保存持久化缓冲区
         for name, buffer in self._buffers.items():
-            if buffer is not None:
+            if buffer is not None and name not in self._non_persistent_buffers_set:
                 if keep_vars:
                     destination[prefix + name] = buffer
                 else:
                     destination[prefix + name] = buffer.detach()
+
+        # 仅子类覆盖get_extra_state时才添加该键，返回值None也会保存。
+        if getattr(self.__class__, "get_extra_state", Module.get_extra_state) is not Module.get_extra_state:
+            destination[prefix + "_extra_state"] = self.get_extra_state()
         
         # 递归保存子模块
         for name, module in self._modules.items():
             if module is not None:
                 module.state_dict(destination, prefix + name + '.', keep_vars)
+
+        for hook in self._state_dict_hooks.values():
+            hook_result = hook(self, destination, prefix, local_metadata)
+            if hook_result is not None:
+                raise RuntimeError("state_dict post-hook must return None")
         
         return destination
 
-    def load_state_dict(self, state_dict: Mapping[str, Any], strict: bool = True):
+    def load_state_dict(
+        self, state_dict: Mapping[str, Any], strict: bool = True, assign: bool = False
+    ):
         """将状态字典复制到模块中 (Load State Dictionary)
         
         将state_dict中的参数和缓冲区复制到当前模块中。这是state_dict()
@@ -2028,6 +2127,9 @@ class Module:
             strict (bool, optional): 是否严格要求状态字典与模块结构完全匹配。
                                     如果为True，缺失或多余的键会引发错误。
                                     如果为False，仅在结果中报告这些键；类型、形状和复制错误仍会报错。
+            assign (bool, optional): True时用输入值替换参数和缓冲区对象，保留输入的
+                                    dtype和device，但Parameter保留目标模块的requires_grad；
+                                    False时原地复制并保留目标对象属性。默认为False。
             
         Returns:
             NamedTuple: (missing_keys, unexpected_keys)
@@ -2062,9 +2164,14 @@ class Module:
             - 形状必须精确匹配，不允许广播；仅保留旧版一维值到标量参数的兼容规则
             - 不接受list、标量等非张量值，不在转换失败时填零
             - 默认原地复制，保留目标对象、dtype、设备及Parameter的requires_grad
-            - 即使strict=False，类型、形状和复制错误也不会被忽略
+            - assign=True替换参数和缓冲区对象，采用输入dtype/device，并保留目标requires_grad
+            - 覆盖set_extra_state()时加载_extra_state，缺失时按missing key处理
+            - 即使strict=False，类型、形状、复制及extra-state setter错误也不会被忽略
             - 是模型加载的标准方式
             - 与state_dict()配合实现模型的序列化/反序列化
+            - 加载前置钩子在当前模块复制前执行，后置钩子在子模块加载后执行
+            - 加载后置钩子可原地修改缺失/多余键，从而影响strict检查
+            - 缺失键和多余键均为空时，结果显示<All keys matched successfully>
         """
         if not isinstance(state_dict, Mapping):
             raise TypeError(f"Expected state_dict to be dict-like, got {type(state_dict)}.")
@@ -2077,11 +2184,28 @@ class Module:
         state_dict = OrderedDict(state_dict)
 
         def load(module, local_state_dict, prefix=""):
+            local_metadata = {}
+            if assign:
+                local_metadata["assign_to_params_buffers"] = True
+            for hook in module._load_state_dict_pre_hooks.values():
+                hook(
+                    module,
+                    local_state_dict,
+                    prefix,
+                    local_metadata,
+                    True,
+                    missing_keys,
+                    unexpected_keys,
+                    error_msgs,
+                )
+
             # None 表示未注册的参数/缓冲区，不是必需状态；显式提供对应键时按多余键处理。
             local_state = {
                 name: value
                 for name, value in (*module._parameters.items(), *module._buffers.items())
-                if value is not None
+                if value is not None and not (
+                    name in module._buffers and name in module._non_persistent_buffers_set
+                )
             }
 
             for name, target in local_state.items():
@@ -2107,7 +2231,8 @@ class Module:
                 input_shape = tuple(value.shape)
 
                 # PyTorch 对旧版一维检查点到标量参数的兼容规则
-                if len(target_shape) == 0 and len(input_shape) == 1:
+                legacy_scalar = len(target_shape) == 0 and len(input_shape) == 1
+                if legacy_scalar:
                     source_data = source_data[0]
                     input_shape = ()
 
@@ -2119,20 +2244,54 @@ class Module:
                     continue
 
                 try:
-                    if cp is not None:
-                        if isinstance(source_data, cp.ndarray) and isinstance(target_data, np.ndarray):
-                            source_data = source_data.get()
-                        elif isinstance(source_data, np.ndarray) and isinstance(target_data, cp.ndarray):
-                            source_data = cp.asarray(source_data)
+                    if assign:
+                        new_value = (
+                            value
+                            if isinstance(value, TN) and not legacy_scalar
+                            else as_tensor(source_data)
+                        )
+                        if name in module._parameters:
+                            if isinstance(new_value, Parameter):
+                                new_value.requires_grad = target.requires_grad
+                            else:
+                                new_value = Parameter(
+                                    new_value, requires_grad=target.requires_grad
+                                )
+                            module._parameters[name] = new_value
+                        else:
+                            module._buffers[name] = new_value
+                    else:
+                        if cp is not None:
+                            if isinstance(source_data, cp.ndarray) and isinstance(target_data, np.ndarray):
+                                source_data = source_data.get()
+                            elif isinstance(source_data, np.ndarray) and isinstance(target_data, cp.ndarray):
+                                source_data = cp.asarray(source_data)
 
-                    # 直接写入底层数组，不建立自动微分操作；目标对象、dtype和设备保持不变。
-                    target_data[()] = source_data
+                        # 直接写入底层数组，不建立自动微分操作；目标对象、dtype和设备保持不变。
+                        target_data[()] = source_data
                 except Exception as exc:
                     error_msgs.append(
                         f'While copying the parameter named "{key}", whose dimensions in the model '
                         f'are {target_shape} and whose dimensions in the checkpoint are {input_shape}, '
                         f'an exception occurred: {exc}'
                     )
+
+            extra_state_key = prefix + "_extra_state"
+            has_custom_setter = (
+                getattr(module.__class__, "set_extra_state", Module.set_extra_state)
+                is not Module.set_extra_state
+            )
+            if has_custom_setter:
+                if extra_state_key in local_state_dict:
+                    try:
+                        module.set_extra_state(local_state_dict[extra_state_key])
+                    except Exception as exc:
+                        error_msgs.append(
+                            f"While setting the extra state of module {module._get_name()}, "
+                            f"an exception occurred: {exc}"
+                        )
+                else:
+                    missing_keys.append(extra_state_key)
 
             # 每个输入键只在无法匹配当前模块及其后代时报告一次。
             for key in local_state_dict:
@@ -2142,7 +2301,9 @@ class Module:
                 if len(input_name) > 1:
                     if input_name[0] not in module._modules:
                         unexpected_keys.append(key)
-                elif input_name[0] not in local_state:
+                elif input_name[0] not in local_state and not (
+                    has_custom_setter and input_name[0] == "_extra_state"
+                ):
                     unexpected_keys.append(key)
 
             # 即使子模块没有任何输入键，也必须递归，才能完整收集其缺失键。
@@ -2155,6 +2316,17 @@ class Module:
                     if key.startswith(child_prefix)
                 }
                 load(child, child_state_dict, child_prefix)
+
+            # 后置钩子可通过共享列表修改最终加载结果及strict检查。
+            incompatible_keys = _IncompatibleKeys(missing_keys, unexpected_keys)
+            for hook in module._load_state_dict_post_hooks.values():
+                hook_result = hook(module, incompatible_keys)
+                if hook_result is not None:
+                    raise AssertionError(
+                        "Hooks registered with ``register_load_state_dict_post_hook`` are not "
+                        "expected to return new values, if incompatible_keys need to be modified, "
+                        "it should be done inplace."
+                    )
 
         load(self, state_dict)
 
@@ -2631,6 +2803,7 @@ class Module:
                 - 缓冲区不存在时会自动添加新缓冲区
                 - 设置为None时会删除现有缓冲区
                 - 缓冲区会被自动注册，参与缓冲区管理
+                - 替换已有缓冲区时保留其persistent设置
                 - 缓冲区不参与梯度计算，用于存储状态信息
                 - 常用于状态初始化、模型修改和状态管理
                 - 与register_buffer()不同，支持嵌套路径
@@ -2642,10 +2815,12 @@ class Module:
             # 嵌套缓冲区，如 'layer1.running_mean'
             module_path, buffer_name = name.rsplit('.', 1)
             module = self.get_submodule(module_path)
-            module.register_buffer(buffer_name, tensor)
+            persistent = buffer_name not in module._non_persistent_buffers_set
+            module.register_buffer(buffer_name, tensor, persistent=persistent)
         else:
             # 本地缓冲区
-            self.register_buffer(name, tensor)
+            persistent = name not in self._non_persistent_buffers_set
+            self.register_buffer(name, tensor, persistent=persistent)
 
     def type(self, dtype=None):
         """

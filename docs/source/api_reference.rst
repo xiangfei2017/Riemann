@@ -9,7 +9,7 @@ Tensor Operations
 Tensor Creation Functions
 ~~~~~~~~~~~~~~~~~~~~~~~~~
 
-.. function:: adnn.tensor(data, dtype=None, requires_grad=False)
+.. function:: adnn.tensor(data, dtype=None, device=None, requires_grad=False)
 
    Create a tensor from data.
 
@@ -17,12 +17,29 @@ Tensor Creation Functions
    :type data: array_like
    :param dtype: Expected data type of the tensor
    :type dtype: numpy.dtype, optional
+   :param device: Device on which to create the tensor
+   :type device: str, int, or Device, optional
    :param requires_grad: Whether to track operations on this tensor
    :type requires_grad: bool, optional
    :return: Tensor containing the given data
    :rtype: adnn.TN
 
-.. function:: adnn.zeros(*shape, dtype=None, requires_grad=False)
+.. function:: adnn.as_tensor(data, dtype=None, device=None, requires_grad=False)
+
+   Convert data to a tensor, sharing storage whenever possible. If ``data`` is already a ``TN`` with matching dtype and device, return that object unchanged; in this case ``requires_grad`` is ignored.
+
+   :param data: Data to convert
+   :type data: array_like or adnn.TN
+   :param dtype: Expected data type of the tensor
+   :type dtype: numpy.dtype, optional
+   :param device: Device on which to place the tensor
+   :type device: str, int, or Device, optional
+   :param requires_grad: Whether to track operations on this tensor
+   :type requires_grad: bool, optional
+   :return: Tensor containing the given data
+   :rtype: adnn.TN
+
+.. function:: adnn.zeros(*shape, dtype=None, device=None, requires_grad=False)
 
    Create a tensor filled with zeros.
 
@@ -30,12 +47,14 @@ Tensor Creation Functions
    :type shape: int or tuple of integers
    :param dtype: Expected data type of the tensor
    :type dtype: numpy.dtype, optional
+   :param device: Device on which to create the tensor
+   :type device: str, int, or Device, optional
    :param requires_grad: Whether to track operations on this tensor
    :type requires_grad: bool, optional
    :return: Tensor filled with zeros
    :rtype: adnn.TN
 
-.. function:: adnn.ones(*shape, dtype=None, requires_grad=False)
+.. function:: adnn.ones(*shape, dtype=None, device=None, requires_grad=False)
 
    Create a tensor filled with ones.
 
@@ -43,12 +62,14 @@ Tensor Creation Functions
    :type shape: int or tuple of integers
    :param dtype: Expected data type of the tensor
    :type dtype: numpy.dtype, optional
+   :param device: Device on which to create the tensor
+   :type device: str, int, or Device, optional
    :param requires_grad: Whether to track operations on this tensor
    :type requires_grad: bool, optional
    :return: Tensor filled with ones
    :rtype: adnn.TN
 
-.. function:: adnn.empty(*shape, dtype=None, requires_grad=False)
+.. function:: adnn.empty(*shape, dtype=None, device=None, requires_grad=False)
 
    Create an uninitialized tensor.
 
@@ -56,12 +77,14 @@ Tensor Creation Functions
    :type shape: int or tuple of integers
    :param dtype: Expected data type of the tensor
    :type dtype: numpy.dtype, optional
+   :param device: Device on which to create the tensor
+   :type device: str, int, or Device, optional
    :param requires_grad: Whether to track operations on this tensor
    :type requires_grad: bool, optional
    :return: Uninitialized tensor
    :rtype: adnn.TN
 
-.. function:: adnn.full(*shape, fill_value, dtype=None, requires_grad=False)
+.. function:: adnn.full(*shape, fill_value, dtype=None, device=None, requires_grad=False)
 
    Create a tensor filled with a specific value.
 
@@ -71,12 +94,14 @@ Tensor Creation Functions
    :type fill_value: scalar
    :param dtype: Expected data type of the tensor
    :type dtype: numpy.dtype, optional
+   :param device: Device on which to create the tensor
+   :type device: str, int, or Device, optional
    :param requires_grad: Whether to track operations on this tensor
    :type requires_grad: bool, optional
    :return: Tensor filled with the specified value
    :rtype: adnn.TN
 
-.. function:: adnn.eye(n, m=None, dtype=None, requires_grad=False)
+.. function:: adnn.eye(n, m=None, dtype=None, device=None, requires_grad=False)
 
    Create a 2D tensor with ones on the diagonal and zeros elsewhere.
 
@@ -86,12 +111,14 @@ Tensor Creation Functions
    :type m: int, optional
    :param dtype: Expected data type of the tensor
    :type dtype: numpy.dtype, optional
+   :param device: Device on which to create the tensor
+   :type device: str, int, or Device, optional
    :param requires_grad: Whether to track operations on this tensor
    :type requires_grad: bool, optional
    :return: 2D tensor with ones on the diagonal
    :rtype: adnn.TN
 
-.. function:: adnn.zeros_like(tsr, dtype=None, requires_grad=False)
+.. function:: adnn.zeros_like(tsr, dtype=None, device=None, requires_grad=False)
 
    Create a zero tensor with the same shape as the input tensor.
 
@@ -99,12 +126,14 @@ Tensor Creation Functions
    :type tsr: adnn.TN
    :param dtype: Expected data type of the tensor
    :type dtype: numpy.dtype, optional
+   :param device: Device on which to create the tensor
+   :type device: str, int, or Device, optional
    :param requires_grad: Whether to track operations on this tensor
    :type requires_grad: bool, optional
    :return: Zero tensor with the same shape as the input tensor
    :rtype: adnn.TN
 
-.. function:: adnn.ones_like(tsr, dtype=None, requires_grad=False)
+.. function:: adnn.ones_like(tsr, dtype=None, device=None, requires_grad=False)
 
    Create a one tensor with the same shape as the input tensor.
 
@@ -112,12 +141,14 @@ Tensor Creation Functions
    :type tsr: adnn.TN
    :param dtype: Expected data type of the tensor
    :type dtype: numpy.dtype, optional
+   :param device: Device on which to create the tensor
+   :type device: str, int, or Device, optional
    :param requires_grad: Whether to track operations on this tensor
    :type requires_grad: bool, optional
    :return: One tensor with the same shape as the input tensor
    :rtype: adnn.TN
 
-.. function:: adnn.empty_like(tsr, dtype=None, requires_grad=False)
+.. function:: adnn.empty_like(tsr, dtype=None, device=None, requires_grad=False)
 
    Create an uninitialized tensor with the same shape as the input tensor.
 
@@ -125,12 +156,14 @@ Tensor Creation Functions
    :type tsr: adnn.TN
    :param dtype: Expected data type of the tensor
    :type dtype: numpy.dtype, optional
+   :param device: Device on which to create the tensor
+   :type device: str, int, or Device, optional
    :param requires_grad: Whether to track operations on this tensor
    :type requires_grad: bool, optional
    :return: Uninitialized tensor with the same shape as the input tensor
    :rtype: adnn.TN
 
-.. function:: adnn.full_like(tsr, fill_value, dtype=None, requires_grad=False)
+.. function:: adnn.full_like(tsr, fill_value, dtype=None, device=None, requires_grad=False)
 
    Create a tensor with the same shape as the input tensor, filled with a specific value.
 
@@ -140,6 +173,8 @@ Tensor Creation Functions
    :type fill_value: scalar
    :param dtype: Expected data type of the tensor
    :type dtype: numpy.dtype, optional
+   :param device: Device on which to create the tensor
+   :type device: str, int, or Device, optional
    :param requires_grad: Whether to track operations on this tensor
    :type requires_grad: bool, optional
    :return: Tensor with the same shape as the input tensor, filled with the specified value
@@ -148,7 +183,7 @@ Tensor Creation Functions
 Random Number Generation
 ~~~~~~~~~~~~~~~~~~~~~~~~
 
-.. function:: adnn.rand(*size, requires_grad=False, dtype=None)
+.. function:: adnn.rand(*size, requires_grad=False, dtype=None, device=None)
 
    Create a tensor filled with random numbers from a uniform distribution over [0, 1).
 
@@ -158,10 +193,12 @@ Random Number Generation
    :type requires_grad: bool, optional
    :param dtype: Expected data type of the tensor
    :type dtype: numpy.dtype, optional
+   :param device: Device on which to create the tensor
+   :type device: str, int, or Device, optional
    :return: Tensor filled with random values
    :rtype: adnn.TN
 
-.. function:: adnn.randn(*size, requires_grad=False, dtype=None)
+.. function:: adnn.randn(*size, requires_grad=False, dtype=None, device=None)
 
    Create a tensor filled with random numbers from a standard normal distribution.
 
@@ -171,23 +208,27 @@ Random Number Generation
    :type requires_grad: bool, optional
    :param dtype: Expected data type of the tensor
    :type dtype: numpy.dtype, optional
+   :param device: Device on which to create the tensor
+   :type device: str, int, or Device, optional
    :return: Tensor filled with random values
    :rtype: adnn.TN
 
-.. function:: adnn.randint(low, high, size, requires_grad=False, dtype=int64)
+.. function:: adnn.randint(low, high=None, size=None, dtype=int64, device=None, requires_grad=False)
 
-   Create a tensor filled with random integers from low (inclusive) to high (exclusive).
+   Create a tensor filled with random integers from low (inclusive) to high (exclusive). With one integer argument, draw from ``[0, low)``.
 
-   :param low: Minimum integer to draw
+   :param low: Minimum integer to draw, or the exclusive upper bound when ``high`` is None
    :type low: int
    :param high: Maximum integer plus one to draw
-   :type high: int
+   :type high: int, optional
    :param size: Shape of the tensor
-   :type size: int or tuple of integers
-   :param requires_grad: Whether to track operations on this tensor
-   :type requires_grad: bool, optional
+   :type size: int or tuple of integers, optional
    :param dtype: Expected data type of the tensor
    :type dtype: numpy.dtype, optional
+   :param device: Device on which to create the tensor
+   :type device: str, int, or Device, optional
+   :param requires_grad: Whether to track operations on this tensor
+   :type requires_grad: bool, optional
    :return: Tensor filled with random integers
    :rtype: adnn.TN
 
@@ -197,14 +238,16 @@ Random Number Generation
 
    :param n: Upper bound (exclusive)
    :type n: int
-   :param requires_grad: Whether to track operations on this tensor
-   :type requires_grad: bool, optional
    :param dtype: Expected data type of the tensor
    :type dtype: numpy.dtype, optional
+   :param device: Device on which to create the tensor
+   :type device: str, int, or Device, optional
+   :param requires_grad: Whether to track operations on this tensor
+   :type requires_grad: bool, optional
    :return: Tensor containing randomly permuted integers
    :rtype: adnn.TN
 
-.. function:: adnn.normal(mean, std, size, dtype=None)
+.. function:: adnn.normal(mean, std, size, dtype=None, device=None, requires_grad=False)
 
    Create a tensor filled with random numbers from a normal distribution.
 
@@ -216,6 +259,10 @@ Random Number Generation
    :type size: int or tuple of integers
    :param dtype: Expected data type of the tensor
    :type dtype: numpy.dtype, optional
+   :param device: Device on which to create the tensor
+   :type device: str, int, or Device, optional
+   :param requires_grad: Whether to track operations on this tensor
+   :type requires_grad: bool, optional
    :return: Tensor filled with random values
    :rtype: adnn.TN
 
@@ -251,7 +298,7 @@ Random Seed Control
 Sequence and Range Functions
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-.. function:: adnn.arange(start, end=None, step=1.0, dtype=None, requires_grad=False)
+.. function:: adnn.arange(start, end=None, step=1.0, dtype=None, device=None, requires_grad=False)
 
    Create a 1-D tensor of evenly spaced values from start to end with step.
 
@@ -263,12 +310,14 @@ Sequence and Range Functions
    :type step: float, optional
    :param dtype: Expected data type of the tensor
    :type dtype: numpy.dtype, optional
+   :param device: Device on which to create the tensor
+   :type device: str, int, or Device, optional
    :param requires_grad: Whether to track operations on this tensor
    :type requires_grad: bool, optional
    :return: 1-D tensor containing evenly spaced values
    :rtype: adnn.TN
 
-.. function:: adnn.linspace(start, end, steps=100, endpoint=True, dtype=None, requires_grad=False)
+.. function:: adnn.linspace(start, end, steps=100, endpoint=True, dtype=None, device=None, requires_grad=False)
 
    Create a 1-D tensor of evenly spaced values within a given interval.
 
@@ -282,10 +331,21 @@ Sequence and Range Functions
    :type endpoint: bool, optional
    :param dtype: Expected data type of the tensor
    :type dtype: numpy.dtype, optional
+   :param device: Device on which to create the tensor
+   :type device: str, int, or Device, optional
    :param requires_grad: Whether to track operations on this tensor
    :type requires_grad: bool, optional
    :return: 1-D tensor containing evenly spaced values
    :rtype: adnn.TN
+
+.. class:: adnn.TN(data=None, requires_grad=False)
+
+   N-dimensional array with automatic differentiation support.
+
+   :param data: Data used to initialize the tensor; ``None`` creates an empty tensor
+   :type data: array_like, optional
+   :param requires_grad: Whether operations on this tensor are recorded for gradient computation
+   :type requires_grad: bool, optional
 
 Tensor Attributes
 ~~~~~~~~~~~~~~~~~
@@ -421,49 +481,41 @@ Tensor Attributes
 Tensor Shape Operations
 ~~~~~~~~~~~~~~~~~~~~~~~
 
-.. function:: adnn.reshape(input, shape)
+.. method:: adnn.TN.reshape(*new_shape)
 
-   Return a tensor with the same data but different shape.
+   Return a tensor with the same data but a different shape.
 
-   :param input: Input tensor
-   :type input: adnn.TN
-   :param shape: New shape
-   :type shape: tuple of integers
+   :param new_shape: New dimensions, supplied separately or as one shape tuple
+   :type new_shape: int or tuple of integers
    :return: Tensor with the new shape
    :rtype: adnn.TN
 
-.. function:: adnn.squeeze(input, dim=None)
+.. method:: adnn.TN.squeeze(dim=None)
 
    Remove dimensions of size 1 from the tensor shape.
 
-   :param input: Input tensor
-   :type input: adnn.TN
-   :param dim: Dimension to squeeze
-   :type dim: int, optional
+   :param dim: Dimension or dimensions to squeeze; ``None`` removes all singleton dimensions
+   :type dim: int or tuple of int, optional
    :return: Tensor with squeezed dimensions
    :rtype: adnn.TN
 
-.. function:: adnn.unsqueeze(input, dim)
+.. method:: adnn.TN.unsqueeze(dim=None)
 
-   Insert a dimension of size 1 at the specified position.
+   Insert dimensions of size 1 at the specified positions.
 
-   :param input: Input tensor
-   :type input: adnn.TN
-   :param dim: Dimension to expand
-   :type dim: int
+   :param dim: Position or positions at which to insert dimensions
+   :type dim: int or tuple of int, optional
    :return: Tensor with expanded dimensions
    :rtype: adnn.TN
 
-.. function:: adnn.transpose(input, dim0, dim1)
+.. method:: adnn.TN.transpose(dim1, dim2)
 
    Swap two dimensions of the tensor.
 
-   :param input: Input tensor
-   :type input: adnn.TN
-   :param dim0: First dimension to swap
-   :type dim0: int
-   :param dim1: Second dimension to swap
+   :param dim1: First dimension to swap
    :type dim1: int
+   :param dim2: Second dimension to swap
+   :type dim2: int
    :return: Tensor with swapped dimensions
    :rtype: adnn.TN
 
@@ -476,22 +528,22 @@ Tensor Shape Operations
    :return: Transposed tensor
    :rtype: adnn.TN
 
-.. function:: adnn.is_contiguous(input)
-
-   Check if the tensor memory is contiguous.
-
-   :param input: Input tensor
-   :type input: adnn.TN
-   :return: Whether the memory is contiguous
-   :rtype: bool
-
-.. function:: adnn.contiguous(input)
+.. method:: adnn.TN.contiguous()
 
    Return a tensor with contiguous memory.
 
-   :param input: Input tensor
-   :type input: adnn.TN
    :return: Tensor with contiguous memory
+   :rtype: adnn.TN
+
+.. function:: adnn.index_select(input, dim, index, *, out=None)
+
+   Select entries along ``dim`` using a one-dimensional integer index tensor.
+
+   :param input: Source tensor
+   :param dim: Selection dimension; negative dimensions are supported
+   :param index: One-dimensional integer index tensor
+   :param out: Optional output tensor; automatic differentiation is unsupported when provided
+   :return: Tensor with ``dim`` replaced by the selected entries
    :rtype: adnn.TN
 
 .. function:: adnn.gather(input, dim, index, *, sparse_grad=False, out=None)
@@ -555,6 +607,7 @@ Tensor Shape Operations
 
    Write ``values`` through an index tuple without modifying the input. ``accumulate=False`` overwrites, while True accumulates duplicate indices. ``input.index_put(...)`` is also available; the in-place variant is ``index_put_``.
 
+   :param input: Input tensor
    :param indices: Integer index tensor or tuple of index tensors
    :param values: Values broadcastable to the selected region, with the same dtype as input
    :param accumulate: Whether to accumulate instead of overwrite
@@ -565,6 +618,7 @@ Tensor Shape Operations
 
    Overwrite positions selected by a 1-D index along ``dim`` with ``source``. The same-named ``TN`` method is available without ``out``.
 
+   :param input: Input tensor
    :param dim: Write dimension
    :param index: One-dimensional integer index tensor
    :param source: Source tensor shaped like the selected region
@@ -576,6 +630,7 @@ Tensor Shape Operations
 
    Add ``alpha * source`` to positions selected by a 1-D index along ``dim``, accumulating duplicate indices. The same-named ``TN`` method is available without ``out``.
 
+   :param input: Input tensor
    :param dim: Write dimension
    :param index: One-dimensional integer index tensor
    :param source: Source tensor
@@ -588,6 +643,7 @@ Tensor Shape Operations
 
    Fill positions selected by a 1-D index along ``dim`` with a scalar or 0-d tensor ``value``. The same-named ``TN`` method is also available.
 
+   :param input: Input tensor
    :param dim: Write dimension
    :param index: One-dimensional integer index tensor
    :param value: Scalar or 0-d tensor with the same dtype as input
@@ -598,6 +654,7 @@ Tensor Shape Operations
 
    Perform non-in-place reductions with a 1-D index along ``dim``; floating-point inputs only. The same-named ``TN`` method is available without ``out``.
 
+   :param input: Input tensor
    :param dim: Reduction dimension
    :param index: One-dimensional integer index tensor
    :param source: Source tensor with the shape required by the indexing rules
@@ -611,6 +668,7 @@ Tensor Shape Operations
 
    Write ``source`` into row-major flattened positions and restore the input shape. Supports overwrite or accumulation with duplicate indices; the same-named ``TN`` method is also available.
 
+   :param input: Input tensor
    :param index: Integer indices into the flattened input
    :param source: Source tensor broadcastable to the index shape
    :param accumulate: Whether to accumulate instead of overwrite
@@ -621,21 +679,24 @@ Tensor Shape Operations
 
    Write ``src`` without modifying the input into the positions corresponding to ``input.select(dim, index)``; the same-named ``TN`` method is also available.
 
+   :param input: Input tensor
    :param src: Source tensor shaped like the selected slice
    :param dim: Selection dimension
    :param index: Integer position; negative indices are supported
    :return: New tensor shaped like input
    :rtype: adnn.TN
 
-.. function:: adnn.slice_scatter(input, src, dim=0, start=None, end=None, step=1)
+.. function:: adnn.slice_scatter(input, src, dim=0, start=None, end=None, step=1, *, out=None)
 
    Write ``src`` without modifying the input into a slice along the specified dimension; the same-named ``TN`` method is also available.
 
+   :param input: Input tensor
    :param src: Source tensor shaped like the target slice
    :param dim: Slice dimension
    :param start: Slice start, defaulting to None
    :param end: Slice end, defaulting to None
    :param step: Slice step, defaulting to 1
+   :param out: Optional output tensor; automatic differentiation is unsupported when provided
    :return: New tensor shaped like input
    :rtype: adnn.TN
 
@@ -643,15 +704,96 @@ Tensor Shape Operations
 
    Write source elements through a boolean mask without modifying the input. ``input`` and ``mask`` can broadcast in either direction and the result uses the broadcast shape. ``source`` is consumed in row-major order and may contain excess elements. The same-named ``TN`` method is also available.
 
+   :param input: Input tensor
    :param mask: Broadcastable boolean mask
    :param source: Source tensor with at least as many elements as there are True mask entries
    :return: New tensor after writing, with gradients and JVP for input and source
+   :rtype: adnn.TN
+
+.. function:: adnn.masked_select(input, mask, *, out=None)
+
+   Return a one-dimensional tensor containing elements selected by a broadcastable boolean mask.
+
+   :param input: Source tensor
+   :param mask: Boolean mask broadcastable to ``input``
+   :param out: Optional output tensor; automatic differentiation is unsupported when provided
+   :return: Selected elements in row-major order
+   :rtype: adnn.TN
+
+.. function:: adnn.take(input, index)
+
+   Select elements from the row-major flattened input.
+
+   :param input: Source tensor
+   :param index: Integer index tensor of any shape; negative indices are supported
+   :return: Tensor with the same shape as ``index``
+   :rtype: adnn.TN
+
+.. function:: adnn.setat(input, index, val)
+
+   Return a copy with ``input[index] = val`` applied using NumPy-style indices.
+
+   :param input: Input tensor
+   :param index: Integer, slice, integer array, boolean mask, or a tuple thereof
+   :param val: Value broadcastable to the selected region
+   :return: New tensor after assignment
+   :rtype: adnn.TN
+
+.. function:: adnn.addat(input, index, val)
+
+   Return a copy with ``input[index] += val`` applied; repeated indices accumulate.
+
+   :param input: Input tensor
+   :param index: NumPy-style index or index tuple
+   :param val: Value broadcastable to the selected region
+   :return: New tensor after addition
+   :rtype: adnn.TN
+
+.. function:: adnn.subat(input, index, val)
+
+   Return a copy with ``input[index] -= val`` applied; repeated indices accumulate.
+
+   :param input: Input tensor
+   :param index: NumPy-style index or index tuple
+   :param val: Value broadcastable to the selected region
+   :return: New tensor after subtraction
+   :rtype: adnn.TN
+
+.. function:: adnn.mulat(input, index, val)
+
+   Return a copy with ``input[index] *= val`` applied; repeated indices accumulate multiplicatively.
+
+   :param input: Input tensor
+   :param index: NumPy-style index or index tuple
+   :param val: Value broadcastable to the selected region
+   :return: New tensor after multiplication
+   :rtype: adnn.TN
+
+.. function:: adnn.divat(input, index, val)
+
+   Return a copy with ``input[index] /= val`` applied; repeated indices accumulate the division.
+
+   :param input: Input tensor
+   :param index: NumPy-style index or index tuple
+   :param val: Value broadcastable to the selected region
+   :return: New tensor after division
+   :rtype: adnn.TN
+
+.. function:: adnn.powat(input, index, val)
+
+   Return a copy with ``input[index] **= val`` applied using NumPy-style indices.
+
+   :param input: Input tensor
+   :param index: NumPy-style index or index tuple
+   :param val: Exponent broadcastable to the selected region
+   :return: New tensor after exponentiation
    :rtype: adnn.TN
 
 .. function:: adnn.floordivat(input, index, val)
 
    Apply non-in-place floor division using NumPy-style indices. The same-named ``TN`` method and the in-place ``floordivat_`` variant are also available. This operation is not differentiable.
 
+   :param input: Input tensor
    :param index: Integer, slice, integer array, boolean mask or a tuple thereof
    :param val: Right-hand value broadcastable to the selected region
    :return: New tensor after the operation
@@ -661,6 +803,7 @@ Tensor Shape Operations
 
    Apply non-in-place remainder reduction using NumPy-style indices. The same-named ``TN`` method and the in-place ``modat_`` variant are also available.
 
+   :param input: Input tensor
    :param index: Integer, slice, integer array, boolean mask or a tuple thereof
    :param val: Right-hand value broadcastable to the selected region
    :return: New tensor after the operation, with gradient and JVP support
@@ -670,6 +813,7 @@ Tensor Shape Operations
 
    Perform a non-in-place maximum reduction using NumPy-style indices. For duplicate targets, the original value and all source values participate in the reduction. The same-named ``TN`` method is also available.
 
+   :param input: Input tensor
    :param index: Integer, slice, integer array, boolean mask or a tuple thereof
    :param val: Right-hand value participating in the maximum reduction
    :return: New reduced tensor, with gradient and JVP support; complex tensors are unsupported
@@ -679,6 +823,7 @@ Tensor Shape Operations
 
    Perform a non-in-place minimum reduction using NumPy-style indices. For duplicate targets, the original value and all source values participate in the reduction. The same-named ``TN`` method is also available.
 
+   :param input: Input tensor
    :param index: Integer, slice, integer array, boolean mask or a tuple thereof
    :param val: Right-hand value participating in the minimum reduction
    :return: New reduced tensor, with gradient and JVP support; complex tensors are unsupported
@@ -706,14 +851,37 @@ Tensor Shape Operations
    :return: Flipped tensor
    :rtype: adnn.TN
 
-.. function:: adnn.split(ts, split_indices, dim=0)
+.. function:: adnn.unfold(tensor_obj, dimension, size, step=None)
+
+   Return all sliding windows of length ``size`` along ``dimension``, appending the window dimension at the end.
+
+   :param tensor_obj: Input tensor
+   :param dimension: Dimension from which windows are taken
+   :param size: Window length
+   :param step: Distance between window starts; defaults to ``size``
+   :return: Tensor of sliding windows
+   :rtype: adnn.TN
+
+.. function:: adnn.fold(tensor_obj, dimension, size, step=None, output_size=None)
+
+   Combine sliding windows produced by :func:`adnn.unfold`, summing overlapping values.
+
+   :param tensor_obj: Unfolded tensor whose last dimension contains window elements
+   :param dimension: Window-index dimension to fold
+   :param size: Window length
+   :param step: Distance between window starts; defaults to ``size``
+   :param output_size: Size of the restored dimension; inferred from the windows when omitted
+   :return: Folded tensor
+   :rtype: adnn.TN
+
+.. function:: adnn.split(input, split_size_or_sections, dim=0)
 
    Split a tensor into multiple sub-tensors.
 
-   :param ts: Input tensor
-   :type ts: adnn.TN
-   :param split_indices: Indices to split
-   :type split_indices: int or list of integers
+   :param input: Input tensor
+   :type input: adnn.TN
+   :param split_size_or_sections: Size of each section or a list of section sizes
+   :type split_size_or_sections: int or list of integers
    :param dim: Dimension along which to split
    :type dim: int, optional
    :return: List of tensors
@@ -844,112 +1012,112 @@ The adnn framework supports a rich set of tensor operators, including arithmetic
 Arithmetic Operators
 ````````````````````
 
-.. method:: __add__(other)
+.. method:: __add__(right_obj)
 
    Tensor addition operator, equivalent to `+`.
 
-   :param other: Another tensor or scalar value
-   :type other: adnn.TN or int or float or complex
+   :param right_obj: Another tensor or scalar value
+   :type right_obj: adnn.TN or int or float or complex
    :return: Addition result tensor
    :rtype: adnn.TN
 
-.. method:: __radd__(other)
+.. method:: __radd__(left_obj)
 
    Reverse tensor addition operator, used when the left operand is not a tensor.
 
-   :param other: Non-tensor left operand
-   :type other: int or float or complex
+   :param left_obj: Non-tensor left operand
+   :type left_obj: int or float or complex
    :return: Addition result tensor
    :rtype: adnn.TN
 
-.. method:: __sub__(other)
+.. method:: __sub__(right_obj)
 
    Tensor subtraction operator, equivalent to `-`.
 
-   :param other: Another tensor or scalar value
-   :type other: adnn.TN or int or float or complex
+   :param right_obj: Another tensor or scalar value
+   :type right_obj: adnn.TN or int or float or complex
    :return: Subtraction result tensor
    :rtype: adnn.TN
 
-.. method:: __rsub__(other)
+.. method:: __rsub__(left_obj)
 
    Reverse tensor subtraction operator, used when the left operand is not a tensor.
 
-   :param other: Non-tensor left operand
-   :type other: int or float or complex
+   :param left_obj: Non-tensor left operand
+   :type left_obj: int or float or complex
    :return: Subtraction result tensor
    :rtype: adnn.TN
 
-.. method:: __mul__(other)
+.. method:: __mul__(right_obj)
 
    Tensor multiplication operator, equivalent to `*`.
 
-   :param other: Another tensor or scalar value
-   :type other: adnn.TN or int or float or complex
+   :param right_obj: Another tensor or scalar value
+   :type right_obj: adnn.TN or int or float or complex
    :return: Multiplication result tensor
    :rtype: adnn.TN
 
-.. method:: __rmul__(other)
+.. method:: __rmul__(left_obj)
 
    Reverse tensor multiplication operator, used when the left operand is not a tensor.
 
-   :param other: Non-tensor left operand
-   :type other: int or float or complex
+   :param left_obj: Non-tensor left operand
+   :type left_obj: int or float or complex
    :return: Multiplication result tensor
    :rtype: adnn.TN
 
-.. method:: __matmul__(other)
+.. method:: __matmul__(right_obj)
 
    Tensor matrix multiplication operator, equivalent to `@`.
 
-   :param other: Another tensor
-   :type other: adnn.TN
+   :param right_obj: Another tensor
+   :type right_obj: adnn.TN
    :return: Matrix multiplication result tensor
    :rtype: adnn.TN
    :raises RuntimeError: If either operand is a scalar
 
-.. method:: __rmatmul__(other)
+.. method:: __rmatmul__(left_obj)
 
    Reverse tensor matrix multiplication operator, used when the left operand is not a tensor.
 
-   :param other: Non-tensor left operand
-   :type other: int or float or complex
+   :param left_obj: Non-tensor left operand
+   :type left_obj: int or float or complex
    :return: Matrix multiplication result tensor
    :rtype: adnn.TN
 
-.. method:: __truediv__(other)
+.. method:: __truediv__(right_obj)
 
    Tensor division operator, equivalent to `/`.
 
-   :param other: Another tensor or scalar value
-   :type other: adnn.TN or int or float or complex
+   :param right_obj: Another tensor or scalar value
+   :type right_obj: adnn.TN or int or float or complex
    :return: Division result tensor
    :rtype: adnn.TN
 
-.. method:: __rtruediv__(other)
+.. method:: __rtruediv__(left_obj)
 
    Reverse tensor division operator, used when the left operand is not a tensor.
 
-   :param other: Non-tensor left operand
-   :type other: int or float or complex
+   :param left_obj: Non-tensor left operand
+   :type left_obj: int or float or complex
    :return: Division result tensor
    :rtype: adnn.TN
 
-.. method:: __pow__(other)
+.. method:: __pow__(right_obj)
 
    Tensor power operator, equivalent to `**`.
 
-   :param other: Exponent tensor or scalar value
-   :type other: adnn.TN or int or float or complex
+   :param right_obj: Exponent tensor or scalar value
+   :type right_obj: adnn.TN or int or float or complex
    :return: Power operation result tensor
    :rtype: adnn.TN
 
-.. method:: __rpow__(other)
+.. method:: __rpow__(left_obj)
 
    Reverse tensor power operator, used when the left operand is not a tensor.
 
-   :param other: Non-tensor left operand
-   :type other: int or float or complex
+   :param left_obj: Non-tensor left operand
+   :type left_obj: int or float or complex
    :return: Power operation result tensor
    :rtype: adnn.TN
 
@@ -1184,74 +1352,74 @@ In-place Operators
 Mathematical Operations
 ~~~~~~~~~~~~~~~~~~~~~~~
 
-.. function:: adnn.add(input, other, *, alpha=1)
+.. function:: adnn.add(x, y, *, alpha=1)
 
-   Element-wise addition, equivalent to ``input + alpha * other``; the ``input + other``
+   Element-wise addition, equivalent to ``x + alpha * y``; the ``x + y``
    operator calls this function internally.
 
-   :param input: Left operand (tensor, array, sequence, or scalar)
-   :param other: Right operand (tensor, array, sequence, or scalar)
+   :param x: Left operand (tensor, array, sequence, or scalar)
+   :param y: Right operand (tensor, array, sequence, or scalar)
    :param alpha: Multiplier of the right operand, keyword-only, defaults to 1
    :return: Element-wise sum
    :rtype: adnn.TN
 
-.. function:: adnn.sub(input, other, *, alpha=1)
+.. function:: adnn.sub(x, y, *, alpha=1)
 
-   Element-wise subtraction, equivalent to ``input - alpha * other``; the ``input - other``
+   Element-wise subtraction, equivalent to ``x - alpha * y``; the ``x - y``
    operator calls this function internally.
 
-   :param input: Minuend (tensor, array, sequence, or scalar)
-   :param other: Subtrahend (tensor, array, sequence, or scalar)
+   :param x: Minuend (tensor, array, sequence, or scalar)
+   :param y: Subtrahend (tensor, array, sequence, or scalar)
    :param alpha: Multiplier of the subtrahend, keyword-only, defaults to 1
    :return: Element-wise difference
    :rtype: adnn.TN
 
-.. function:: adnn.mul(input, other)
+.. function:: adnn.mul(x, y)
 
-   Element-wise multiplication, equivalent to ``input * other``.
+   Element-wise multiplication, equivalent to ``x * y``.
 
-   :param input: Left operand (tensor, array, sequence, or scalar)
-   :param other: Right operand (tensor, array, sequence, or scalar)
+   :param x: Left operand (tensor, array, sequence, or scalar)
+   :param y: Right operand (tensor, array, sequence, or scalar)
    :return: Element-wise product
    :rtype: adnn.TN
 
-.. function:: adnn.div(input, other)
+.. function:: adnn.div(x, y)
 
-   Element-wise true division, equivalent to ``input / other``.
+   Element-wise true division, equivalent to ``x / y``.
 
-   :param input: Dividend (tensor, array, sequence, or scalar)
-   :param other: Divisor (tensor, array, sequence, or scalar)
+   :param x: Dividend (tensor, array, sequence, or scalar)
+   :param y: Divisor (tensor, array, sequence, or scalar)
    :return: Element-wise quotient
    :rtype: adnn.TN
 
-.. function:: adnn.floor_divide(input, other)
+.. function:: adnn.floor_divide(x, y)
 
-   Element-wise floor division, equivalent to ``input // other``. As in PyTorch, this
+   Element-wise floor division, equivalent to ``x // y``. As in PyTorch, this
    operation does not provide a backward gradient.
 
-   :param input: Dividend (tensor, array, sequence, or scalar)
-   :param other: Divisor (tensor, array, sequence, or scalar)
+   :param x: Dividend (tensor, array, sequence, or scalar)
+   :param y: Divisor (tensor, array, sequence, or scalar)
    :return: Element-wise floor division result
    :rtype: adnn.TN
 
-.. function:: adnn.remainder(input, other)
+.. function:: adnn.remainder(x, y)
 
-   Element-wise remainder, equivalent to ``input % other``; the sign of the result follows
+   Element-wise remainder, equivalent to ``x % y``; the sign of the result follows
    the divisor.
 
-   :param input: Dividend (tensor, array, sequence, or scalar)
-   :param other: Divisor (tensor, array, sequence, or scalar)
+   :param x: Dividend (tensor, array, sequence, or scalar)
+   :param y: Divisor (tensor, array, sequence, or scalar)
    :return: Element-wise remainder
    :rtype: adnn.TN
 
-.. function:: adnn.matmul(input, other)
+.. function:: adnn.matmul(x, y)
 
    Matrix multiplication of two tensors.
 
-   :param input: First tensor
-   :type input: adnn.TN
-   :param other: Second tensor
-   :type other: adnn.TN
+   :param x: First tensor
+   :type x: adnn.TN
+   :param y: Second tensor
+   :type y: adnn.TN
    :return: Matrix product of the tensors
    :rtype: adnn.TN
 
@@ -1277,17 +1445,15 @@ Mathematical Operations
    :return: Outer product result
    :rtype: adnn.TN
 
-.. function:: adnn.cross(input, other, dim=-1)
+.. function:: adnn.batch_outer(x, y)
 
-   Calculate the cross product of two tensors.
+   Compute outer products between vectors in the last dimensions of batched inputs.
 
-   :param input: First tensor
-   :type input: adnn.TN
-   :param other: Second tensor
-   :type other: adnn.TN
-   :param dim: Dimension for cross product calculation, defaults to last dimension
-   :type dim: int, optional
-   :return: Cross product result
+   :param x: Tensor of shape ``(..., M)``
+   :type x: adnn.TN
+   :param y: Tensor of shape ``(..., N)`` with batch dimensions matching ``x``
+   :type y: adnn.TN
+   :return: Batch outer product of shape ``(..., M, N)``
    :rtype: adnn.TN
 
 .. function:: adnn.einsum(equation, *operands)
@@ -1409,21 +1575,6 @@ Mathematical Operations
    :return: Standard deviation of elements
    :rtype: adnn.TN
 
-.. function:: adnn.norm(x, p="fro", dim=None, keepdim=False)
-
-   Calculate the norm of the tensor.
-
-   :param x: Input tensor
-   :type x: adnn.TN
-   :param p: Norm order
-   :type p: int, float, str, optional
-   :param dim: Dimensions to calculate norm
-   :type dim: int or tuple of integers, optional
-   :param keepdim: Whether to keep the reduced dimensions
-   :type keepdim: bool, optional
-   :return: Norm of the tensor
-   :rtype: adnn.TN
-
 .. function:: adnn.max(x, dim=None, keepdim=False, *, out=None)
 
    Calculate the maximum value of elements across dimensions.
@@ -1454,76 +1605,68 @@ Mathematical Operations
    :return: Minimum value
    :rtype: adnn.TN
 
-.. function:: adnn.argmax(x, dim=None, keepdim=False, *, out=None)
+.. method:: adnn.TN.argmax(dim=None, keepdim=False)
 
-   Calculate the indices of maximum values across dimensions.
+   Return the indices of maximum values across dimensions.
 
-   :param x: Input tensor
-   :type x: adnn.TN
-   :param dim: Dimension to find maximum indices
+   :param dim: Dimension to reduce; ``None`` returns the index into the flattened tensor
    :type dim: int, optional
-   :param keepdim: Whether to keep the reduced dimensions
+   :param keepdim: Whether to keep the reduced dimension
    :type keepdim: bool, optional
-   :param out: Output tensor
-   :type out: adnn.TN, optional
    :return: Indices of maximum values
    :rtype: adnn.TN
 
-.. function:: adnn.argmin(x, dim=None, keepdim=False, *, out=None)
+.. method:: adnn.TN.argmin(dim=None, keepdim=False)
 
-   Calculate the indices of minimum values across dimensions.
+   Return the indices of minimum values across dimensions.
 
-   :param x: Input tensor
-   :type x: adnn.TN
-   :param dim: Dimension to find minimum indices
+   :param dim: Dimension to reduce; ``None`` returns the index into the flattened tensor
    :type dim: int, optional
-   :param keepdim: Whether to keep the reduced dimensions
+   :param keepdim: Whether to keep the reduced dimension
    :type keepdim: bool, optional
-   :param out: Output tensor
-   :type out: adnn.TN, optional
    :return: Indices of minimum values
    :rtype: adnn.TN
 
-.. function:: adnn.neg(input)
+.. function:: adnn.neg(x)
 
-   Element-wise negation, equivalent to ``-input``.
+   Element-wise negation, equivalent to ``-x``.
 
    Boolean tensors are not supported (raises ``NotImplementedError``); unsigned integer
    types wrap around modulo the bit width and keep their dtype.
 
-   :param input: Input tensor
-   :type input: adnn.TN
+   :param x: Input tensor
+   :type x: adnn.TN
    :return: Element-wise negation
    :rtype: adnn.TN
 
-.. function:: adnn.neg_(input)
+.. function:: adnn.neg_(x)
 
    In-place negation (equivalent to ``torch.neg_``): modifies the input tensor directly
    and returns it.
 
-   :param input: Input tensor
-   :type input: adnn.TN
+   :param x: Input tensor
+   :type x: adnn.TN
    :return: The modified input tensor (same object as the input)
    :rtype: adnn.TN
    :raises RuntimeError: If the input is a leaf tensor that requires grad
    :raises NotImplementedError: If the input is a boolean tensor
 
-.. function:: adnn.positive(input)
+.. function:: adnn.positive(x)
 
-   Element-wise positive, returns the input tensor itself, equivalent to ``+input``.
+   Element-wise positive, returns the input tensor itself, equivalent to ``+x``.
 
-   :param input: Input tensor
-   :type input: adnn.TN
+   :param x: Input tensor
+   :type x: adnn.TN
    :return: The input tensor
    :rtype: adnn.TN
 
-.. function:: adnn.abs_(input)
+.. function:: adnn.abs_(x)
 
    In-place absolute value (equivalent to ``torch.abs_``): modifies the input tensor
    directly and returns it.
 
-   :param input: Input tensor
-   :type input: adnn.TN
+   :param x: Input tensor
+   :type x: adnn.TN
    :return: The modified input tensor (same object as the input)
    :rtype: adnn.TN
    :raises RuntimeError: If the input is a leaf tensor that requires grad, or a complex tensor
@@ -1684,6 +1827,14 @@ Mathematical Operations
    :return: Arcsine of each element
    :rtype: adnn.TN
 
+.. function:: adnn.arcsin(x)
+
+   Alias of :func:`adnn.asin`.
+
+   :param x: Input tensor
+   :return: Arcsine of each element
+   :rtype: adnn.TN
+
 .. function:: adnn.acos(x)
 
    Calculate the arccosine of each element.
@@ -1693,12 +1844,28 @@ Mathematical Operations
    :return: Arccosine of each element
    :rtype: adnn.TN
 
+.. function:: adnn.arccos(x)
+
+   Alias of :func:`adnn.acos`.
+
+   :param x: Input tensor
+   :return: Arccosine of each element
+   :rtype: adnn.TN
+
 .. function:: adnn.atan(x)
 
    Calculate the arctangent of each element.
 
    :param x: Input tensor
    :type x: adnn.TN
+   :return: Arctangent of each element
+   :rtype: adnn.TN
+
+.. function:: adnn.arctan(x)
+
+   Alias of :func:`adnn.atan`.
+
+   :param x: Input tensor
    :return: Arctangent of each element
    :rtype: adnn.TN
 
@@ -1744,6 +1911,11 @@ Mathematical Operations
 .. function:: adnn.arctan2(input, other)
 
    Alias of ``atan2``.
+
+   :param input: y-coordinate tensor
+   :param other: x-coordinate tensor or scalar
+   :return: Angle in radians
+   :rtype: adnn.TN
 
 .. function:: adnn.sinh(x)
 
@@ -1871,6 +2043,14 @@ Mathematical Operations
    :return: Sign of each element
    :rtype: adnn.TN
 
+.. function:: adnn.conj(x)
+
+   Return the element-wise complex conjugate; real inputs are unchanged.
+
+   :param x: Input tensor, array, or scalar
+   :return: Complex conjugate of the input
+   :rtype: adnn.TN or array or scalar
+
 .. function:: adnn.where(cond, x=None, y=None)
 
    Select elements from x or y based on condition.
@@ -1897,6 +2077,16 @@ Mathematical Operations
    :param out: Optional output tensor. Must be a ``adnn.TN`` with the same shape, dtype and device as the result; when provided, the result is written into it and the tensor itself is returned. Not supported when any input or ``out`` requires grad (raises ``RuntimeError``).
    :type out: adnn.TN, optional
    :return: Tensor with elements clamped within the specified range
+   :rtype: adnn.TN
+
+.. function:: adnn.clamp_(input, min=None, max=None)
+
+   Clamp all elements in place to the range ``[min, max]`` and return ``input``.
+
+   :param input: Input tensor to modify
+   :param min: Lower bound, or ``None`` for no lower bound
+   :param max: Upper bound, or ``None`` for no upper bound
+   :return: The modified input tensor
    :rtype: adnn.TN
 
 .. function:: adnn.masked_fill(input, mask, value)
@@ -1934,7 +2124,7 @@ Mathematical Operations
    :return: Tensor composed of element-wise minimum values
    :rtype: adnn.TN
 
-.. function:: adnn.diagonal(input, offset=0, dim1=-2, dim2=-1)
+.. function:: adnn.diagonal(input, offset=0, dim1=0, dim2=1)
 
    Return the diagonal of the tensor.
 
@@ -2057,19 +2247,17 @@ Mathematical Operations
 
    :param tensors: Sequence of tensors to broadcast
    :type tensors: adnn.TN
-   :return: List of broadcasted tensors
-   :rtype: list of adnn.TN
+   :return: Tuple of broadcasted tensors
+   :rtype: tuple of adnn.TN
 
-.. function:: adnn.repeat(input, repeats, dim=None)
+.. function:: adnn.repeat(input, repeats)
 
-   Repeat tensor elements along a specified dimension.
+   Repeat dimensions of a tensor according to ``repeats``.
 
    :param input: Input tensor
    :type input: adnn.TN
-   :param repeats: Number of repetitions for each element
-   :type repeats: int
-   :param dim: Dimension along which to repeat, default is None (flattened)
-   :type dim: int, optional
+   :param repeats: Number of repetitions for each dimension
+   :type repeats: int or tuple of int
    :return: Repeated tensor
    :rtype: adnn.TN
 
@@ -2098,49 +2286,112 @@ Comparison Operations
    :return: Boolean tensor indicating inequality
    :rtype: bool
 
-.. function:: adnn.lt(input, other)
-              adnn.le(input, other)
-              adnn.gt(input, other)
-              adnn.ge(input, other)
-              adnn.eq(input, other)
-              adnn.ne(input, other)
+.. function:: adnn.lt(x, y)
 
-   Element-wise comparisons, equivalent to ``<``, ``<=``, ``>``, ``>=``, ``==`` and ``!=``
-   respectively, returning a boolean tensor.
+   Element-wise less-than comparison, equivalent to ``x < y``.
 
-   :param input: Left operand (tensor, array, sequence, or scalar)
-   :param other: Right operand (tensor, array, sequence, or scalar)
-   :return: Boolean tensor of comparison results
+   :param x: Left operand
+   :param y: Right operand
+   :return: Boolean comparison result
    :rtype: adnn.TN
 
-.. function:: adnn.bitwise_and(input, other)
-              adnn.bitwise_or(input, other)
-              adnn.bitwise_xor(input, other)
+.. function:: adnn.le(x, y)
 
-   Element-wise bitwise AND / OR / XOR, equivalent to ``&``, ``|`` and ``^`` respectively.
+   Element-wise less-than-or-equal comparison, equivalent to ``x <= y``.
 
-   :param input: Left operand (tensor, array, sequence, or scalar)
-   :param other: Right operand (tensor, array, sequence, or scalar)
-   :return: Result of the bitwise operation
+   :param x: Left operand
+   :param y: Right operand
+   :return: Boolean comparison result
    :rtype: adnn.TN
 
-.. function:: adnn.bitwise_not(input)
+.. function:: adnn.gt(x, y)
 
-   Element-wise bitwise NOT, equivalent to ``~input``.
+   Element-wise greater-than comparison, equivalent to ``x > y``.
 
-   :param input: Input tensor
-   :type input: adnn.TN
+   :param x: Left operand
+   :param y: Right operand
+   :return: Boolean comparison result
+   :rtype: adnn.TN
+
+.. function:: adnn.ge(x, y)
+
+   Element-wise greater-than-or-equal comparison, equivalent to ``x >= y``.
+
+   :param x: Left operand
+   :param y: Right operand
+   :return: Boolean comparison result
+   :rtype: adnn.TN
+
+.. function:: adnn.eq(x, y)
+
+   Element-wise equality comparison, equivalent to ``x == y``.
+
+   :param x: Left operand
+   :param y: Right operand
+   :return: Boolean comparison result
+   :rtype: adnn.TN
+
+.. function:: adnn.ne(x, y)
+
+   Element-wise inequality comparison, equivalent to ``x != y``.
+
+   :param x: Left operand
+   :param y: Right operand
+   :return: Boolean comparison result
+   :rtype: adnn.TN
+
+.. function:: adnn.bitwise_and(x, y)
+
+   Element-wise bitwise AND, equivalent to ``x & y``.
+
+   :param x: Left operand
+   :param y: Right operand
+   :return: Bitwise AND result
+   :rtype: adnn.TN
+
+.. function:: adnn.bitwise_or(x, y)
+
+   Element-wise bitwise OR, equivalent to ``x | y``.
+
+   :param x: Left operand
+   :param y: Right operand
+   :return: Bitwise OR result
+   :rtype: adnn.TN
+
+.. function:: adnn.bitwise_xor(x, y)
+
+   Element-wise bitwise XOR, equivalent to ``x ^ y``.
+
+   :param x: Left operand
+   :param y: Right operand
+   :return: Bitwise XOR result
+   :rtype: adnn.TN
+
+.. function:: adnn.bitwise_not(x)
+
+   Element-wise bitwise NOT, equivalent to ``~x``.
+
+   :param x: Input tensor
+   :type x: adnn.TN
    :return: Result of the bitwise NOT
    :rtype: adnn.TN
 
-.. function:: adnn.bitwise_left_shift(input, other)
-              adnn.bitwise_right_shift(input, other)
+.. function:: adnn.bitwise_left_shift(x, y)
 
-   Element-wise left / right shift, equivalent to ``<<`` and ``>>`` respectively.
+   Element-wise bitwise left shift, equivalent to ``x << y``.
 
-   :param input: Left operand (tensor, array, sequence, or scalar)
-   :param other: Number of bits to shift (tensor, array, sequence, or scalar)
-   :return: Result of the shift operation
+   :param x: Value to shift
+   :param y: Number of bits to shift
+   :return: Left shift result
+   :rtype: adnn.TN
+
+.. function:: adnn.bitwise_right_shift(x, y)
+
+   Element-wise bitwise right shift, equivalent to ``x >> y``.
+
+   :param x: Value to shift
+   :param y: Number of bits to shift
+   :return: Right shift result
    :rtype: adnn.TN
 
 .. function:: adnn.allclose(a, b, rtol=1e-5, atol=1e-8, equal_nan=False)
@@ -2220,12 +2471,12 @@ Comparison Operations
    :return: Boolean tensor, True where exactly one input is non-zero
    :rtype: adnn.TN
 
-.. function:: adnn.logical_not(input)
+.. function:: adnn.logical_not(x)
 
    Element-wise logical NOT. Non-zero values are treated as True.
 
-   :param input: Input tensor
-   :type input: adnn.TN
+   :param x: Input tensor
+   :type x: adnn.TN
    :return: Boolean tensor, True where the input is zero
    :rtype: adnn.TN
 
@@ -2287,6 +2538,120 @@ Sorting Operations
 
 In-place Operations
 ~~~~~~~~~~~~~~~~~~~
+
+.. function:: adnn.setat_(input, index, val)
+
+   Apply ``input[index] = val`` in place and return ``input``.
+
+   :param input: Tensor to modify
+   :param index: NumPy-style index or index tuple
+   :param val: Value broadcastable to the selected region
+   :return: The modified input tensor
+   :rtype: adnn.TN
+
+.. function:: adnn.addat_(input, index, val)
+
+   Apply ``input[index] += val`` in place; repeated indices accumulate.
+
+   :param input: Tensor to modify
+   :param index: NumPy-style index or index tuple
+   :param val: Value to add
+   :return: The modified input tensor
+   :rtype: adnn.TN
+
+.. function:: adnn.subat_(input, index, val)
+
+   Apply ``input[index] -= val`` in place; repeated indices accumulate.
+
+   :param input: Tensor to modify
+   :param index: NumPy-style index or index tuple
+   :param val: Value to subtract
+   :return: The modified input tensor
+   :rtype: adnn.TN
+
+.. function:: adnn.mulat_(input, index, val)
+
+   Apply ``input[index] *= val`` in place using NumPy-style indices.
+
+   :param input: Tensor to modify
+   :param index: NumPy-style index or index tuple
+   :param val: Multiplier
+   :return: The modified input tensor
+   :rtype: adnn.TN
+
+.. function:: adnn.divat_(input, index, val)
+
+   Apply ``input[index] /= val`` in place using NumPy-style indices.
+
+   :param input: Tensor to modify
+   :param index: NumPy-style index or index tuple
+   :param val: Divisor
+   :return: The modified input tensor
+   :rtype: adnn.TN
+
+.. function:: adnn.powat_(input, index, val)
+
+   Apply ``input[index] **= val`` in place using NumPy-style indices.
+
+   :param input: Tensor to modify
+   :param index: NumPy-style index or index tuple
+   :param val: Exponent
+   :return: The modified input tensor
+   :rtype: adnn.TN
+
+.. function:: adnn.floordivat_(input, index, val)
+
+   Apply ``input[index] //= val`` in place. This operation is not differentiable.
+
+   :param input: Tensor to modify
+   :param index: NumPy-style index or index tuple
+   :param val: Divisor
+   :return: The modified input tensor
+   :rtype: adnn.TN
+
+.. function:: adnn.modat_(input, index, val)
+
+   Apply ``input[index] %= val`` in place using NumPy-style indices.
+
+   :param input: Tensor to modify
+   :param index: NumPy-style index or index tuple
+   :param val: Divisor
+   :return: The modified input tensor
+   :rtype: adnn.TN
+
+.. function:: adnn.index_put_(input, indices, values, accumulate=False)
+
+   Write ``values`` through indices in place. Duplicate indices are accumulated when ``accumulate=True`` and overwritten otherwise.
+
+   :param input: Tensor to modify
+   :param indices: Integer index tensor or tuple of index tensors
+   :param values: Values broadcastable to the selected region
+   :param accumulate: Whether to accumulate instead of overwrite
+   :return: The modified input tensor
+   :rtype: adnn.TN
+
+.. function:: adnn.scatter_(input, dim, index, src=None, *, value=None)
+
+   Write ``src`` or the keyword-only scalar ``value`` into ``input`` along ``dim`` in place.
+
+   :param input: Tensor to modify
+   :param dim: Write dimension
+   :param index: Index tensor
+   :param src: Source tensor, mutually exclusive with ``value``
+   :param value: Scalar fill value, mutually exclusive with ``src``
+   :return: The modified input tensor
+   :rtype: adnn.TN
+
+.. function:: adnn.scatter_add_(input, dim, index, src)
+
+   Add ``src`` into ``input`` along ``dim`` in place, accumulating duplicate indices.
+
+   :param input: Tensor to modify
+   :param dim: Write dimension
+   :param index: Index tensor
+   :param src: Source tensor
+   :return: The modified input tensor
+   :rtype: adnn.TN
 
 .. method:: adnn.TN.setat_(index, val)
 
@@ -2605,25 +2970,33 @@ Gather and Scatter Functions
 Data Conversion
 ~~~~~~~~~~~~~~~
 
-.. function:: adnn.from_numpy(arr, requires_grad=False)
+.. function:: adnn.from_numpy(arr)
 
-   Convert a NumPy array to a adnn tensor.
+   Convert a NumPy array to an adnn tensor.
 
    :param arr: Input NumPy array
    :type arr: numpy.ndarray
-   :param requires_grad: Whether to track operations on this tensor
-   :type requires_grad: bool, optional
-   :return: adnn tensor
+   :return: adnn tensor sharing memory with the input array when possible
    :rtype: adnn.TN
 
-.. function:: adnn.item(tensor)
+.. function:: adnn.from_dlpack(ext_tensor, *, device=None, copy=None)
+
+   Create a tensor from an object implementing the DLPack protocol.
+
+   :param ext_tensor: Object exposing ``__dlpack__`` and ``__dlpack_device__``, or a DLPack capsule
+   :param device: Optional destination device override
+   :type device: str, int, or Device, optional
+   :param copy: Whether to force or forbid a copy; ``None`` copies only when a different device is requested
+   :type copy: bool, optional
+   :return: Tensor wrapping or copying the imported data
+   :rtype: adnn.TN
+
+.. method:: adnn.TN.item()
 
    Convert a single-element tensor to a Python scalar.
 
-   :param tensor: Input tensor
-   :type tensor: adnn.TN
    :return: Python scalar
-   :rtype: int, float, etc.
+   :rtype: int, float, complex, or bool
 
 .. method:: adnn.TN.tolist()
 
@@ -2647,6 +3020,8 @@ Data Conversion
    ``x.to('cuda:0', adnn.float64)`` or ``x.to(adnn.float64, 'cuda:0')``); another
    tensor can also be passed as ``x.to(other)``.
 
+   :param args: Positional device, dtype, or reference-tensor arguments
+   :param kwargs: Keyword conversion options described below
    :param other: Another tensor whose dtype and device are used as the target
    :type other: adnn.TN, optional
    :param dtype: Target data type
@@ -2660,12 +3035,14 @@ Data Conversion
    :return: Converted tensor; the tensor itself is returned when dtype, device and copy are all unchanged
    :rtype: adnn.TN
 
-.. method:: adnn.TN.type(dtype=None)
+.. method:: adnn.TN.type(dtype=None, non_blocking=False)
 
    Return or convert the data type of the tensor.
 
    :param dtype: Data type, if None return current data type
    :type dtype: dtype, optional
+   :param non_blocking: Whether a CPU-to-GPU conversion is asynchronous
+   :type non_blocking: bool, optional
    :return: Current data type if dtype is None, otherwise converted data type
    :rtype: dtype or adnn.TN
 
@@ -2702,12 +3079,10 @@ Data Conversion
 Copy Functions
 ~~~~~~~~~~~~~~
 
-.. function:: adnn.clone(tensor)
+.. method:: adnn.TN.clone()
 
-   Return a copy of the tensor.
+   Return a copy of the tensor that preserves its autograd history.
 
-   :param tensor: Input tensor
-   :type tensor: adnn.TN
    :return: Tensor copy
    :rtype: adnn.TN
 
@@ -2718,13 +3093,11 @@ Copy Functions
    :return: Tensor copy
    :rtype: adnn.TN
 
-.. function:: adnn.detach(tensor)
+.. method:: adnn.TN.detach()
 
-   Detach the tensor from the computation graph, stopping gradient tracking.
+   Return a tensor sharing the same data but detached from the computation graph.
 
-   :param tensor: Input tensor
-   :type tensor: adnn.TN
-   :return: Detached tensor
+   :return: Detached tensor that does not require gradients
    :rtype: adnn.TN
 
 Data Types
@@ -2734,6 +3107,28 @@ Data Types
 
 Predefined Data Types
 ~~~~~~~~~~~~~~~~~~~~~
+
+.. function:: adnn.get_default_dtype()
+
+   Return the default floating-point dtype used by tensor creation functions.
+
+   :return: Current default floating-point dtype
+   :rtype: numpy.dtype
+
+.. function:: adnn.get_default_complex()
+
+   Return the complex dtype corresponding to the current default floating-point dtype.
+
+   :return: ``complex64`` for default ``float32``, or ``complex128`` for default ``float64``
+   :rtype: numpy.dtype
+
+.. function:: adnn.set_default_dtype(dtype)
+
+   Set the default floating-point dtype used by tensor creation functions.
+
+   :param dtype: New default dtype; must be a floating-point dtype
+   :type dtype: numpy.dtype
+   :raises TypeError: If ``dtype`` is not floating point
 
 .. function:: adnn.is_numeric_array(numpy_arr)
 
@@ -2760,6 +3155,24 @@ Predefined Data Types
    :param dtype: The data type to check
    :type dtype: numpy.dtype
    :return: Whether the data type is a floating point or complex number type
+   :rtype: bool
+
+.. function:: adnn.is_float(dtype)
+
+   Check whether a dtype is a real floating-point type.
+
+   :param dtype: Data type to check
+   :type dtype: numpy.dtype
+   :return: True for floating-point dtypes, False otherwise
+   :rtype: bool
+
+.. function:: adnn.is_complex(dtype)
+
+   Check whether a dtype is a complex floating-point type.
+
+   :param dtype: Data type to check
+   :type dtype: numpy.dtype
+   :return: True for complex dtypes, False otherwise
    :rtype: bool
 
 .. function:: adnn.is_scalar(value)
@@ -2975,14 +3388,14 @@ CUDA Support
 
 .. module:: adnn.cuda
 
-.. class:: adnn.cuda.Device(device='cpu')
+.. class:: adnn.cuda.Device(type, index=None)
 
    Represents a device (CPU or CUDA GPU).
 
-   :param device: Device type or index. Can be:
-       - String: 'cpu', 'cuda' or 'cuda:0', 'cuda:1'
-       - Integer: CUDA device index
-   :type device: str or int
+   :param type: Device type or index. Can be a string such as ``'cpu'``, ``'cuda'`` or ``'cuda:0'``, or an integer CUDA device index
+   :type type: str or int
+   :param index: Optional CUDA device index when ``type`` does not already specify one
+   :type index: int, optional
 
    Example:
        >>> import adnn
@@ -3008,9 +3421,15 @@ CUDA Support
       Exit the device context and restore the default device and the
       current CUDA device to their states before entering.
 
+      :param exc_type: Exception type, if an exception occurred
+      :param exc_val: Exception value, if an exception occurred
+      :param exc_tb: Exception traceback, if an exception occurred
+
    .. method:: __eq__(other)
 
       Compare with another device.
+
+      :param other: Object to compare with this device
 
    .. method:: __str__()
 
@@ -3068,7 +3487,7 @@ CUDA Support
    :param device: Device to synchronize, default is current device
    :type device: str, int, or Device, optional
 
-.. function:: adnn.memory_allocated(device_idx=None)
+.. function:: adnn.cuda.memory_allocated(device_idx=None)
 
    Return the amount of memory allocated on the given CUDA device.
 
@@ -3144,7 +3563,7 @@ Gradient Computation
    :return: None
    :rtype: None
 
-.. function:: adnn.autograd.grad(outputs, inputs, grad_outputs=None, retain_graph=False, create_graph=False, allow_unused=False)
+.. function:: adnn.autograd.grad(outputs, inputs, retain_graph=False, grad_outputs=None, create_graph=False, allow_unused=False)
 
    Compute and return the gradients of outputs with respect to inputs. A "root" is an
    output tensor produced by the forward computation and the starting point of
@@ -3179,48 +3598,57 @@ Gradient Computation
    :return: Tuple of gradient tensors corresponding to the inputs
    :rtype: tuple of adnn.TN
 
-.. function:: adnn.autograd.higher_order_grad(outputs, inputs, n, create_graph=False)
+.. function:: adnn.autograd.diff(tensor, *args, create_graph=False)
 
-   Compute the n-th order derivative of a scalar tensor output with respect to each tensor in inputs.
+   Compute higher-order or mixed partial derivatives of a scalar tensor with respect to the specified variables.
 
-   This function computes higher-order derivatives by recursively calling grad(). For each input tensor,
-   it computes the n-th order derivative and returns a tuple of derivatives corresponding to the input list.
+   Each derivative specification is either a tensor, requesting a first derivative, or a ``(tensor, k)`` pair,
+   requesting a derivative of order ``k >= 1``. Repeated variables accumulate their orders. Derivatives are
+   evaluated in the order specified by ``args``.
 
-   :param outputs: Scalar tensor output for which to compute higher-order derivatives
-   :type outputs: adnn.TN
-   :param inputs: Input tensor(s) or list/tuple of input tensors for which to compute higher-order derivatives
-   :type inputs: adnn.TN or list/tuple of adnn.TN
-   :param n: Order of the derivative, must be a non-negative integer
-   :type n: int
-   :param create_graph: Whether to create a computation graph during gradient computation
+   :param tensor: Scalar tensor with ``requires_grad=True`` to differentiate
+   :type tensor: adnn.TN
+   :param args: One or more tensors or ``(tensor, order)`` pairs
+   :param create_graph: Whether to track the result's computation graph for further differentiation
    :type create_graph: bool, optional
-   :return: Tuple of n-th order derivative tensors corresponding to the inputs
-   :rtype: tuple of adnn.TN
+   :return: Derivative tensor whose shape is the flattened concatenation of the variable shapes in ``args`` order
+   :rtype: adnn.TN
+   :raises ValueError: If ``tensor`` is not a scalar requiring gradients, no variables are given, or a specification is invalid
 
-.. function:: adnn.autograd.gradcheck(func, inputs, eps=1e-6, atol=1e-5, rtol=1e-3, raise_exception=True, check_sparse_nnz=False, fast_mode=False)
+.. function:: adnn.autograd.gradcheck(func, inputs, *, eps=1e-06, atol=1e-05, rtol=0.001, raise_exception=True, nondet_tol=0.0, check_undefined_grad=True, check_grad_dtypes=False, check_batched_grad=False, check_batched_forward_grad=False, check_forward_ad=False, check_backward_ad=True, fast_mode=False, masked=None)
 
-   Verify the correctness of gradient computation for a given function by comparing numerical and analytical gradients.
+   Compare analytical and central-difference numerical Jacobians element by element.
 
-   This function computes numerical gradients using finite differences by adding small perturbations to input parameters,
-   and compares them with analytical gradients computed using automatic differentiation.
-
-   :param func: Function for which to verify gradients
+   :param func: Function returning one tensor or a tuple/list of output tensors
    :type func: callable
-   :param inputs: Tuple of input tensors for testing
-   :type inputs: tuple of adnn.TN
-   :param eps: Small perturbation for numerical gradient computation
+   :param inputs: Input tensor or sequence of tensors requiring gradients; float64 is required
+   :type inputs: adnn.TN or tuple/list of adnn.TN
+   :param eps: Keyword-only perturbation for central differences
    :type eps: float, optional
-   :param atol: Absolute error tolerance
+   :param atol: Keyword-only absolute error tolerance
    :type atol: float, optional
-   :param rtol: Relative error tolerance
+   :param rtol: Keyword-only relative error tolerance
    :type rtol: float, optional
-   :param raise_exception: Whether to raise an exception if gradient check fails
+   :param raise_exception: Whether a failed check raises ``RuntimeError``
    :type raise_exception: bool, optional
-   :param check_sparse_nnz: Whether to check sparse tensor non-zero elements (not supported in current version)
-   :type check_sparse_nnz: bool, optional
-   :param fast_mode: Whether to use fast mode (only check the first element)
+   :param nondet_tol: Absolute tolerance for nondeterministic operations
+   :type nondet_tol: float, optional
+   :param check_undefined_grad: Whether undefined analytical gradients are treated as zero and compared
+   :type check_undefined_grad: bool, optional
+   :param check_grad_dtypes: Whether to check that analytical gradient dtypes match their inputs
+   :type check_grad_dtypes: bool, optional
+   :param check_batched_grad: Batched-gradient checking; ``True`` raises ``NotImplementedError``
+   :type check_batched_grad: bool, optional
+   :param check_batched_forward_grad: Batched forward-gradient checking; ``True`` raises ``NotImplementedError``
+   :type check_batched_forward_grad: bool, optional
+   :param check_forward_ad: Forward-mode checking; ``True`` raises ``NotImplementedError``
+   :type check_forward_ad: bool, optional
+   :param check_backward_ad: Whether to perform reverse-mode checking; only ``True`` is supported
+   :type check_backward_ad: bool, optional
+   :param fast_mode: Compare random projections of the full Jacobian instead of every element
    :type fast_mode: bool, optional
-   :return: True if gradient check passes, False otherwise
+   :param masked: Sparse mask checking; any value other than ``None`` raises ``NotImplementedError``
+   :return: True if the check passes; otherwise False when ``raise_exception=False``
    :rtype: bool
 
 .. function:: adnn.register_grad_rule(grad_func)
@@ -3375,6 +3803,9 @@ disconnected inputs/outputs yield zero blocks.
 
    Return the derivative of ``func`` together with its forward value.
 
+   :param func: Scalar-valued function to differentiate
+   :param argnums: Position or positions to differentiate; defaults to 0
+   :param has_aux: If True, ``func`` returns ``(value, aux)`` and auxiliary data is returned unchanged
    :return: The derivative function returning ``(grad, value)``, or ``(grad, value, aux)``
             when ``has_aux=True``
 
@@ -3402,6 +3833,7 @@ disconnected inputs/outputs yield zero blocks.
    Compute the vector-Jacobian product (reverse-mode automatic differentiation) with a
    single forward evaluation.
 
+   :param func: Function to evaluate and differentiate
    :param primals: Evaluation point inputs, in the positional order of ``func``
    :param has_aux: If True, ``func`` returns ``(output, aux)``
    :return: ``(output, vjp_fn)`` or ``(output, vjp_fn, aux)``. Call
@@ -3432,6 +3864,7 @@ disconnected inputs/outputs yield zero blocks.
    Compute the Jacobian matrix in reverse mode, implemented as vmap(vjp) with a single
    forward pass.
 
+   :param func: Function for which to compute the Jacobian
    :param argnums: Position(s) to differentiate, int or tuple[int, ...], default 0;
                    a tuple is returned when multiple positions are given
    :param has_aux: Keyword-only. If True, return ``(jacobian, aux)``
@@ -3443,6 +3876,7 @@ disconnected inputs/outputs yield zero blocks.
    ``adnn.func.jvp``: the primal graph is recorded once and each input basis vector
    re-propagates its one-hot tangent through the operators' JVP rules.
 
+   :param func: Function for which to compute the Jacobian
    :param argnums: Position(s) to differentiate, int, tuple[int, ...] or None (all args), default 0
    :param has_aux: If True, return ``(jacobian, aux)``
    :param randomness: Keyword-only. Accepts ``'error'`` / ``'different'`` / ``'same'``;
@@ -3464,6 +3898,7 @@ disconnected inputs/outputs yield zero blocks.
    Vectorized map: loop over the batch dimension and stack the results (interface aligned
    with ``torch.func.vmap``).
 
+   :param func: Function to map over batched inputs
    :param in_dims: Input batch dimension(s): an int, or a tuple of the same length as the
                    number of inputs whose elements may be None to skip batching for that
                    input; a top-level None is invalid (matching ``torch.func``)
@@ -3650,20 +4085,28 @@ Functional Differentiation
 Context Managers
 ----------------
 
-.. function:: adnn.no_grad()
+.. function:: adnn.no_grad(func=None)
 
-   Context manager to disable gradient computation. Operations within this context will not be recorded in the computation graph.
+   Context manager or decorator that disables gradient computation. Operations within this context will not be recorded in the computation graph.
 
-.. function:: adnn.enable_grad()
+   :param func: Optional function to decorate
+   :type func: callable, optional
 
-   Context manager to enable gradient computation.
+.. function:: adnn.enable_grad(func=None)
 
-.. function:: adnn.set_grad_enabled(mode)
+   Context manager or decorator that enables gradient computation.
 
-   Context manager that enables or disables gradient computation based on the mode parameter.
+   :param func: Optional function to decorate
+   :type func: callable, optional
+
+.. function:: adnn.set_grad_enabled(mode=True, func=None)
+
+   Context manager or decorator that enables or disables gradient computation.
 
    :param mode: True to enable gradient computation, False to disable
-   :type mode: bool
+   :type mode: bool, optional
+   :param func: Optional function to decorate
+   :type func: callable, optional
 
 Linear Algebra Module
 ---------------------
@@ -3673,27 +4116,27 @@ The ``adnn.linalg`` module provides various linear algebra operations, including
 Matrix Operations
 ~~~~~~~~~~~~~~~~~
 
-.. function:: adnn.linalg.matmul(a, b, *, out=None)
+.. function:: adnn.linalg.matmul(A, B, *, out=None)
 
    Compute the matrix product of two tensors.
 
-   :param a: First input tensor
-   :type a: adnn.TN
-   :param b: Second input tensor
-   :type b: adnn.TN
+   :param A: First input tensor
+   :type A: adnn.TN
+   :param B: Second input tensor
+   :type B: adnn.TN
    :param out: Optional output tensor. Must be a ``adnn.TN`` with the same shape, dtype and device as the result; when provided, the result is written into it and the tensor itself is returned. Not supported when any input or ``out`` requires grad (raises ``RuntimeError``).
    :type out: adnn.TN, optional
    :return: Matrix product result
    :rtype: adnn.TN
 
-.. function:: adnn.linalg.cross(a, b, dim=-1, out=None)
+.. function:: adnn.linalg.cross(input, other, *, dim=-1, out=None)
 
    Compute the cross product (vector product) of two tensors.
 
-   :param a: First input tensor
-   :type a: adnn.TN
-   :param b: Second input tensor
-   :type b: adnn.TN
+   :param input: First input tensor
+   :type input: adnn.TN
+   :param other: Second input tensor
+   :type other: adnn.TN
    :param dim: Dimension along which to compute cross product, default is -1
    :type dim: int, optional
    :param out: Optional output tensor. Must be a ``adnn.TN`` with the same shape, dtype and device as the result; when provided, the result is written into it and the tensor itself is returned. Not supported when any input or ``out`` requires grad (raises ``RuntimeError``).
@@ -3813,7 +4256,7 @@ Matrix Decomposition
    :return: Skew-symmetric matrix
    :rtype: adnn.TN
 
-.. function:: adnn.linalg.svd(A, full_matrices=True, out=None)
+.. function:: adnn.linalg.svd(A, full_matrices=True, driver=None, out=None)
 
    Compute the singular value decomposition (SVD) of a matrix.
 
@@ -3821,6 +4264,8 @@ Matrix Decomposition
    :type A: adnn.TN
    :param full_matrices: Whether to return full U and Vh matrices
    :type full_matrices: bool, optional
+   :param driver: Optional LAPACK driver name; ``None`` selects the implementation default
+   :type driver: str, optional
    :param out: Optional tuple of output tensors, one element per returned value (in the order (U, S, Vh)); each element must be a ``adnn.TN`` with matching shape, dtype and device. Results are written into these tensors and the tuple itself is returned. Not supported when any input or out element requires grad (raises ``RuntimeError``).
    :type out: tuple of adnn.TN, optional
    :return: Tuple of (U, S, Vh)
@@ -3846,7 +4291,7 @@ Matrix Decomposition
 Eigenvalue Decomposition
 ~~~~~~~~~~~~~~~~~~~~~~~~
 
-.. function:: adnn.linalg.eig(A, out=None)
+.. function:: adnn.linalg.eig(A, *, out=None)
 
    Compute the eigenvalues and eigenvectors of a square matrix.
 
@@ -3857,7 +4302,7 @@ Eigenvalue Decomposition
    :return: Tuple of (eigenvalues, eigenvectors)
    :rtype: tuple
 
-.. function:: adnn.linalg.eigh(A, UPLO='L', out=None)
+.. function:: adnn.linalg.eigh(A, *, UPLO='L', out=None)
 
    Compute the eigenvalues and eigenvectors of a Hermitian (or real symmetric) matrix.
 
@@ -3888,7 +4333,7 @@ Linear Equation Solving
    :return: Tuple of (solution, residuals, rank, singular_values)
    :rtype: tuple
 
-.. function:: adnn.linalg.lu(A, pivot=True, out=None)
+.. function:: adnn.linalg.lu(A, *, pivot=True, out=None)
 
    Compute the LU decomposition of a matrix.
 
@@ -3901,20 +4346,37 @@ Linear Equation Solving
    :return: Tuple of (P, L, U)
    :rtype: tuple
 
-.. function:: adnn.linalg.solve(A, b, out=None)
+.. function:: adnn.linalg.solve(A, B, *, left=True, out=None)
 
-   Solve the linear equation system Ax = b.
+   Solve ``AX = B`` when ``left=True``, or ``XA = B`` when ``left=False``.
 
    :param A: Coefficient matrix
    :type A: adnn.TN
-   :param b: Right-hand side vector or matrix
-   :type b: adnn.TN
+   :param B: Right-hand side vector or matrix
+   :type B: adnn.TN
+   :param left: Whether to solve a left-sided system
+   :type left: bool, optional
    :param out: Optional output tensor. Must be a ``adnn.TN`` with the same shape, dtype and device as the result; when provided, the result is written into it and the tensor itself is returned. Not supported when any input or ``out`` requires grad (raises ``RuntimeError``).
    :type out: adnn.TN, optional
    :return: Solution vector or matrix
    :rtype: adnn.TN
 
-.. function:: adnn.linalg.qr(A, mode='reduced', out=None)
+.. function:: adnn.linalg.solve_triangular(A, B, *, upper=False, unit_diagonal=False)
+
+   Solve a triangular system ``AX = B``.
+
+   :param A: Square triangular coefficient matrix or batch of matrices
+   :type A: adnn.TN
+   :param B: Right-hand side matrix or batch of matrices with shape ``(..., n, p)``
+   :type B: adnn.TN
+   :param upper: Whether ``A`` is upper triangular; otherwise it is lower triangular
+   :type upper: bool, optional
+   :param unit_diagonal: Whether to treat the diagonal of ``A`` as all ones
+   :type unit_diagonal: bool, optional
+   :return: Solution with the broadcast batch shape and right-hand side shape
+   :rtype: adnn.TN
+
+.. function:: adnn.linalg.qr(A, mode='reduced', *, out=None)
 
    Compute the QR decomposition of a matrix.
 
@@ -3927,12 +4389,12 @@ Linear Equation Solving
    :return: Tuple of (Q, R)
    :rtype: tuple
 
-.. function:: adnn.linalg.cholesky(A, upper=False, out=None)
+.. function:: adnn.linalg.cholesky(input, upper=False, *, out=None)
 
    Compute the Cholesky decomposition of a positive-definite matrix.
 
-   :param A: Input positive-definite matrix
-   :type A: adnn.TN
+   :param input: Input positive-definite matrix
+   :type input: adnn.TN
    :param upper: Whether to return upper triangular matrix, default is False (lower)
    :type upper: bool, optional
    :param out: Optional output tensor. Must be a ``adnn.TN`` with the same shape, dtype and device as the result; when provided, the result is written into it and the tensor itself is returned. Not supported when any input or ``out`` requires grad (raises ``RuntimeError``).
@@ -3962,19 +4424,137 @@ Base Classes
       :param kwargs: Keyword arguments
       :return: Output of the forward pass
 
-   .. method:: parameters()
+   .. method:: parameters(recurse=True)
 
       Get all trainable parameters.
 
-      :return: List of parameters
-      :rtype: list of adnn.TN
+      :param recurse: Whether to include parameters of descendant modules
+      :type recurse: bool, optional
+      :return: Iterator over parameters
+      :rtype: iterator of adnn.nn.Parameter
+
+   .. method:: register_buffer(name, a_tensor, persistent=True)
+
+      Register a buffer with the module.
+
+      :param name: Buffer name
+      :type name: str
+      :param a_tensor: The ``adnn.TN`` or ``None`` to register
+      :param persistent: Whether to include the buffer in ``state_dict()``. When ``False``, the buffer remains accessible but is omitted when saving; it is not required when loading, and an explicitly supplied key is reported as unexpected
+      :type persistent: bool, optional
+
+   .. method:: get_extra_state()
+
+      Return extra state to include in ``state_dict()``. The default implementation saves no state.
+
+      Subclasses may override this method to save any serializable object and should also
+      override ``set_extra_state()``. Once overridden, the result is saved under
+      ``<prefix>_extra_state`` even when it is ``None``.
+
+      :return: Extra state
+      :rtype: Any
+
+   .. method:: set_extra_state(state)
+
+      Set extra state loaded from a ``state_dict``. The default implementation ignores it.
+
+      When a subclass overrides this method, the corresponding ``_extra_state`` key becomes
+      required during loading.
+
+      :param state: Extra state to restore
+      :type state: Any
+
+   .. method:: state_dict(destination=None, prefix='', keep_vars=False)
+
+      Return an ordered state dictionary containing parameters, persistent buffers, and extra
+      state, recursively including child modules.
+
+      :param destination: Optional destination dictionary; a new ``OrderedDict`` is created when omitted
+      :param prefix: Prefix added to state keys
+      :type prefix: str
+      :param keep_vars: When ``True``, preserve the original parameter and buffer objects; by default, return ``TN`` objects detached from the graph but sharing their underlying storage
+      :type keep_vars: bool
+      :return: State dictionary
+      :rtype: collections.OrderedDict
+
+   .. method:: load_state_dict(state_dict, strict=True, assign=False)
+
+      Load a state dictionary into this module and its children.
+
+      :param state_dict: State Mapping whose values may be ``TN``, NumPy arrays, or CuPy arrays
+      :param strict: Whether state keys must match exactly. When ``False``, missing and unexpected keys are returned, but type, shape, copy, and extra-state setter errors are still raised
+      :type strict: bool
+      :param assign: When ``True``, replace parameter and buffer objects using the input dtype/device while preserving the target parameter's ``requires_grad``; by default, copy in place and preserve target object properties
+      :type assign: bool
+      :return: NamedTuple containing ``missing_keys`` and ``unexpected_keys``; displays ``<All keys matched successfully>`` when both are empty
+      :raises TypeError: If ``state_dict`` is not a Mapping
+      :raises RuntimeError: If strict loading finds missing or unexpected keys, or if a type, shape, or copy error occurs
+
+   .. method:: register_state_dict_pre_hook(hook)
+
+      Register a pre-hook executed before saving this module's state.
+
+      The hook signature is ``hook(module, prefix, keep_vars) -> None``.
+
+      :param hook: Hook to register
+      :return: Handle that can remove the hook
+      :rtype: RemovableHandle
+
+   .. method:: register_state_dict_post_hook(hook)
+
+      Register a post-hook executed after this module and its children have been saved.
+
+      The hook signature is ``hook(module, state_dict, prefix, local_metadata) -> None``.
+      It may modify the state dictionary in place; returning a non-``None`` value raises
+      ``RuntimeError``.
+
+      :param hook: Hook to register
+      :return: Handle that can remove the hook
+      :rtype: RemovableHandle
+
+   .. method:: register_load_state_dict_pre_hook(hook)
+
+      Register a pre-hook executed before loading this module's state.
+
+      The hook signature is ``hook(module, state_dict, prefix, local_metadata, strict, missing_keys, unexpected_keys, error_msgs) -> None``.
+      The hook receives the loading process's shallow copy, so it does not directly modify
+      the caller's Mapping.
+
+      :param hook: Hook to register
+      :return: Handle that can remove the hook
+      :rtype: RemovableHandle
+
+   .. method:: register_load_state_dict_post_hook(hook)
+
+      Register a post-hook executed after this module and its children have been loaded.
+
+      The hook signature is ``hook(module, incompatible_keys) -> None``. It may modify
+      ``missing_keys`` and ``unexpected_keys`` in place, affecting the final strict check;
+      returning a non-``None`` value raises ``AssertionError``.
+
+      :param hook: Hook to register
+      :return: Handle that can remove the hook
+      :rtype: RemovableHandle
+
+.. class:: adnn.nn.RemovableHandle(hook_dict)
+
+   Handle returned by hook-registration methods, used to remove the registered hook.
+
+   :param hook_dict: Dictionary managed by the module in which the hook is stored
+   :type hook_dict: dict
+
+   .. method:: remove()
+
+      Remove the hook if it is still registered. Calling this method more than once is safe.
+
+   The handle is also a context manager and removes its hook when the context exits.
 
 .. class:: adnn.nn.Parameter(data=None, requires_grad=True)
 
    Trainable parameter class for storing model parameters.
 
-   :param data: Parameter data
-   :type data: array_like, optional
+   :param data: Parameter tensor, or ``None`` for an empty parameter
+   :type data: adnn.TN, optional
    :param requires_grad: Whether to track gradients
    :type requires_grad: bool, optional
 
@@ -4027,7 +4607,7 @@ Container Modules
 Linear Layers
 ~~~~~~~~~~~~~
 
-.. class:: adnn.nn.Linear(in_features, out_features, bias=True)
+.. class:: adnn.nn.Linear(in_features, out_features, bias=True, device=None, dtype=None)
 
    Fully connected linear layer.
 
@@ -4037,11 +4617,52 @@ Linear Layers
    :type out_features: int
    :param bias: Whether to include bias term
    :type bias: bool, optional
+   :param device: Device for the parameters
+   :param dtype: Data type for the parameters
+
+.. class:: adnn.nn.SwiGLU(in_features, hidden_features=None, bias=True)
+
+   Gated feed-forward block applying a linear projection, splitting its output into ``gate`` and ``up``, and returning ``silu(gate) * up``.
+
+   :param in_features: Number of input features
+   :param hidden_features: Output feature size; defaults to ``in_features``
+   :param bias: Whether the linear projection includes a bias
+   :type bias: bool, optional
+
+.. class:: adnn.nn.KANLinear(in_features, out_features, grid_size=5, spline_order=3, scale_noise=0.1, scale_base=1.0, scale_spline=1.0, enable_standalone_scale_spline=True, base_activation=adnn.nn.SiLU, grid_eps=0.02, grid_range=[-1, 1])
+
+   Kolmogorov-Arnold linear layer combining a base-activation path with a learnable B-spline path.
+
+   :param in_features: Number of input features
+   :param out_features: Number of output features
+   :param grid_size: Number of grid intervals
+   :param spline_order: B-spline order
+   :param scale_noise: Noise scale used to initialize spline coefficients
+   :param scale_base: Base-weight initialization scale
+   :param scale_spline: Spline-weight scale
+   :param enable_standalone_scale_spline: Whether to learn an independent spline scaler
+   :param base_activation: Activation class for the base path; instantiated without arguments
+   :param grid_eps: Interpolation coefficient used when updating the grid
+   :param grid_range: Initial grid range
+
+.. class:: adnn.nn.KAN(layers_hidden, grid_size=5, spline_order=3, scale_noise=0.1, scale_base=1.0, scale_spline=1.0, base_activation=adnn.nn.SiLU, grid_eps=0.02, grid_range=[-1, 1])
+
+   Multi-layer Kolmogorov-Arnold network composed of consecutive :class:`adnn.nn.KANLinear` layers.
+
+   :param layers_hidden: Sequence of input, hidden, and output feature sizes
+   :param grid_size: Number of grid intervals in each layer
+   :param spline_order: B-spline order
+   :param scale_noise: Noise scale used to initialize spline coefficients
+   :param scale_base: Base-weight initialization scale
+   :param scale_spline: Spline-weight scale
+   :param base_activation: Activation class for each base path
+   :param grid_eps: Interpolation coefficient used when updating grids
+   :param grid_range: Initial grid range
 
 Convolutional Layers
 ~~~~~~~~~~~~~~~~~~~~
 
-.. class:: adnn.nn.Conv1d(in_channels, out_channels, kernel_size, stride=1, padding=0, dilation=1, groups=1, bias=True, padding_mode='zeros')
+.. class:: adnn.nn.Conv1d(in_channels, out_channels, kernel_size, stride=1, padding=0, dilation=1, groups=1, bias=True, dtype=None, device=None)
 
    1D convolutional layer.
 
@@ -4063,10 +4684,10 @@ Convolutional Layers
    :type groups: int, optional
    :param bias: Whether to use bias term
    :type bias: bool, optional
-   :param padding_mode: Padding mode
-   :type padding_mode: str, optional
+   :param dtype: Data type for the parameters
+   :param device: Device for the parameters
 
-.. class:: adnn.nn.Conv2d(in_channels, out_channels, kernel_size, stride=1, padding=0, dilation=1, groups=1, bias=True, padding_mode='zeros')
+.. class:: adnn.nn.Conv2d(in_channels, out_channels, kernel_size, stride=1, padding=0, dilation=1, groups=1, bias=True, dtype=None, device=None)
 
    2D convolutional layer.
 
@@ -4088,10 +4709,10 @@ Convolutional Layers
    :type groups: int, optional
    :param bias: Whether to use bias term
    :type bias: bool, optional
-   :param padding_mode: Padding mode
-   :type padding_mode: str, optional
+   :param dtype: Data type for the parameters
+   :param device: Device for the parameters
 
-.. class:: adnn.nn.Conv3d(in_channels, out_channels, kernel_size, stride=1, padding=0, dilation=1, groups=1, bias=True, padding_mode='zeros')
+.. class:: adnn.nn.Conv3d(in_channels, out_channels, kernel_size, stride=1, padding=0, dilation=1, groups=1, bias=True, dtype=None, device=None)
 
    3D convolutional layer.
 
@@ -4109,13 +4730,17 @@ Convolutional Layers
    :type padding: int or tuple, optional
    :param dilation: Spacing between kernel elements
    :type dilation: int or tuple, optional
-   :param padding_mode: Padding mode
-   :type padding_mode: str, optional
+   :param groups: Grouping between input and output channels
+   :type groups: int, optional
+   :param bias: Whether to use a bias term
+   :type bias: bool, optional
+   :param dtype: Data type for the parameters
+   :param device: Device for the parameters
 
 Pooling Layers
 ~~~~~~~~~~~~~~~
 
-.. class:: adnn.nn.MaxPool1d(kernel_size, stride=None, padding=0, dilation=1, return_indices=False, ceil_mode=False)
+.. class:: adnn.nn.MaxPool1d(kernel_size, stride=None, padding=0, dilation=1, ceil_mode=False, return_indices=False)
 
    1D max pooling layer.
 
@@ -4129,12 +4754,12 @@ Pooling Layers
    :type padding: int or tuple, optional
    :param dilation: Spacing between pooling window elements
    :type dilation: int or tuple, optional
-   :param return_indices: Whether to return indices of maximum values
-   :type return_indices: bool, optional
    :param ceil_mode: Whether to use ceiling instead of floor to compute output shape
    :type ceil_mode: bool, optional
+   :param return_indices: Whether to return indices of maximum values
+   :type return_indices: bool, optional
 
-.. class:: adnn.nn.MaxPool2d(kernel_size, stride=None, padding=0, dilation=1, return_indices=False, ceil_mode=False)
+.. class:: adnn.nn.MaxPool2d(kernel_size, stride=None, padding=0, dilation=1, ceil_mode=False, return_indices=False)
 
    2D max pooling layer.
 
@@ -4148,12 +4773,12 @@ Pooling Layers
    :type padding: int or tuple, optional
    :param dilation: Spacing between pooling window elements
    :type dilation: int or tuple, optional
-   :param return_indices: Whether to return indices of maximum values
-   :type return_indices: bool, optional
    :param ceil_mode: Whether to use ceiling instead of floor to compute output shape
    :type ceil_mode: bool, optional
+   :param return_indices: Whether to return indices of maximum values
+   :type return_indices: bool, optional
 
-.. class:: adnn.nn.MaxPool3d(kernel_size, stride=None, padding=0, dilation=1, return_indices=False, ceil_mode=False)
+.. class:: adnn.nn.MaxPool3d(kernel_size, stride=None, padding=0, dilation=1, ceil_mode=False, return_indices=False)
 
    3D max pooling layer.
 
@@ -4167,10 +4792,10 @@ Pooling Layers
    :type padding: int or tuple, optional
    :param dilation: Spacing between pooling window elements
    :type dilation: int or tuple, optional
-   :param return_indices: Whether to return indices of maximum values
-   :type return_indices: bool, optional
    :param ceil_mode: Whether to use ceiling instead of floor to compute output shape
    :type ceil_mode: bool, optional
+   :param return_indices: Whether to return indices of maximum values
+   :type return_indices: bool, optional
 
 .. class:: adnn.nn.AvgPool1d(kernel_size, stride=None, padding=0, ceil_mode=False, count_include_pad=True, divisor_override=None)
 
@@ -4295,7 +4920,7 @@ Adaptive Pooling Layers
 Normalization Layers
 ~~~~~~~~~~~~~~~~~~~~
 
-.. class:: adnn.nn.BatchNorm1d(num_features, eps=1e-05, momentum=0.1, affine=True, track_running_stats=True)
+.. class:: adnn.nn.BatchNorm1d(num_features, eps=1e-05, momentum=0.1, affine=True, track_running_stats=True, device=None, dtype=None)
 
    1D batch normalization layer.
 
@@ -4311,8 +4936,10 @@ Normalization Layers
    :type affine: bool, optional
    :param track_running_stats: Whether to track running mean and variance
    :type track_running_stats: bool, optional
+   :param device: Device for parameters and buffers
+   :param dtype: Data type for parameters and buffers
 
-.. class:: adnn.nn.BatchNorm2d(num_features, eps=1e-05, momentum=0.1)
+.. class:: adnn.nn.BatchNorm2d(num_features, eps=1e-05, momentum=0.1, affine=True, track_running_stats=True, device=None, dtype=None)
 
    2D batch normalization layer.
 
@@ -4322,8 +4949,14 @@ Normalization Layers
    :type eps: float, optional
    :param momentum: Momentum for running statistics
    :type momentum: float, optional
+   :param affine: Whether to include learnable affine parameters
+   :type affine: bool, optional
+   :param track_running_stats: Whether to track running mean and variance
+   :type track_running_stats: bool, optional
+   :param device: Device for parameters and buffers
+   :param dtype: Data type for parameters and buffers
 
-.. class:: adnn.nn.BatchNorm3d(num_features, eps=1e-05, momentum=0.1, affine=True, track_running_stats=True)
+.. class:: adnn.nn.BatchNorm3d(num_features, eps=1e-05, momentum=0.1, affine=True, track_running_stats=True, device=None, dtype=None)
 
    3D batch normalization layer.
 
@@ -4339,6 +4972,8 @@ Normalization Layers
    :type affine: bool, optional
    :param track_running_stats: Whether to track running mean and variance
    :type track_running_stats: bool, optional
+   :param device: Device for parameters and buffers
+   :param dtype: Data type for parameters and buffers
 
 .. class:: adnn.nn.LayerNorm(normalized_shape, eps=1e-05, affine=True, device=None, dtype=None)
 
@@ -4357,6 +4992,17 @@ Normalization Layers
    :param dtype: Data type for parameters and buffers
    :type dtype: optional
 
+.. class:: adnn.nn.RMSNorm(normalized_shape, eps=1e-05, elementwise_affine=True, device=None, dtype=None)
+
+   Normalize the trailing dimensions by their root mean square without subtracting the mean, optionally applying a learned weight. RMSNorm has no bias term.
+
+   :param normalized_shape: Integer or tuple specifying the trailing dimensions to normalize
+   :param eps: Small value added to the mean square for numerical stability
+   :param elementwise_affine: Whether to learn an affine weight
+   :type elementwise_affine: bool, optional
+   :param device: Device for the weight
+   :param dtype: Data type for the weight
+
 .. class:: adnn.nn.Flatten(start_dim=1, end_dim=-1)
 
    Layer that flattens tensor dimensions, removing all dimensions from start_dim to end_dim.
@@ -4371,38 +5017,56 @@ Normalization Layers
 Activation Function Modules
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-.. class:: adnn.nn.ReLU(inplace=False)
+.. class:: adnn.nn.CELU(alpha=1.0, inplace=False)
 
-   ReLU activation function
+   Apply ``max(0, x) + min(0, alpha * (exp(x / alpha) - 1))`` element-wise.
 
-   Applies the rectified linear unit function element-wise: ReLU(x) = max(0, x)
-
-   :param inplace: Whether to perform operation in-place
+   :param alpha: Scale of the negative-value exponential term
+   :param inplace: Accepted for interface compatibility
    :type inplace: bool, optional
 
-.. class:: adnn.nn.LeakyReLU(negative_slope=0.01, inplace=False)
+.. class:: adnn.nn.ELU(alpha=1.0, inplace=False)
 
-   Leaky ReLU activation function
+   Apply ``x`` for positive inputs and ``alpha * (exp(x) - 1)`` otherwise.
 
-   Applies the leaky rectified linear unit function element-wise: LeakyReLU(x) = max(x, negative_slope * x)
-
-   :param negative_slope: Slope of the negative region
-   :type negative_slope: float, optional
-   :param inplace: Whether to perform operation in-place
+   :param alpha: Scale of the negative-value exponential term
+   :param inplace: Accepted for interface compatibility
    :type inplace: bool, optional
 
-.. class:: adnn.nn.RReLU(lower=0.125, upper=0.3333333333333333, inplace=False)
+.. class:: adnn.nn.SELU(inplace=False)
 
-   Randomized Leaky ReLU activation function
+   Apply the scaled exponential linear unit with its standard fixed scale and alpha constants.
 
-   Applies the randomized leaky rectified linear unit function element-wise
+   :param inplace: Accepted for interface compatibility
+   :type inplace: bool, optional
 
-   :param lower: Lower bound of uniform distribution
+.. class:: adnn.nn.SiLU()
+
+   Apply the sigmoid linear unit ``x * sigmoid(x)`` element-wise.
+
+.. class:: adnn.nn.ReLU()
+
+   ReLU activation function.
+
+   Applies the rectified linear unit function element-wise: ``ReLU(x) = max(0, x)``.
+
+.. class:: adnn.nn.LeakyReLU(alpha=0.01)
+
+   Leaky ReLU activation function.
+
+   Applies ``max(x, alpha * x)`` element-wise.
+
+   :param alpha: Slope of the negative region
+   :type alpha: float, optional
+
+.. class:: adnn.nn.RReLU(lower=0.125, upper=0.3333333333333333)
+
+   Randomized Leaky ReLU activation function.
+
+   :param lower: Lower bound of the uniform distribution used during training
    :type lower: float, optional
-   :param upper: Upper bound of uniform distribution
+   :param upper: Upper bound of the uniform distribution used during training
    :type upper: float, optional
-   :param inplace: Whether to perform operation in-place
-   :type inplace: bool, optional
 
 .. class:: adnn.nn.PReLU(num_parameters=1, init=0.25)
 
@@ -4427,7 +5091,7 @@ Activation Function Modules
 
    Applies the hyperbolic tangent function element-wise, mapping values to the [-1, 1] range
 
-.. class:: adnn.nn.Softmax(dim=None)
+.. class:: adnn.nn.Softmax(dim=-1)
 
    Softmax activation function
 
@@ -4436,7 +5100,7 @@ Activation Function Modules
    :param dim: Dimension to apply softmax
    :type dim: int, optional
 
-.. class:: adnn.nn.LogSoftmax(dim=None)
+.. class:: adnn.nn.LogSoftmax(dim=-1)
 
    Log-Softmax activation function
 
@@ -4465,12 +5129,14 @@ Activation Function Modules
 Dropout Layers
 ~~~~~~~~~~~~~~~
 
-.. class:: adnn.nn.Dropout(p=0.5)
+.. class:: adnn.nn.Dropout(p=0.5, inplace=False)
 
    Dropout layer for preventing overfitting.
 
    :param p: Dropout probability
    :type p: float, optional
+   :param inplace: Whether to perform the operation in place
+   :type inplace: bool, optional
 
 .. class:: adnn.nn.Dropout2d(p=0.5, inplace=False)
 
@@ -4499,7 +5165,7 @@ Dropout Layers
 Embedding Layer
 ~~~~~~~~~~~~~~~~
 
-.. class:: adnn.nn.Embedding(num_embeddings, embedding_dim, padding_idx=None, max_norm=None, norm_type=2.0, scale_grad_by_freq=False, sparse=False, dtype=None, device=None)
+.. class:: adnn.nn.Embedding(num_embeddings, embedding_dim, padding_idx=None, max_norm=None, norm_type=2.0, scale_grad_by_freq=False, sparse=False, device=None, dtype=None)
 
    Embedding layer that converts integer indices to dense vectors.
    
@@ -4527,56 +5193,42 @@ Embedding Layer
 Loss Function Modules
 ~~~~~~~~~~~~~~~~~~~~~
 
-.. class:: adnn.nn.L1Loss(size_average=None, reduce=None, reduction='mean')
+.. class:: adnn.nn.L1Loss(reduction='mean')
 
    Mean absolute error loss, computes absolute error between input and target values.
 
-   :param size_average: Deprecated
-   :type size_average: bool, optional
-   :param reduce: Deprecated
-   :type reduce: bool, optional
    :param reduction: Specifies the reduction to apply to the output
    :type reduction: str, optional
 
-.. class:: adnn.nn.MSELoss(size_average=None, reduce=None, reduction='mean')
+.. class:: adnn.nn.MSELoss(reduction='mean')
 
    Mean squared error loss, computes squared error between input and target values.
 
-   :param size_average: Deprecated
-   :type size_average: bool, optional
-   :param reduce: Deprecated
-   :type reduce: bool, optional
    :param reduction: Specifies the reduction to apply to the output
    :type reduction: str, optional
 
-.. class:: adnn.nn.NLLLoss(weight=None, size_average=None, ignore_index=-100, reduce=None, reduction='mean')
+.. class:: adnn.nn.NLLLoss(weight=None, ignore_index=-100, reduction='mean')
 
    Negative log likelihood loss, used for probability prediction in classification tasks.
 
    :param weight: Manual scaling weight for each class
    :type weight: adnn.TN, optional
-   :param size_average: Deprecated
-   :type size_average: bool, optional
    :param ignore_index: Specifies target value to ignore
    :type ignore_index: int, optional
-   :param reduce: Deprecated
-   :type reduce: bool, optional
    :param reduction: Specifies the reduction to apply to the output
    :type reduction: str, optional
 
-.. class:: adnn.nn.CrossEntropyLoss(weight=None, size_average=None, ignore_index=-100, reduce=None, reduction='mean')
+.. class:: adnn.nn.CrossEntropyLoss(weight=None, ignore_index=-100, reduction='mean', label_smoothing=0.0)
 
    Cross entropy loss, combines LogSoftmax and NLLLoss in one class, commonly used for multi-class classification tasks.
 
    :param weight: Manual scaling weight for each class
    :type weight: adnn.TN, optional
-   :param size_average: Deprecated
-   :type size_average: bool, optional
    :param ignore_index: Specifies target value to ignore
    :type ignore_index: int, optional
-   :param reduce: Deprecated
-   :type reduce: bool, optional
    :param reduction: Specifies the reduction to apply to the output
+   :param label_smoothing: Amount of label smoothing in ``[0, 1]``
+   :type label_smoothing: float, optional
    :type reduction: str, optional
 
 .. class:: adnn.nn.BCELoss(weight=None, reduction='mean')
@@ -4589,42 +5241,32 @@ Loss Function Modules
    :param reduction: Specifies the reduction to apply to the output
    :type reduction: str, optional
 
-.. class:: adnn.nn.BCEWithLogitsLoss(weight=None, size_average=None, reduce=None, reduction='mean')
+.. class:: adnn.nn.BCEWithLogitsLoss(weight=None, pos_weight=None, reduction='mean')
 
    Binary cross entropy loss with logits, computes binary cross entropy directly on input logits.
 
    :param weight: Manual scaling weight for each batch element
    :type weight: adnn.TN, optional
-   :param size_average: Deprecated
-   :type size_average: bool, optional
-   :param reduce: Deprecated
-   :type reduce: bool, optional
+   :param pos_weight: Weight for positive examples
+   :type pos_weight: adnn.TN, optional
    :param reduction: Specifies the reduction to apply to the output
    :type reduction: str, optional
 
-.. class:: adnn.nn.HuberLoss(delta=1.0, size_average=None, reduce=None, reduction='mean')
+.. class:: adnn.nn.HuberLoss(delta=1.0, reduction='mean')
 
    Huber loss function, uses squared error when error is less than delta, otherwise uses linear error.
 
    :param delta: Threshold at which the loss function changes from quadratic to linear
    :type delta: float, optional
-   :param size_average: Deprecated
-   :type size_average: bool, optional
-   :param reduce: Deprecated
-   :type reduce: bool, optional
    :param reduction: Specifies the reduction to apply to the output
    :type reduction: str, optional
 
-.. class:: adnn.nn.SmoothL1Loss(beta=1.0, size_average=None, reduce=None, reduction='mean')
+.. class:: adnn.nn.SmoothL1Loss(beta=1.0, reduction='mean')
 
    Smooth L1 loss, combines advantages of L1 and L2 losses, uses quadratic loss for small errors and linear loss for large errors.
 
    :param beta: Threshold controlling transition from quadratic to linear loss
    :type beta: float, optional
-   :param size_average: Deprecated
-   :type size_average: bool, optional
-   :param reduce: Deprecated
-   :type reduce: bool, optional
    :param reduction: Specifies the reduction to apply to the output
    :type reduction: str, optional
 
@@ -4829,13 +5471,39 @@ Linear Functions
 
 Activation Functions
 ````````````````````
-.. function:: adnn.nn.functional.sigmoid(input)
+.. function:: adnn.nn.functional.sigmoid(x)
 
    Applies element-wise sigmoid function: sigmoid(x) = 1 / (1 + exp(-x))
 
-   :param input: Input tensor
-   :type input: adnn.TN
+   :param x: Input tensor
+   :type x: adnn.TN
    :return: Output tensor
+   :rtype: adnn.TN
+
+.. function:: adnn.nn.functional.celu(x, alpha=1.0)
+
+   Apply ``max(0, x) + min(0, alpha * (exp(x / alpha) - 1))`` element-wise.
+
+   :param x: Input tensor
+   :param alpha: Scale of the negative-value exponential term
+   :return: Activated tensor
+   :rtype: adnn.TN
+
+.. function:: adnn.nn.functional.elu(x, alpha=1.0)
+
+   Apply ``x`` for positive inputs and ``alpha * (exp(x) - 1)`` otherwise.
+
+   :param x: Input tensor
+   :param alpha: Scale of the negative-value exponential term
+   :return: Activated tensor
+   :rtype: adnn.TN
+
+.. function:: adnn.nn.functional.selu(x)
+
+   Apply the scaled exponential linear unit with its standard fixed scale and alpha constants.
+
+   :param x: Input tensor
+   :return: Activated tensor
    :rtype: adnn.TN
 
 .. function:: adnn.nn.functional.silu(input)
@@ -4975,6 +5643,17 @@ Applies layer normalization to specified dimensions of the input tensor.
 
 :rtype: adnn.TN
 
+.. function:: adnn.nn.functional.rms_norm(input, normalized_shape, weight=None, eps=1e-05)
+
+   Normalize trailing dimensions by their root mean square without mean subtraction, optionally applying a weight. No bias is applied.
+
+   :param input: Input tensor
+   :param normalized_shape: Integer or tuple specifying the trailing dimensions to normalize
+   :param weight: Optional affine weight
+   :param eps: Small value added to the mean square for numerical stability
+   :return: Normalized tensor with the same shape as ``input``
+   :rtype: adnn.TN
+
 Embedding Functions
 ```````````````````
 .. function:: adnn.nn.functional.embedding(input, weight, padding_idx=None, max_norm=None, norm_type=2.0, scale_grad_by_freq=False, sparse=False)
@@ -4998,65 +5677,65 @@ Embedding Functions
    :return: Output tensor with shape (``*``, embedding_dim), where ``*`` is the shape of input
    :rtype: adnn.TN
 
-.. function:: adnn.nn.functional.softmax(input, dim)
+.. function:: adnn.nn.functional.softmax(x, dim)
 
    Applies softmax function along the specified dimension
 
-   :param input: Input tensor
-   :type input: adnn.TN
+   :param x: Input tensor
+   :type x: adnn.TN
    :param dim: Dimension to compute softmax
    :type dim: int
    :return: Output tensor
    :rtype: adnn.TN
 
-.. function:: adnn.nn.functional.log_softmax(input, dim=-1)
+.. function:: adnn.nn.functional.log_softmax(x, dim=-1)
 
    Applies log softmax function for numerical stability
 
-   :param input: Input tensor
-   :type input: adnn.TN
+   :param x: Input tensor
+   :type x: adnn.TN
    :param dim: Dimension to compute log_softmax
    :type dim: int, optional
    :return: Output tensor
    :rtype: adnn.TN
 
-.. function:: adnn.nn.functional.relu(input)
+.. function:: adnn.nn.functional.relu(x)
 
    Applies rectified linear unit activation function: relu(x) = max(0, x)
 
-   :param input: Input tensor
-   :type input: adnn.TN
+   :param x: Input tensor
+   :type x: adnn.TN
    :return: Output tensor
    :rtype: adnn.TN
 
-.. function:: adnn.nn.functional.leaky_relu(input, alpha=0.01)
+.. function:: adnn.nn.functional.leaky_relu(x, alpha=0.01)
 
    Applies leaky rectified linear unit activation function
 
-   :param input: Input tensor
-   :type input: adnn.TN
+   :param x: Input tensor
+   :type x: adnn.TN
    :param alpha: Slope of the negative region
    :type alpha: float, optional
    :return: Output tensor
    :rtype: adnn.TN
 
-.. function:: adnn.nn.functional.prelu(input, alpha)
+.. function:: adnn.nn.functional.prelu(x, alpha)
 
    Applies parametric rectified linear unit activation function
 
-   :param input: Input tensor
-   :type input: adnn.TN
+   :param x: Input tensor
+   :type x: adnn.TN
    :param alpha: Learnable parameter tensor
    :type alpha: adnn.TN
    :return: Output tensor
    :rtype: adnn.TN
 
-.. function:: adnn.nn.functional.rrelu(input, lower=1.0/8.0, upper=1.0/3.0, training=True)
+.. function:: adnn.nn.functional.rrelu(x, lower=0.125, upper=0.3333333333333333, training=True)
 
    Applies randomized rectified linear unit activation function
 
-   :param input: Input tensor
-   :type input: adnn.TN
+   :param x: Input tensor
+   :type x: adnn.TN
    :param lower: Lower bound of uniform distribution
    :type lower: float, optional
    :param upper: Upper bound of uniform distribution
@@ -5066,21 +5745,21 @@ Embedding Functions
    :return: Output tensor
    :rtype: adnn.TN
 
-.. function:: adnn.nn.functional.gelu(input)
+.. function:: adnn.nn.functional.gelu(x)
 
    Applies Gaussian Error Linear Unit activation function
 
-   :param input: Input tensor
-   :type input: adnn.TN
+   :param x: Input tensor
+   :type x: adnn.TN
    :return: Output tensor
    :rtype: adnn.TN
 
-.. function:: adnn.nn.functional.softplus(input, beta=1.0, threshold=20.0)
+.. function:: adnn.nn.functional.softplus(x, beta=1.0, threshold=20.0)
 
    Applies Softplus activation function: softplus(x) = (1 / beta) * log(1 + exp(beta * x))
 
-   :param input: Input tensor
-   :type input: adnn.TN
+   :param x: Input tensor
+   :type x: adnn.TN
    :param beta: Slope of the linear part
    :type beta: float, optional
    :param threshold: Threshold for numerical stability
@@ -5118,6 +5797,18 @@ Compute L1 (absolute error) loss
 :return: Loss value
 
 :rtype: adnn.TN
+
+.. function:: adnn.nn.functional.mse_loss(input, target, size_average=None, reduce=None, reduction='mean')
+
+   Compute the mean squared error between input and target.
+
+   :param input: Predicted tensor
+   :param target: Target tensor
+   :param size_average: Deprecated; use ``reduction``
+   :param reduce: Deprecated; use ``reduction``
+   :param reduction: ``'none'``, ``'mean'``, or ``'sum'``
+   :return: Mean squared error loss
+   :rtype: adnn.TN
 
 .. function:: adnn.nn.functional.smooth_l1_loss(input, target, size_average=None, reduce=None, reduction='mean', beta=1.0)
 
@@ -5618,6 +6309,63 @@ Pooling Functions
    :return: Output tensor with shape (N, C, D_out, H_out, W_out)
    :rtype: adnn.TN
 
+.. function:: adnn.nn.functional.adaptive_avg_pool1d(input, output_size)
+
+   Apply 1D adaptive average pooling.
+
+   :param input: Input tensor with shape ``(N, C, L_in)``
+   :param output_size: Target output length
+   :return: Tensor with shape ``(N, C, output_size)``
+   :rtype: adnn.TN
+
+.. function:: adnn.nn.functional.adaptive_avg_pool2d(input, output_size)
+
+   Apply 2D adaptive average pooling.
+
+   :param input: Input tensor with shape ``(N, C, H_in, W_in)``
+   :param output_size: Target ``(H_out, W_out)``, or one integer for both dimensions
+   :return: Tensor with the requested spatial dimensions
+   :rtype: adnn.TN
+
+.. function:: adnn.nn.functional.adaptive_avg_pool3d(input, output_size)
+
+   Apply 3D adaptive average pooling.
+
+   :param input: Input tensor with shape ``(N, C, D_in, H_in, W_in)``
+   :param output_size: Target ``(D_out, H_out, W_out)``, or one integer for all dimensions
+   :return: Tensor with the requested spatial dimensions
+   :rtype: adnn.TN
+
+.. function:: adnn.nn.functional.adaptive_max_pool1d(input, output_size, return_indices=False)
+
+   Apply 1D adaptive max pooling.
+
+   :param input: Input tensor with shape ``(N, C, L_in)``
+   :param output_size: Target output length
+   :param return_indices: Whether to return ``(output, indices)`` instead of only the output
+   :return: Pooled tensor, or a tensor and flattened index tensor
+   :rtype: adnn.TN or tuple of adnn.TN
+
+.. function:: adnn.nn.functional.adaptive_max_pool2d(input, output_size, return_indices=False)
+
+   Apply 2D adaptive max pooling.
+
+   :param input: Input tensor with shape ``(N, C, H_in, W_in)``
+   :param output_size: Target ``(H_out, W_out)``, or one integer for both dimensions
+   :param return_indices: Whether to return ``(output, indices)`` instead of only the output
+   :return: Pooled tensor, or a tensor and flattened spatial index tensor
+   :rtype: adnn.TN or tuple of adnn.TN
+
+.. function:: adnn.nn.functional.adaptive_max_pool3d(input, output_size, return_indices=False)
+
+   Apply 3D adaptive max pooling.
+
+   :param input: Input tensor with shape ``(N, C, D_in, H_in, W_in)``
+   :param output_size: Target ``(D_out, H_out, W_out)``, or one integer for all dimensions
+   :param return_indices: Whether to return ``(output, indices)`` instead of only the output
+   :return: Pooled tensor, or a tensor and flattened spatial index tensor
+   :rtype: adnn.TN or tuple of adnn.TN
+
 Utility Functions
 `````````````````
 .. function:: adnn.nn.functional.one_hot(target, num_classes)
@@ -5677,7 +6425,7 @@ Fold the unfolded tensor back to its original shape
 :return: Folded tensor with shape (N, C, H, W)
 :rtype: adnn.TN
 
-.. function:: adnn.nn.functional.unfold2d(input, kernel_size, dilation=1, padding=0, stride=1)
+.. function:: adnn.nn.functional.unfold2d(input, kernel_size, dilation=1, padding=0, padvalue=0.0, stride=None, ceil_mode=False, check_pad=True)
 
    Extract sliding local blocks from 2D input tensor (2D-specific version of unfold)
 
@@ -5687,14 +6435,20 @@ Fold the unfolded tensor back to its original shape
    :type kernel_size: int or tuple
    :param dilation: Spacing between kernel elements
    :type dilation: int or tuple, optional
-   :param padding: Zero-padding added to both sides of the input
+   :param padding: Padding added to both sides of the input
    :type padding: int or tuple, optional
-   :param stride: Stride of the sliding block
+   :param padvalue: Value used for padding
+   :type padvalue: float, optional
+   :param stride: Stride of the sliding block; defaults to 1
    :type stride: int or tuple, optional
+   :param ceil_mode: Whether to use ceiling when computing the number of blocks
+   :type ceil_mode: bool, optional
+   :param check_pad: Whether to validate the padding configuration
+   :type check_pad: bool, optional
    :return: Unfolded tensor with shape (N, C * kernel_size[0] * kernel_size[1], L)
    :rtype: adnn.TN
 
-.. function:: adnn.nn.functional.unfold3d(input, kernel_size, dilation=1, padding=0, stride=1)
+.. function:: adnn.nn.functional.unfold3d(input, kernel_size, dilation=1, padding=0, padvalue=0.0, stride=None, ceil_mode=False, check_pad=True)
 
    Extract sliding local blocks from 3D input tensor (3D-specific version of unfold)
 
@@ -5704,11 +6458,164 @@ Fold the unfolded tensor back to its original shape
    :type kernel_size: int or tuple
    :param dilation: Spacing between kernel elements
    :type dilation: int or tuple, optional
-   :param padding: Zero-padding added to all sides of the input
+   :param padding: Padding added to all sides of the input
    :type padding: int or tuple, optional
-   :param stride: Stride of the sliding block
+   :param padvalue: Value used for padding
+   :type padvalue: float, optional
+   :param stride: Stride of the sliding block; defaults to 1
    :type stride: int or tuple, optional
+   :param ceil_mode: Whether to use ceiling when computing the number of blocks
+   :type ceil_mode: bool, optional
+   :param check_pad: Whether to validate the padding configuration
+   :type check_pad: bool, optional
    :return: Unfolded tensor with shape (N, C * kernel_size[0] * kernel_size[1] * kernel_size[2], L)
+   :rtype: adnn.TN
+
+Parameter Initialization
+~~~~~~~~~~~~~~~~~~~~~~~~
+
+The ``adnn.nn.init`` module provides in-place parameter initialization functions. Unless noted otherwise, they return the initialized input tensor.
+
+.. function:: adnn.nn.init.calculate_gain(nonlinearity, param=None)
+
+   Return the recommended gain for a nonlinearity.
+
+   :param nonlinearity: Name of the nonlinearity, such as ``'linear'``, ``'sigmoid'``, ``'tanh'``, ``'relu'``, ``'leaky_relu'``, or ``'selu'``
+   :param param: Optional slope parameter used by ``'leaky_relu'``
+   :return: Recommended gain
+   :rtype: float
+
+.. function:: adnn.nn.init.uniform_(tensor, a=0.0, b=1.0)
+
+   Fill ``tensor`` in place with samples from the uniform distribution ``U(a, b)``.
+
+   :param tensor: Tensor to initialize
+   :param a: Lower bound
+   :param b: Upper bound
+   :return: The initialized tensor
+   :rtype: adnn.TN
+
+.. function:: adnn.nn.init.normal_(tensor, mean=0.0, std=1.0)
+
+   Fill ``tensor`` in place with samples from a normal distribution.
+
+   :param tensor: Tensor to initialize
+   :param mean: Distribution mean
+   :param std: Distribution standard deviation
+   :return: The initialized tensor
+   :rtype: adnn.TN
+
+.. function:: adnn.nn.init.trunc_normal_(tensor, mean=0.0, std=1.0, a=-2.0, b=2.0)
+
+   Fill ``tensor`` in place with normal samples redrawn until they lie in ``[a, b]``.
+
+   :param tensor: Tensor to initialize
+   :param mean: Mean of the untruncated normal distribution
+   :param std: Standard deviation of the untruncated normal distribution
+   :param a: Minimum accepted value
+   :param b: Maximum accepted value
+   :return: The initialized tensor
+   :rtype: adnn.TN
+
+.. function:: adnn.nn.init.constant_(tensor, val)
+
+   Fill ``tensor`` in place with a constant.
+
+   :param tensor: Tensor to initialize
+   :param val: Fill value
+   :return: The initialized tensor
+   :rtype: adnn.TN
+
+.. function:: adnn.nn.init.ones_(tensor)
+
+   Fill ``tensor`` in place with ones.
+
+   :param tensor: Tensor to initialize
+   :return: The initialized tensor
+   :rtype: adnn.TN
+
+.. function:: adnn.nn.init.zeros_(tensor)
+
+   Fill ``tensor`` in place with zeros.
+
+   :param tensor: Tensor to initialize
+   :return: The initialized tensor
+   :rtype: adnn.TN
+
+.. function:: adnn.nn.init.eye_(tensor)
+
+   Fill a 2D tensor in place with an identity matrix.
+
+   :param tensor: Matrix to initialize
+   :return: The initialized tensor
+   :rtype: adnn.TN
+
+.. function:: adnn.nn.init.dirac_(tensor, groups=1)
+
+   Fill a 3D, 4D, or 5D convolution kernel with Dirac delta functions, preserving identity mappings where possible.
+
+   :param tensor: Convolution kernel to initialize
+   :param groups: Number of convolution groups
+   :return: The initialized tensor
+   :rtype: adnn.TN
+
+.. function:: adnn.nn.init.xavier_uniform_(tensor, gain=1.0)
+
+   Fill ``tensor`` from the Xavier/Glorot uniform distribution.
+
+   :param tensor: Tensor to initialize
+   :param gain: Optional scaling factor
+   :return: The initialized tensor
+   :rtype: adnn.TN
+
+.. function:: adnn.nn.init.xavier_normal_(tensor, gain=1.0)
+
+   Fill ``tensor`` from the Xavier/Glorot normal distribution.
+
+   :param tensor: Tensor to initialize
+   :param gain: Optional scaling factor
+   :return: The initialized tensor
+   :rtype: adnn.TN
+
+.. function:: adnn.nn.init.kaiming_uniform_(tensor, a=0, mode='fan_in', nonlinearity='leaky_relu')
+
+   Fill ``tensor`` from the Kaiming/He uniform distribution.
+
+   :param tensor: Tensor to initialize
+   :param a: Negative slope used to compute the nonlinearity gain
+   :param mode: ``'fan_in'`` or ``'fan_out'``
+   :param nonlinearity: Nonlinearity name used to compute the gain
+   :return: The initialized tensor
+   :rtype: adnn.TN
+
+.. function:: adnn.nn.init.kaiming_normal_(tensor, a=0, mode='fan_in', nonlinearity='leaky_relu')
+
+   Fill ``tensor`` from the Kaiming/He normal distribution.
+
+   :param tensor: Tensor to initialize
+   :param a: Negative slope used to compute the nonlinearity gain
+   :param mode: ``'fan_in'`` or ``'fan_out'``
+   :param nonlinearity: Nonlinearity name used to compute the gain
+   :return: The initialized tensor
+   :rtype: adnn.TN
+
+.. function:: adnn.nn.init.orthogonal_(tensor, gain=1.0)
+
+   Fill a tensor of at least two dimensions with a scaled semi-orthogonal matrix; trailing dimensions are flattened.
+
+   :param tensor: Tensor to initialize
+   :param gain: Optional scaling factor
+   :return: The initialized tensor
+   :rtype: adnn.TN
+
+.. function:: adnn.nn.init.sparse_(tensor, sparsity, std=0.01)
+
+   Initialize a 2D tensor as a sparse matrix, zeroing the requested fraction of each column and drawing nonzero values from a normal distribution.
+
+   :param tensor: Matrix to initialize
+   :param sparsity: Fraction of elements in each column to set to zero
+   :param std: Standard deviation of nonzero values
+   :return: The initialized tensor
    :rtype: adnn.TN
 
 Datasets
@@ -5729,6 +6636,8 @@ Dataset Classes
 
       Get a single sample from the dataset at the given index.
 
+      :param index: Sample index
+
 .. class:: adnn.utils.TensorDataset(*tensors)
 
    Simple tensor dataset implementation that uses the first dimension of multiple tensors as the dataset dimension.
@@ -5740,9 +6649,11 @@ Dataset Classes
 
       Return the size of the dataset, which is the size of the first dimension of the tensors.
 
-   .. method:: __getitem__(index)
+   .. method:: __getitem__(idx)
 
       Get sample data at the specified index.
+
+      :param idx: Sample index
 
 Data Loaders
 ~~~~~~~~~~~~
@@ -5774,6 +6685,20 @@ Data Loaders
 
 Dataset Utility Functions
 ~~~~~~~~~~~~~~~~~~~~~~~~~
+
+.. function:: adnn.utils.get_project_root()
+
+   Return the absolute path of the project root derived from the installed package location.
+
+   :return: Project root path
+   :rtype: str
+
+.. function:: adnn.utils.get_data_root()
+
+   Return the ``data`` directory under :func:`adnn.utils.get_project_root`.
+
+   :return: Data root path
+   :rtype: str
 
 .. function:: adnn.utils.default_collate(batch)
 
@@ -5833,7 +6758,7 @@ Vision
 Datasets
 ~~~~~~~~
 
-.. class:: adnn.vision.datasets.MNIST(root, train=True, transform=None, target_transform=None)
+.. class:: adnn.vision.datasets.MNIST(root, train=True, transform=None, target_transform=None, download=False)
 
    MNIST dataset class for loading and processing the MNIST handwritten digit dataset.
 
@@ -5845,6 +6770,8 @@ Datasets
    :type transform: callable, optional
    :param target_transform: Transformation function applied to targets
    :type target_transform: callable, optional
+   :param download: Whether to download the dataset if not found
+   :type download: bool, optional
 
    .. method:: __len__()
 
@@ -5853,6 +6780,8 @@ Datasets
    .. method:: __getitem__(index)
 
       Get a single sample from the dataset at the given index.
+
+      :param index: Sample index
 
 .. class:: adnn.vision.datasets.EasyMNIST(root, train=True, onehot_label=True, download=False)
 
@@ -5874,6 +6803,8 @@ Datasets
    .. method:: __getitem__(index)
 
       Get sample data at the specified index.
+
+      :param index: Sample index
 
 .. class:: adnn.vision.datasets.FashionMNIST(root, train=True, transform=None, target_transform=None, download=False)
 
@@ -5902,6 +6833,8 @@ Datasets
 
       Get a single sample from the dataset at the given index.
 
+      :param index: Sample index
+
 .. class:: adnn.vision.datasets.CIFAR10(root, train=True, transform=None, target_transform=None, download=False)
 
    CIFAR-10 dataset class for loading and processing the CIFAR-10 image dataset.
@@ -5925,6 +6858,20 @@ Datasets
 
       Get sample data at the specified index.
 
+      :param index: Sample index
+
+.. class:: adnn.vision.datasets.CIFAR100(root, train=True, transform=None, target_transform=None, download=False, coarse=False)
+
+   CIFAR-100 dataset with 60,000 32x32 color images and either fine or coarse labels.
+
+   :param root: Root directory of the dataset
+   :param train: Whether to load the training split instead of the test split
+   :param transform: Transformation applied to images
+   :param target_transform: Transformation applied to targets
+   :param download: Whether to download and extract the dataset when necessary
+   :param coarse: If True, use the 20 coarse labels; otherwise use the 100 fine labels
+   :type coarse: bool, optional
+
 .. class:: adnn.vision.datasets.Flowers102(root, split='train', transform=None, target_transform=None, download=False)
 
    Oxford 102 Flower dataset class for loading and processing the flower classification dataset.
@@ -5944,9 +6891,11 @@ Datasets
 
       Return the size of the dataset.
 
-   .. method:: __getitem__(index)
+   .. method:: __getitem__(idx)
 
       Get sample data at the specified index.
+
+      :param idx: Sample index
 
 .. class:: adnn.vision.datasets.OxfordIIITPet(root, split='trainval', target_types='category', transform=None, target_transform=None, download=False)
 
@@ -5969,9 +6918,11 @@ Datasets
 
       Return the size of the dataset.
 
-   .. method:: __getitem__(index)
+   .. method:: __getitem__(idx)
 
       Get sample data at the specified index.
+
+      :param idx: Sample index
 
 .. class:: adnn.vision.datasets.LFWPeople(root, split='10fold', image_set='funneled', transform=None, target_transform=None, download=False)
 
@@ -5998,9 +6949,11 @@ Datasets
 
       Return the size of the dataset.
 
-   .. method:: __getitem__(index)
+   .. method:: __getitem__(idx)
 
       Get sample data at the specified index.
+
+      :param idx: Sample index
 
 .. class:: adnn.vision.datasets.SVHN(root, split='train', transform=None, target_transform=None, download=False)
 
@@ -6024,6 +6977,8 @@ Datasets
    .. method:: __getitem__(index)
 
       Get sample data at the specified index.
+
+      :param index: Sample index
 
 .. class:: adnn.vision.datasets.DatasetFolder(root, loader, extensions=None, transform=None, target_transform=None, is_valid_file=None, allow_empty=False)
 
@@ -6060,7 +7015,9 @@ Datasets
 
       Get a single sample from the dataset at the given index.
 
-.. class:: adnn.vision.datasets.ImageFolder(root, transform=None, target_transform=None, loader=None, is_valid_file=None)
+      :param index: Sample index
+
+.. class:: adnn.vision.datasets.ImageFolder(root, transform=None, target_transform=None, loader=default_loader, is_valid_file=None, allow_empty=False)
 
    Image folder dataset class, inherited from DatasetFolder, for loading image datasets from folders.
 
@@ -6074,6 +7031,8 @@ Datasets
    :type loader: callable, optional
    :param is_valid_file: Function to validate if a file is valid
    :type is_valid_file: callable, optional
+   :param allow_empty: Whether to allow empty class folders
+   :type allow_empty: bool, optional
 
    .. attribute:: classes
 
@@ -6091,10 +7050,61 @@ Datasets
 
       Get a single sample from the dataset at the given index.
 
+      :param index: Sample index
+
+Dataset Helper Functions
+~~~~~~~~~~~~~~~~~~~~~~~~
+
+.. function:: adnn.vision.datasets.check_md5(filepath, expected_md5)
+
+   Check whether a file exists and its MD5 digest matches ``expected_md5``.
+
+   :param filepath: File to check
+   :param expected_md5: Expected hexadecimal MD5 digest
+   :return: True if the digest matches, False otherwise
+   :rtype: bool
+
+.. function:: adnn.vision.datasets.download_file(url, filepath, expected_md5=None)
+
+   Download a URL to ``filepath``, reusing an existing file when no digest is supplied or its digest matches.
+
+   :param url: Source URL
+   :param filepath: Destination path
+   :param expected_md5: Optional expected hexadecimal MD5 digest
+   :return: True when the file is available or downloaded successfully
+   :rtype: bool
+   :raises RuntimeError: If downloading fails
+
+.. function:: adnn.vision.datasets.extract_archive(filepath, extract_dir, archive_type='auto')
+
+   Extract a gzip-compressed single file or a tar.gz archive.
+
+   :param filepath: Archive path
+   :param extract_dir: Destination directory for tar archives
+   :param archive_type: ``'auto'``, ``'gzip'``, or ``'tar'``
+   :raises ValueError: If the archive type cannot be inferred or is unsupported
+   :raises RuntimeError: If extraction fails
+
+.. function:: adnn.vision.datasets.default_loader(path)
+
+   Open an image with PIL and convert it to RGB.
+
+   :param path: Image file path
+   :return: RGB PIL image
+   :rtype: PIL.Image.Image
+
 Image Transforms
 ~~~~~~~~~~~~~~~~
 
 .. module:: adnn.vision.transforms
+
+.. class:: adnn.vision.transforms.InterpolationMode(*values)
+
+   Enumeration of interpolation modes used by image transforms.
+
+   :param values: Values accepted by the standard :class:`enum.Enum` constructor
+
+   Members are ``NEAREST``, ``NEAREST_EXACT``, ``BILINEAR``, ``BICUBIC``, ``BOX``, ``HAMMING``, and ``LANCZOS``.
 
 .. class:: adnn.vision.transforms.Transform
 
@@ -6103,6 +7113,8 @@ Image Transforms
    .. method:: __call__(img)
 
       Execute the transformation.
+
+      :param img: Input image, array, or tensor
 
 .. class:: adnn.vision.transforms.Compose(transforms)
 
@@ -6130,7 +7142,7 @@ Image Transforms
    :param inplace: Whether to perform operation in-place, defaults to False
    :type inplace: bool, optional
 
-.. class:: adnn.vision.transforms.Resize(size, interpolation=BILINEAR)
+.. class:: adnn.vision.transforms.Resize(size, interpolation=Image.Resampling.BILINEAR)
 
    Resize PIL image.
 
@@ -6160,7 +7172,7 @@ Image Transforms
    :param p: Flip probability, defaults to 0.5
    :type p: float, optional
 
-.. class:: adnn.vision.transforms.RandomRotation(degrees, resample=NEAREST, expand=False, center=None)
+.. class:: adnn.vision.transforms.RandomRotation(degrees, resample=Image.Resampling.NEAREST, expand=False, center=None)
 
    Random rotation.
 
@@ -6209,7 +7221,7 @@ Image Transforms
    :param padding: Padding size, defaults to None
    :type padding: int or tuple, optional
 
-.. class:: adnn.vision.transforms.RandomResizedCrop(size, scale=(0.08, 1.0), ratio=(3/4, 4/3), interpolation=BILINEAR)
+.. class:: adnn.vision.transforms.RandomResizedCrop(size, scale=(0.08, 1.0), ratio=(0.75, 1.3333333333333333), interpolation=Image.Resampling.BILINEAR)
 
    Random crop and resize.
 
@@ -6267,16 +7279,16 @@ Image Transforms
    :param dtype: Target data type
    :type dtype: torch.dtype
 
-.. class:: adnn.vision.transforms.GaussianBlur(kernel_size, sigma=(0.1, 2.0))
+.. class:: adnn.vision.transforms.GaussianBlur(kernel_size, sigma=None)
 
    Apply Gaussian blur to image.
 
    :param kernel_size: Size of Gaussian kernel
    :type kernel_size: int or tuple
-   :param sigma: Standard deviation range of Gaussian kernel
-   :type sigma: tuple, optional
+   :param sigma: Standard deviation or range; ``None`` derives it from ``kernel_size``
+   :type sigma: float or tuple, optional
 
-.. class:: adnn.vision.transforms.RandomAffine(degrees, translate=None, scale=None, shear=None, resample=NEAREST, fillcolor=0)
+.. class:: adnn.vision.transforms.RandomAffine(degrees, translate=None, scale=None, shear=None, interpolation=InterpolationMode.NEAREST, fill=0, center=None)
 
    Random affine transformation.
 
@@ -6288,12 +7300,12 @@ Image Transforms
    :type scale: tuple, optional
    :param shear: Shear angle range
    :type shear: float or tuple, optional
-   :param resample: Resampling mode
-   :type resample: int, optional
-   :param fillcolor: Fill color
-   :type fillcolor: int, optional
+   :param interpolation: Interpolation mode
+   :param fill: Fill value
+   :param center: Rotation center; defaults to the image center
+   :type center: tuple, optional
 
-.. class:: adnn.vision.transforms.RandomPerspective(distortion_scale=0.5, p=0.5, interpolation=BILINEAR, fill=0)
+.. class:: adnn.vision.transforms.RandomPerspective(distortion_scale=0.5, p=0.5, interpolation=InterpolationMode.BILINEAR, fill=0)
 
    Random perspective transformation.
 
@@ -6321,14 +7333,16 @@ Image Transforms
    :param inplace: Whether to operate in-place
    :type inplace: bool
 
-.. class:: adnn.vision.transforms.AutoAugment(policy=AutoAugmentPolicy.IMAGENET)
+.. class:: adnn.vision.transforms.AutoAugment(policy='imagenet', interpolation=InterpolationMode.NEAREST, fill=None)
 
-   Automatic data augmentation based on learning policy.
+   Automatic data augmentation based on a predefined policy.
 
-   :param policy: Augmentation policy
-   :type policy: AutoAugmentPolicy
+   :param policy: Policy name: ``'imagenet'``, ``'cifar10'``, or ``'svhn'``
+   :type policy: str
+   :param interpolation: Interpolation mode used by geometric operations
+   :param fill: Fill value used by geometric operations
 
-.. class:: adnn.vision.transforms.RandAugment(num_ops=2, magnitude=9, num_magnitude_bins=31, interpolation=BILINEAR, fill=None)
+.. class:: adnn.vision.transforms.RandAugment(num_ops=2, magnitude=9, num_magnitude_bins=31, interpolation=InterpolationMode.NEAREST, fill=None)
 
    Random data augmentation.
 
@@ -6343,7 +7357,7 @@ Image Transforms
    :param fill: Fill value
    :type fill: int or tuple or None
 
-.. class:: adnn.vision.transforms.TrivialAugmentWide(num_magnitude_bins=31, interpolation=BILINEAR, fill=None)
+.. class:: adnn.vision.transforms.TrivialAugmentWide(num_magnitude_bins=31, interpolation=InterpolationMode.NEAREST, fill=None)
 
    Wide range simple augmentation.
 
@@ -6354,14 +7368,14 @@ Image Transforms
    :param fill: Fill value
    :type fill: int or tuple or None
 
-.. class:: adnn.vision.transforms.SanitizeBoundingBox(labels_format='xyxy', min_size=1)
+.. class:: adnn.vision.transforms.SanitizeBoundingBox(min_size=1.0, labels_getter=None)
 
-   Sanitize bounding boxes.
+   Remove bounding boxes with invalid coordinates or dimensions below ``min_size``, optionally filtering corresponding labels.
 
-   :param labels_format: Bounding box format
-   :type labels_format: str
-   :param min_size: Minimum size
-   :type min_size: int
+   :param min_size: Minimum permitted width or height
+   :type min_size: float, optional
+   :param labels_getter: Optional callable used to obtain labels for filtering
+   :type labels_getter: callable, optional
 
 .. class:: adnn.vision.transforms.Invert
 
@@ -6374,7 +7388,7 @@ Image Transforms
    :param bits: Number of bits to keep
    :type bits: int
 
-.. class:: adnn.vision.transforms.Solarize(threshold)
+.. class:: adnn.vision.transforms.Solarize(threshold=128)
 
    Invert pixels above threshold.
 
@@ -6538,6 +7552,20 @@ Optimizers
 
       Perform a single optimization step
 
+.. class:: adnn.optim.Adamax(params, lr=0.002, betas=(0.9, 0.999), eps=1e-08, weight_decay=0.0)
+
+   Adamax optimizer, using the infinity-norm variant of Adam.
+
+   :param params: Parameters to optimize or parameter-group dictionaries
+   :param lr: Learning rate
+   :param betas: Coefficients for the first-moment and infinity-norm estimates
+   :param eps: Numerical-stability term
+   :param weight_decay: L2 weight-decay coefficient
+
+   .. method:: step()
+
+      Perform a single optimization step.
+
 .. class:: adnn.optim.Adagrad(params, lr=0.01, lr_decay=0.0, weight_decay=0.0, initial_accumulator_value=0.0, eps=1e-10)
 
    Adagrad (Adaptive Gradient Algorithm) optimizer
@@ -6558,6 +7586,20 @@ Optimizers
    .. method:: step()
 
       Perform a single optimization step
+
+.. class:: adnn.optim.Adadelta(params, lr=1.0, rho=0.9, eps=1e-06, weight_decay=0.0)
+
+   Adadelta optimizer with exponentially decaying squared-gradient and update averages.
+
+   :param params: Parameters to optimize or parameter-group dictionaries
+   :param lr: Update scaling coefficient
+   :param rho: Decay rate for the running averages
+   :param eps: Numerical-stability term
+   :param weight_decay: L2 weight-decay coefficient
+
+   .. method:: step()
+
+      Perform a single optimization step.
 
 .. class:: adnn.optim.LBFGS(params, lr=1.0, max_iter=20, max_eval=None, tolerance_grad=1e-05, tolerance_change=1e-09, history_size=100, line_search_fn=None)
 
@@ -6580,12 +7622,12 @@ Optimizers
    :param line_search_fn: Line search function
    :type line_search_fn: callable, optional
 
-   .. method:: step(closure)
+   .. method:: step(closure=None)
 
       Perform a single optimization step
 
       :param closure: A closure that reevaluates the model and returns the loss
-      :type closure: callable
+      :type closure: callable, optional
       :return: Loss value
       :rtype: float
 

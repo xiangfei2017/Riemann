@@ -779,15 +779,33 @@ Module 类主要方法
    * - ``state_dict(destination=None, prefix='', keep_vars=False)``
      - 返回模块状态字典
      - ``state = model.state_dict()``
-   * - ``load_state_dict(state_dict)``
+   * - ``load_state_dict(state_dict, strict=True, assign=False)``
      - 将状态字典加载到模块
-     - ``model.load_state_dict(state)``
+     - ``model.load_state_dict(state, assign=True)``
+   * - ``get_extra_state()``
+     - 返回要保存到状态字典的额外状态
+     - ``return self.extra_state``
+   * - ``set_extra_state(state)``
+     - 恢复从状态字典加载的额外状态
+     - ``self.extra_state = state``
+   * - ``register_state_dict_pre_hook(hook)``
+     - 在保存每个模块的状态前执行钩子
+     - ``handle = model.register_state_dict_pre_hook(hook)``
+   * - ``register_state_dict_post_hook(hook)``
+     - 保存后原地修改状态字典
+     - ``handle = model.register_state_dict_post_hook(hook)``
+   * - ``register_load_state_dict_pre_hook(hook)``
+     - 在加载每个模块的状态前执行钩子
+     - ``handle = model.register_load_state_dict_pre_hook(hook)``
+   * - ``register_load_state_dict_post_hook(hook)``
+     - 加载后检查或修改不匹配键
+     - ``handle = model.register_load_state_dict_post_hook(hook)``
    * - ``register_parameter(name, param)``
      - 向模块注册参数
      - ``self.register_parameter('weight', nn.Parameter(adnn.randn(10, 5)))``
-   * - ``register_buffer(name, tensor)``
-     - 向模块注册缓冲区
-     - ``self.register_buffer('running_mean', adnn.zeros(10))``
+   * - ``register_buffer(name, tensor, persistent=True)``
+     - 向模块注册持久化或非持久化缓冲区
+     - ``self.register_buffer('temporary', adnn.zeros(10), persistent=False)``
    * - ``add_module(name, module)``
      - 显式添加子模块
      - ``self.add_module('linear', nn.Linear(10, 5))``
@@ -1802,19 +1820,395 @@ Embedding 层
 模块状态字典
 ============
 
-``state_dict`` 递归收集参数和已注册缓冲区。默认情况下，每个值都是脱离计算图的 detached TN，
-不跟踪梯度，但仍与模块共享底层 NumPy/CuPy 存储。使用 ``keep_vars=True`` 时则返回原
-Parameter/TN 对象。注册为 ``None`` 的参数和缓冲区不会进入状态字典，因此
-``Linear(bias=False)`` 等模块可以正常加载自身保存的状态。
+作用与内容
+----------
 
-``load_state_dict`` 接受值为 TN 或 NumPy/CuPy 数组的 Mapping。输入形状必须与目标精确匹配，
-不会利用 NumPy 广播解决形状不一致。与 PyTorch 一样，标量参数可以加载旧版一维值并取其第一个
-元素。list、标量及其他任意对象会被拒绝，转换失败也不会静默地用零填充参数。
+模块状态字典把模块的可保存状态组织为“键—值”映射，可配合 ``adnn.save`` 和 ``adnn.load``
+生成 checkpoint。它适用于以下任务：
 
-加载采用原地复制，保留目标对象身份、dtype、设备及 Parameter 的 ``requires_grad`` 设置。
-缺失键和多余键按注册顺序报告且不会重复。``strict=True`` 遇到任一类键都会抛出异常；
-``strict=False`` 通过 ``_IncompatibleKeys`` 返回这些键，但非法值类型、形状不匹配和复制失败
-仍然会抛出异常。
+- 保存训练进度，之后恢复模型并继续训练；完整训练 checkpoint 通常还包含优化器状态、epoch 等信息。
+- 保存训练好的权重，在另一个进程中恢复模型并执行推理。
+- 将预训练模块的部分参数加载到新模型，用于迁移学习和微调。
+
+状态字典只保存参数、缓冲区和显式声明的自定义状态，**不保存模块类、模型结构或
+``forward`` 计算逻辑**。加载前仍需用相同的 Python 代码创建结构兼容的模块；迁移学习时，
+则可以用 ``strict=False`` 或筛选输入键来处理有意保留的结构差异。
+
+状态字典包含的内容如下。键名会随子模块递归拼接，``prefix`` 表示当前模块的键前缀。
+
+.. list-table::
+   :header-rows: 1
+   :widths: 20 28 52
+
+   * - 状态类型
+     - 键的形式
+     - 保存规则
+   * - 参数（``Parameter``）
+     - ``<prefix><参数名>``，例如 ``0.weight``
+     - 保存已注册且不为 ``None`` 的参数，包括所有后代模块的参数。
+   * - 持久化缓冲区
+     - ``<prefix><缓冲区名>``
+     - 保存 ``persistent=True`` 且不为 ``None`` 的缓冲区，例如运行均值。
+   * - 非持久化缓冲区
+     - 不生成状态字典键
+     - ``persistent=False`` 的缓冲区仍属于模块，但不进入状态字典，也不是加载时的必需键。
+   * - extra-state
+     - ``<prefix>_extra_state``
+     - 仅在子类覆盖 ``get_extra_state()`` 时保存其返回值；返回 ``None`` 也会保存。
+
+下面的示例保存一个 ``Sequential`` 模型的状态，再在结构相同的新模型中恢复：
+
+.. code-block:: python
+
+    import adnn
+    import adnn.nn as nn
+
+    model = nn.Sequential(
+        nn.Linear(4, 8),
+        nn.ReLU(),
+        nn.Linear(8, 2),
+    )
+    adnn.save(model.state_dict(), "model_state.pt")
+
+    restored_model = nn.Sequential(
+        nn.Linear(4, 8),
+        nn.ReLU(),
+        nn.Linear(8, 2),
+    )
+    state = adnn.load("model_state.pt")
+    result = restored_model.load_state_dict(state)
+    print(result)  # <All keys matched successfully>
+
+state_dict：保存模块状态
+------------------------
+
+``state_dict`` 收集当前模块及其后代模块的参数、持久化缓冲区和 extra-state，用于创建
+checkpoint、检查模型状态或在模块之间传递权重。
+
+.. code-block:: python
+
+    Module.state_dict(destination=None, prefix='', keep_vars=False)
+
+**参数**：
+
+- ``destination``：可选的目标字典。为 ``None`` 时创建新的 ``OrderedDict``；提供时直接写入该对象，
+  其中已有的其他键会保留。
+- ``prefix``：添加到所有键名前的前缀，默认为空字符串。递归保存子模块时，adnn 会自动拼接子模块名和
+  ``.``，因此 ``Sequential`` 的第一个 ``Linear`` 通常产生 ``0.weight``、``0.bias`` 等键。
+- ``keep_vars``：控制张量值的返回形式。默认为 ``False``，参数和缓冲区以脱离计算图的 detached TN
+  返回，不跟踪梯度，但仍与模块共享底层 NumPy/CuPy 存储；为 ``True`` 时返回原 ``Parameter``/TN
+  对象。
+
+**返回值**：未提供 ``destination`` 时返回 ``OrderedDict``；提供时返回传入的 ``destination``
+本身。注册为 ``None`` 的参数和缓冲区会被省略，所以 ``Linear(bias=False)`` 的状态中没有
+``bias`` 键，加载自身保存的状态时也不会把它视为缺失键。
+
+.. note::
+
+   默认返回值不是模块状态的独立副本。detached 只表示脱离自动微分计算图，并不复制底层存储；
+   之后通过任一共享存储的对象修改数据，另一处也可能观察到变化。需要冻结某一时刻的独立状态时，
+   应在保存前自行复制所需数据。
+
+load_state_dict：恢复模块状态
+-----------------------------
+
+``load_state_dict`` 将输入状态加载到当前模块及其后代模块，用于恢复训练、部署推理权重或加载
+预训练参数。它只恢复状态，不会创建模块或改变 ``forward`` 结构。
+
+.. code-block:: python
+
+    Module.load_state_dict(state_dict, strict=True, assign=False)
+
+**参数**：
+
+- ``state_dict``：包含待加载状态的 Mapping，键通常由 ``state_dict()`` 生成。参数和缓冲区的值可以是
+  TN、NumPy 数组或 CuPy 数组；extra-state 可以是 ``get_extra_state()`` 保存的可序列化对象。
+- ``strict``：是否要求输入键与模块所需键完全匹配，默认为 ``True``。存在缺失键或多余键时，
+  ``strict=True`` 抛出 ``RuntimeError``；``strict=False`` 不因此抛错，而是通过返回值报告，适用于
+  有明确预期的部分加载。
+- ``assign``：控制复制还是替换对象，默认为 ``False``。``False`` 将数据原地复制到现有参数和缓冲区；
+  ``True`` 用输入值替换这些对象，并采用输入的 dtype 和设备。两种模式下，``Parameter`` 的
+  ``requires_grad`` 都保留目标模块原设置。
+
+**返回值**：返回含 ``missing_keys`` 和 ``unexpected_keys`` 两个列表的 NamedTuple。
+``missing_keys`` 是模块需要但输入缺少的键，``unexpected_keys`` 是输入提供但无法匹配模块的键；
+两者按注册顺序报告且不重复。两个列表均为空时，结果的字符串表示为
+``<All keys matched successfully>``。
+
+``assign`` 对加载结果的影响如下：
+
+.. list-table::
+   :header-rows: 1
+   :widths: 20 40 40
+
+   * - 属性
+     - ``assign=False``
+     - ``assign=True``
+   * - 对象身份
+     - 保留目标参数和缓冲区对象，原地复制数据。
+     - 替换目标对象；输入 ``Parameter`` 会直接复用，其他 TN 和数组按目标位置转换为 ``Parameter`` 或 TN。
+   * - dtype 和设备
+     - 保留目标对象的 dtype 和设备，输入值复制到目标存储。
+     - 采用输入值的 dtype 和设备；NumPy/CuPy 数组不会作为裸数组注册。
+   * - ``requires_grad``
+     - 保留目标 ``Parameter`` 的原设置。
+     - 仍保留目标 ``Parameter`` 的原设置，不采用输入对象的设置。
+
+输入形状必须与目标精确匹配，不使用广播解决形状差异。唯一的旧版兼容规则是：标量参数或缓冲区可以
+接收一维值，并取其第一个元素。list、Python 标量及其他非 TN/NumPy/CuPy 值会被拒绝，转换或复制
+失败也不会静默地用零填充目标。
+
+``state_dict`` 不是 Mapping 时抛出 ``TypeError``。形状不匹配、非法值类型、复制失败以及
+extra-state setter 失败会汇总为 ``RuntimeError``；即使 ``strict=False``，这些错误也不会被忽略。
+``strict=False`` 只放宽缺失键和多余键检查。
+
+下面的例子有意省略 ``bias``，并检查非严格加载报告：
+
+.. code-block:: python
+
+    import adnn.nn as nn
+
+    source = nn.Linear(2, 1)
+    state = source.state_dict()
+    del state["bias"]
+
+    target = nn.Linear(2, 1)
+    result = target.load_state_dict(state, strict=False)
+    print(result.missing_keys)     # ['bias']
+    print(result.unexpected_keys)  # []
+
+使用 ``assign=True`` 后，目标参数可能是新的对象，因此应在加载之后创建优化器，避免优化器继续持有
+旧参数引用：
+
+.. code-block:: python
+
+    import adnn
+    import adnn.nn as nn
+
+    source = nn.Linear(2, 1)
+    target = nn.Linear(2, 1)
+    old_weight = target.weight
+    target.load_state_dict(source.state_dict(), assign=True)
+    print(target.weight is old_weight)  # False
+
+    # 在 assign=True 加载后创建优化器
+    optimizer = adnn.optim.SGD(target.parameters(), lr=0.01)
+
+非持久化缓冲区
+--------------
+
+``register_buffer`` 向模块注册不作为参数训练的 TN，常用于保存运行统计、固定常量或临时计算状态。
+``persistent`` 决定该缓冲区是否属于可保存状态。
+
+.. code-block:: python
+
+    Module.register_buffer(name, a_tensor, persistent=True)
+
+**参数**：
+
+- ``name``：缓冲区名称，同时也是访问该缓冲区所用的属性名。
+- ``a_tensor``：要注册的 TN 或 ``None``；其他类型不被接受。
+- ``persistent``：默认为 ``True``，将缓冲区包含在状态字典中；设为 ``False`` 时仅注册缓冲区而不保存。
+
+**返回值**：``None``。
+
+非持久化缓冲区仍可通过属性、``buffers()`` 和 ``named_buffers()`` 访问。它不会出现在
+``state_dict()`` 中，加载时也不是必需键；如果输入显式包含它的键，该键会报告为
+``unexpected_keys``：
+
+.. code-block:: python
+
+    import adnn
+    import adnn.nn as nn
+
+    model = nn.Linear(3, 2)
+    model.register_buffer("workspace", adnn.zeros(3), persistent=False)
+
+    print("workspace" in dict(model.named_buffers()))  # True
+    print("workspace" in model.state_dict())           # False
+
+    state = model.state_dict()
+    print(model.load_state_dict(state))  # <All keys matched successfully>
+
+    state["workspace"] = adnn.zeros(3)
+    result = model.load_state_dict(state, strict=False)
+    print(result.unexpected_keys)  # ['workspace']
+
+给已注册属性赋予新的 TN（例如 ``model.workspace = adnn.ones(3)``）会保留原来的持久化设置。
+重新调用 ``register_buffer`` 注册同名缓冲区会用本次的 ``persistent`` 值更新设置；删除该属性会同时
+删除缓冲区及其非持久化标记，之后再次注册时按新的 ``persistent`` 参数处理。
+
+extra-state：保存自定义状态
+---------------------------
+
+参数和缓冲区之外的配置、计数器或其他可序列化状态，可以通过 extra-state 纳入同一个 checkpoint。
+通常应在子类中同时覆盖 ``get_extra_state`` 和 ``set_extra_state``，分别负责保存与恢复。
+
+**获取自定义状态**：
+
+.. code-block:: python
+
+    Module.get_extra_state()
+
+该方法无参数，默认返回 ``None``，且基类默认实现不会向状态字典写入 extra-state。子类覆盖后，其返回值
+会保存到 ``<prefix>_extra_state``；即使覆盖方法返回 ``None``，该键也仍然存在。返回值应由子类提供，
+没有额外的返回值类型限制，但应是可由所用序列化方式保存的对象。
+
+**恢复自定义状态**：
+
+.. code-block:: python
+
+    Module.set_extra_state(state)
+
+- ``state``：从状态字典的 ``_extra_state`` 键读出的对象，由子类解释并恢复。
+- 返回值：``None``。基类默认实现不执行恢复操作。
+- 异常：子类 setter 抛出的异常会导致 ``load_state_dict`` 抛出 ``RuntimeError``，
+  ``strict=False`` 也不会忽略。
+
+覆盖 setter 后，对应的 ``_extra_state`` 键成为加载时的必需键；缺失时会进入 ``missing_keys``，并在
+``strict=True`` 时触发异常。若类没有覆盖 setter，输入中的 extra-state 键则会被报告为多余键。
+
+下面的 ``StatefulModule`` 同时保存 ``weight`` 参数和 ``options`` 字典：
+
+.. code-block:: python
+
+    import adnn
+    import adnn.nn as nn
+
+    class StatefulModule(nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.weight = nn.Parameter(adnn.zeros(2))
+            self.options = {"mode": "fast", "runs": 0}
+
+        def forward(self, x):
+            return x * self.weight
+
+        def get_extra_state(self):
+            return self.options
+
+        def set_extra_state(self, state):
+            self.options = state
+
+    source = StatefulModule()
+    source.options = {"mode": "safe", "runs": 3}
+    state = source.state_dict()
+    print(state["_extra_state"])  # {'mode': 'safe', 'runs': 3}
+
+    restored = StatefulModule()
+    result = restored.load_state_dict(state)
+    print(result)            # <All keys matched successfully>
+    print(restored.options)  # {'mode': 'safe', 'runs': 3}
+
+状态字典钩子
+------------
+
+状态字典钩子用于在保存或加载过程中检查、补充和转换状态，例如为旧 checkpoint 重命名键，或记录不兼容
+键。它们只参与状态字典生命周期，与模块的 forward、backward 以及前向/反向钩子无关。
+
+四个注册方法都接收一个可调用对象 ``hook``，并返回 ``RemovableHandle``；调用句柄的 ``remove()``
+即可移除对应钩子。同一模块上的多个同类钩子按注册顺序执行。
+
+.. list-table::
+   :header-rows: 1
+   :widths: 42 58
+
+   * - 注册方法
+     - 用途
+   * - ``register_state_dict_pre_hook(hook)``
+     - 在保存当前模块的本地状态及子模块之前调用。
+   * - ``register_state_dict_post_hook(hook)``
+     - 在当前模块及其全部子模块保存完成后调用，可原地修改状态字典。
+   * - ``register_load_state_dict_pre_hook(hook)``
+     - 在加载当前模块的本地状态及子模块之前调用，可调整内部输入字典。
+   * - ``register_load_state_dict_post_hook(hook)``
+     - 在当前模块及其全部子模块加载完成后调用，可调整不兼容键结果。
+
+保存顺序为：当前模块保存前置钩子 → 当前模块参数、持久化缓冲区和 extra-state → 递归保存子模块 →
+当前模块保存后置钩子。加载顺序为：当前模块加载前置钩子 → 当前模块参数、缓冲区和 extra-state →
+递归加载子模块 → 当前模块加载后置钩子。
+
+**1. 保存前置钩子**
+
+.. code-block:: python
+
+    state_pre_hook(module, prefix, keep_vars)
+
+- ``module``：正在保存状态的当前模块。
+- ``prefix``：当前模块使用的键前缀。
+- ``keep_vars``：本次 ``state_dict`` 调用的 ``keep_vars`` 值。
+
+该回调用于在收集本地状态前执行检查或准备。它应返回 ``None``；返回值不会用于替换状态。
+
+**2. 保存后置钩子**
+
+.. code-block:: python
+
+    state_post_hook(module, state_dict, prefix, local_metadata)
+
+- ``module``：刚完成自身及后代保存的当前模块。
+- ``state_dict``：整个保存过程共享的目标字典，可直接原地添加、删除或修改键。
+- ``prefix``：当前模块使用的键前缀。
+- ``local_metadata``：当前模块的本地元数据字典；adnn 目前不向状态字典附加版本元数据，因此保存时
+  该字典为空。
+
+该回调用于在保存结束前修改状态字典，必须原地修改并返回 ``None``。返回任何非 ``None`` 值都会抛出
+``RuntimeError``，不会用返回值替换整个状态字典。
+
+**3. 加载前置钩子**
+
+.. code-block:: python
+
+    load_pre_hook(module, state_dict, prefix, local_metadata, strict,
+                  missing_keys, unexpected_keys, error_msgs)
+
+- ``module``：即将加载本地状态的当前模块。
+- ``state_dict``：供内部加载逻辑使用的状态字典浅拷贝，可原地补充、重命名或删除键；这些修改不会改变
+  调用者传入的 Mapping。
+- ``prefix``：当前模块使用的键前缀。
+- ``local_metadata``：当前模块的本地加载元数据。``assign=True`` 时包含
+  ``assign_to_params_buffers=True``，否则为空。
+- ``strict``：内部收集标志，始终为 ``True``，以便非严格加载也收集完整的不兼容键信息。它不是外层
+  ``load_state_dict(..., strict=...)`` 的原样透传；最终是否因缺失键或多余键抛错仍由外层参数决定。
+- ``missing_keys``：整个加载过程共享的缺失键列表。
+- ``unexpected_keys``：整个加载过程共享的多余键列表。
+- ``error_msgs``：整个加载过程共享的错误消息列表。
+
+该回调用于在实际复制和递归加载前修正输入或检查加载上下文。它应返回 ``None``；返回值不会用于替换
+状态或加载结果。
+
+**4. 加载后置钩子**
+
+.. code-block:: python
+
+    load_post_hook(module, incompatible_keys)
+
+- ``module``：刚完成自身及后代加载的当前模块。
+- ``incompatible_keys``：含 ``missing_keys`` 和 ``unexpected_keys`` 的 NamedTuple；两个字段是加载
+  过程共享的列表，可在回调中原地清空、增删或修改。
+
+该回调用于统一处理不兼容键。对两个列表的原地修改会影响最终返回值和外层 ``strict`` 检查：例如清空
+两个列表可避免因键不匹配触发严格模式错误，添加键则可能触发错误。它必须返回 ``None``；返回任何非
+``None`` 值都会抛出 ``AssertionError``。
+
+以下示例在保存后添加一个来源标记，并通过句柄移除钩子：
+
+.. code-block:: python
+
+    import adnn.nn as nn
+
+    def add_source(module, state_dict, prefix, local_metadata):
+        state_dict[prefix + "source"] = "example"
+
+    model = nn.Linear(2, 1)
+    handle = model.register_state_dict_post_hook(add_source)
+    state = model.state_dict()
+    print(state["source"])  # example
+
+    handle.remove()
+    print("source" in model.state_dict())  # False
+
+
 
 模块钩子管理
 ============
@@ -1844,11 +2238,11 @@ adnn 支持四种类型的模块钩子，分别在前向传播和反向传播的
      - 模块输出（``output``）
    * - 反向预处理钩子
      - ``register_full_backward_pre_hook``
-     - 当模块所有需要梯度的输出都收到梯度时调用（不参与损失计算的输出不需要等待）
+     - 在本次反向传播涉及的所有可微输出梯度就绪后、计算 ``grad_input`` 前调用
      - 输出梯度（``grad_output``）
    * - 反向钩子
      - ``register_full_backward_hook``
-     - 当模块所有需要梯度的输入都收到梯度时调用
+     - 在模块输入梯度计算完成后、梯度继续向前一层传播前调用
      - 输入梯度（``grad_input``）
 
 钩子执行顺序
@@ -1887,9 +2281,13 @@ adnn 支持四种类型的模块钩子，分别在前向传播和反向传播的
 接收 kwargs 的前向预处理钩子必须返回 ``None`` 或 ``(new_args, new_kwargs)``。接收 kwargs
 的前向钩子仍按原约定返回 ``None`` 或修改后的输出。
 
-仅前向钩子支持 ``always_call``。模块调用抛出异常时，``always_call=True`` 的钩子仍会执行一次，
-普通前向钩子则跳过。若 ``forward`` 尚未产生输出，``output`` 为 ``None``；若后续钩子执行失败，
-则传入当前输出。此路径中 always-call 钩子自身抛出的异常只产生警告，不会覆盖原始模块异常。
+仅前向钩子支持 ``always_call``。模块调用抛出异常时，尚未执行且 ``always_call=True`` 的钩子会
+各执行一次，尚未执行的普通前向钩子会跳过；已经执行的 always-call 钩子不会重复执行。若 ``forward``
+尚未产生输出，``output`` 为 ``None``；若后续钩子执行失败，则传入当前输出。此路径中 always-call
+钩子自身抛出的异常只产生警告，不会覆盖原始模块异常。
+
+反向钩子链在每次模块调用时固定快照。``forward`` 完成后注册或移除反向钩子只影响后续模块调用，
+不会改变已生成计算图中的反向钩子链。
 
 前向预处理钩子 (register_forward_pre_hook)
 ------------------------------------------
@@ -1909,12 +2307,14 @@ adnn 支持四种类型的模块钩子，分别在前向传播和反向传播的
 **参数说明**：
 
 - ``module``：当前被调用的模块实例
-- ``input``：包含所有输入张量的元组（即使只有一个输入也是元组形式）
+- ``input``：包含所有位置参数的元组，即使只有一个位置参数也是元组形式；非 Tensor 参数也会保留，
+  不包含关键字参数。``with_kwargs=True`` 时，``kwargs`` 作为单独的字典参数传入
 
 **返回值**：
 
-- ``None``：表示不修改输入，使用原始输入继续执行
-- ``Tensor`` 或 ``tuple``：返回修改后的输入，将替换原始输入传递给 ``forward``
+- ``None``：表示不修改输入，使用当前输入继续执行
+- ``Tensor`` 或 ``tuple``：默认模式下替换当前位置参数；返回 Tensor 时会被包装为单元素元组。
+  ``with_kwargs=True`` 时则必须返回 ``None`` 或 ``(new_args, new_kwargs)``
 
 **使用示例**：
 
@@ -1964,24 +2364,22 @@ adnn 支持四种类型的模块钩子，分别在前向传播和反向传播的
 **参数说明**：
 
 - ``module``：当前被调用的模块实例
-- ``input``：传递给 ``forward`` 的所有输入张量的元组
+- ``input``：``forward`` 实际接收的所有位置参数组成的元组
   
   - **始终是元组**：即使是单输入模块，``input`` 也是包含一个元素的元组：``(input_tensor,)``
-  - 多输入模块：``(input1, input2, ...)``
+  - 多输入模块：``(input1, input2, ...)``；非 Tensor 参数也会保留
+  - 不包含关键字参数；``with_kwargs=True`` 时，``kwargs`` 作为单独的字典参数传入
   - **注意**：如果前向预处理钩子修改了输入，这里将是修改后的版本，而非原始输入
   
-- ``output``：``forward`` 方法的返回值
+- ``output``：当前模块输出。第一个前向钩子接收 ``forward`` 的返回值，后续钩子可能接收前一个钩子修改后的值
   
-  - 单输出模块：单个张量
-  - 多输出模块：张量元组 ``(output1, output2, ...)``
+  - 单输出模块：通常为单个 Tensor
+  - 多输出模块：保留当前输出的结构，例如 ``(output1, output2, ...)`` 或列表
 
 **返回值**：
 
-- ``None``：表示不修改输出，使用原始输出作为模块返回值
-- ``Tensor`` 或 ``tuple``：返回修改后的输出，将替换原始输出
-  
-  - 单输出模块返回张量
-  - 多输出模块返回相同结构的元组
+- ``None``：表示不修改输出，保留当前输出并传给下一个钩子或作为模块返回值
+- 任意非 ``None`` 值：替换当前输出。单输出模块通常返回 Tensor；多输出模块应返回与后续计算兼容的完整结构
 
 **使用示例**：
 
@@ -2024,7 +2422,7 @@ adnn 支持四种类型的模块钩子，分别在前向传播和反向传播的
 
 **用途**：
 
-- 在反向传播开始时修改或检查输出梯度（``grad_output``）
+- 在计算模块输入梯度之前修改或检查输出梯度（``grad_output``）
 - 实现梯度裁剪、梯度缩放或梯度监控
 - 常用于防止梯度爆炸、调整梯度流
 
@@ -2037,18 +2435,22 @@ adnn 支持四种类型的模块钩子，分别在前向传播和反向传播的
 **参数说明**：
 
 - ``module``：当前反向传播的模块实例
-- ``grad_output``：包含所有输出梯度的元组
+- ``grad_output``：按模块全部输出位置排列的梯度元组。第一个钩子接收初始梯度，后续钩子可能接收
+  前一个钩子修改后的版本
   
   - 单输出模块：``(grad_output_tensor,)``
   - 多输出模块：``(grad_output1, grad_output2, ...)``
-  - 对于不需要梯度的输出，对应位置为 ``None``
+  - 初始元组中，非 Tensor 输出、不需要梯度或未参与本次反向传播的可微输出，对应位置均为 ``None``
 
 **返回值**：
 
-- ``None``：表示不修改梯度，使用原始 ``grad_output`` 继续计算
-- ``tuple``：返回修改后的 ``grad_output``，将用于后续梯度计算
+- ``None``：表示不修改梯度，使用当前 ``grad_output`` 继续执行后续钩子和梯度计算
+- ``Tensor``、``tuple`` 或 ``list``：返回修改后的 ``grad_output``。单输出允许直接返回 Tensor；
+  返回 tuple/list 时，长度必须等于模块的全部输出位置数
   
-  **重要**：如果只想修改部分梯度，返回的元组必须包含**所有**输出梯度。对于不想修改的位置，返回原始梯度值；如果返回 ``None``，该位置梯度将被**清零**（设为0）
+  **重要**：如果只想修改部分已有梯度，对于不想修改的位置应返回原始梯度值。当返回新的梯度序列
+  进行替换时，其中可微输出位置的 ``None`` 会转换为与该输出同形状的零梯度张量。非 Tensor 或
+  不需要梯度的输出位置仅用于占位，其返回值不会用于梯度替换
 
 **使用示例**：
 
@@ -2090,7 +2492,7 @@ adnn 支持四种类型的模块钩子，分别在前向传播和反向传播的
 
 **用途**：
 
-- 在反向传播结束时修改或检查输入梯度（``grad_input``）
+- 在模块输入梯度计算完成后修改或检查输入梯度（``grad_input``）
 - 实现梯度监控、调试和可视化
 - 常用于分析梯度流向、检测梯度消失或爆炸
 
@@ -2103,30 +2505,35 @@ adnn 支持四种类型的模块钩子，分别在前向传播和反向传播的
 **参数说明**：
 
 - ``module``：当前反向传播的模块实例
-- ``grad_input``：包含所有输入梯度的元组
+- ``grad_input``：按全部位置输入排列的梯度元组，不包含关键字参数。第一个反向钩子接收计算完成的
+  初始梯度，后续钩子可能接收此前钩子修改后的当前版本
   
   - 单输入模块：``(grad_input_tensor,)``
   - 多输入模块：``(grad_input1, grad_input2, ...)``
-  - 对于不需要梯度的输入，对应位置为 ``None``
+  - 非 Tensor 参数始终为 ``None``
+  - 如果至少一个位置 Tensor 输入需要梯度，其他不需要梯度的 Tensor 输入位置为同形状零梯度张量
+  - 如果没有任何位置 Tensor 输入需要梯度，则所有位置均为 ``None``；仅关键字 Tensor 输入不会进入该元组
 
-- ``grad_output``：包含所有输出梯度的元组
+- ``grad_output``：按模块全部输出位置排列的梯度元组。非 Tensor 和不需要梯度的输出位置始终为
+  ``None``；未参与本次反向传播的可微输出初始为 ``None``，但可能被反向预处理钩子替换
   
-  - **注意**：如果反向预处理钩子修改了梯度，这里将是修改后的版本
+  - **注意**：如果反向预处理钩子修改了梯度，这里将是修改后的版本，包括逐位置 ``None`` 转换后的零梯度
 
 **返回值**：
 
-- ``None``：表示不修改梯度，使用原始 ``grad_input`` 继续传播
-- ``tuple``：返回修改后的 ``grad_input``，将替换原始梯度传播给前一层
+- ``None``：表示不修改梯度，保留当前 ``grad_input`` 并传给下一个钩子或继续传播
+- ``tuple`` 或 ``list``：返回修改后的 ``grad_input``，长度必须等于全部位置输入数；
+  全部钩子结束后，所得梯度将传播给前一层。如果没有位置 Tensor 输入需要梯度，只能返回
+  ``None`` 或所有元素均为 ``None`` 的 tuple，不能注入新的输入梯度
   
-  **重要**：如果只想修改部分梯度，返回的元组必须包含**所有**输入梯度。对于不想修改的位置，返回原始梯度值；如果返回 ``None``，该位置梯度将被**清零**（设为0）
+  **重要**：如果只想修改部分梯度，返回的 tuple/list 必须包含**所有**位置输入。对于不想修改的位置，
+  返回当前梯度值；如果某位置返回 ``None``，表示**取消该输入位置在当前反向传播中的数值梯度贡献**，
+  不会创建零梯度张量
   
   .. note::
-     adnn 的这一行为与 PyTorch 不同。在 PyTorch 中，返回 ``None`` 会使该位置梯度保持为 ``None``。
-     adnn 选择清零的方式是为了：
-     
-     1. **语义一致性**：与反向预处理钩子行为保持一致（返回 ``None`` 均表示清零）
-     2. **实用性**：清零是阻止梯度传播的直观方式，而 ``None`` 需要额外处理
-     3. **安全性**：梯度为 0 是合法数值，不会导致后续计算错误
+     如果该输入在当前反向传播中没有任何数值梯度贡献，则不会通过本次反向传播生成 ``.grad``；如果输入由多个分支共享，其他分支的梯度仍会正常累积。
+     在这一行为上，adnn 与 PyTorch 一致：逐位置返回 ``None`` 表示没有数值梯度贡献，而不是生成零梯度张量。
+     这与反向预处理钩子的逐位置行为不同：后者会将可微输出位置的 ``None`` 转换为同形状的零梯度张量。
 
 **使用示例**：
 
@@ -2483,51 +2890,55 @@ adnn 支持四种类型的模块钩子，分别在前向传播和反向传播的
 
 1. **钩子返回值**
 
-   如果钩子不需要修改数据，应该返回 ``None`` 以避免不必要的副作用。当需要修改时，返回与输入结构相同的张量或元组。
+   如果钩子不需要修改数据，应该返回 ``None`` 以保留当前值。需要修改时，必须遵循对应钩子的
+   返回类型和位置对齐约定，不能用返回 ``None`` 撤销此前钩子已经完成的修改。
 
 2. **多输入/多输出模块处理**
 
-   对于具有多个输入或输出的模块，钩子会接收包含所有输入/输出的元组：
+   对于具有多个输入或输出的模块，前向参数和反向梯度按位置对齐：
 
-   - **多输入模块**：``input`` 和 ``grad_input`` 是包含所有输入张量/梯度的元组
-   - **多输出模块**：``output`` 和 ``grad_output`` 是包含所有输出张量/梯度的元组
+   - **多输入模块**：``input`` 和 ``grad_input`` 包含所有位置输入；非 Tensor 参数在 ``input``
+     中保留，在 ``grad_input`` 中为 ``None``。关键字参数不进入这两个元组
+   - **多输出模块**：``output`` 保留当前输出结构；``grad_output`` 始终是按全部输出位置排列的元组
    - **重要**：
      
-     - 对于多输出模块，反向预处理钩子仅在所有输出梯度（requires_grad=True且参与损失函数计算的输出）都就绪时才被调用
-     - 对于多输入模块，反向钩子仅在所有输入梯度（requires_grad=True的输入）都就绪时才被调用
+     - 反向预处理钩子在本次反向传播涉及的所有可微输出梯度就绪后调用；未参与本次反向传播的输出为 ``None``
+     - 反向钩子在需要梯度的位置 Tensor 输入均完成梯度计算后调用，不要求所有输出都有数值梯度
      
-     这确保钩子接收到完整的梯度信息
+     这确保钩子接收到按位置完整对齐的信息；不代表所有位置都有非 ``None`` 梯度
    
-   修改梯度时，即使只修改部分元素，也要始终返回结构完整的元组。
+   修改反向梯度时，即使只修改部分位置，也要按对应钩子的约定返回包含全部位置的完整 tuple/list。
 
 3. **多钩子调用链**
 
-   一个模块可以注册多个同类型钩子，它们按注册顺序形成调用链：
+   一个模块可以注册多个同类型钩子，它们默认按注册顺序形成调用链；``prepend=True`` 可改变顺序：
 
-   - **前向预处理钩子链**：前一个钩子的返回值作为下一个钩子的输入
+   - **前向预处理钩子链**
      
-     - 如果钩子返回 ``None``：使用原始输入传递给下一个钩子
-     - 如果钩子返回非 ``None``：使用该返回值作为下一个钩子的输入
-     - 最后一个钩子的输出决定最终传递给 ``forward`` 的输入
+     - 如果钩子返回 ``None``：保留当前输入并传给下一个钩子，不会撤销此前钩子的修改
+     - 如果钩子返回非 ``None``：使用该返回值替换当前输入，并作为下一个钩子的输入
+     - 全部钩子结束后的当前输入决定最终传递给 ``forward`` 的参数
    
-   - **前向钩子链**：前一个钩子的返回值作为下一个钩子的输出
+   - **前向钩子链**
      
-     - 如果钩子返回 ``None``：使用原始输出传递给下一个钩子
-     - 如果钩子返回非 ``None``：使用该返回值作为下一个钩子的输出
-     - 最后一个钩子的输出决定模块的最终返回值
+     - 如果钩子返回 ``None``：保留当前输出并传给下一个钩子，不会撤销此前钩子的修改
+     - 如果钩子返回非 ``None``：使用该返回值替换当前输出，并作为下一个钩子的输出
+     - 全部钩子结束后的当前输出决定模块的最终返回值
    
    - **反向预处理钩子链**：可以修改 ``grad_output``
      
      - 钩子接收的 ``grad_output`` 可能是前一个钩子修改后的版本
-     - 如果钩子返回 ``None``：使用当前 ``grad_output`` 计算 ``grad_input``
-     - 如果钩子返回非 ``None``：使用该返回值替换 ``grad_output`` 并计算 ``grad_input``
+     - 如果钩子返回 ``None``：保持当前 ``grad_output`` 不变并传给下一个钩子
+     - 如果钩子返回非 ``None``：使用该返回值替换当前 ``grad_output``
+     - 全部钩子结束后的当前 ``grad_output`` 用于计算 ``grad_input``
    
    - **反向钩子链**：可以修改 ``grad_input``
      
-     - 钩子接收的 ``grad_input`` 是计算完成的输入梯度
+     - 第一个钩子接收计算完成的 ``grad_input``，后续钩子接收此前钩子修改后的当前版本
      - 钩子接收的 ``grad_output`` 可能是反向预处理钩子修改后的版本
-     - 如果钩子返回 ``None``：使用原始 ``grad_input`` 传播给前一层
-     - 如果钩子返回非 ``None``：使用该返回值替换 ``grad_input`` 并传播给前一层
+     - 如果钩子返回 ``None``：保持当前 ``grad_input`` 不变，不会撤销此前钩子的修改
+     - 如果钩子返回非 ``None``：使用该返回值替换当前 ``grad_input``
+     - 全部钩子结束后的当前 ``grad_input`` 传播给前一层
 
    .. code-block:: python
 
@@ -2539,15 +2950,14 @@ adnn 支持四种类型的模块钩子，分别在前向传播和反向传播的
        module = MultiOutputModule()
        
        def grad_hook(module, grad_input, grad_output):
-           # grad_output 包含两个输出的梯度
-           # 只有当两个输出梯度都就绪时才调用此钩子
-           print(f"输出1梯度形状: {grad_output[0].shape}")
-           print(f"输出2梯度形状: {grad_output[1].shape}")
+           # grad_output 按两个输出位置排列；未参与本次反向传播的输出为 None
+           # full hook 在位置输入梯度就绪后调用，不要求两个输出都有数值梯度
+           print(f"输出梯度形状: {[g.shape if g is not None else None for g in grad_output]}")
            return None
        
        module.register_full_backward_hook(grad_hook)
 
-3. **梯度计算流程**
+4. **梯度计算流程**
 
    理解梯度计算流程有助于正确使用反向钩子：
 
@@ -2567,30 +2977,30 @@ adnn 支持四种类型的模块钩子，分别在前向传播和反向传播的
        2. 调用 register_full_backward_pre_hook（可修改 grad_output）
        3. 使用（可能已修改的）grad_output 计算 grad_input
        4. 调用 register_full_backward_hook（可修改 grad_input）
-       5. 将修改后的 grad_input 传播到前一层
+       5. 将最终（可能已修改）的 grad_input 传播到前一层
 
-4. **钩子执行条件**
+5. **钩子执行条件**
 
-   反向钩子有特定的执行条件，以确保有意义的梯度修改：
+   两类反向钩子均要求本次模块调用至少有一个可微输出参与当前反向传播。如果没有可微输出，
+   或所有可微输出均未参与当前反向传播，它们不会执行。
 
-   - 至少有一个模块输入需要梯度，**或者**
-   - 模块必须有需要梯度的参数
-   
-   如果两个条件都不满足，反向钩子不会被调用，因为没有梯度可以修改。
+   位置输入不需要梯度并不必然阻止执行：可微参数、仅关键字 Tensor 输入等也可使输出可微并触发
+   反向钩子。此时 full hook 的 ``grad_input`` 可能为空或全为 ``None``；如果没有位置 Tensor
+   输入需要梯度，不能通过返回值注入新的输入梯度。
 
-5. **性能考虑**
+6. **性能考虑**
 
    - 钩子会增加额外的函数调用开销。对于生产环境推理，应移除所有调试和监控钩子
    - 在钩子中避免执行耗时操作，特别是在训练循环中
    - 当在同一模块上注册多个钩子时，它们会顺序执行，开销会累积
 
-6. **内存管理**
+7. **内存管理**
 
-   - 在钩子中保存张量引用时要注意内存泄漏问题。保存的张量会保留计算图
-   - 存储张量供后续分析时，始终使用 ``.clone()`` 或 ``.detach()`` 创建副本
-   - 反向传播完成后，缓存的梯度会自动清理
+   - 在钩子中保存张量引用可能延长计算图的生命周期，应注意内存占用
+   - 只需要数值时，使用 ``.detach()`` 脱离计算图；还需要独立数据副本时，使用 ``.detach().clone()``
+   - 反向传播完成后，钩子调度器缓存的输出梯度副本会自动清理
 
-7. **与计算图的交互**
+8. **与计算图的交互**
 
    在钩子中修改梯度时，要注意计算图：
 
