@@ -62,6 +62,7 @@ tests = [
 ]
 
 [project.urls]
+Homepage = "https://github.com/xiangfei2017/Riemann"
 "Documentation (Gitee)" = "https://gitee.com/xfcode2021/Riemann"
 "Documentation (GitHub)" = "https://github.com/xiangfei2017/Riemann"
 "Source (Gitee)" = "https://gitee.com/xfcode2021/Riemann"
