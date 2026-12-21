@@ -3134,7 +3134,7 @@ Convolutional Neural Networks (CNNs) are one of the most important and widely us
 Convolution Layers
 ------------------
 
-Convolution layers extract local feature patterns by sliding learnable convolutional kernels over input data. adnn supports three dimensions of convolution operations:
+Convolution layers extract local feature patterns by sliding learnable kernels over the input. All three variants accept both unbatched input ``(C, *)`` and batched input ``(N, C, *)``, and return the corresponding output form:
 
 .. list-table:: Convolution Layer Types
    :header-rows: 1
@@ -3152,6 +3152,10 @@ Convolution layers extract local feature patterns by sliding learnable convoluti
    * - ``Conv3d``
      - 3D volumetric data (N, C, D, H, W)
      - Video analysis, medical imaging, 3D reconstruction
+
+``padding`` accepts a non-negative integer, a per-dimension tuple, or the strings ``'same'`` and ``'valid'``. With numeric padding, each spatial output size is ``floor((L_in + 2*p - d*(k-1) - 1)/s + 1)``. ``'same'`` requires unit stride and preserves every spatial dimension; ``'valid'`` applies no padding. Both ``in_channels`` and ``out_channels`` must be divisible by ``groups``.
+
+``padding_mode`` can be ``'zeros'``, ``'reflect'``, ``'replicate'``, or ``'circular'``. Non-zero modes explicitly pad the input before applying a zero-padded convolution. Weights use Kaiming uniform initialization, and biases are initialized from the range determined by ``fan_in``.
 
 Conv1d Layer
 ~~~~~~~~~~~~
@@ -3280,7 +3284,9 @@ Pooling layers are used to reduce the spatial dimensions of feature maps, decrea
 Max Pooling Layers
 ~~~~~~~~~~~~~~~~~~
 
-Max pooling layers select the maximum value within the pooling window, preserving the most salient features and providing robustness to noise. adnn provides both standard max pooling and adaptive max pooling.
+Max pooling layers select the maximum value in each window. Standard max pooling uses negative infinity for explicit boundary padding. With ``return_indices=True``, it returns ``(output, indices)``; each index is flattened over the spatial dimensions of one ``(N, C)`` sample and excludes batch and channel offsets.
+
+``ceil_mode=True`` uses ceiling-based output sizes and permits trailing windows to extend beyond the input. Windows whose starts lie in the trailing padding are discarded. All standard pooling layers accept unbatched inputs, and their window parameters accept integers or lists/tuples of the appropriate length.
 
 Standard Max Pooling
 ^^^^^^^^^^^^^^^^^^^^
@@ -3300,8 +3306,8 @@ MaxPool1d Layer
 - ``stride``: Pooling stride, defaults to kernel_size
 - ``padding``: Padding size, default 0
 - ``dilation``: Dilation rate, default 1
-- ``ceil_mode``: Whether to use ceiling for output length calculation, default False
 - ``return_indices``: Whether to return the indices of maximum values, default False
+- ``ceil_mode``: Whether to use ceiling for output length calculation, default False
 
 **Usage Example**:
 
@@ -3331,8 +3337,8 @@ MaxPool2d Layer
 - ``stride``: Pooling stride, defaults to kernel_size
 - ``padding``: Padding size, default 0
 - ``dilation``: Dilation rate, default 1
-- ``ceil_mode``: Whether to use ceiling for output size calculation, default False
 - ``return_indices``: Whether to return the indices of maximum values, default False
+- ``ceil_mode``: Whether to use ceiling for output size calculation, default False
 
 **Usage Example**:
 
@@ -3362,8 +3368,8 @@ MaxPool3d Layer
 - ``stride``: Pooling stride, defaults to kernel_size
 - ``padding``: Padding size, default 0
 - ``dilation``: Dilation rate, default 1
-- ``ceil_mode``: Whether to use ceiling for output size calculation, default False
 - ``return_indices``: Whether to return the indices of maximum values, default False
+- ``ceil_mode``: Whether to use ceiling for output size calculation, default False
 
 **Usage Example**:
 
@@ -3381,7 +3387,7 @@ MaxPool3d Layer
 Adaptive Max Pooling
 ^^^^^^^^^^^^^^^^^^^^
 
-Adaptive pooling layers automatically compute the pooling kernel size and stride based on the specified output size, ensuring the output dimensions are always fixed without manual calculation of pooling parameters.
+Adaptive max pooling derives each window directly from the input and output sizes. Along each spatial dimension, output ``i`` uses ``start = floor(i * L_in / L_out)`` and ``end = ceil((i + 1) * L_in / L_out)``. These bounds are not equivalent to imposing one fixed kernel size and stride. ``output_size`` accepts an integer or a list/tuple of the appropriate length; in 2D and 3D, an entry may be ``None`` to inherit that input dimension.
 
 AdaptiveMaxPool1d Layer
 ++++++++++++++++++++++++
@@ -3421,7 +3427,7 @@ AdaptiveMaxPool2d Layer
 
 **Parameters**:
 
-- ``output_size``: Output size, can be an integer tuple (H, W) or a single integer
+- ``output_size``: Output size; an integer or an (H, W) list/tuple, with optional None entries that preserve input dimensions
 - ``return_indices``: Whether to return the indices of maximum values, default False
 
 **Usage Example**:
@@ -3448,7 +3454,7 @@ AdaptiveMaxPool3d Layer
 
 **Parameters**:
 
-- ``output_size``: Output size, can be an integer tuple (D, H, W) or a single integer
+- ``output_size``: Output size; an integer or a (D, H, W) list/tuple, with optional None entries that preserve input dimensions
 - ``return_indices``: Whether to return the indices of maximum values, default False
 
 **Usage Example**:
@@ -3467,7 +3473,7 @@ AdaptiveMaxPool3d Layer
 Average Pooling Layers
 ~~~~~~~~~~~~~~~~~~~~~~
 
-Average pooling layers compute the average value within the pooling window, providing smooth downsampling and preserving overall statistical information. adnn provides both standard average pooling and adaptive average pooling.
+Average pooling layers compute the mean of each window. With ``count_include_pad=True``, explicit zero padding contributes to the divisor; otherwise only real input elements are counted. Implicit trailing cells added solely to complete a ``ceil_mode`` window are not included in the divisor. The 2D and 3D interfaces also accept a non-zero ``divisor_override``; the 1D interface has no such parameter.
 
 Standard Average Pooling
 ^^^^^^^^^^^^^^^^^^^^^^^^
@@ -3488,7 +3494,6 @@ AvgPool1d Layer
 - ``padding``: Padding size, default 0
 - ``ceil_mode``: Whether to use ceiling, default False
 - ``count_include_pad``: Whether to include padding values in average calculation, default True
-- ``divisor_override``: Custom divisor for average computation, default None
 
 **Usage Example**:
 
@@ -3519,6 +3524,7 @@ AvgPool2d Layer
 - ``padding``: Padding size, default 0
 - ``ceil_mode``: Whether to use ceiling, default False
 - ``count_include_pad``: Whether to include padding values in average calculation, default True
+- ``divisor_override``: Custom non-zero divisor for average computation, default None
 
 **Usage Example**:
 
@@ -3549,7 +3555,7 @@ AvgPool3d Layer
 - ``padding``: Padding size, default 0
 - ``ceil_mode``: Whether to use ceiling, default False
 - ``count_include_pad``: Whether to include padding values in average calculation, default True
-- ``divisor_override``: Custom divisor for average computation, default None
+- ``divisor_override``: Custom non-zero divisor for average computation, default None
 
 **Usage Example**:
 
@@ -3567,7 +3573,7 @@ AvgPool3d Layer
 Adaptive Average Pooling
 ^^^^^^^^^^^^^^^^^^^^^^^^
 
-Adaptive pooling layers automatically compute the pooling kernel size and stride based on the specified output size, ensuring the output dimensions are always fixed without manual calculation of pooling parameters.
+Adaptive average pooling uses the same window bounds as adaptive max pooling and averages each region. All adaptive pooling variants support unbatched input. A zero-length output produces an empty tensor in the forward pass, but backward propagation through it is unsupported and raises an error, as in PyTorch.
 
 AdaptiveAvgPool1d Layer
 ++++++++++++++++++++++++
@@ -3580,7 +3586,7 @@ AdaptiveAvgPool1d Layer
 
 **Parameters**:
 
-- ``output_size``: Output sequence length, can be an integer or None (indicating maintaining original size)
+- ``output_size``: Output sequence length; an integer or a single-element list/tuple
 
 **Usage Example**:
 
@@ -3613,9 +3619,53 @@ AdaptiveAvgPool2d Layer
 
 **Parameters**:
 
-- ``output_size``: Output size, can be an integer tuple (H, W) or a single integer (indicating square output)
+- ``output_size``: Output size; an integer or an (H, W) list/tuple, with optional None entries that preserve input dimensions
 
-**Usage Example**
+**Usage Example**:
+
+.. code-block:: python
+
+    import adnn
+    import adnn.nn as nn
+
+    pool = nn.AdaptiveAvgPool2d(output_size=(7, None))
+    features = adnn.randn(4, 64, 32, 24)
+    output = pool(features)
+    print(output.shape)  # (4, 64, 7, 24)
+
+AdaptiveAvgPool3d Layer
+++++++++++++++++++++++++
+
+``output_size`` accepts an integer or a three-element list/tuple. An entry of ``None`` preserves the corresponding input dimension.
+
+.. code-block:: python
+
+    pool = nn.AdaptiveAvgPool3d(output_size=(4, 7, 7))
+    features = adnn.randn(4, 32, 16, 64, 64)
+    output = pool(features)
+    print(output.shape)  # (4, 32, 4, 7, 7)
+
+Functional Convolution, Pooling, and Padding
+--------------------------------------------
+
+``adnn.nn.functional`` provides ``conv1d/2d/3d``, standard and adaptive pooling functions corresponding to the modules above. They follow the same shape, padding, index, and boundary rules and are useful when no module state is needed.
+
+``pad(input, pad, mode='constant', value=None)`` is also available independently. ``pad`` contains ``(left, right)`` pairs starting from the last dimension. Constant mode fills with zero by default and accepts negative widths for cropping. ``reflect``, ``replicate``, and ``circular`` require non-negative widths and do not accept ``value``. Each reflect width must be smaller than its input dimension; each circular width must not exceed it.
+
+.. code-block:: python
+
+    import adnn
+    from adnn.nn import functional as F
+
+    # Unbatched convolution returns an unbatched result
+    x = adnn.randn(3, 8, 8)
+    weight = adnn.randn(4, 3, 3, 3)
+    y = F.conv2d(x, weight, padding='same')
+    print(y.shape)  # (4, 8, 8)
+
+    # Pad both sides of the last two dimensions
+    padded = F.pad(x, (1, 1, 1, 1))
+    print(padded.shape)  # (3, 10, 10)
 
 MNIST Handwritten Digit Recognition Example
 -------------------------------------------

@@ -1,4 +1,8 @@
 import unittest
+from unittest import mock
+import inspect
+import warnings
+from contextlib import contextmanager
 import numpy as np
 import time
 import sys, os
@@ -253,7 +257,57 @@ class TestConvFunctions(unittest.TestCase):
         if IS_RUNNING_AS_SCRIPT:
             stats.end_function()
             print(f"{Colors.OKBLUE}测试完成: {self.current_test_name}{Colors.ENDC}")
+
+    @contextmanager
+    def _record_script_case(self, case_name):
+        start_time = time.time()
+        try:
+            yield
+        except Exception as exc:
+            if IS_RUNNING_AS_SCRIPT:
+                stats.add_result(case_name, False, [str(exc)])
+                elapsed = time.time() - start_time
+                print(f"测试用例: {case_name} - {Colors.FAIL}失败{Colors.ENDC} ({elapsed:.4f}秒) - {exc}")
+            raise
+        else:
+            if IS_RUNNING_AS_SCRIPT:
+                stats.add_result(case_name, True)
+                elapsed = time.time() - start_time
+                print(f"测试用例: {case_name} - {Colors.OKGREEN}通过{Colors.ENDC} ({elapsed:.4f}秒)")
     
+    def _assert_pool_differential(self, name, input_data, args=(), kwargs=None):
+        kwargs = kwargs or {}
+        adnn_input = adnn.tensor(input_data, requires_grad=True)
+        torch_input = torch.tensor(input_data, requires_grad=True)
+        adnn_result = getattr(adnn_func, name)(adnn_input, *args, **kwargs)
+        torch_result = getattr(torch_func, name)(torch_input, *args, **kwargs)
+        adnn_values = adnn_result if isinstance(adnn_result, tuple) else (adnn_result,)
+        torch_values = torch_result if isinstance(torch_result, tuple) else (torch_result,)
+        self.assertEqual(len(adnn_values), len(torch_values))
+        for adnn_value, torch_value in zip(adnn_values, torch_values):
+            adnn_array = adnn_value.detach().numpy()
+            torch_array = torch_value.detach().numpy()
+            self.assertEqual(adnn_array.shape, torch_array.shape)
+            self.assertEqual(adnn_array.dtype, torch_array.dtype)
+            np.testing.assert_allclose(
+                adnn_array, torch_array, atol=1e-10, rtol=1e-10, equal_nan=True
+            )
+
+        torch_output = torch_values[0]
+        if torch_output.requires_grad and torch_output.numel():
+            grad_data = np.random.randn(*tuple(torch_output.shape))
+            (adnn_values[0] * adnn.tensor(grad_data)).sum().backward()
+            (torch_output * torch.tensor(grad_data)).sum().backward()
+            np.testing.assert_allclose(
+                adnn_input.grad.detach().numpy(), torch_input.grad.detach().numpy(),
+                atol=1e-10, rtol=1e-10,
+            )
+        elif torch_output.requires_grad:
+            with self.assertRaises(RuntimeError):
+                adnn_values[0].sum().backward()
+            with self.assertRaises(RuntimeError):
+                torch_output.sum().backward()
+
     def test_4D_unfold(self):
         """测试unfold函数与PyTorch的一致性"""
         test_cases = [
@@ -675,6 +729,177 @@ class TestConvFunctions(unittest.TestCase):
                         print(f"测试用例: {case_name} - {Colors.FAIL}错误{Colors.ENDC} ({time_taken:.4f}秒) - {str(e)}")
                     raise
     
+    @unittest.skipUnless(TORCH_AVAILABLE, "需要PyTorch进行差分测试")
+    def test_conv_func_pad_grad(self):
+        """函数式卷积直接覆盖无 batch、same/valid 和完整梯度差分。"""
+        cases = (
+            ('conv1d', (2, 9), (4,), 3),
+            ('conv2d', (2, 6, 7), (2, 4), (2, 3)),
+            ('conv3d', (2, 4, 5, 6), (2, 4, 2), (3, 1, 2)),
+        )
+        for name, input_shape, kernel_size, same_dilation in cases:
+            adnn_conv = getattr(adnn_func, name)
+            torch_conv = getattr(torch_func, name)
+            parameters = list(inspect.signature(adnn_conv).parameters.values())
+            self.assertEqual(
+                [p.name for p in parameters],
+                ['input', 'weight', 'bias', 'stride', 'padding', 'dilation', 'groups'],
+            )
+            self.assertEqual(
+                [p.default for p in parameters],
+                [inspect.Parameter.empty, inspect.Parameter.empty, None, 1, 0, 1, 1],
+            )
+            dims = len(kernel_size)
+            configs = (
+                dict(padding='same', dilation=same_dilation),
+                dict(padding='valid', stride=2),
+                dict(padding=tuple(range(1, dims + 1))),
+            )
+            for config in configs:
+                for batched in (False, True):
+                    case_name = f"{name} - {config} - {'batched' if batched else 'unbatched'}"
+                    with self.subTest(name=name, config=config, batched=batched), self._record_script_case(case_name):
+                        shape = (2, *input_shape) if batched else input_shape
+                        input_data = np.random.randn(*shape)
+                        weight_data = np.random.randn(6, input_shape[0], *kernel_size)
+                        bias_data = np.random.randn(6)
+                        adnn_input = adnn.tensor(input_data, requires_grad=True)
+                        adnn_weight = adnn.tensor(weight_data, requires_grad=True)
+                        adnn_bias = adnn.tensor(bias_data, requires_grad=True)
+                        torch_input = torch.tensor(input_data, requires_grad=True)
+                        torch_weight = torch.tensor(weight_data, requires_grad=True)
+                        torch_bias = torch.tensor(bias_data, requires_grad=True)
+
+                        adnn_output = adnn_conv(
+                            adnn_input, adnn_weight, adnn_bias, **config
+                        )
+                        with warnings.catch_warnings():
+                            warnings.filterwarnings(
+                                "ignore",
+                                message="Using padding='same' with even kernel lengths and odd dilation",
+                                category=UserWarning,
+                            )
+                            torch_output = torch_conv(
+                                torch_input, torch_weight, torch_bias, **config
+                            )
+                        self.assertEqual(adnn_output.shape, tuple(torch_output.shape))
+                        np.testing.assert_allclose(
+                            adnn_output.detach().numpy(), torch_output.detach().numpy(),
+                            atol=1e-10, rtol=1e-10,
+                        )
+
+                        grad_data = np.random.randn(*tuple(torch_output.shape))
+                        (adnn_output * adnn.tensor(grad_data)).sum().backward()
+                        (torch_output * torch.tensor(grad_data)).sum().backward()
+                        gradient_pairs = (
+                            (adnn_input.grad, torch_input.grad),
+                            (adnn_weight.grad, torch_weight.grad),
+                            (adnn_bias.grad, torch_bias.grad),
+                        )
+                        for adnn_grad, torch_grad in gradient_pairs:
+                            self.assertIsNotNone(adnn_grad)
+                            np.testing.assert_allclose(
+                                adnn_grad.detach().numpy(), torch_grad.detach().numpy(),
+                                atol=1e-10, rtol=1e-10,
+                            )
+
+    def test_conv_functional_validation(self):
+        """非法运行参数在函数式入口即被拒绝。"""
+        cases = (
+            ('conv1d', (5,), (3,)),
+            ('conv2d', (5, 6), (3, 3)),
+            ('conv3d', (3, 4, 5), (3, 3, 3)),
+        )
+        for name, spatial_shape, kernel_size in cases:
+            conv = getattr(adnn_func, name)
+            input_data = np.random.randn(1, 2, *spatial_shape)
+            weight_data = np.random.randn(4, 2, *kernel_size)
+            input_tensor = adnn.tensor(input_data)
+            weight_tensor = adnn.tensor(weight_data)
+            invalid_cases = (
+                dict(padding='invalid'),
+                dict(padding='same', stride=2),
+                dict(stride=0),
+                dict(dilation=0),
+                dict(padding=-1),
+                dict(groups=0),
+                dict(groups=3),
+                dict(groups=2),
+                dict(bias=adnn.tensor(np.zeros(3))),
+            )
+            for kwargs in invalid_cases:
+                case_name = f"{name} - {kwargs}"
+                with self.subTest(name=name, kwargs=kwargs), self._record_script_case(case_name):
+                    with self.assertRaises((TypeError, ValueError, RuntimeError)):
+                        conv(input_tensor, weight_tensor, **kwargs)
+
+            case_name = f"{name} - kernel_too_large"
+            with self.subTest(name=name, case='kernel_too_large'), self._record_script_case(case_name):
+                large_weight = adnn.tensor(np.random.randn(
+                    4, 2, *(size + 1 for size in spatial_shape)
+                ))
+                with self.assertRaises(RuntimeError):
+                    conv(input_tensor, large_weight)
+            case_name = f"{name} - dtype_mismatch"
+            with self.subTest(name=name, case='dtype_mismatch'), self._record_script_case(case_name):
+                with self.assertRaises(RuntimeError):
+                    conv(adnn.tensor(input_data.astype(np.float32)), weight_tensor)
+            case_name = f"{name} - wrong_input_rank"
+            with self.subTest(name=name, case='wrong_input_rank'), self._record_script_case(case_name):
+                with self.assertRaises(ValueError):
+                    conv(adnn.tensor(input_data[0, 0]), weight_tensor)
+
+    @unittest.skipUnless(TORCH_AVAILABLE, "需要PyTorch进行差分测试")
+    def test_pad_functional(self):
+        """函数式填充的接口、前向值和输入梯度与 PyTorch 对齐。"""
+        adnn_signature = inspect.signature(adnn_func.pad).parameters.values()
+        torch_signature = inspect.signature(torch_func.pad).parameters.values()
+        self.assertEqual(
+            [(p.name, p.default, p.kind) for p in adnn_signature],
+            [(p.name, p.default, p.kind) for p in torch_signature],
+        )
+        cases = (
+            ('constant', (1, 2, 2, 0, 1, 1), -2.5),
+            ('constant', (-1, 2, 1, -1), None),
+            ('reflect', (2, 1, 1, 2), None),
+            ('replicate', (2, 1, 1, 2), None),
+            ('circular', (6, 2, 1, 2), None),
+        )
+        input_data = np.random.randn(2, 3, 5, 6)
+        for mode, padding, value in cases:
+            case_name = f"pad - {mode} - {padding}"
+            with self.subTest(mode=mode, padding=padding), self._record_script_case(case_name):
+                adnn_input = adnn.tensor(input_data, requires_grad=True)
+                torch_input = torch.tensor(input_data, requires_grad=True)
+                adnn_output = adnn_func.pad(adnn_input, padding, mode, value)
+                torch_output = torch_func.pad(torch_input, padding, mode, value)
+                self.assertEqual(adnn_output.shape, tuple(torch_output.shape))
+                np.testing.assert_allclose(
+                    adnn_output.detach().numpy(), torch_output.detach().numpy(),
+                    atol=1e-12, rtol=1e-12,
+                )
+
+                grad_data = np.random.randn(*tuple(torch_output.shape))
+                (adnn_output * adnn.tensor(grad_data)).sum().backward()
+                (torch_output * torch.tensor(grad_data)).sum().backward()
+                np.testing.assert_allclose(
+                    adnn_input.grad.detach().numpy(), torch_input.grad.detach().numpy(),
+                    atol=1e-12, rtol=1e-12,
+                )
+
+        invalid_cases = (
+            ((1,), 'constant', None),
+            ((-1, 0), 'reflect', None),
+            ((1, 1), 'reflect', 1.0),
+            ((6, 0), 'reflect', None),
+            ((7, 0), 'circular', None),
+        )
+        for padding, mode, value in invalid_cases:
+            case_name = f"pad invalid - {mode} - {padding} - {value}"
+            with self.subTest(case='invalid', padding=padding, mode=mode, value=value), self._record_script_case(case_name):
+                with self.assertRaises(ValueError):
+                    adnn_func.pad(adnn.tensor(input_data), padding, mode, value)
+
     def test_conv2d(self):
         """测试conv2d函数与PyTorch的一致性"""
         test_cases = [
@@ -684,6 +909,36 @@ class TestConvFunctions(unittest.TestCase):
                 "output_channels": 4,
                 "kernel_size": (2, 2),
                 "stride": 1,
+                "padding": 0,
+                "dilation": 1,
+                "groups": 1
+            },
+            {
+                "name": "1x1卷积",
+                "input_shape": (2, 3, 5, 7),
+                "output_channels": 6,
+                "kernel_size": (1, 1),
+                "stride": 1,
+                "padding": 0,
+                "dilation": 1,
+                "groups": 1
+            },
+            {
+                "name": "分组非对称无重叠窗口卷积",
+                "input_shape": (2, 4, 8, 12),
+                "output_channels": 8,
+                "kernel_size": (2, 3),
+                "stride": (2, 3),
+                "padding": 0,
+                "dilation": 1,
+                "groups": 2
+            },
+            {
+                "name": "非整除无重叠步长回退",
+                "input_shape": (1, 2, 5, 5),
+                "output_channels": 4,
+                "kernel_size": (2, 2),
+                "stride": 2,
                 "padding": 0,
                 "dilation": 1,
                 "groups": 1
@@ -935,6 +1190,26 @@ class TestConvFunctions(unittest.TestCase):
                 "groups": 1
             },
             {
+                "name": "1x1卷积",
+                "input_shape": (2, 3, 8),
+                "output_channels": 6,
+                "kernel_size": (1,),
+                "stride": 1,
+                "padding": 0,
+                "dilation": 1,
+                "groups": 1
+            },
+            {
+                "name": "分组无重叠窗口卷积",
+                "input_shape": (2, 4, 12),
+                "output_channels": 8,
+                "kernel_size": (2,),
+                "stride": 2,
+                "padding": 0,
+                "dilation": 1,
+                "groups": 2
+            },
+            {
                 "name": "带填充的卷积",
                 "input_shape": (1, 2, 4),
                 "output_channels": 4,
@@ -1152,6 +1427,313 @@ class TestConvFunctions(unittest.TestCase):
                         print(f"测试用例: {case_name} - {Colors.FAIL}错误{Colors.ENDC} ({time_taken:.4f}秒) - {str(e)}")
                     raise
         
+    @unittest.skipUnless(TORCH_AVAILABLE, "需要PyTorch进行差分测试")
+    def test_pool_func_unbatch_list(self):
+        """所有池化函数直接验证无 batch 输入和列表参数。"""
+        cases = (
+            ('max_pool1d', (2, 9), ([3],), dict(stride=2, padding=1, return_indices=True)),
+            ('avg_pool1d', (2, 9), ([3],), dict(stride=2, padding=1, count_include_pad=False)),
+            ('max_pool2d', (2, 6, 7), ([3, 2],), dict(stride=(2, 1), padding=(1, 1), return_indices=True)),
+            ('avg_pool2d', (2, 6, 7), ([3, 2],), dict(stride=(2, 1), padding=(1, 1), count_include_pad=False)),
+            ('max_pool3d', (2, 4, 5, 6), ([2, 3, 2],), dict(stride=(2, 1, 2), padding=(1, 0, 1), return_indices=True)),
+            ('avg_pool3d', (2, 4, 5, 6), ([2, 3, 2],), dict(stride=(2, 1, 2), padding=(1, 0, 1), count_include_pad=False)),
+            ('adaptive_max_pool1d', (2, 9), ([3],), dict(return_indices=True)),
+            ('adaptive_avg_pool1d', (2, 9), ([3],), {}),
+            ('adaptive_max_pool2d', (2, 6, 7), ([3, 4],), dict(return_indices=True)),
+            ('adaptive_avg_pool2d', (2, 6, 7), ([3, 4],), {}),
+            ('adaptive_max_pool3d', (2, 4, 5, 6), ([2, 3, 4],), dict(return_indices=True)),
+            ('adaptive_avg_pool3d', (2, 4, 5, 6), ([2, 3, 4],), {}),
+        )
+        for name, input_shape, args, kwargs in cases:
+            case_name = f"{name} - unbatched + list"
+            with self.subTest(name=name), self._record_script_case(case_name):
+                self._assert_pool_differential(
+                    name, np.random.randn(*input_shape), args, kwargs
+                )
+
+    @unittest.skipUnless(TORCH_AVAILABLE, "需要PyTorch进行差分测试")
+    def test_pool_nonoverlap_fast_path(self):
+        """无重叠快路径覆盖带 batch/无 batch、索引和反向传播。"""
+        cases = (
+            (1, (3, 12), (4,)),
+            (2, (3, 8, 12), (2, 3)),
+            (3, (2, 4, 6, 8), (2, 3, 4)),
+        )
+        for dims, unbatched_shape, kernel_size in cases:
+            for unbatched in (False, True):
+                input_shape = unbatched_shape if unbatched else (2, *unbatched_shape)
+                for family in ('max', 'avg'):
+                    name = f"{family}_pool{dims}d"
+                    kwargs = {'return_indices': True} if family == 'max' else {}
+                    case_name = f"{name} - nonoverlap, unbatched={unbatched}"
+                    with self.subTest(name=name, unbatched=unbatched), self._record_script_case(case_name):
+                        self._assert_pool_differential(
+                            name, np.random.randn(*input_shape), (kernel_size,), kwargs
+                        )
+
+    @unittest.skipUnless(TORCH_AVAILABLE, "需要PyTorch进行差分测试")
+    def test_max_pool_forward_avoids_argmax(self):
+        """纯前向省略 argmax，需要索引或 AD 时仍保留完整归约。"""
+        cases = (
+            ('max_pool1d', (1, 2, 12), 4, {}),
+            ('max_pool2d', (1, 2, 8, 12), (2, 3), {}),
+            ('max_pool3d', (1, 2, 4, 6, 8), (2, 3, 4), {}),
+            ('max_pool2d', (1, 2, 7, 8), 3, dict(stride=2, padding=1)),
+        )
+        for name, input_shape, kernel_size, kwargs in cases:
+            case_name = f"{name} - inference without argmax"
+            with self.subTest(name=name, **kwargs), self._record_script_case(case_name):
+                input_data = np.random.randn(*input_shape)
+                with mock.patch.object(np, 'argmax', wraps=np.argmax) as argmax:
+                    output = getattr(adnn_func, name)(
+                        adnn.tensor(input_data), kernel_size, **kwargs
+                    )
+                argmax.assert_not_called()
+                self.assertFalse(output.requires_grad)
+
+        case_name = "max_pool2d - no_grad without argmax"
+        with self.subTest(case='no_grad'), self._record_script_case(case_name):
+            input_data = np.random.randn(1, 2, 8, 8)
+            with adnn.no_grad(), mock.patch.object(np, 'argmax', wraps=np.argmax) as argmax:
+                output = adnn_func.max_pool2d(
+                    adnn.tensor(input_data, requires_grad=True), 2
+                )
+            argmax.assert_not_called()
+            self.assertFalse(output.requires_grad)
+
+        case_name = "max_pool2d - autograd and indices retain argmax"
+        with self.subTest(case='autograd_indices'), self._record_script_case(case_name):
+            input_data = np.random.randn(1, 2, 8, 8)
+            with mock.patch.object(np, 'argmax', wraps=np.argmax) as argmax:
+                output = adnn_func.max_pool2d(
+                    adnn.tensor(input_data, requires_grad=True), 2
+                )
+            argmax.assert_called()
+            output.sum().backward()
+
+            with mock.patch.object(np, 'argmax', wraps=np.argmax) as argmax:
+                adnn_func.max_pool2d(adnn.tensor(input_data), 2, return_indices=True)
+            argmax.assert_called()
+
+        case_name = "max_pool2d - forward AD retains argmax"
+        with self.subTest(case='forward_ad'), self._record_script_case(case_name):
+            input_data = np.random.randn(1, 2, 4, 4)
+            tangent_data = np.random.randn(*input_data.shape)
+            with mock.patch.object(np, 'argmax', wraps=np.argmax) as argmax:
+                _, tangent = adnn.func.jvp(
+                    lambda x: adnn_func.max_pool2d(x, 2),
+                    (adnn.tensor(input_data),), (adnn.tensor(tangent_data),)
+                )
+            argmax.assert_called()
+            _, torch_tangent = torch.autograd.functional.jvp(
+                lambda x: torch_func.max_pool2d(x, 2),
+                (torch.tensor(input_data),), (torch.tensor(tangent_data),)
+            )
+            np.testing.assert_allclose(
+                tangent.detach().numpy(), torch_tangent.detach().numpy(),
+                atol=1e-10, rtol=1e-10,
+            )
+
+    @unittest.skipUnless(TORCH_AVAILABLE, "需要PyTorch进行差分测试")
+    def test_avg_pool_analytic_divisor(self):
+        """解析除数覆盖显式/隐式填充、ceil_mode 和自定义除数优先级。"""
+        cases = (
+            ('avg_pool1d', (2, 3, 9), (3,),
+             dict(stride=(2,), padding=(1,), ceil_mode=True)),
+            ('avg_pool2d', (2, 3, 7, 8), (3, 2),
+             dict(stride=(2, 3), padding=(1, 1), ceil_mode=True)),
+            ('avg_pool3d', (2, 3, 5, 6, 7), (2, 3, 2),
+             dict(stride=(2, 2, 3), padding=(1, 1, 1), ceil_mode=True)),
+        )
+        for name, input_shape, kernel_size, kwargs in cases:
+            for count_include_pad in (False, True):
+                case_kwargs = dict(kwargs, count_include_pad=count_include_pad)
+                case_name = f"{name} - analytic counts, include_pad={count_include_pad}"
+                with self.subTest(name=name, include_pad=count_include_pad), self._record_script_case(case_name):
+                    self._assert_pool_differential(
+                        name, np.random.randn(*input_shape), (kernel_size,), case_kwargs
+                    )
+
+        for dims, input_shape, kernel_size in (
+            (2, (2, 3, 8, 12), (2, 3)),
+            (3, (2, 3, 4, 6, 8), (2, 3, 4)),
+        ):
+            name = f"avg_pool{dims}d"
+            case_name = f"{name} - divisor_override on fast path"
+            with self.subTest(name=name, divisor_override=True), self._record_script_case(case_name):
+                self._assert_pool_differential(
+                    name, np.random.randn(*input_shape), (kernel_size,),
+                    dict(count_include_pad=False, divisor_override=5)
+                )
+
+    @unittest.skipUnless(TORCH_AVAILABLE, "需要PyTorch进行差分测试")
+    def test_avg_pool_scalar_divisor_dtype(self):
+        """标量除数与输入保持相同 dtype，正反向均不发生类型提升。"""
+        cases = (
+            ('avg_pool1d', (2, 3, 12), (4,), {}),
+            ('avg_pool2d', (2, 3, 8, 12), (2, 3), {}),
+            ('avg_pool2d', (2, 3, 8, 12), (2, 3), {'divisor_override': 5}),
+            ('avg_pool3d', (2, 3, 4, 6, 8), (2, 3, 4), {}),
+            ('avg_pool3d', (2, 3, 4, 6, 8), (2, 3, 4), {'divisor_override': 5}),
+        )
+        for dtype, tolerance in ((np.float32, 3e-6), (np.float64, 1e-10)):
+            for name, input_shape, kernel_size, kwargs in cases:
+                case_name = f"{name} - scalar dtype={np.dtype(dtype).name}, kwargs={kwargs}"
+                with self.subTest(name=name, dtype=dtype, **kwargs), self._record_script_case(case_name):
+                    input_data = np.random.randn(*input_shape).astype(dtype)
+                    adnn_input = adnn.tensor(input_data, requires_grad=True)
+                    torch_input = torch.tensor(input_data, requires_grad=True)
+                    adnn_output = getattr(adnn_func, name)(adnn_input, kernel_size, **kwargs)
+                    torch_output = getattr(torch_func, name)(torch_input, kernel_size, **kwargs)
+                    adnn_array = adnn_output.detach().numpy()
+                    torch_array = torch_output.detach().numpy()
+                    self.assertEqual(adnn_array.dtype, np.dtype(dtype))
+                    self.assertEqual(adnn_array.dtype, torch_array.dtype)
+                    np.testing.assert_allclose(
+                        adnn_array, torch_array, atol=tolerance, rtol=tolerance
+                    )
+
+                    grad_data = np.random.randn(*torch_output.shape).astype(dtype)
+                    (adnn_output * adnn.tensor(grad_data)).sum().backward()
+                    (torch_output * torch.tensor(grad_data)).sum().backward()
+                    adnn_grad = adnn_input.grad.detach().numpy()
+                    torch_grad = torch_input.grad.detach().numpy()
+                    self.assertEqual(adnn_grad.dtype, np.dtype(dtype))
+                    self.assertEqual(adnn_grad.dtype, torch_grad.dtype)
+                    np.testing.assert_allclose(
+                        adnn_grad, torch_grad, atol=tolerance, rtol=tolerance
+                    )
+
+    @unittest.skipUnless(TORCH_AVAILABLE, "需要PyTorch进行差分测试")
+    def test_pool_noncontiguous_fallback(self):
+        """非连续切片即使窗口无重叠，也保留通用路径和正确梯度。"""
+        cases = (
+            (1, (2, 3, 12), (3,)),
+            (2, (2, 3, 8, 12), (2, 3)),
+            (3, (2, 3, 8, 12, 16), (2, 3, 4)),
+        )
+        for dims, input_shape, kernel_size in cases:
+            strided_index = ((slice(None), slice(None))
+                             + (slice(None, None, 2),) * dims)
+            for family in ('max', 'avg'):
+                name = f"{family}_pool{dims}d"
+                case_name = f"{name} - noncontiguous fallback"
+                with self.subTest(name=name), self._record_script_case(case_name):
+                    input_data = np.random.randn(*input_shape)
+                    adnn_base = adnn.tensor(input_data, requires_grad=True)
+                    torch_base = torch.tensor(input_data, requires_grad=True)
+                    adnn_input = adnn_base[strided_index]
+                    torch_input = torch_base[strided_index]
+                    self.assertFalse(adnn_input.is_contiguous())
+
+                    kwargs = {'return_indices': True} if family == 'max' else {}
+                    adnn_result = getattr(adnn_func, name)(
+                        adnn_input, kernel_size, **kwargs
+                    )
+                    torch_result = getattr(torch_func, name)(
+                        torch_input, kernel_size, **kwargs
+                    )
+                    adnn_values = adnn_result if isinstance(adnn_result, tuple) else (adnn_result,)
+                    torch_values = torch_result if isinstance(torch_result, tuple) else (torch_result,)
+                    for adnn_value, torch_value in zip(adnn_values, torch_values):
+                        np.testing.assert_allclose(
+                            adnn_value.detach().numpy(), torch_value.detach().numpy(),
+                            atol=1e-10, rtol=1e-10,
+                        )
+
+                    grad_data = np.random.randn(*torch_values[0].shape)
+                    (adnn_values[0] * adnn.tensor(grad_data)).sum().backward()
+                    (torch_values[0] * torch.tensor(grad_data)).sum().backward()
+                    np.testing.assert_allclose(
+                        adnn_base.grad.detach().numpy(), torch_base.grad.detach().numpy(),
+                        atol=1e-10, rtol=1e-10,
+                    )
+
+    @unittest.skipUnless(TORCH_AVAILABLE, "需要PyTorch进行差分测试")
+    def test_pool_functional_runtime_validation(self):
+        """普通池化的非法运行参数与 PyTorch 一样被拒绝。"""
+        cases = (
+            ('max_pool1d', (7,), 3),
+            ('avg_pool1d', (7,), 3),
+            ('max_pool2d', (6, 7), (3, 3)),
+            ('avg_pool2d', (6, 7), (3, 3)),
+            ('max_pool3d', (4, 5, 6), (3, 3, 3)),
+            ('avg_pool3d', (4, 5, 6), (3, 3, 3)),
+        )
+        for name, spatial_shape, kernel_size in cases:
+            dims = len(spatial_shape)
+            input_data = np.random.randn(1, 2, *spatial_shape)
+            invalid_cases = [
+                ('zero_stride', kernel_size, dict(stride=0 if dims == 1 else (0,) * dims)),
+                ('zero_kernel', 0 if dims == 1 else (0,) * dims, {}),
+                ('negative_padding', kernel_size, dict(padding=-1 if dims == 1 else (-1,) * dims)),
+            ]
+            if name.startswith('max'):
+                invalid_cases.extend((
+                    ('zero_dilation', kernel_size, dict(dilation=0 if dims == 1 else (0,) * dims)),
+                    ('dilated_padding', kernel_size, dict(
+                        dilation=2 if dims == 1 else (2,) * dims,
+                        padding=2 if dims == 1 else (2,) * dims,
+                    )),
+                ))
+            if name.startswith('avg') and dims > 1:
+                invalid_cases.append(('zero_divisor', kernel_size, dict(divisor_override=0)))
+            if dims == 1:
+                invalid_cases.append(('large_kernel', spatial_shape[0] + 1, {}))
+
+            for case, call_kernel, kwargs in invalid_cases:
+                case_name = f"{name} - {case}"
+                with self.subTest(name=name, case=case), self._record_script_case(case_name):
+                    with self.assertRaises(RuntimeError):
+                        getattr(adnn_func, name)(adnn.tensor(input_data), call_kernel, **kwargs)
+                    with self.assertRaises(RuntimeError):
+                        getattr(torch_func, name)(torch.tensor(input_data), call_kernel, **kwargs)
+
+            case_name = f"{name} - complex_input"
+            with self.subTest(name=name, case='complex_input'), self._record_script_case(case_name):
+                complex_data = input_data.astype(np.complex64)
+                with self.assertRaises(NotImplementedError):
+                    getattr(adnn_func, name)(adnn.tensor(complex_data), kernel_size)
+                with self.assertRaises(NotImplementedError):
+                    getattr(torch_func, name)(torch.tensor(complex_data), kernel_size)
+
+        case_name = "avg_pool1d - signature_and_divisor_override"
+        with self.subTest(case='avg_pool1d_signature'), self._record_script_case(case_name):
+            self.assertEqual(
+                list(inspect.signature(adnn_func.avg_pool1d).parameters),
+                ['input', 'kernel_size', 'stride', 'padding', 'ceil_mode', 'count_include_pad'],
+            )
+            input_data = np.random.randn(1, 2, 7)
+            with self.assertRaises(TypeError):
+                adnn_func.avg_pool1d(adnn.tensor(input_data), 3, divisor_override=2)
+            with self.assertRaises(TypeError):
+                torch_func.avg_pool1d(torch.tensor(input_data), 3, divisor_override=2)
+
+    @unittest.skipUnless(TORCH_AVAILABLE, "需要PyTorch进行差分测试")
+    def test_adaptive_pool_functional_output_size(self):
+        """自适应池化支持 None 维度和零长度输出。"""
+        shapes = {1: (1, 2, 7), 2: (1, 2, 5, 6), 3: (1, 2, 4, 5, 6)}
+        zero_sizes = {
+            1: [0],
+            2: [0, (0, 2), (2, 0)],
+            3: [0, (0, 2, 2), (2, 0, 2), (2, 2, 0)],
+        }
+        none_sizes = {
+            2: [(None, 3), (2, None), (None, None)],
+            3: [(None, 3, 4), (2, None, 4), (2, 3, None)],
+        }
+        for dims in (1, 2, 3):
+            output_cases = list(zero_sizes[dims]) + none_sizes.get(dims, [])
+            for family in ('max', 'avg'):
+                name = f"adaptive_{family}_pool{dims}d"
+                kwargs = dict(return_indices=True) if family == 'max' else {}
+                for output_size in output_cases:
+                    case_name = f"{name} - output_size={output_size}"
+                    with self.subTest(name=name, output_size=output_size), self._record_script_case(case_name):
+                        self._assert_pool_differential(
+                            name, np.random.randn(*shapes[dims]), (output_size,), kwargs
+                        )
+
     def test_max_pool2d(self):
         """测试max_pool2d函数与PyTorch的一致性"""
         test_cases = [
@@ -2145,6 +2727,26 @@ class TestConvFunctions(unittest.TestCase):
                 "padding": 0,
                 "dilation": 1,
                 "groups": 1
+            },
+            {
+                "name": "1x1卷积",
+                "input_shape": (2, 3, 4, 5, 6),
+                "output_channels": 6,
+                "kernel_size": (1, 1, 1),
+                "stride": 1,
+                "padding": 0,
+                "dilation": 1,
+                "groups": 1
+            },
+            {
+                "name": "分组非对称无重叠窗口卷积",
+                "input_shape": (2, 4, 4, 6, 8),
+                "output_channels": 8,
+                "kernel_size": (2, 3, 2),
+                "stride": (2, 3, 2),
+                "padding": 0,
+                "dilation": 1,
+                "groups": 2
             },
             {
                 "name": "带填充的3D卷积",

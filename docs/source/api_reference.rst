@@ -4662,7 +4662,9 @@ Linear Layers
 Convolutional Layers
 ~~~~~~~~~~~~~~~~~~~~
 
-.. class:: adnn.nn.Conv1d(in_channels, out_channels, kernel_size, stride=1, padding=0, dilation=1, groups=1, bias=True, dtype=None, device=None)
+All convolution layers accept unbatched input ``(C_in, *)`` and batched input ``(N, C_in, *)``, with corresponding output forms. Numeric ``padding`` means zero padding; ``'same'`` requires unit stride and preserves spatial dimensions, while ``'valid'`` applies no padding. Non-zero ``padding_mode`` explicitly pads the input before applying a zero-padded convolution.
+
+.. class:: adnn.nn.Conv1d(in_channels, out_channels, kernel_size, stride=1, padding=0, dilation=1, groups=1, bias=True, padding_mode='zeros', device=None, dtype=None)
 
    1D convolutional layer.
 
@@ -4676,18 +4678,20 @@ Convolutional Layers
    :type kernel_size: int or tuple
    :param stride: Stride
    :type stride: int or tuple, optional
-   :param padding: Zero-padding added to all sides of the input
-   :type padding: int or tuple, optional
+   :param padding: Numeric zero padding, or the string ``'same'`` or ``'valid'``
+   :type padding: int, tuple or str, optional
    :param dilation: Spacing between kernel elements
    :type dilation: int or tuple, optional
-   :param groups: Grouping between input and output channels
+   :param groups: Grouping between input and output channels; both channel counts must be divisible by groups
    :type groups: int, optional
    :param bias: Whether to use bias term
    :type bias: bool, optional
-   :param dtype: Data type for the parameters
+   :param padding_mode: ``zeros``, ``reflect``, ``replicate``, or ``circular``
+   :type padding_mode: str, optional
    :param device: Device for the parameters
+   :param dtype: Data type for the parameters
 
-.. class:: adnn.nn.Conv2d(in_channels, out_channels, kernel_size, stride=1, padding=0, dilation=1, groups=1, bias=True, dtype=None, device=None)
+.. class:: adnn.nn.Conv2d(in_channels, out_channels, kernel_size, stride=1, padding=0, dilation=1, groups=1, bias=True, padding_mode='zeros', device=None, dtype=None)
 
    2D convolutional layer.
 
@@ -4701,18 +4705,20 @@ Convolutional Layers
    :type kernel_size: int or tuple
    :param stride: Stride
    :type stride: int or tuple, optional
-   :param padding: Zero-padding added to all sides of the input
-   :type padding: int or tuple, optional
+   :param padding: Numeric zero padding, or the string ``'same'`` or ``'valid'``
+   :type padding: int, tuple or str, optional
    :param dilation: Spacing between kernel elements
    :type dilation: int or tuple, optional
-   :param groups: Grouping between input and output channels
+   :param groups: Grouping between input and output channels; both channel counts must be divisible by groups
    :type groups: int, optional
    :param bias: Whether to use bias term
    :type bias: bool, optional
-   :param dtype: Data type for the parameters
+   :param padding_mode: ``zeros``, ``reflect``, ``replicate``, or ``circular``
+   :type padding_mode: str, optional
    :param device: Device for the parameters
+   :param dtype: Data type for the parameters
 
-.. class:: adnn.nn.Conv3d(in_channels, out_channels, kernel_size, stride=1, padding=0, dilation=1, groups=1, bias=True, dtype=None, device=None)
+.. class:: adnn.nn.Conv3d(in_channels, out_channels, kernel_size, stride=1, padding=0, dilation=1, groups=1, bias=True, padding_mode='zeros', device=None, dtype=None)
 
    3D convolutional layer.
 
@@ -4726,21 +4732,25 @@ Convolutional Layers
    :type kernel_size: int or tuple
    :param stride: Stride
    :type stride: int or tuple, optional
-   :param padding: Zero-padding added to all sides of the input
-   :type padding: int or tuple, optional
+   :param padding: Numeric zero padding, or the string ``'same'`` or ``'valid'``
+   :type padding: int, tuple or str, optional
    :param dilation: Spacing between kernel elements
    :type dilation: int or tuple, optional
-   :param groups: Grouping between input and output channels
+   :param groups: Grouping between input and output channels; both channel counts must be divisible by groups
    :type groups: int, optional
    :param bias: Whether to use a bias term
    :type bias: bool, optional
-   :param dtype: Data type for the parameters
+   :param padding_mode: ``zeros``, ``reflect``, ``replicate``, or ``circular``
+   :type padding_mode: str, optional
    :param device: Device for the parameters
+   :param dtype: Data type for the parameters
 
 Pooling Layers
 ~~~~~~~~~~~~~~~
 
-.. class:: adnn.nn.MaxPool1d(kernel_size, stride=None, padding=0, dilation=1, ceil_mode=False, return_indices=False)
+Standard pooling layers support unbatched input with the same shape convention as convolution layers. Max pooling uses negative-infinity padding and returns indices flattened over each sample's spatial dimensions. ``ceil_mode`` discards windows starting in trailing padding. For average pooling, ``count_include_pad`` controls only explicit zero padding; implicit cells added to complete a trailing ``ceil_mode`` window never contribute to the divisor.
+
+.. class:: adnn.nn.MaxPool1d(kernel_size, stride=None, padding=0, dilation=1, return_indices=False, ceil_mode=False)
 
    1D max pooling layer.
 
@@ -4750,16 +4760,16 @@ Pooling Layers
    :type kernel_size: int or tuple
    :param stride: Stride of the pooling window
    :type stride: int or tuple, optional
-   :param padding: Zero-padding added to all sides of the input
+   :param padding: Negative-infinity padding added to the input
    :type padding: int or tuple, optional
    :param dilation: Spacing between pooling window elements
    :type dilation: int or tuple, optional
-   :param ceil_mode: Whether to use ceiling instead of floor to compute output shape
-   :type ceil_mode: bool, optional
    :param return_indices: Whether to return indices of maximum values
    :type return_indices: bool, optional
+   :param ceil_mode: Whether to use ceiling instead of floor to compute output shape
+   :type ceil_mode: bool, optional
 
-.. class:: adnn.nn.MaxPool2d(kernel_size, stride=None, padding=0, dilation=1, ceil_mode=False, return_indices=False)
+.. class:: adnn.nn.MaxPool2d(kernel_size, stride=None, padding=0, dilation=1, return_indices=False, ceil_mode=False)
 
    2D max pooling layer.
 
@@ -4769,16 +4779,16 @@ Pooling Layers
    :type kernel_size: int or tuple
    :param stride: Stride of the pooling window
    :type stride: int or tuple, optional
-   :param padding: Zero-padding added to all sides of the input
+   :param padding: Negative-infinity padding added to the input
    :type padding: int or tuple, optional
    :param dilation: Spacing between pooling window elements
    :type dilation: int or tuple, optional
-   :param ceil_mode: Whether to use ceiling instead of floor to compute output shape
-   :type ceil_mode: bool, optional
    :param return_indices: Whether to return indices of maximum values
    :type return_indices: bool, optional
+   :param ceil_mode: Whether to use ceiling instead of floor to compute output shape
+   :type ceil_mode: bool, optional
 
-.. class:: adnn.nn.MaxPool3d(kernel_size, stride=None, padding=0, dilation=1, ceil_mode=False, return_indices=False)
+.. class:: adnn.nn.MaxPool3d(kernel_size, stride=None, padding=0, dilation=1, return_indices=False, ceil_mode=False)
 
    3D max pooling layer.
 
@@ -4788,16 +4798,16 @@ Pooling Layers
    :type kernel_size: int or tuple
    :param stride: Stride of the pooling window
    :type stride: int or tuple, optional
-   :param padding: Zero-padding added to all sides of the input
+   :param padding: Negative-infinity padding added to the input
    :type padding: int or tuple, optional
    :param dilation: Spacing between pooling window elements
    :type dilation: int or tuple, optional
-   :param ceil_mode: Whether to use ceiling instead of floor to compute output shape
-   :type ceil_mode: bool, optional
    :param return_indices: Whether to return indices of maximum values
    :type return_indices: bool, optional
+   :param ceil_mode: Whether to use ceiling instead of floor to compute output shape
+   :type ceil_mode: bool, optional
 
-.. class:: adnn.nn.AvgPool1d(kernel_size, stride=None, padding=0, ceil_mode=False, count_include_pad=True, divisor_override=None)
+.. class:: adnn.nn.AvgPool1d(kernel_size, stride=None, padding=0, ceil_mode=False, count_include_pad=True)
 
    1D average pooling layer.
 
@@ -4811,10 +4821,8 @@ Pooling Layers
    :type padding: int or tuple, optional
    :param ceil_mode: Whether to use ceiling instead of floor to compute output shape
    :type ceil_mode: bool, optional
-   :param count_include_pad: Whether to include zero-padding when calculating average
+   :param count_include_pad: Whether to include explicit zero-padding when calculating the average
    :type count_include_pad: bool, optional
-   :param divisor_override: If specified, will be used as denominator
-   :type divisor_override: int, optional
 
 .. class:: adnn.nn.AvgPool2d(kernel_size, stride=None, padding=0, ceil_mode=False, count_include_pad=True, divisor_override=None)
 
@@ -4830,10 +4838,10 @@ Pooling Layers
    :type padding: int or tuple, optional
    :param ceil_mode: Whether to use ceiling instead of floor to compute output shape
    :type ceil_mode: bool, optional
-   :param count_include_pad: Whether to include zero-padding when calculating average
+   :param count_include_pad: Whether to include explicit zero-padding when calculating the average
    :type count_include_pad: bool, optional
-   :param divisor_override: If specified, will be used as denominator
-   :type divisor_override: int, optional
+   :param divisor_override: Non-zero value used as the averaging divisor
+   :type divisor_override: int or float, optional
 
 .. class:: adnn.nn.AvgPool3d(kernel_size, stride=None, padding=0, ceil_mode=False, count_include_pad=True, divisor_override=None)
 
@@ -4849,49 +4857,51 @@ Pooling Layers
    :type padding: int or tuple, optional
    :param ceil_mode: Whether to use ceiling instead of floor to compute output shape
    :type ceil_mode: bool, optional
-   :param count_include_pad: Whether to include zero-padding when calculating average
+   :param count_include_pad: Whether to include explicit zero-padding when calculating the average
    :type count_include_pad: bool, optional
-   :param divisor_override: If specified, will be used as denominator
-   :type divisor_override: int, optional
+   :param divisor_override: Non-zero value used as the averaging divisor
+   :type divisor_override: int or float, optional
 
 Adaptive Pooling Layers
 ~~~~~~~~~~~~~~~~~~~~~~~
+
+All adaptive pooling layers support unbatched input. Along each spatial dimension, output ``i`` uses the half-open interval ``[floor(i*L_in/L_out), ceil((i+1)*L_in/L_out))``. ``output_size`` accepts an integer or a list/tuple; in 2D and 3D, individual entries may be ``None`` to inherit the input dimension, while 1D does not accept ``None``. Zero-length outputs are supported in the forward pass, but backward propagation raises an error. Adaptive max-pooling indices are also flattened over each sample's spatial dimensions.
 
 .. class:: adnn.nn.AdaptiveAvgPool1d(output_size)
 
    1D adaptive average pooling layer.
 
-   Automatically computes pooling kernel size and stride based on the specified output size, ensuring the output dimensions are always fixed.
+   Divides each channel into windows according to the requested output length.
 
-   :param output_size: Output sequence length, can be an integer or None (indicating maintaining original size)
-   :type output_size: int or tuple
+   :param output_size: Target output length; an integer or single-element list/tuple, with no support for None; an integer or single-element list/tuple, with no support for None
+   :type output_size: int, list or tuple
 
 .. class:: adnn.nn.AdaptiveAvgPool2d(output_size)
 
    2D adaptive average pooling layer.
 
-   Automatically computes pooling kernel size and stride based on the specified output size, commonly used to convert feature maps of arbitrary sizes to fixed dimensions.
+   Divides the input into windows according to the requested spatial output size.
 
-   :param output_size: Output size, can be an integer or a tuple (H, W), or None (indicating maintaining original size)
-   :type output_size: int or tuple
+   :param output_size: Target size; an integer or (H, W) list/tuple, whose entries may be None to preserve input dimensions
+   :type output_size: int, list or tuple
 
 .. class:: adnn.nn.AdaptiveAvgPool3d(output_size)
 
    3D adaptive average pooling layer.
 
-   Automatically computes pooling kernel size and stride based on the specified output size, commonly used for feature extraction in volumetric data.
+   Divides volumetric data into windows according to the requested spatial output size.
 
-   :param output_size: Output size, can be an integer or a tuple (D, H, W), or None (indicating maintaining original size)
-   :type output_size: int or tuple
+   :param output_size: Target size; an integer or (D, H, W) list/tuple, whose entries may be None to preserve input dimensions
+   :type output_size: int, list or tuple
 
 .. class:: adnn.nn.AdaptiveMaxPool1d(output_size, return_indices=False)
 
    1D adaptive max pooling layer.
 
-   Automatically computes pooling kernel size and stride based on the specified output size, ensuring the output dimensions are always fixed.
+   Divides each channel into windows according to the requested output length.
 
-   :param output_size: Output sequence length, can be an integer or None (indicating maintaining original size)
-   :type output_size: int or tuple
+   :param output_size: Target output length; an integer or single-element list/tuple, with no support for None; an integer or single-element list/tuple, with no support for None
+   :type output_size: int, list or tuple
    :param return_indices: Whether to return indices of maximum values
    :type return_indices: bool, optional
 
@@ -4899,10 +4909,10 @@ Adaptive Pooling Layers
 
    2D adaptive max pooling layer.
 
-   Automatically computes pooling kernel size and stride based on the specified output size, commonly used to convert feature maps of arbitrary sizes to fixed dimensions.
+   Divides the input into windows according to the requested spatial output size.
 
-   :param output_size: Output size, can be an integer or a tuple (H, W), or None (indicating maintaining original size)
-   :type output_size: int or tuple
+   :param output_size: Target size; an integer or (H, W) list/tuple, whose entries may be None to preserve input dimensions
+   :type output_size: int, list or tuple
    :param return_indices: Whether to return indices of maximum values
    :type return_indices: bool, optional
 
@@ -4910,10 +4920,10 @@ Adaptive Pooling Layers
 
    3D adaptive max pooling layer.
 
-   Automatically computes pooling kernel size and stride based on the specified output size, commonly used for feature extraction in volumetric data.
+   Divides volumetric data into windows according to the requested spatial output size.
 
-   :param output_size: Output size, can be an integer or a tuple (D, H, W), or None (indicating maintaining original size)
-   :type output_size: int or tuple
+   :param output_size: Target size; an integer or (D, H, W) list/tuple, whose entries may be None to preserve input dimensions
+   :type output_size: int, list or tuple
    :param return_indices: Whether to return indices of maximum values
    :type return_indices: bool, optional
 
@@ -6114,8 +6124,27 @@ Compute negative log likelihood loss
 
    :rtype: adnn.TN
 
-Convolution Functions
-`````````````````````
+Padding and Convolution Functions
+`````````````````````````````````
+
+.. function:: adnn.nn.functional.pad(input, pad, mode='constant', value=None)
+
+   Pad or crop the input using ``(left, right)`` pairs, starting from the last dimension.
+
+   :param input: Input tensor
+   :type input: adnn.TN
+   :param pad: Even-length sequence of padding widths; negative cropping widths are allowed only in ``constant`` mode
+   :type pad: list or tuple of int
+   :param mode: ``constant``, ``reflect``, ``replicate``, or ``circular``
+   :type mode: str, optional
+   :param value: Fill value for ``constant`` mode, defaulting to 0; must be None for other modes
+   :type value: int or float, optional
+   :return: Padded or cropped tensor
+   :rtype: adnn.TN
+
+   Each ``reflect`` width must be smaller than its input dimension, and each ``circular`` width must not exceed it. Non-constant modes reject negative widths.
+
+The convolution shapes below use batched notation; omitting ``N`` gives the corresponding unbatched forms. Numeric ``padding`` means zero padding; ``'same'`` requires unit stride and preserves spatial dimensions, while ``'valid'`` applies no padding. Input and output channel counts must both be divisible by ``groups``.
 
 .. function:: adnn.nn.functional.conv1d(input, weight, bias=None, stride=1, padding=0, dilation=1, groups=1)
 
@@ -6129,8 +6158,8 @@ Convolution Functions
    :type bias: adnn.TN, optional
    :param stride: Convolution stride
    :type stride: int or tuple, optional
-   :param padding: Zero-padding added to both sides of the input
-   :type padding: int or tuple, optional
+   :param padding: Numeric zero padding, or the string ``'same'`` or ``'valid'``
+   :type padding: int, tuple or str, optional
    :param dilation: Spacing between kernel elements
    :type dilation: int or tuple, optional
    :param groups: Number of blocked connections from input channels to output channels
@@ -6150,8 +6179,8 @@ Convolution Functions
    :type bias: adnn.TN, optional
    :param stride: Convolution stride
    :type stride: int or tuple, optional
-   :param padding: Zero-padding added to both sides of the input
-   :type padding: int or tuple, optional
+   :param padding: Numeric zero padding, or the string ``'same'`` or ``'valid'``
+   :type padding: int, tuple or str, optional
    :param dilation: Spacing between kernel elements
    :type dilation: int or tuple, optional
    :param groups: Number of blocked connections from input channels to output channels
@@ -6171,8 +6200,8 @@ Convolution Functions
    :type bias: adnn.TN, optional
    :param stride: Convolution stride
    :type stride: int or tuple, optional
-   :param padding: Zero-padding added to all sides of the input
-   :type padding: int or tuple, optional
+   :param padding: Numeric zero padding, or the string ``'same'`` or ``'valid'``
+   :type padding: int, tuple or str, optional
    :param dilation: Spacing between kernel elements
    :type dilation: int or tuple, optional
    :param groups: Number of blocked connections from input channels to output channels
@@ -6182,6 +6211,8 @@ Convolution Functions
 
 Pooling Functions
 `````````````````
+
+All functions below support unbatched input. Shapes use batched notation; omitting ``N`` gives the corresponding unbatched forms. Max pooling uses negative-infinity padding and spatially flattened indices. Only 2D and 3D average pooling accept a non-zero ``divisor_override``. Adaptive pooling uses ``[floor(i*L_in/L_out), ceil((i+1)*L_in/L_out))`` windows and supports zero-length forward outputs, but backward propagation through them raises an error.
 
 .. function:: adnn.nn.functional.max_pool1d(input, kernel_size, stride=None, padding=0, dilation=1, ceil_mode=False, return_indices=False)
 
@@ -6193,7 +6224,7 @@ Pooling Functions
    :type kernel_size: int or tuple
    :param stride: Stride of the pooling window. Default: kernel_size
    :type stride: int or tuple, optional
-   :param padding: Zero-padding added to both sides of the input
+   :param padding: Negative-infinity padding added to both sides of the input
    :type padding: int or tuple, optional
    :param dilation: Spacing between pooling window elements
    :type dilation: int or tuple, optional
@@ -6214,7 +6245,7 @@ Pooling Functions
    :type kernel_size: int or tuple
    :param stride: Stride of the pooling window. Default: kernel_size
    :type stride: int or tuple, optional
-   :param padding: Zero-padding added to both sides of the input
+   :param padding: Negative-infinity padding added to both sides of the input
    :type padding: int or tuple, optional
    :param dilation: Spacing between pooling window elements
    :type dilation: int or tuple, optional
@@ -6235,7 +6266,7 @@ Pooling Functions
    :type kernel_size: int or tuple
    :param stride: Stride of the pooling window. Default: kernel_size
    :type stride: int or tuple, optional
-   :param padding: Zero-padding added to all sides of the input
+   :param padding: Negative-infinity padding added to the input
    :type padding: int or tuple, optional
    :param dilation: Spacing between pooling window elements
    :type dilation: int or tuple, optional
@@ -6246,7 +6277,7 @@ Pooling Functions
    :return: Output tensor with shape (N, C, D_out, H_out, W_out), or tuple (TN, TN) if return_indices is True
    :rtype: adnn.TN or tuple
 
-.. function:: adnn.nn.functional.avg_pool1d(input, kernel_size, stride=None, padding=0, ceil_mode=False, count_include_pad=True, divisor_override=None)
+.. function:: adnn.nn.functional.avg_pool1d(input, kernel_size, stride=None, padding=0, ceil_mode=False, count_include_pad=True)
 
    Apply 1D average pooling to input signals
 
@@ -6260,10 +6291,8 @@ Pooling Functions
    :type padding: int or tuple, optional
    :param ceil_mode: Whether to use ceiling instead of floor to compute output shape
    :type ceil_mode: bool, optional
-   :param count_include_pad: Whether to include zero-padding when calculating average
+   :param count_include_pad: Whether to include explicit zero-padding when calculating the average
    :type count_include_pad: bool, optional
-   :param divisor_override: If specified, will be used as denominator
-   :type divisor_override: int, optional
    :return: Output tensor with shape (N, C, L_out)
    :rtype: adnn.TN
 
@@ -6281,10 +6310,10 @@ Pooling Functions
    :type padding: int or tuple, optional
    :param ceil_mode: Whether to use ceiling instead of floor to compute output shape
    :type ceil_mode: bool, optional
-   :param count_include_pad: Whether to include zero-padding when calculating average
+   :param count_include_pad: Whether to include explicit zero-padding when calculating the average
    :type count_include_pad: bool, optional
-   :param divisor_override: If specified, will be used as denominator
-   :type divisor_override: int, optional
+   :param divisor_override: Non-zero value used as the averaging divisor
+   :type divisor_override: int or float, optional
    :return: Output tensor with shape (N, C, H_out, W_out)
    :rtype: adnn.TN
 
@@ -6302,10 +6331,10 @@ Pooling Functions
    :type padding: int or tuple, optional
    :param ceil_mode: Whether to use ceiling instead of floor to compute output shape
    :type ceil_mode: bool, optional
-   :param count_include_pad: Whether to include zero-padding when calculating average
+   :param count_include_pad: Whether to include explicit zero-padding when calculating the average
    :type count_include_pad: bool, optional
-   :param divisor_override: If specified, will be used as denominator
-   :type divisor_override: int, optional
+   :param divisor_override: Non-zero value used as the averaging divisor
+   :type divisor_override: int or float, optional
    :return: Output tensor with shape (N, C, D_out, H_out, W_out)
    :rtype: adnn.TN
 
@@ -6314,7 +6343,7 @@ Pooling Functions
    Apply 1D adaptive average pooling.
 
    :param input: Input tensor with shape ``(N, C, L_in)``
-   :param output_size: Target output length
+   :param output_size: Target output length; an integer or single-element list/tuple, with no support for None
    :return: Tensor with shape ``(N, C, output_size)``
    :rtype: adnn.TN
 
@@ -6323,7 +6352,7 @@ Pooling Functions
    Apply 2D adaptive average pooling.
 
    :param input: Input tensor with shape ``(N, C, H_in, W_in)``
-   :param output_size: Target ``(H_out, W_out)``, or one integer for both dimensions
+   :param output_size: Target size; an integer or ``(H_out, W_out)`` list/tuple, whose entries may be None to preserve input dimensions
    :return: Tensor with the requested spatial dimensions
    :rtype: adnn.TN
 
@@ -6332,7 +6361,7 @@ Pooling Functions
    Apply 3D adaptive average pooling.
 
    :param input: Input tensor with shape ``(N, C, D_in, H_in, W_in)``
-   :param output_size: Target ``(D_out, H_out, W_out)``, or one integer for all dimensions
+   :param output_size: Target size; an integer or ``(D_out, H_out, W_out)`` list/tuple, whose entries may be None to preserve input dimensions
    :return: Tensor with the requested spatial dimensions
    :rtype: adnn.TN
 
@@ -6341,7 +6370,7 @@ Pooling Functions
    Apply 1D adaptive max pooling.
 
    :param input: Input tensor with shape ``(N, C, L_in)``
-   :param output_size: Target output length
+   :param output_size: Target output length; an integer or single-element list/tuple, with no support for None
    :param return_indices: Whether to return ``(output, indices)`` instead of only the output
    :return: Pooled tensor, or a tensor and flattened index tensor
    :rtype: adnn.TN or tuple of adnn.TN
@@ -6351,7 +6380,7 @@ Pooling Functions
    Apply 2D adaptive max pooling.
 
    :param input: Input tensor with shape ``(N, C, H_in, W_in)``
-   :param output_size: Target ``(H_out, W_out)``, or one integer for both dimensions
+   :param output_size: Target size; an integer or ``(H_out, W_out)`` list/tuple, whose entries may be None to preserve input dimensions
    :param return_indices: Whether to return ``(output, indices)`` instead of only the output
    :return: Pooled tensor, or a tensor and flattened spatial index tensor
    :rtype: adnn.TN or tuple of adnn.TN
@@ -6361,7 +6390,7 @@ Pooling Functions
    Apply 3D adaptive max pooling.
 
    :param input: Input tensor with shape ``(N, C, D_in, H_in, W_in)``
-   :param output_size: Target ``(D_out, H_out, W_out)``, or one integer for all dimensions
+   :param output_size: Target size; an integer or ``(D_out, H_out, W_out)`` list/tuple, whose entries may be None to preserve input dimensions
    :param return_indices: Whether to return ``(output, indices)`` instead of only the output
    :return: Pooled tensor, or a tensor and flattened spatial index tensor
    :rtype: adnn.TN or tuple of adnn.TN

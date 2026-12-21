@@ -3034,7 +3034,7 @@ adnn 支持四种类型的模块钩子，分别在前向传播和反向传播的
 卷积层
 ------
 
-卷积层通过可学习的卷积核在输入数据上滑动，提取局部特征模式。adnn 支持三种维度的卷积操作：
+卷积层通过可学习的卷积核在输入数据上滑动，提取局部特征模式。adnn 支持三种维度的卷积操作。三种卷积层均接受无 batch 输入 ``(C, *)`` 和有 batch 输入 ``(N, C, *)``，输出形状与输入形式对应：
 
 .. list-table:: 卷积层类型
    :header-rows: 1
@@ -3052,6 +3052,10 @@ adnn 支持四种类型的模块钩子，分别在前向传播和反向传播的
    * - ``Conv3d``
      - 三维体数据 (N, C, D, H, W)
      - 视频分析、医学图像、3D重建
+
+``padding`` 可以是非负整数、各空间维的填充元组，或字符串 ``'same'``、``'valid'``。数值填充时，每个空间维的输出尺寸为 ``floor((L_in + 2*p - d*(k-1) - 1)/s + 1)``；``'same'`` 仅允许步长为 1，并保持各空间维尺寸不变，``'valid'`` 表示不填充。``in_channels`` 和 ``out_channels`` 都必须能被 ``groups`` 整除。
+
+``padding_mode`` 可选 ``'zeros'``、``'reflect'``、``'replicate'``、``'circular'``。非零填充模式会先按指定规则显式填充，再执行零填充卷积。卷积核使用 Kaiming 均匀分布初始化，偏置按输入连接数 ``fan_in`` 对应的范围初始化。
 
 Conv1d 层
 ~~~~~~~~~
@@ -3180,7 +3184,9 @@ Conv3d 层
 最大池化层
 ~~~~~~~~~~
 
-最大池化层在池化窗口内选择最大值，保留最显著的特征，对噪声具有鲁棒性。adnn 提供标准最大池化和自适应最大池化两种类型。
+最大池化层在池化窗口内选择最大值。标准最大池化使用负无穷填充边界，因此完全位于显式填充区域的窗口不会用零替代真实输入值。``return_indices=True`` 时返回 ``(output, indices)``；索引是在每个 ``(N, C)`` 样本的空间维上展平的位置，不包含 batch 和通道偏移。
+
+``ceil_mode=True`` 使用向上取整计算输出尺寸，并允许最后一个窗口越出右侧或下侧；从右侧填充区域开始的窗口会被忽略。所有普通池化层均支持无 batch 输入，``kernel_size``、``stride``、``padding`` 和 ``dilation`` 可传入整数或对应长度的列表、元组。
 
 标准最大池化
 ^^^^^^^^^^^^
@@ -3200,8 +3206,8 @@ MaxPool1d 层
 - ``stride``：池化步长，默认等于 kernel_size
 - ``padding``：填充大小，默认 0
 - ``dilation``：膨胀率，默认 1
-- ``ceil_mode``：是否向上取整计算输出长度，默认 False
 - ``return_indices``：是否返回最大值位置索引，默认 False
+- ``ceil_mode``：是否向上取整计算输出长度，默认 False
 
 **使用示例**：
 
@@ -3231,8 +3237,8 @@ MaxPool2d 层
 - ``stride``：池化步长，默认等于 kernel_size
 - ``padding``：填充大小，默认 0
 - ``dilation``：膨胀率，默认 1
-- ``ceil_mode``：是否向上取整计算输出尺寸，默认 False
 - ``return_indices``：是否返回最大值位置索引，默认 False
+- ``ceil_mode``：是否向上取整计算输出尺寸，默认 False
 
 **使用示例**：
 
@@ -3262,8 +3268,8 @@ MaxPool3d 层
 - ``stride``：池化步长，默认等于 kernel_size
 - ``padding``：填充大小，默认 0
 - ``dilation``：膨胀率，默认 1
-- ``ceil_mode``：是否向上取整计算输出尺寸，默认 False
 - ``return_indices``：是否返回最大值位置索引，默认 False
+- ``ceil_mode``：是否向上取整计算输出尺寸，默认 False
 
 **使用示例**：
 
@@ -3281,7 +3287,7 @@ MaxPool3d 层
 自适应最大池化
 ^^^^^^^^^^^^^^
 
-自适应池化层根据指定的输出尺寸自动计算池化核大小和步长，确保输出尺寸始终为指定值，无需手动计算池化参数。
+自适应最大池化直接按输入和目标尺寸划分窗口。对任一空间维，第 ``i`` 个输出的边界为 ``start = floor(i * L_in / L_out)``、``end = ceil((i + 1) * L_in / L_out)``，再在该区间内取最大值；它不是固定核大小和固定步长的普通池化。``output_size`` 可为整数或对应长度的列表、元组，二维和三维的各维还可设为 ``None`` 以继承输入尺寸。
 
 AdaptiveMaxPool1d 层
 ++++++++++++++++++++
@@ -3321,7 +3327,7 @@ AdaptiveMaxPool2d 层
 
 **参数**：
 
-- ``output_size``：输出尺寸，可以是整数 (H, W) 元组或单个整数
+- ``output_size``：输出尺寸，可以是整数或 (H, W) 列表、元组；各维可为 None 以继承输入尺寸
 - ``return_indices``：是否返回最大值位置索引，默认 False
 
 **使用示例**：
@@ -3348,7 +3354,7 @@ AdaptiveMaxPool3d 层
 
 **参数**：
 
-- ``output_size``：输出尺寸，可以是整数 (D, H, W) 元组或单个整数
+- ``output_size``：输出尺寸，可以是整数或 (D, H, W) 列表、元组；各维可为 None 以继承输入尺寸
 - ``return_indices``：是否返回最大值位置索引，默认 False
 
 **使用示例**：
@@ -3367,7 +3373,7 @@ AdaptiveMaxPool3d 层
 平均池化层
 ~~~~~~~~~~
 
-平均池化层计算池化窗口内的平均值，提供平滑的下采样效果，保留整体统计信息。adnn 提供标准平均池化和自适应平均池化两种类型。
+平均池化层计算池化窗口内的平均值。``count_include_pad=True`` 时，显式零填充计入除数；为 ``False`` 时只统计真实输入元素。``ceil_mode`` 为凑齐末尾窗口而额外添加的隐式填充不计入除数。二维和三维接口还接受非零的 ``divisor_override``，指定后直接用它作为除数；一维接口没有此参数。
 
 标准平均池化
 ^^^^^^^^^^^^
@@ -3388,7 +3394,6 @@ AvgPool1d 层
 - ``padding``：填充大小，默认 0
 - ``ceil_mode``：是否向上取整，默认 False
 - ``count_include_pad``：计算平均值时是否包含填充值，默认 True
-- ``divisor_override``：自定义平均计算的除数，默认 None
 
 **使用示例**：
 
@@ -3419,6 +3424,7 @@ AvgPool2d 层
 - ``padding``：填充大小，默认 0
 - ``ceil_mode``：是否向上取整，默认 False
 - ``count_include_pad``：计算平均值时是否包含填充值，默认 True
+- ``divisor_override``：自定义非零除数，默认 None
 
 **使用示例**：
 
@@ -3449,7 +3455,7 @@ AvgPool3d 层
 - ``padding``：填充大小，默认 0
 - ``ceil_mode``：是否向上取整，默认 False
 - ``count_include_pad``：计算平均值时是否包含填充值，默认 True
-- ``divisor_override``：自定义平均计算的除数，默认 None
+- ``divisor_override``：自定义非零除数，默认 None
 
 **使用示例**：
 
@@ -3467,7 +3473,7 @@ AvgPool3d 层
 自适应平均池化
 ^^^^^^^^^^^^^^
 
-自适应池化层根据指定的输出尺寸自动计算池化核大小和步长，确保输出尺寸始终为指定值，无需手动计算池化参数。
+自适应平均池化使用与自适应最大池化相同的窗口边界规则，并对每个区间取平均值。所有自适应池化都支持无 batch 输入。零长度输出在前向计算中返回空张量，但其反向传播与 PyTorch 一样不受支持，会抛出错误。
 
 AdaptiveAvgPool1d 层
 ++++++++++++++++++++
@@ -3480,7 +3486,7 @@ AdaptiveAvgPool1d 层
 
 **参数**：
 
-- ``output_size``：输出序列长度，可以是整数或 None（表示保持原尺寸）
+- ``output_size``：输出序列长度，可以是整数或单元素列表、元组
 
 **使用示例**：
 
@@ -3513,7 +3519,7 @@ AdaptiveAvgPool2d 层
 
 **参数**：
 
-- ``output_size``：输出尺寸，可以是整数 (H, W) 元组或单个整数（表示正方形输出）
+- ``output_size``：输出尺寸，可以是整数或 (H, W) 列表、元组；各维可为 None 以继承输入尺寸
 
 **使用示例**：
 
@@ -3546,7 +3552,7 @@ AdaptiveAvgPool3d 层
 
 **参数**：
 
-- ``output_size``：输出尺寸，可以是整数 (D, H, W) 元组或单个整数（表示立方体输出）
+- ``output_size``：输出尺寸，可以是整数或 (D, H, W) 列表、元组；各维可为 None 以继承输入尺寸
 
 **使用示例**：
 
@@ -3562,6 +3568,28 @@ AdaptiveAvgPool3d 层
     features = adnn.randn(4, 32, 16, 64, 64)
     output = adaptive_pool(features)
     print(output.shape)  # [4, 32, 4, 7, 7]
+
+函数式卷积、池化与填充
+----------------------
+
+``adnn.nn.functional`` 提供与上述模块对应的 ``conv1d/2d/3d``、``max_pool1d/2d/3d``、``avg_pool1d/2d/3d`` 和自适应池化函数。它们遵循相同的输入形状、填充、索引和边界规则，适合不需要保存模块状态的场合。
+
+``pad(input, pad, mode='constant', value=None)`` 可独立使用。``pad`` 从最后一个维度向前，按 ``(左侧, 右侧)`` 成对指定填充宽度。常量模式默认填零，也允许负宽度裁剪输入；``reflect``、``replicate`` 和 ``circular`` 只接受非负宽度，且不能传 ``value``。反射填充的每侧宽度必须小于对应输入尺寸，循环填充的每侧宽度不能超过对应输入尺寸。
+
+.. code-block:: python
+
+    import adnn
+    from adnn.nn import functional as F
+
+    # 无 batch 卷积：输出同样不含 batch 维
+    x = adnn.randn(3, 8, 8)
+    weight = adnn.randn(4, 3, 3, 3)
+    y = F.conv2d(x, weight, padding='same')
+    print(y.shape)  # (4, 8, 8)
+
+    # 最后两个维度各在左右填充一个元素
+    padded = F.pad(x, (1, 1, 1, 1))
+    print(padded.shape)  # (3, 10, 10)
 
 MNIST 手写体识别示例
 --------------------

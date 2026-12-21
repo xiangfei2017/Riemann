@@ -4744,7 +4744,9 @@ CUDA支持
 卷积层
 ~~~~~~
 
-.. class:: adnn.nn.Conv1d(in_channels, out_channels, kernel_size, stride=1, padding=0, dilation=1, groups=1, bias=True, dtype=None, device=None)
+所有卷积层均接受无 batch 输入 ``(C_in, *)`` 和有 batch 输入 ``(N, C_in, *)``，输出形式与输入对应。数值 ``padding`` 按零填充处理；``'same'`` 仅允许步长为 1 并保持空间尺寸，``'valid'`` 表示不填充。非零 ``padding_mode`` 会先按指定规则显式填充，再执行零填充卷积。
+
+.. class:: adnn.nn.Conv1d(in_channels, out_channels, kernel_size, stride=1, padding=0, dilation=1, groups=1, bias=True, padding_mode='zeros', device=None, dtype=None)
 
    一维卷积层。
 
@@ -4758,20 +4760,22 @@ CUDA支持
    :type kernel_size: int 或 tuple
    :param stride: 步长
    :type stride: int 或 tuple, 可选
-   :param padding: 输入四周的零填充
-   :type padding: int 或 tuple, 可选
+   :param padding: 数值零填充，或字符串 ``'same'``、``'valid'``
+   :type padding: int, tuple 或 str, 可选
    :param dilation: 核元素之间的间隔
    :type dilation: int 或 tuple, 可选
-   :param groups: 输入通道与输出通道之间的分组
+   :param groups: 输入通道与输出通道之间的分组；输入、输出通道数均须能被其整除
    :type groups: int, 可选
    :param bias: 是否使用偏置项
    :type bias: bool, 可选
-   :param dtype: 参数的数据类型
-   :type dtype: numpy.dtype, optional
+   :param padding_mode: ``zeros``、``reflect``、``replicate`` 或 ``circular``
+   :type padding_mode: str, 可选
    :param device: 参数所在的设备
    :type device: str, int, Device, optional
+   :param dtype: 参数的数据类型
+   :type dtype: numpy.dtype, optional
 
-.. class:: adnn.nn.Conv2d(in_channels, out_channels, kernel_size, stride=1, padding=0, dilation=1, groups=1, bias=True, dtype=None, device=None)
+.. class:: adnn.nn.Conv2d(in_channels, out_channels, kernel_size, stride=1, padding=0, dilation=1, groups=1, bias=True, padding_mode='zeros', device=None, dtype=None)
 
    二维卷积层。
 
@@ -4785,20 +4789,22 @@ CUDA支持
    :type kernel_size: int 或 tuple
    :param stride: 步长
    :type stride: int 或 tuple, 可选
-   :param padding: 输入四周的零填充
-   :type padding: int 或 tuple, 可选
+   :param padding: 数值零填充，或字符串 ``'same'``、``'valid'``
+   :type padding: int, tuple 或 str, 可选
    :param dilation: 核元素之间的间隔
    :type dilation: int 或 tuple, 可选
-   :param groups: 输入通道与输出通道之间的分组
+   :param groups: 输入通道与输出通道之间的分组；输入、输出通道数均须能被其整除
    :type groups: int, 可选
    :param bias: 是否使用偏置项
    :type bias: bool, 可选
-   :param dtype: 参数的数据类型
-   :type dtype: numpy.dtype, optional
+   :param padding_mode: ``zeros``、``reflect``、``replicate`` 或 ``circular``
+   :type padding_mode: str, 可选
    :param device: 参数所在的设备
    :type device: str, int, Device, optional
+   :param dtype: 参数的数据类型
+   :type dtype: numpy.dtype, optional
 
-.. class:: adnn.nn.Conv3d(in_channels, out_channels, kernel_size, stride=1, padding=0, dilation=1, groups=1, bias=True, dtype=None, device=None)
+.. class:: adnn.nn.Conv3d(in_channels, out_channels, kernel_size, stride=1, padding=0, dilation=1, groups=1, bias=True, padding_mode='zeros', device=None, dtype=None)
 
    三维卷积层。
 
@@ -4812,23 +4818,27 @@ CUDA支持
    :type kernel_size: int 或 tuple
    :param stride: 步长
    :type stride: int 或 tuple, 可选
-   :param padding: 输入四周的零填充
-   :type padding: int 或 tuple, 可选
+   :param padding: 数值零填充，或字符串 ``'same'``、``'valid'``
+   :type padding: int, tuple 或 str, 可选
    :param dilation: 核元素之间的间隔
    :type dilation: int 或 tuple, 可选
-   :param groups: 输入通道与输出通道之间的分组
+   :param groups: 输入通道与输出通道之间的分组；输入、输出通道数均须能被其整除
    :type groups: int, 可选
    :param bias: 是否使用偏置项
    :type bias: bool, 可选
-   :param dtype: 参数的数据类型
-   :type dtype: numpy.dtype, optional
+   :param padding_mode: ``zeros``、``reflect``、``replicate`` 或 ``circular``
+   :type padding_mode: str, 可选
    :param device: 参数所在的设备
    :type device: str, int, Device, optional
+   :param dtype: 参数的数据类型
+   :type dtype: numpy.dtype, optional
 
 池化层
 ~~~~~~
 
-.. class:: adnn.nn.MaxPool1d(kernel_size, stride=None, padding=0, dilation=1, ceil_mode=False, return_indices=False)
+普通池化层均支持无 batch 输入，形状规则与卷积层一致。最大池化使用负无穷填充，返回的索引在每个 ``(N, C)`` 样本的空间维上展平。``ceil_mode`` 会忽略从右侧填充区域开始的窗口。平均池化的 ``count_include_pad`` 只控制显式零填充是否计入分母；为凑齐 ``ceil_mode`` 末尾窗口而添加的隐式填充始终不计入分母。
+
+.. class:: adnn.nn.MaxPool1d(kernel_size, stride=None, padding=0, dilation=1, return_indices=False, ceil_mode=False)
 
    一维最大池化层。
 
@@ -4838,16 +4848,16 @@ CUDA支持
    :type kernel_size: int 或 tuple
    :param stride: 池化窗口移动步长
    :type stride: int 或 tuple, 可选
-   :param padding: 输入四周的零填充
+   :param padding: 输入两侧的负无穷填充
    :type padding: int 或 tuple, 可选
    :param dilation: 池化窗口元素之间的间隔
    :type dilation: int 或 tuple, 可选
-   :param ceil_mode: 是否使用向上取整来计算输出形状
-   :type ceil_mode: bool, 可选
    :param return_indices: 是否返回最大值的索引
    :type return_indices: bool, 可选
+   :param ceil_mode: 是否使用向上取整来计算输出形状
+   :type ceil_mode: bool, 可选
 
-.. class:: adnn.nn.MaxPool2d(kernel_size, stride=None, padding=0, dilation=1, ceil_mode=False, return_indices=False)
+.. class:: adnn.nn.MaxPool2d(kernel_size, stride=None, padding=0, dilation=1, return_indices=False, ceil_mode=False)
 
    二维最大池化层。
 
@@ -4857,16 +4867,16 @@ CUDA支持
    :type kernel_size: int 或 tuple
    :param stride: 池化窗口移动步长
    :type stride: int 或 tuple, 可选
-   :param padding: 输入四周的零填充
+   :param padding: 输入两侧的负无穷填充
    :type padding: int 或 tuple, 可选
    :param dilation: 池化窗口元素之间的间隔
    :type dilation: int 或 tuple, 可选
-   :param ceil_mode: 是否使用向上取整来计算输出形状
-   :type ceil_mode: bool, 可选
    :param return_indices: 是否返回最大值的索引
    :type return_indices: bool, 可选
+   :param ceil_mode: 是否使用向上取整来计算输出形状
+   :type ceil_mode: bool, 可选
 
-.. class:: adnn.nn.MaxPool3d(kernel_size, stride=None, padding=0, dilation=1, ceil_mode=False, return_indices=False)
+.. class:: adnn.nn.MaxPool3d(kernel_size, stride=None, padding=0, dilation=1, return_indices=False, ceil_mode=False)
 
    三维最大池化层。
 
@@ -4876,16 +4886,16 @@ CUDA支持
    :type kernel_size: int 或 tuple
    :param stride: 池化窗口移动步长
    :type stride: int 或 tuple, 可选
-   :param padding: 输入四周的零填充
+   :param padding: 输入两侧的负无穷填充
    :type padding: int 或 tuple, 可选
    :param dilation: 池化窗口元素之间的间隔
    :type dilation: int 或 tuple, 可选
-   :param ceil_mode: 是否使用向上取整来计算输出形状
-   :type ceil_mode: bool, 可选
    :param return_indices: 是否返回最大值的索引
    :type return_indices: bool, 可选
+   :param ceil_mode: 是否使用向上取整来计算输出形状
+   :type ceil_mode: bool, 可选
 
-.. class:: adnn.nn.AvgPool1d(kernel_size, stride=None, padding=0, ceil_mode=False, count_include_pad=True, divisor_override=None)
+.. class:: adnn.nn.AvgPool1d(kernel_size, stride=None, padding=0, ceil_mode=False, count_include_pad=True)
 
    一维平均池化层。
 
@@ -4899,10 +4909,8 @@ CUDA支持
    :type padding: int 或 tuple, 可选
    :param ceil_mode: 是否使用向上取整来计算输出形状
    :type ceil_mode: bool, 可选
-   :param count_include_pad: 计算平均值时是否包含零填充
+   :param count_include_pad: 计算平均值时是否包含显式零填充
    :type count_include_pad: bool, 可选
-   :param divisor_override: 如果指定，将使用该值作为分母
-   :type divisor_override: int, 可选
 
 .. class:: adnn.nn.AvgPool2d(kernel_size, stride=None, padding=0, ceil_mode=False, count_include_pad=True, divisor_override=None)
 
@@ -4918,10 +4926,10 @@ CUDA支持
    :type padding: int 或 tuple, 可选
    :param ceil_mode: 是否使用向上取整来计算输出形状
    :type ceil_mode: bool, 可选
-   :param count_include_pad: 计算平均值时是否包含零填充
+   :param count_include_pad: 计算平均值时是否包含显式零填充
    :type count_include_pad: bool, 可选
-   :param divisor_override: 如果指定，将使用该值作为分母
-   :type divisor_override: int, 可选
+   :param divisor_override: 指定非零值作为平均分母
+   :type divisor_override: int 或 float, 可选
 
 .. class:: adnn.nn.AvgPool3d(kernel_size, stride=None, padding=0, ceil_mode=False, count_include_pad=True, divisor_override=None)
 
@@ -4937,49 +4945,51 @@ CUDA支持
    :type padding: int 或 tuple, 可选
    :param ceil_mode: 是否使用向上取整来计算输出形状
    :type ceil_mode: bool, 可选
-   :param count_include_pad: 计算平均值时是否包含零填充
+   :param count_include_pad: 计算平均值时是否包含显式零填充
    :type count_include_pad: bool, 可选
-   :param divisor_override: 如果指定，将使用该值作为分母
-   :type divisor_override: int, 可选
+   :param divisor_override: 指定非零值作为平均分母
+   :type divisor_override: int 或 float, 可选
 
 自适应池化层
 ~~~~~~~~~~~~
+
+所有自适应池化层均支持无 batch 输入。每个空间维的第 ``i`` 个输出区间为 ``[floor(i*L_in/L_out), ceil((i+1)*L_in/L_out))``。``output_size`` 支持整数或列表、元组；二维和三维的各维可为 ``None``，表示继承输入尺寸，一维不支持 ``None``。零长度输出可参与前向计算，但其反向传播会抛出错误。自适应最大池化的索引同样在各样本的空间维上展平。
 
 .. class:: adnn.nn.AdaptiveAvgPool1d(output_size)
 
    一维自适应平均池化层。
 
-   根据指定的输出尺寸自动计算池化核大小和步长，确保输出尺寸始终为指定值。
+   按目标输出长度划分窗口并对每个通道独立池化。
 
-   :param output_size: 输出序列长度，可以是整数或 None（表示保持原尺寸）
-   :type output_size: int 或 tuple
+   :param output_size: 目标输出长度，支持整数或单元素列表、元组，不支持 None
+   :type output_size: int, list 或 tuple
 
 .. class:: adnn.nn.AdaptiveAvgPool2d(output_size)
 
    二维自适应平均池化层。
 
-   根据指定的输出尺寸自动计算池化核大小和步长，常用于将任意尺寸的特征图转换为固定尺寸。
+   按目标空间尺寸划分窗口并将特征图转换为指定尺寸。
 
-   :param output_size: 输出尺寸，可以是整数或二元组 (H, W)，或 None（表示保持原尺寸）
-   :type output_size: int 或 tuple
+   :param output_size: 目标尺寸，支持整数或 (H, W) 列表、元组；各维可为 None 以继承输入尺寸
+   :type output_size: int, list 或 tuple
 
 .. class:: adnn.nn.AdaptiveAvgPool3d(output_size)
 
    三维自适应平均池化层。
 
-   根据指定的输出尺寸自动计算池化核大小和步长，常用于体积数据的特征提取。
+   按目标空间尺寸划分窗口并对体积数据逐通道池化。
 
-   :param output_size: 输出尺寸，可以是整数或三元组 (D, H, W)，或 None（表示保持原尺寸）
-   :type output_size: int 或 tuple
+   :param output_size: 目标尺寸，支持整数或 (D, H, W) 列表、元组；各维可为 None 以继承输入尺寸
+   :type output_size: int, list 或 tuple
 
 .. class:: adnn.nn.AdaptiveMaxPool1d(output_size, return_indices=False)
 
    一维自适应最大池化层。
 
-   根据指定的输出尺寸自动计算池化核大小和步长，确保输出尺寸始终为指定值。
+   按目标输出长度划分窗口并对每个通道独立池化。
 
-   :param output_size: 输出序列长度，可以是整数或 None（表示保持原尺寸）
-   :type output_size: int 或 tuple
+   :param output_size: 目标输出长度，支持整数或单元素列表、元组，不支持 None
+   :type output_size: int, list 或 tuple
    :param return_indices: 是否返回最大值的索引
    :type return_indices: bool, 可选
 
@@ -4987,10 +4997,10 @@ CUDA支持
 
    二维自适应最大池化层。
 
-   根据指定的输出尺寸自动计算池化核大小和步长，常用于将任意尺寸的特征图转换为固定尺寸。
+   按目标空间尺寸划分窗口并将特征图转换为指定尺寸。
 
-   :param output_size: 输出尺寸，可以是整数或二元组 (H, W)，或 None（表示保持原尺寸）
-   :type output_size: int 或 tuple
+   :param output_size: 目标尺寸，支持整数或 (H, W) 列表、元组；各维可为 None 以继承输入尺寸
+   :type output_size: int, list 或 tuple
    :param return_indices: 是否返回最大值的索引
    :type return_indices: bool, 可选
 
@@ -4998,10 +5008,10 @@ CUDA支持
 
    三维自适应最大池化层。
 
-   根据指定的输出尺寸自动计算池化核大小和步长，常用于体积数据的特征提取。
+   按目标空间尺寸划分窗口并对体积数据逐通道池化。
 
-   :param output_size: 输出尺寸，可以是整数或三元组 (D, H, W)，或 None（表示保持原尺寸）
-   :type output_size: int 或 tuple
+   :param output_size: 目标尺寸，支持整数或 (D, H, W) 列表、元组；各维可为 None 以继承输入尺寸
+   :type output_size: int, list 或 tuple
    :param return_indices: 是否返回最大值的索引
    :type return_indices: bool, 可选
 
@@ -6079,8 +6089,27 @@ Dropout函数
    :return: 损失值
    :rtype: adnn.TN
 
-卷积函数
-````````
+填充与卷积函数
+``````````````
+
+.. function:: adnn.nn.functional.pad(input, pad, mode='constant', value=None)
+
+   从最后一个维度向前，按 ``(左侧, 右侧)`` 对填充或裁剪输入。
+
+   :param input: 输入张量
+   :type input: adnn.TN
+   :param pad: 偶数长度的填充宽度序列；仅 ``constant`` 模式允许负值裁剪
+   :type pad: list or tuple of int
+   :param mode: ``constant``、``reflect``、``replicate`` 或 ``circular``
+   :type mode: str, optional
+   :param value: ``constant`` 模式的填充值，默认为 0；其他模式必须为 None
+   :type value: int or float, optional
+   :return: 填充或裁剪后的张量
+   :rtype: adnn.TN
+
+   ``reflect`` 的每侧宽度必须小于对应输入尺寸，``circular`` 的每侧宽度不能超过对应输入尺寸；这两种模式及 ``replicate`` 均不允许负宽度。
+
+以下卷积函数的输入和输出形状以有 batch 形式列出；省略 ``N`` 即为对应的无 batch 形式。数值 ``padding`` 表示零填充；``'same'`` 仅允许步长为 1 并保持空间尺寸，``'valid'`` 表示不填充。输入、输出通道数均须能被 ``groups`` 整除。
 
 .. function:: adnn.nn.functional.conv1d(input, weight, bias=None, stride=1, padding=0, dilation=1, groups=1)
 
@@ -6094,8 +6123,8 @@ Dropout函数
    :type bias: adnn.TN, optional
    :param stride: 卷积步长
    :type stride: int or tuple, optional
-   :param padding: 添加到输入两侧的零填充
-   :type padding: int or tuple, optional
+   :param padding: 数值零填充，或字符串 ``'same'``、``'valid'``
+   :type padding: int, tuple or str, optional
    :param dilation: 内核元素之间的间距
    :type dilation: int or tuple, optional
    :param groups: 从输入通道到输出通道的阻塞连接数
@@ -6115,8 +6144,8 @@ Dropout函数
    :type bias: adnn.TN, optional
    :param stride: 卷积步长
    :type stride: int or tuple, optional
-   :param padding: 添加到输入两侧的零填充
-   :type padding: int or tuple, optional
+   :param padding: 数值零填充，或字符串 ``'same'``、``'valid'``
+   :type padding: int, tuple or str, optional
    :param dilation: 内核元素之间的间距
    :type dilation: int or tuple, optional
    :param groups: 从输入通道到输出通道的阻塞连接数
@@ -6136,8 +6165,8 @@ Dropout函数
    :type bias: adnn.TN, optional
    :param stride: 卷积步长
    :type stride: int or tuple, optional
-   :param padding: 添加到输入所有侧面的零填充
-   :type padding: int or tuple, optional
+   :param padding: 数值零填充，或字符串 ``'same'``、``'valid'``
+   :type padding: int, tuple or str, optional
    :param dilation: 内核元素之间的间距
    :type dilation: int or tuple, optional
    :param groups: 从输入通道到输出通道的阻塞连接数
@@ -6147,6 +6176,8 @@ Dropout函数
 
 池化函数
 ````````
+
+以下函数均支持无 batch 输入；输入和输出形状以有 batch 形式列出，省略 ``N`` 即为对应的无 batch 形式。最大池化使用负无穷填充，索引在每个样本的空间维上展平。平均池化仅为二维和三维接口提供非零 ``divisor_override``；显式与隐式填充的分母规则与对应模块一致。自适应池化使用区间 ``[floor(i*L_in/L_out), ceil((i+1)*L_in/L_out))``，支持零长度前向输出，但其反向传播会抛出错误。
 
 .. function:: adnn.nn.functional.max_pool1d(input, kernel_size, stride=None, padding=0, dilation=1, ceil_mode=False, return_indices=False)
 
@@ -6158,7 +6189,7 @@ Dropout函数
    :type kernel_size: int or tuple
    :param stride: 池化窗口移动步长。默认值: kernel_size
    :type stride: int or tuple, optional
-   :param padding: 添加到输入两侧的零填充
+   :param padding: 添加到输入两侧的负无穷填充
    :type padding: int or tuple, optional
    :param dilation: 池化窗口元素之间的间距
    :type dilation: int or tuple, optional
@@ -6179,7 +6210,7 @@ Dropout函数
    :type kernel_size: int or tuple
    :param stride: 池化窗口移动步长。默认值: kernel_size
    :type stride: int or tuple, optional
-   :param padding: 添加到输入两侧的零填充
+   :param padding: 添加到输入两侧的负无穷填充
    :type padding: int or tuple, optional
    :param dilation: 池化窗口元素之间的间距
    :type dilation: int or tuple, optional
@@ -6200,7 +6231,7 @@ Dropout函数
    :type kernel_size: int or tuple
    :param stride: 池化窗口移动步长。默认值: kernel_size
    :type stride: int or tuple, optional
-   :param padding: 添加到输入所有侧面的零填充
+   :param padding: 添加到输入各侧的负无穷填充
    :type padding: int or tuple, optional
    :param dilation: 池化窗口元素之间的间距
    :type dilation: int or tuple, optional
@@ -6211,7 +6242,7 @@ Dropout函数
    :return: 输出张量，形状为 (N, C, D_out, H_out, W_out)，如果 return_indices 为 True，则返回元组 (TN, TN)
    :rtype: adnn.TN or tuple
 
-.. function:: adnn.nn.functional.avg_pool1d(input, kernel_size, stride=None, padding=0, ceil_mode=False, count_include_pad=True, divisor_override=None)
+.. function:: adnn.nn.functional.avg_pool1d(input, kernel_size, stride=None, padding=0, ceil_mode=False, count_include_pad=True)
 
    对输入信号应用 1D 平均池化
 
@@ -6225,10 +6256,8 @@ Dropout函数
    :type padding: int or tuple, optional
    :param ceil_mode: 是否使用向上取整来计算输出形状
    :type ceil_mode: bool, optional
-   :param count_include_pad: 计算平均值时是否包含零填充
+   :param count_include_pad: 计算平均值时是否包含显式零填充
    :type count_include_pad: bool, optional
-   :param divisor_override: 如果指定，将使用该值作为分母
-   :type divisor_override: int, optional
    :return: 输出张量，形状为 (N, C, L_out)
    :rtype: adnn.TN
 
@@ -6246,10 +6275,10 @@ Dropout函数
    :type padding: int or tuple, optional
    :param ceil_mode: 是否使用向上取整来计算输出形状
    :type ceil_mode: bool, optional
-   :param count_include_pad: 计算平均值时是否包含零填充
+   :param count_include_pad: 计算平均值时是否包含显式零填充
    :type count_include_pad: bool, optional
-   :param divisor_override: 如果指定，将使用该值作为分母
-   :type divisor_override: int, optional
+   :param divisor_override: 指定非零值作为平均分母
+   :type divisor_override: int or float, optional
    :return: 输出张量，形状为 (N, C, H_out, W_out)
    :rtype: adnn.TN
 
@@ -6267,10 +6296,10 @@ Dropout函数
    :type padding: int or tuple, optional
    :param ceil_mode: 是否使用向上取整来计算输出形状
    :type ceil_mode: bool, optional
-   :param count_include_pad: 计算平均值时是否包含零填充
+   :param count_include_pad: 计算平均值时是否包含显式零填充
    :type count_include_pad: bool, optional
-   :param divisor_override: 如果指定，将使用该值作为分母
-   :type divisor_override: int, optional
+   :param divisor_override: 指定非零值作为平均分母
+   :type divisor_override: int or float, optional
    :return: 输出张量，形状为 (N, C, D_out, H_out, W_out)
    :rtype: adnn.TN
 
@@ -6280,8 +6309,8 @@ Dropout函数
 
    :param input: 输入张量
    :type input: adnn.TN
-   :param output_size: 目标输出长度
-   :type output_size: int
+   :param output_size: 目标输出长度，支持整数或单元素列表、元组，不支持 None
+   :type output_size: int, list or tuple
    :return: 形状为 (N, C, output_size) 的张量
    :rtype: adnn.TN
 
@@ -6291,8 +6320,8 @@ Dropout函数
 
    :param input: 输入张量
    :type input: adnn.TN
-   :param output_size: 目标尺寸 (H_out, W_out)，或表示正方形输出的整数
-   :type output_size: int or tuple
+   :param output_size: 目标尺寸，支持整数或 (H_out, W_out) 列表、元组；各维可为 None
+   :type output_size: int, list or tuple
    :return: 形状为 (N, C, H_out, W_out) 的张量
    :rtype: adnn.TN
 
@@ -6302,8 +6331,8 @@ Dropout函数
 
    :param input: 输入张量
    :type input: adnn.TN
-   :param output_size: 目标尺寸 (D_out, H_out, W_out)，或表示立方体输出的整数
-   :type output_size: int or tuple
+   :param output_size: 目标尺寸，支持整数或 (D_out, H_out, W_out) 列表、元组；各维可为 None
+   :type output_size: int, list or tuple
    :return: 形状为 (N, C, D_out, H_out, W_out) 的张量
    :rtype: adnn.TN
 
@@ -6313,8 +6342,8 @@ Dropout函数
 
    :param input: 输入张量
    :type input: adnn.TN
-   :param output_size: 目标输出长度
-   :type output_size: int
+   :param output_size: 目标输出长度，支持整数或单元素列表、元组，不支持 None
+   :type output_size: int, list or tuple
    :param return_indices: 是否同时返回最大值索引
    :type return_indices: bool, optional
    :return: 池化张量；``return_indices=True`` 时返回 ``(output, indices)``
@@ -6326,8 +6355,8 @@ Dropout函数
 
    :param input: 输入张量
    :type input: adnn.TN
-   :param output_size: 目标尺寸 (H_out, W_out)，或表示正方形输出的整数
-   :type output_size: int or tuple
+   :param output_size: 目标尺寸，支持整数或 (H_out, W_out) 列表、元组；各维可为 None
+   :type output_size: int, list or tuple
    :param return_indices: 是否同时返回最大值在输入空间中的扁平索引
    :type return_indices: bool, optional
    :return: 池化张量；``return_indices=True`` 时返回 ``(output, indices)``
@@ -6339,8 +6368,8 @@ Dropout函数
 
    :param input: 输入张量
    :type input: adnn.TN
-   :param output_size: 目标尺寸 (D_out, H_out, W_out)，或表示立方体输出的整数
-   :type output_size: int or tuple
+   :param output_size: 目标尺寸，支持整数或 (D_out, H_out, W_out) 列表、元组；各维可为 None
+   :type output_size: int, list or tuple
    :param return_indices: 是否同时返回最大值在输入空间中的扁平索引
    :type return_indices: bool, optional
    :return: 池化张量；``return_indices=True`` 时返回 ``(output, indices)``

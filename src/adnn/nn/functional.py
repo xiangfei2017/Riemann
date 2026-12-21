@@ -28,20 +28,15 @@
 # OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 # OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-
 """
 Neural Network Functional Module for the adnn Library
-
 This module implements essential building blocks for neural networks in the adnn library,
 including various activation functions, loss functions, linear transformations, convolution operations,
 and pooling functions. These functions serve as the foundation for the higher-level modules 
 defined in activation.py, loss.py, conv.py, and pool.py.
-
 Implemented Functions:
-
 Linear Functions:
 - linear: Linear transformation y = xA^T + b (compatible with torch.nn.functional.linear)
-
 Activation Functions:
 - sigmoid: Element-wise sigmoid function
 - silu: Sigmoid Linear Unit (Swish) activation function
@@ -54,12 +49,11 @@ Activation Functions:
 - rrelu: Randomized ReLU with learnable bounds
 - gelu: Gaussian Error Linear Unit
 - softplus: Smooth approximation to ReLU
-
 Convolution Functions:
+- pad: Pad a tensor (compatible with torch.nn.functional.pad)
 - conv1d: 1D convolution operation (compatible with torch.nn.functional.conv1d)
 - conv2d: 2D convolution operation (compatible with torch.nn.functional.conv2d)
 - conv3d: 3D convolution operation (compatible with torch.nn.functional.conv3d)
-
 Pooling Functions:
 - max_pool1d: 1D max pooling operation (compatible with torch.nn.functional.max_pool1d)
 - max_pool2d: 2D max pooling operation (compatible with torch.nn.functional.max_pool2d)
@@ -67,7 +61,8 @@ Pooling Functions:
 - avg_pool1d: 1D average pooling operation (compatible with torch.nn.functional.avg_pool1d)
 - avg_pool2d: 2D average pooling operation (compatible with torch.nn.functional.avg_pool2d)
 - avg_pool3d: 3D average pooling operation (compatible with torch.nn.functional.avg_pool3d)
-
+- adaptive_avg_pool1d/2d/3d: Adaptive average pooling operations
+- adaptive_max_pool1d/2d/3d: Adaptive max pooling operations
 Loss Functions:
 - mse_loss: Mean Squared Error loss
 - l1_loss: L1 (absolute error) loss
@@ -80,17 +75,15 @@ Loss Functions:
 - kl_div: Kullback-Leibler divergence (point-wise form)
 - poisson_nll_loss: Poisson negative log likelihood loss
 - gaussian_nll_loss: Gaussian negative log likelihood loss
-
 Utility Functions:
 - one_hot: Convert class indices to one-hot encoded tensors
 - _get_reduction: Helper function to handle reduction parameters
-
 All functions in this module are designed to work with the adnn Tensor (TN) type and
 support automatic differentiation through properly implemented backward functions.
 """
-
 from __future__ import annotations
 import builtins
+import math
 from ..core import *
 from ..core.tensordef import _same_device
 from ..core.tensorfuncs import _reject_complex
@@ -170,7 +163,6 @@ def linear(input: TN, weight: TN, bias: TN | None = None) -> TN:
     
     return output
 
-
 def sigmoid(x: TN) -> TN:
     """
     Sigmoid 激活函数
@@ -197,17 +189,14 @@ def sigmoid(x: TN) -> TN:
     """
     if not isinstance(x, TN): 
         raise TypeError(f"Expected input type to be TN tensor, but received type: {type(x)}")
-
     x_data = x._array
     arrlib = x._get_array_lib()
-
     # ---- 类型处理：只决定计算精度与回转，不参与公式本身 ----
     # fp16 的动态范围和舍入精度不足以承载 exp / 除法的中间量，计算时统一提升到
     # fp32，最后再转回原 dtype；这样类型策略与下面的数学表达式互不耦合。
     out_dtype = x_data.dtype
     compute_dtype = float32 if out_dtype == float16 else out_dtype
     calc = x_data if compute_dtype == out_dtype else x_data.astype(compute_dtype)
-
     # ---- 计算处理：与 dtype、设备无关的稳定解析式 ----
     if compute_dtype.kind == 'c':
         # 复数没有全序，按实部符号选择稳定分支：
@@ -226,7 +215,6 @@ def sigmoid(x: TN) -> TN:
         # 饱和值，因此不需要 ±20 的硬截断，也不再产生 overflow 运行时警告。
         ez = arrlib.exp(-arrlib.abs(calc))
         data = arrlib.where(calc >= 0, 1.0, ez) / (1.0 + ez)
-
     # 回转原始 dtype（仅 fp16 提升时生效）
     if data.dtype != out_dtype:
         data = data.astype(out_dtype)
@@ -285,31 +273,25 @@ def silu(input: TN) -> TN:
     """
     if not isinstance(input, TN):
         raise TypeError(f"Expected input type to be TN tensor, but received type: {type(input)}")
-
     # SiLU = x · sigmoid(x)；sigmoid 结果保存在 parms 中供规则复用
     s = sigmoid(input)
     data = input._array * s._array
-
     ret = TN(
         data,
         requires_grad=is_grad_enabled() and input.requires_grad
     )
-
     if ret.requires_grad or forward_ad_trace_active():
         ret.fromvars = (input,)
         ret.parms = (s,)
         ret._grad_rule = _silu_grad
         ret._jvp_rule = _silu_jvp
-
     return ret
-
 
 def _silu_grad(result_tensor: TN):
     """SiLU 梯度：dy/dx = s + y·(1 − s)，其中 s = sigmoid(x)，y 为前向输出。"""
     s = result_tensor.parms[0]
     derivative = (s + result_tensor * (1.0 - s)).conj()
     return (result_tensor._grad_value * derivative,)
-
 
 def _silu_jvp(frame, result_tensor: TN):
     """前向规则：y_t = (s + y·(1 − s))·x_t，复用 sigmoid 输出与前向结果。"""
@@ -322,7 +304,6 @@ def _silu_jvp(frame, result_tensor: TN):
 
 def _shift_logits(x: TN, dim: int, arrlib):
     """softmax / log_softmax 共用的平移计算。
-
     沿 dim 归约时，每组元素（同一次归一化的那组）单独平移。arrlib 由调用方
     传入（调用方计算 exp / log 时本来就需要它），避免在 helper 里重复解析后端。
     返回 (shifted, empty)：
@@ -341,10 +322,8 @@ def _shift_logits(x: TN, dim: int, arrlib):
     shifted = x._array - arrlib.where(empty, 0.0, max_result)
     return shifted, empty
 
-
 def _sum_keepdim(arr, dim: int, arrlib):
     """沿 dim 求和并保持维度。
-
     归约轴是最后一维时改用 BLAS 矩阵乘（ones 向量），实测比 numpy 的
     reduce 快一个数量级；其它轴退回普通求和。
     """
@@ -356,15 +335,12 @@ def _sum_keepdim(arr, dim: int, arrlib):
         return arr @ ones
     return arr.sum(axis=dim, keepdims=True)
 
-
 def _softmax_node(x: TN, data, dim: int) -> TN:
     """把已算好的 softmax 数值包装成张量节点（softmax 与 log_softmax 共用）。
-
     softmax 与 log_softmax 在前向都会先算出 softmax 的原始数组
     (e = exp(x - max)，p = e / sum(e))；log_softmax 的反向与 JVP 也需要同一个
     p。本函数负责把该数组挂到输入 x 上，并登记 softmax 自身的 grad/jvp 规则，
     调用方无需重复计算 exp，也不用各自处理建图逻辑。
-
     Args:
         x (TN): 输入张量（softmax 的自变量）。p 的梯度/JVP 都相对它定义，
             建图时它会被记为 p 的 fromvars。
@@ -372,7 +348,6 @@ def _softmax_node(x: TN, data, dim: int) -> TN:
             由调用方用已算好的 e/denom 直接传入，避免在这里重复求 exp。
         dim (int): 归一化所在的维度，仅存入 parms 供 _softmax_grad /
             _softmax_jvp 做归约时使用（本函数不参与数值计算）。
-
     Returns:
         TN: 包装后的 softmax 张量。需要建图时带 fromvars=(x,) 及
             _grad_rule/_jvp_rule；否则为 requires_grad=False 的常量节点。
@@ -386,8 +361,6 @@ def _softmax_node(x: TN, data, dim: int) -> TN:
         ret._jvp_rule = _softmax_jvp
     return ret
 
-
-# softmax函数定义
 def softmax(x:TN, dim:int)->TN:
     """
     Softmax 激活函数
@@ -412,7 +385,6 @@ def softmax(x:TN, dim:int)->TN:
     """
     if not isinstance(x, TN): 
         raise TypeError(f"Expected input type to be TN tensor, but received type: {type(x)}")
-
     # 确保dim是整数类型
     if not isinstance(dim, int):
         raise ValueError(f"dim must be an integer, got type: {type(dim)}")
@@ -447,23 +419,18 @@ def _softmax_jvp(frame, result_tensor: TN):
 def log_softmax(x: TN, dim: int = -1) -> TN:
     """
     Log Softmax 激活函数
-
     数学公式（log-sum-exp 稳定形式）:
         令 m = max(x)，则
         log_softmax(x_i) = (x_i - m) - log(sum_j exp(x_j - m))
-
     减去最大值后 exp 的参数不大于 0，不会上溢；分母中至少含
     exp(0)=1，log 不会取到 0，避免了「先 softmax 再 log」在
     小概率元素下溢为 0 后得到 -inf 的问题。
     沿 dim 归约的某组元素全为 -inf 时，该组输出 -inf。
-
     参数:
         x (TN): 输入张量
         dim (int): 计算 log_softmax 的维度，默认为 -1（最后一维）
-
     返回:
         TN: Log Softmax 激活后的张量；沿 dim 归约的全 -inf 组输出 -inf
-
     示例:
         >>> x = tensor([[1.0, 2.0, 3.0]])
         >>> log_softmax(x, dim=1)
@@ -471,11 +438,9 @@ def log_softmax(x: TN, dim: int = -1) -> TN:
     """
     if not isinstance(x, TN):
         raise TypeError(f"Expected input type to be TN tensor, but received type: {type(x)}")
-
     # 确保dim是整数类型
     if not isinstance(dim, int):
         raise ValueError(f"dim must be an integer, got type: {type(dim)}")
-
     arrlib = x._get_array_lib()
     shifted, empty = _shift_logits(x, dim, arrlib)
     e = arrlib.exp(shifted)
@@ -488,22 +453,18 @@ def log_softmax(x: TN, dim: int = -1) -> TN:
     # shifted 是 _shift_logits 新建的私有数组，求完分母后已不再使用，
     # 就地减法复用其缓冲区，省去一次同尺寸分配与全量写回。
     shifted -= lse
-
     requires_grad = is_grad_enabled() and x.requires_grad
     ret = TN(shifted, requires_grad=requires_grad)
-
     if ret.requires_grad or forward_ad_trace_active():
         ret.fromvars = (x,)
         # 缓存 e 与安全分母：反向/JVP 用 e/denom 重建 softmax，免去重复 exp(y)
         ret.parms = (dim, e, denom)
         ret._grad_rule = _log_softmax_grad
         ret._jvp_rule = _log_softmax_jvp
-
     return ret
 
 def _log_softmax_grad(result_tensor: TN):
     """梯度：g − conj(softmax)·Σg。
-
     用前向缓存的 e/denom 重建 softmax 节点（复用 softmax 的规则），规则本身
     是纯张量表达式；高阶导时该节点仍可正确回传到 x。
     """
@@ -551,7 +512,6 @@ def relu(x: TN) -> TN:
     
     # 复数无全序，ReLU 的 max(0, x) 没有公认定义，与 torch 一致直接报错
     _reject_complex('relu', x)
-
     arrlib = x._get_array_lib()
     data = arrlib.maximum(0, x._array)
     ret = TN(
@@ -601,7 +561,6 @@ def leaky_relu(x: TN, alpha: float = 0.01) -> TN:
         tensor([-0.1,  0.0,  1.0])
     """
     _reject_complex('leaky_relu', x)
-
     arrlib = x._get_array_lib()
     data = arrlib.where(x._array > 0, x._array, alpha * x._array)
     ret = TN(
@@ -637,9 +596,7 @@ def _leaky_relu_jvp(frame, result_tensor: TN):
 def prelu(x: TN, alpha: TN) -> TN:
     if not isinstance(x, TN): 
         raise TypeError(f"Expected input type to be TN tensor, but received type: {type(x)}")
-
     _reject_complex('prelu', x, alpha)
-
     # 前向计算：alpha为可训练参数，用于控制负值的缩放
     arrlib = x._get_array_lib()
     data = arrlib.where(x._array > 0, x._array, alpha._array * x._array)
@@ -690,10 +647,8 @@ def _prelu_jvp(frame, result_tensor: TN):
 def rrelu(x: TN, lower: float = 1.0/8.0, upper: float = 1.0/3.0, training: bool = True) -> TN:
     if not isinstance(x, TN): 
         raise TypeError(f"Expected input type to be TN tensor, but received type: {type(x)}")
-
     # 训练时随机生成alpha，测试时用平均值作为alpha
     _reject_complex('rrelu', x)
-
     arrlib = x._get_array_lib()
     with device_context(x):
         if training:
@@ -701,7 +656,6 @@ def rrelu(x: TN, lower: float = 1.0/8.0, upper: float = 1.0/3.0, training: bool 
         else:
             alpha = (lower + upper) / 2.0
         alpha = arrlib.array(alpha, dtype=x.dtype)
-
     # 前向计算
     data = arrlib.where(x._array > 0, x._array, alpha * x._array)
     ret = TN(
@@ -761,7 +715,6 @@ def elu(x: TN, alpha: float = 1.0) -> TN:
         raise TypeError(f"Expected input type to be TN tensor, but received type: {type(x)}")
     
     _reject_complex('elu', x)
-
     arrlib = x._get_array_lib()
     x_data = x._array
     
@@ -793,7 +746,6 @@ def _elu_grad(result_tensor: TN):
 
 def _elu_jvp(frame, result_tensor: TN):
     """前向规则：y_t = where(x > 0, x_t, (y + alpha)·x_t)。
-
     负区间有 y = alpha·(exp(x) − 1)，故 alpha·exp(x) = y + alpha，
     直接复用前向输出，省去一次 exp。
     """
@@ -838,7 +790,6 @@ def celu(x: TN, alpha: float = 1.0) -> TN:
         raise TypeError(f"Expected input type to be TN tensor, but received type: {type(x)}")
     
     _reject_complex('celu', x)
-
     arrlib = x._get_array_lib()
     x_data = x._array
     
@@ -970,7 +921,6 @@ def selu(x: TN) -> TN:
         raise TypeError(f"Expected input type to be TN tensor, but received type: {type(x)}")
     
     _reject_complex('selu', x)
-
     # SELU 参数 (来自论文: Self-Normalizing Neural Networks)
     alpha = 1.6732632423543772848170429916717
     scale = 1.0507009873554804934193349852946
@@ -1002,9 +952,7 @@ def _selu_grad(result_tensor: TN):
     x = result_tensor.fromvars[0]
     alpha = result_tensor.parms[0]
     scale = result_tensor.parms[1]
-
     grad = where(x > 0, scale, result_tensor + scale * alpha).conj()
-
     return (result_tensor._grad_value * grad,)
 
 def _selu_jvp(frame, result_tensor: TN):
@@ -1019,7 +967,6 @@ def _selu_jvp(frame, result_tensor: TN):
             x > 0, scale * x_t, (result_tensor + scale * alpha) * x_t)
     return None
 
-# 修改gelu函数实现，使用PyTorch兼容的精确版本
 def gelu(x: TN) -> TN:
     """
     GELU (Gaussian Error Linear Unit) 激活函数
@@ -1046,7 +993,6 @@ def gelu(x: TN) -> TN:
     """
     if not isinstance(x, TN): 
         raise TypeError(f"Expected input type to be TN tensor, but received type: {type(x)}")
-
     c = (2.0 / pi) ** 0.5
     # tanh 在 |参数| > ~19 时已精确饱和为 ±1。实数先把 x 截到 ±10（此时参数约
     # ±43.7），饱和区结果逐位不变，同时避免 |x| 很大时 x**3 上溢触发 overflow
@@ -1092,12 +1038,9 @@ def softplus(x: TN, beta: float = 1.0, threshold: float = 20.0) -> TN:
     1. beta参数控制曲线陡峭度
     2. 输入超过阈值时切换为线性计算
     """
-
     if not isinstance(x, TN): 
         raise TypeError(f"Expected input type to be TN tensor, but received type: {type(x)}")
-
     _reject_complex('softplus', x)
-
     arrlib = x._get_array_lib()
     z = x * beta
     # exp 只在 z <= threshold 的分支有意义：先把 z 截到 threshold 再取 exp，
@@ -1109,28 +1052,23 @@ def softplus(x: TN, beta: float = 1.0, threshold: float = 20.0) -> TN:
         x._array,
         arrlib.log1p(ez._array) / beta,
     )
-
     ret = TN(
         data,
         requires_grad=is_grad_enabled() and x.requires_grad
     )
-
     if ret.requires_grad or forward_ad_trace_active():
         ret.fromvars = (x,)
         # mask 与 exp(βx) 前向已算出，直接复用，规则里无需再 exp / 比较
         ret.parms = (ez, TN(mask_data))
         ret._grad_rule = _softplus_grad
         ret._jvp_rule = _softplus_jvp
-
     return ret
-
 
 def _softplus_grad(result_tensor: TN):
     """Softplus 梯度：x 超过阈值时为 1，否则为 σ(βx) = e^z/(1+e^z)。"""
     ez, mask = result_tensor.parms
     derivative = where(mask, 1.0, ez / (1.0 + ez)).conj()
     return (result_tensor._grad_value * derivative,)
-
 
 def _softplus_jvp(frame, result_tensor: TN):
     """前向规则：y_t = where(βx > threshold, x_t, σ(βx)·x_t)。"""
@@ -1142,7 +1080,6 @@ def _softplus_jvp(frame, result_tensor: TN):
             mask, x_t, (ez / (1.0 + ez)) * x_t)
     return None
 
-# 在non-reduction模式下保留所有样本位置，只是将被忽略样本的损失值设为0
 def nll_loss(input: TN, target: TN, weight: TN | None = None,
              ignore_index: int = -100, reduction: str = 'mean') -> TN:
     """
@@ -1171,24 +1108,19 @@ def nll_loss(input: TN, target: TN, weight: TN | None = None,
     """
     if not isinstance(input, TN):
         raise TypeError(f"Expected input type to be TN tensor, but received type: {type(input)}")
-
     # 对数似然在复数域没有概率语义（损失应为实值），与 torch 一致直接报错
     # target 是类别索引、weight 是各类别权重，二者同样必须为实数
     # _reject_complex 会跳过 None，weight 缺省时无需额外判断
     _reject_complex('nll_loss', input, target, weight)
-
     # 维度校验
     if input.ndim < 2:
         raise ValueError("Input must be at least 2-dimensional")
     if input.shape[0] != target.shape[0]:
         raise ValueError(f"Expected input batch_size ({input.shape[0]}) to match target batch_size ({target.shape[0]})")
-
     original_shape = input.shape
-
     # 创建忽略索引掩码
     mask = (target != ignore_index)
     valid_samples = sum(mask).type(input.dtype)
-
     # 处理边界情况：没有有效样本时
     if valid_samples == 0:
         if reduction == 'none':
@@ -1199,16 +1131,13 @@ def nll_loss(input: TN, target: TN, weight: TN | None = None,
         elif reduction == 'mean':
             # PyTorch在这种情况下返回nan（除以零）
             return tensor(float('nan'), dtype=input.dtype, device=input.device)
-
     # 优化2：只创建一次zeros_like并复用
     temp_zeros = zeros_like(target)
     temp_target = where(mask, target, temp_zeros)
-
     # 核心计算：沿类别维（dim=1）直接 gather，index 与 input 维数相同，
     # 高维输入无需 reshape/transpose，避免整块内存拷贝
     selected_log_probs = input.gather(1, temp_target.unsqueeze(1)).squeeze(1)
     loss = -selected_log_probs
-
     # 权重处理
     weight_sum = None
     if weight is not None:
@@ -1216,13 +1145,11 @@ def nll_loss(input: TN, target: TN, weight: TN | None = None,
             raise ValueError('weight must be 1D tensor')
         if weight.shape[0] != original_shape[1]:
             raise ValueError(f'weight size ({weight.shape}) must match number of classes ({original_shape[1]})')
-
         # 获取对应类别的权重并直接应用到损失
         # weight 是 1D，gather 要求 index 与 input 维数相同，故先展平再恢复形状
         class_weights = weight.gather(0, temp_target.reshape(-1)).view(temp_target.shape)
         loss = loss * class_weights
         weight_sum = sum(class_weights * mask)
-
     # 优化4：根据reduction模式选择性应用掩码
     if reduction == 'none':
         # non-reduction模式：应用掩码（loss 已与 target 同形，无需恢复形状）
@@ -1238,8 +1165,6 @@ def nll_loss(input: TN, target: TN, weight: TN | None = None,
             return (loss * mask).sum() / weight_sum if weight_sum > 0 else tensor(float('nan'), dtype=input.dtype, device=input.device)
     else:
         raise ValueError(f"Invalid reduction: {reduction}")
-# endof nll_loss
-
 
 def one_hot(target: TN, num_classes: int) -> TN:
     """
@@ -1252,11 +1177,9 @@ def one_hot(target: TN, num_classes: int) -> TN:
     """
     if not isinstance(target, TN): 
         raise TypeError(f"Expected target type to be TN tensor, but received type: {type(target)}")
-
     # 检查负索引
     if (target < 0).any():  # 检查是否有任何元素小于0
         raise RuntimeError("Class values must be non-negative.")
-
     # 创建结果形状 (N, *, num_classes)
     result_shape = target.shape + (num_classes,)
     
@@ -1273,7 +1196,6 @@ def one_hot(target: TN, num_classes: int) -> TN:
     
     return result
 
-# 辅助函数：处理旧版参数
 def _get_reduction(size_average, reduce):
     """
     处理PyTorch中旧版的size_average和reduce参数
@@ -1289,7 +1211,6 @@ def _get_reduction(size_average, reduce):
     else:
         return 'none'
 
-
 def _reduce_loss(loss: TN, reduction: str) -> TN:
     """按 reduction 聚合逐元素损失（'none' | 'mean' | 'sum'）。"""
     if reduction == 'none':
@@ -1301,7 +1222,6 @@ def _reduce_loss(loss: TN, reduction: str) -> TN:
     else:
         raise ValueError(f"Invalid reduction: {reduction}")
 
-# 新增损失函数实现
 def mse_loss(input: TN, target: TN, size_average=None, reduce=None, reduction: str = 'mean') -> TN:
     """
     均方误差损失 (Mean Squared Error Loss)
@@ -1400,7 +1320,6 @@ def l1_loss(input: TN, target: TN, size_average=None, reduce=None, reduction: st
     else:
         raise ValueError(f"Invalid reduction: {reduction}")
 
-# 修改smooth_l1_loss函数，使用正确的方式创建beta常量张量
 def smooth_l1_loss(input: TN, target: TN, size_average=None, reduce=None, reduction: str = 'mean', beta: float = 1.0) -> TN:
     """
     平滑 L1 损失 (Smooth L1 Loss / Huber Loss)
@@ -1450,7 +1369,6 @@ def smooth_l1_loss(input: TN, target: TN, size_average=None, reduce=None, reduct
     loss = where(condition, 
                  0.5 * (diff * diff) / beta,
                  diff - 0.5 * beta)
-
     # 根据reduction参数聚合结果
     if reduction == 'none':
         return loss
@@ -1506,7 +1424,6 @@ def cross_entropy(input: TN, target: TN, weight: TN | None = None,
     # target 是类别索引、weight 是各类别权重，二者同样必须为实数
     # _reject_complex 会跳过 None，weight 缺省时无需额外判断
     _reject_complex('cross_entropy', input, target, weight)
-
     # 如果不需要标签平滑，直接使用nll_loss
     # （nll_loss 内部会按 ignore_index 自行创建掩码，这里无需提前计算）
     if label_smoothing == 0:
@@ -1520,7 +1437,6 @@ def cross_entropy(input: TN, target: TN, weight: TN | None = None,
     
     # 标签平滑处理 - 优化版本（无one-hot编码）
     epsilon = label_smoothing
-
     # 创建有效样本掩码
     mask = (target != ignore_index)
     
@@ -1552,7 +1468,6 @@ def cross_entropy(input: TN, target: TN, weight: TN | None = None,
         # 优化：使用mean替代sum/num_classes，语义更清晰且避免除法
         entropy_term = log_probs.mean(dim=1)
         loss = -((1.0 - epsilon) * target_log_probs + epsilon * entropy_term)
-
     # 根据reduction模式选择性应用掩码和计算
     if reduction == 'none':
         # none模式：需要应用掩码保持形状
@@ -1578,7 +1493,6 @@ def cross_entropy(input: TN, target: TN, weight: TN | None = None,
             return zeros_like(loss.sum())
     else:
         raise ValueError(f"Invalid reduction: {reduction}")
-
 
 def _clamp_log(x: TN, lo: float = -100.0) -> TN:
     """log(x)，并把结果下界截断到 lo（BCE 的数值稳定写法）
@@ -1671,18 +1585,14 @@ def binary_cross_entropy_with_logits(input: TN, target: TN, weight: TN | None = 
                                       pos_weight: TN | None = None) -> TN:
     """
     计算带 logits 的二分类交叉熵损失（由张量算子组合实现，自动支持 grad / jvp）
-
     数学公式（数值稳定形式）:
         loss = max(-x, 0) - x*y + log1p(exp(-|x|))
              = x*(0.5 - y) + 0.5*|x| + log1p(exp(-|x|))
-
     当给出 pos_weight = p 时:
         loss = (1 - y)*softplus(x) + y*p*softplus(-x)
              = (1 - y)*(relu(x) + b) + y*p*(relu(-x) + b)，b = log1p(exp(-|x|))
-
     逐元素结果再乘 weight（若给出），最后按 reduction 聚合。
     weight / pos_weight 按普通张量参与计算（通常不需要梯度）。
-
     参数:
         input (TN): 预测 logits 张量，形状任意
         target (TN): 目标值张量，元素在 [0, 1]，形状与 input 相同
@@ -1691,7 +1601,6 @@ def binary_cross_entropy_with_logits(input: TN, target: TN, weight: TN | None = 
         reduce (bool, optional): 已弃用，请使用 reduction
         reduction (str): 损失聚合方式，可选 'none' | 'sum' | 'mean'，默认为 'mean'
         pos_weight (TN, optional): 正类权重，可广播到 input 形状
-
     返回:
         TN: 二分类交叉熵损失
     """
@@ -1699,28 +1608,22 @@ def binary_cross_entropy_with_logits(input: TN, target: TN, weight: TN | None = 
         raise TypeError(f"Expected input type to be TN tensor, but received type: {type(input)}")
     if not isinstance(target, TN):
         raise TypeError(f"Expected target type to be TN tensor, but received type: {type(target)}")
-
     _reject_complex('binary_cross_entropy_with_logits', input, target, weight, pos_weight)
-
     if size_average is not None or reduce is not None:
         reduction = _get_reduction(size_average, reduce)
-
     # b = log1p(exp(-|x|)) = softplus(-|x|)，两条分支与 0.5*|x| 项共用同一个 |x| 节点：
     # exp 的入参恒 <= 0 不会上溢；float32 下 log(1+e) 有 SIMD 加速，比 log1p 快约 4 倍，
     # 二者差异仅在 exp(-|x|) 低于机器精度时，绝对误差 <= eps。
     abs_x = abs(input)
     b = log(1.0 + exp(-abs_x))
-
     if pos_weight is None:
         loss = input * (0.5 - target) + 0.5 * abs_x + b
     else:
         # softplus(x) = relu(x) + b，softplus(-x) = relu(-x) + b = (|x| - relu(x)) + b
         relu_pos = relu(input)
         loss = target * pos_weight * (abs_x - relu_pos + b) + (1.0 - target) * (relu_pos + b)
-
     if weight is not None:
         loss = loss * weight
-
     if reduction == 'none':
         return loss
     elif reduction == 'sum':
@@ -1729,7 +1632,6 @@ def binary_cross_entropy_with_logits(input: TN, target: TN, weight: TN | None = 
         return loss.mean()
     else:
         raise ValueError(f"Invalid reduction: {reduction}")
-
 
 def huber_loss(input: TN, target: TN, delta: float = 1.0, 
                size_average=None, reduce=None, reduction: str = 'mean') -> TN:
@@ -1767,7 +1669,7 @@ def huber_loss(input: TN, target: TN, delta: float = 1.0,
 
 def kl_div(input: TN, target: TN, size_average=None, reduce=None,
            reduction: str = 'mean', log_target: bool = False) -> TN:
-    r"""
+    """
     KL 散度损失（逐点形式，接口与 torch.nn.functional.kl_div 一致）
 
     数学公式:
@@ -1828,7 +1730,7 @@ def kl_div(input: TN, target: TN, size_average=None, reduce=None,
 def poisson_nll_loss(input: TN, target: TN, log_input: bool = True, full: bool = False,
                      size_average=None, eps: float = 1e-8, reduce=None,
                      reduction: str = 'mean') -> TN:
-    r"""
+    """
     泊松负对数似然损失（接口与 torch.nn.functional.poisson_nll_loss 一致）
 
     数学公式:
@@ -1880,7 +1782,7 @@ def poisson_nll_loss(input: TN, target: TN, log_input: bool = True, full: bool =
 
 def gaussian_nll_loss(input: TN, target: TN, var: TN, full: bool = False,
                       eps: float = 1e-6, reduction: str = 'mean') -> TN:
-    r"""
+    """
     高斯负对数似然损失（接口与 torch.nn.functional.gaussian_nll_loss 一致）
 
     数学公式:
@@ -1940,7 +1842,6 @@ def _single(x):
     else:
         raise ValueError(f"Expected int or tuple of length 1, but got {type(x)}")
 
-
 def _pair(x):
     '''
     确保输入参数是一个2元组。
@@ -1969,57 +1870,211 @@ def _triple(x):
     else:
         raise ValueError(f"Expected int or tuple of length 3, but got {type(x)}")
 
+def pad(input: TN, pad, mode: str = 'constant', value=None) -> TN:
+    """从最后一个维度开始，按 ``(前侧, 后侧)`` 对依次向前填充输入。
+    参数:
+        input (TN): 输入张量。
+        pad (偶数长度的 int 序列): 每个维度的一对填充量，序列长度不能超过
+            ``2 * input.ndim``。
+        mode (str, 可选): ``'constant'``、``'reflect'``、``'replicate'`` 或
+            ``'circular'``。默认为 ``'constant'``。
+        value (可选): constant 模式的填充值，默认为 0；其他模式不能传入。
+    返回:
+        TN: 填充后的张量；被处理维度的大小变为 ``原大小 + 前侧填充 + 后侧填充``。
+    注意:
+        - constant 模式允许负 padding，表示从对应侧裁剪，但裁剪总量不能超过该维大小。
+        - reflect、replicate、circular 不支持负 padding，且被填充维度不能为空。
+        - 当前实现要求 reflect 的每侧填充量小于该维大小；circular 的每侧填充量
+          不得大于该维大小，即不能环绕超过一次。replicate 可重复边缘任意次。
+    """
+    if not isinstance(input, TN):
+        raise TypeError(f"Expected input type to be TN tensor, but received type: {type(input)}")
+    if isinstance(pad, int):
+        pad = (pad,)
+    else:
+        try:
+            pad = tuple(pad)
+        except TypeError:
+            raise TypeError("pad must be an int or a sequence of ints") from None
+    if len(pad) % 2 != 0:
+        raise ValueError("Padding length must be divisible by 2")
+    if len(pad) > 2 * input.ndim:
+        raise ValueError("Padding length is too large for the input dimensions")
+    if not all(isinstance(item, int) for item in pad):
+        raise TypeError("pad must contain only integers")
+    if mode not in {'constant', 'reflect', 'replicate', 'circular'}:
+        raise ValueError(f"Unsupported padding mode: {mode!r}")
+    if mode != 'constant':
+        if value is not None:
+            raise ValueError("Padding value is only used in constant mode")
+        if any(item < 0 for item in pad):
+            raise ValueError(f"{mode} padding does not support negative values")
+    for i, axis in enumerate(range(input.ndim - 1, -1, -1)):
+        if 2 * i >= len(pad):
+            break
+        left, right = pad[2 * i:2 * i + 2]
+        if left == 0 and right == 0:
+            continue
+        if mode == 'constant':
+            size = input.shape[axis]
+            output_size = size + left + right
+            source_start = builtins.max(0, -left)
+            source_end = size - builtins.max(0, -right)
+            copy_size = source_end - source_start
+            if output_size < 0 or copy_size < 0:
+                raise ValueError("Padding removes more elements than the input dimension contains")
+            output_shape = list(input.shape)
+            output_shape[axis] = output_size
+            output = full(
+                tuple(output_shape), fill_value=0 if value is None else value,
+                dtype=input.dtype, device=input.device
+            )
+            source_index = [slice(None)] * input.ndim
+            output_index = [slice(None)] * input.ndim
+            source_index[axis] = slice(source_start, source_end)
+            destination_start = builtins.max(0, left)
+            output_index[axis] = slice(destination_start, destination_start + copy_size)
+            output.setat_(tuple(output_index), input[tuple(source_index)])
+            input = output
+            continue
+        size = input.shape[axis]
+        if size == 0:
+            raise ValueError(f"Cannot apply {mode} padding to an empty dimension")
+        arrlib = input._get_array_lib()
+        with device_context(input):
+            positions = arrlib.arange(-left, size + right)
+            if mode == 'replicate':
+                indices = arrlib.clip(positions, 0, size - 1)
+            elif mode == 'circular':
+                if left > size or right > size:
+                    raise ValueError("Padding value causes wrapping around more than once")
+                indices = positions % size
+            else:
+                if left >= size or right >= size:
+                    raise ValueError(
+                        f"Padding size should be less than the corresponding input dimension, "
+                        f"but got padding ({left}, {right}) for dimension {axis} of size {size}"
+                    )
+                period = 2 * (size - 1)
+                indices = positions % period
+                indices = arrlib.where(indices < size, indices, period - indices)
+        indexer = [slice(None)] * input.ndim
+        indexer[axis] = indices
+        input = input[tuple(indexer)]
+    return input
+
+def _conv_tuple(value, dims, name):
+    """将 int 或指定长度的 list/tuple 规范化为 int 元组。"""
+    if isinstance(value, int):
+        return (value,) * dims
+    if isinstance(value, (tuple, list)) and len(value) == dims:
+        if all(isinstance(item, int) for item in value):
+            return tuple(value)
+        raise TypeError(f"{name} must contain only integers")
+    raise ValueError(f"{name} must be an int or a tuple of length {dims}")
+
+def _prepare_conv(input, weight, bias, stride, padding, dilation, groups, spatial_dims):
+    """校验卷积参数、通道、dtype 和 device，并统一为带 batch 的计算。"""
+    if not isinstance(input, TN):
+        raise TypeError(f"Expected input type to be TN tensor, but received type: {type(input)}")
+    if not isinstance(weight, TN):
+        raise TypeError(f"Expected weight type to be TN tensor, but received type: {type(weight)}")
+    if bias is not None and not isinstance(bias, TN):
+        raise TypeError(f"Expected bias type to be TN tensor or None, but received type: {type(bias)}")
+    if not _same_device(input, weight) or (bias is not None and not _same_device(bias, weight)):
+        raise ValueError("input, weight, and bias must have the same device")
+    if input.dtype != weight.dtype or (bias is not None and bias.dtype != weight.dtype):
+        raise RuntimeError("input, weight, and bias must have the same dtype")
+    expected_input_dims = (spatial_dims + 1, spatial_dims + 2)
+    if input.ndim not in expected_input_dims or weight.ndim != spatial_dims + 2:
+        raise ValueError(
+            f"Expected input with {expected_input_dims[0]} or {expected_input_dims[1]} dimensions "
+            f"and weight with {spatial_dims + 2} dimensions, but got input dim: "
+            f"{input.ndim}, weight dim: {weight.ndim}"
+        )
+    stride = _conv_tuple(stride, spatial_dims, 'stride')
+    dilation = _conv_tuple(dilation, spatial_dims, 'dilation')
+    if any(item <= 0 for item in stride):
+        raise ValueError("stride must be greater than zero")
+    if any(item <= 0 for item in dilation):
+        raise ValueError("dilation must be greater than zero")
+    if not isinstance(groups, int) or groups <= 0:
+        raise ValueError(f"groups must be a positive integer, but got {groups}")
+    out_channels, channels_per_group = weight.shape[:2]
+    kernel_size = weight.shape[2:]
+    if out_channels <= 0 or channels_per_group <= 0 or any(size <= 0 for size in kernel_size):
+        raise ValueError("weight dimensions must be greater than zero")
+    if out_channels % groups != 0:
+        raise ValueError("out_channels must be divisible by groups")
+    if bias is not None and bias.shape != (out_channels,):
+        raise ValueError(f"bias shape ({bias.shape}) must match output channels ({out_channels})")
+    unbatched = input.ndim == spatial_dims + 1
+    if unbatched:
+        input = input.unsqueeze(0)
+    in_channels = input.shape[1]
+    if in_channels != channels_per_group * groups:
+        raise ValueError(
+            f"input channels ({in_channels}) must match weight channels "
+            f"({channels_per_group} * {groups})"
+        )
+    if isinstance(padding, str):
+        if padding not in {'same', 'valid'}:
+            raise ValueError(
+                f"Invalid padding string {padding!r}, should be one of {{'same', 'valid'}}"
+            )
+        if padding == 'same' and any(item != 1 for item in stride):
+            raise ValueError("padding='same' is not supported for strided convolutions")
+        pad_width = []
+        if padding == 'same':
+            for i in range(spatial_dims - 1, -1, -1):
+                total_padding = dilation[i] * (kernel_size[i] - 1)
+                left_padding = total_padding // 2
+                pad_width.extend((left_padding, total_padding - left_padding))
+            input = pad(input, pad_width)
+        padding = (0,) * spatial_dims
+    else:
+        padding = _conv_tuple(padding, spatial_dims, 'padding')
+        if any(item < 0 for item in padding):
+            raise ValueError("negative padding is not supported")
+    for input_size, kernel, dilation_size, padding_size in zip(
+        input.shape[2:], kernel_size, dilation, padding
+    ):
+        effective_kernel = dilation_size * (kernel - 1) + 1
+        if input_size + 2 * padding_size < effective_kernel:
+            raise RuntimeError("Kernel size can't be greater than actual input size")
+    return input, stride, padding, dilation, unbatched
+
 def _get_slide_win_count_and_size(input_size, kernel_size, dilation, padding, stride, ceil_mode):
-    '''
-    计算单个维度滑动窗口的数量和有效大小
-    '''
-    # 计算有效kernel大小 - 与im2col一致
+    """计算单个空间维的输出窗口数和有效核大小。"""
     effective_K = dilation * (kernel_size - 1) + 1
-    
-    # 计算输出维度 - 与im2col逻辑一致
     numerator = input_size + 2 * padding - effective_K
-    
     if not ceil_mode:
-        # ceil_mode=False时的正确公式
         L_out = (numerator + stride) // stride if numerator >= 0 else 1
     else:
-        # ceil_mode=True时的计算 - 与im2col一致
-        # 先用地板除法计算基础输出尺寸
         L_out = (numerator + stride - 1) // stride if numerator >= 0 else 1
-        
-        # 检查是否需要再增加一个窗口
-        # 如果再移动一个步长后仍包含原始图像元素，则增加输出尺寸
+        # ceil_mode 仅保留仍覆盖原始输入元素的额外末尾窗口。
         next_l_start = L_out * stride
         next_orig_l_start = next_l_start - padding
         next_orig_l_end = next_l_start + effective_K - padding
         next_contains_orig = next_orig_l_start < input_size and next_orig_l_end > 0
-        
-        # 如果下一个窗口包含原始元素，则增加输出尺寸
         if next_contains_orig:
             L_out += 1
-    
-    # 确保输出尺寸至少为1
     L_out = L_out if L_out > 1 else 1
     return L_out, effective_K
 
 def unfold(input: TN, kernel_size, dilation=1, padding=0, stride=1) -> TN:
-    r"""从批处理输入张量中提取滑动局部块。
-
+    """从批处理输入张量中提取滑动局部块。
     .. warning::
         目前仅支持4D输入张量（批处理图像类张量）。
-
     .. warning::
-
         展开后的张量中可能有多个元素引用单个内存位置。因此，原地操作（尤其是向量化的操作）可能会导致不正确的行为。
         如果需要写入张量，请先克隆它。
-
     参数:
         input (TN): 输入张量，形状为 (N, C, H, W)
         kernel_size (int 或 tuple): 滑动块的大小
         dilation (int 或 tuple, 可选): 内核点之间的间距。默认值: 1
         padding (int 或 tuple, 可选): 两侧的隐式零填充。默认值: 0
         stride (int 或 tuple, 可选): 滑动块的步幅。默认值: 1
-
     返回:
         TN: 展开后的张量，形状为 (N, C * kernel_size[0] * kernel_size[1], L)
         其中 L 是滑动块的总数。
@@ -2041,7 +2096,6 @@ def unfold(input: TN, kernel_size, dilation=1, padding=0, stride=1) -> TN:
     # 计算输出维度
     N, C, H, W = input.shape
     kh, kw = kernel_size
-
     H_out = (H + 2 * padding[0] - dilation[0] * (kernel_size[0] - 1) - 1) // stride[0] + 1
     W_out = (W + 2 * padding[1] - dilation[1] * (kernel_size[1] - 1) - 1) // stride[1] + 1
         
@@ -2053,7 +2107,6 @@ def unfold(input: TN, kernel_size, dilation=1, padding=0, stride=1) -> TN:
         padded_shape = (N, C, H + 2 * padding[0], W + 2 * padding[1])
         # 直接创建形状为padded_shape的零张量
         padded_input = zeros(padded_shape, dtype=input.dtype, device=input.device)
-
         # 使用索引赋值将原始数据复制到填充后的张量中
         # padded_input[:, :, padding[0]:padding[0]+H, padding[1]:padding[1]+W] = input
         index = (slice(None), slice(None), slice(padding[0],padding[0]+H), slice(padding[1],padding[1]+W))
@@ -2089,11 +2142,9 @@ def unfold(input: TN, kernel_size, dilation=1, padding=0, stride=1) -> TN:
     return unfolded_result
 
 def unfold2d(input: TN, kernel_size, dilation=1, padding=0, padvalue=0.0, stride=None, ceil_mode=False, check_pad=True) -> tuple[TN, int, int]:
-    r"""将输入张量从(N, C, H, W)转换为(N, C, kernel_size[0], kernel_size[1], H_out, W_out)的格式。
-
+    """将输入张量从(N, C, H, W)转换为(N, C, kernel_size[0], kernel_size[1], H_out, W_out)的格式。
     .. warning::
         目前仅支持4D输入张量（批处理图像类张量）。
-
     参数:
         input (TN): 输入张量，形状为 (N, C, H, W)
         kernel_size (tuple): 滑动块的大小
@@ -2101,7 +2152,6 @@ def unfold2d(input: TN, kernel_size, dilation=1, padding=0, padvalue=0.0, stride
         padding (tuple, 可选): 两侧的隐式零填充。默认值: 0
         stride (tuple, 可选): 滑动块的步幅。默认值: 1
         ceil_mode (bool, 可选): 是否使用向上取整计算输出尺寸。默认值: False
-
     返回:
         TN: 转换后的张量，形状为 (N, C, kernel_size[0], kernel_size[1], H_out, W_out)
         其中 H_out, W_out 是输出张量的高度和宽度。
@@ -2112,13 +2162,11 @@ def unfold2d(input: TN, kernel_size, dilation=1, padding=0, padvalue=0.0, stride
     if input.ndim != 4:
         raise ValueError(f"Expected 4D tensor as input, but got {input.ndim}D tensor")
      
-    # 计算输出维度 - 与PyTorch实际行为一致
     N, C, H_in, W_in = input.shape
     kernel_size = _pair(kernel_size)
     padding = _pair(padding)
     stride = _pair(stride) if stride is not None else kernel_size
     dilation = _pair(dilation)
-    # 检查膨胀率是否大于0
     if dilation[0] <= 0 or dilation[1] <= 0:
         raise RuntimeError(f"dilation should be greater than zero, but got dilation_height: {dilation[0]} dilation_width: {dilation[1]}")
     
@@ -2126,7 +2174,6 @@ def unfold2d(input: TN, kernel_size, dilation=1, padding=0, padvalue=0.0, stride
     sh, sw = stride
     ph, pw = padding
     dh, dw = dilation
-
     H_out, effective_kh = _get_slide_win_count_and_size(H_in, 
                                                        kh, 
                                                        dh, 
@@ -2140,7 +2187,6 @@ def unfold2d(input: TN, kernel_size, dilation=1, padding=0, padvalue=0.0, stride
                                                        sw, 
                                                        ceil_mode)
         
-    # 检查padding是否超过有效kernel大小的一半（与PyTorch行为一致）
     if check_pad:
         max_pad_h = effective_kh // 2
         max_pad_w = effective_kw // 2
@@ -2150,14 +2196,11 @@ def unfold2d(input: TN, kernel_size, dilation=1, padding=0, padvalue=0.0, stride
         if pw > max_pad_w:
             raise RuntimeError(f"pad should be at most half of effective kernel size, but got pad={pw}, kernel_size={kw} and dilation={dw}")
     
-    # 创建展开张量
-    # 首先，根据需要对输入进行填充
     if padding != (0, 0) or ceil_mode:
-        # 计算基础填充后的形状（仅包括显式padding）
+        # 显式 padding 作用于两侧；ceil_mode 的隐式填充只补在底部和右侧。
         base_padded_height = H_in + 2 * ph
         base_padded_width = W_in + 2 * pw
         
-        # 当ceil_mode=True时，计算需要的最小填充大小
         if ceil_mode:
             min_padded_height = (H_out - 1) * sh + effective_kh
             min_padded_width = (W_out - 1) * sw + effective_kw
@@ -2165,54 +2208,41 @@ def unfold2d(input: TN, kernel_size, dilation=1, padding=0, padvalue=0.0, stride
             min_padded_height = base_padded_height
             min_padded_width = base_padded_width
         
-        # 计算需要额外添加的填充（只在底部和右侧）
-        # 显式padding已经包含了顶部和左侧的填充
         extra_pad_bottom = builtins.max(0, min_padded_height - base_padded_height)
         extra_pad_right = builtins.max(0, min_padded_width - base_padded_width)
         
-        # 计算最终填充后的形状
         final_padded_height = base_padded_height + extra_pad_bottom
         final_padded_width = base_padded_width + extra_pad_right
         
-        # 创建最终填充后的张量
+        # padvalue 同时用于显式和隐式填充。
         padded_shape = (N, C, final_padded_height, final_padded_width)
         padded_input = full(padded_shape, fill_value=padvalue, dtype=input.dtype, device=input.device)
         
-        # 将原始数据复制到填充后的张量中（考虑显式padding和额外填充）
         data_index = (slice(None), slice(None), slice(ph, ph + H_in), slice(pw, pw + W_in))
         padded_input.setat_(data_index, input)
     else:
         padded_input = input
         
-    # 完全向量化版本：展开输入，避免双重循环
+    # 广播输出窗口起点与核内偏移，索引布局为 (kh, kw, H_out, W_out)。
     arrlib = input._get_array_lib()
     with device_context(input):
         h_starts = arrlib.arange(H_out) * stride[0]
         w_starts = arrlib.arange(W_out) * stride[1]
         h_k_range = arrlib.arange(kernel_size[0]) * dilation[0]
         w_k_range = arrlib.arange(kernel_size[1]) * dilation[1]
-
-        # 生成所有内核位置的坐标偏移 (kh, kw)
         kh_indices, kw_indices = arrlib.meshgrid(h_k_range, w_k_range, indexing='ij')
-
-        # 生成所有输出位置的坐标网格 (H_out, W_out)
         h_indices, w_indices = arrlib.meshgrid(h_starts, w_starts, indexing='ij')
-
-        # 计算所有需要提取的高度和宽度索引，形状为 (kh, kw, H_out, W_out)
         all_h_indices = h_indices[arrlib.newaxis, arrlib.newaxis, :, :] + kh_indices[:, :, arrlib.newaxis, arrlib.newaxis]
         all_w_indices = w_indices[arrlib.newaxis, arrlib.newaxis, :, :] + kw_indices[:, :, arrlib.newaxis, arrlib.newaxis]
-
-    # 一次性提取所有展开块，避免双重循环，直接得到形状 (N, C, kh, kw, H_out, W_out)
+    # 高级索引结果为 (N, C, kh, kw, H_out, W_out)。
     unfolded_blocks = padded_input[:, :, all_h_indices, all_w_indices]
     
     return unfolded_blocks, H_out, W_out
 
 def fold(input: TN, output_size, kernel_size, dilation=1, padding=0, stride=1) -> TN:
-    r"""将展开的张量折叠回原始形状。
-
+    """将展开的张量折叠回原始形状。
     .. warning::
         目前仅支持4D输入张量（批处理图像类张量）的逆操作。
-
     参数:
         input (TN): 输入张量，形状为 (N, C * kernel_size[0] * kernel_size[1], L)
             其中 L 是滑动块的总数。
@@ -2221,7 +2251,6 @@ def fold(input: TN, output_size, kernel_size, dilation=1, padding=0, stride=1) -
         dilation (int 或 tuple, 可选): 内核点之间的间距。默认值: 1
         padding (int 或 tuple, 可选): 两侧的隐式零填充。默认值: 0
         stride (int 或 tuple, 可选): 滑动块的步幅。默认值: 1
-
     返回:
         TN: 折叠后的张量，形状为 (N, C, H, W)
     """
@@ -2286,7 +2315,6 @@ def fold(input: TN, output_size, kernel_size, dilation=1, padding=0, stride=1) -
     # 使用高级索引一次性将所有块添加到输出张量的正确位置
     # output[:, :, all_h_indices, all_w_indices] += folded_input
     output.addat_((slice(None), slice(None), all_h_indices, all_w_indices), folded_input)
-
     # 去除填充
     if padding != (0, 0):
         output = output[:, :, padding[0]:padding[0]+output_size[0], padding[1]:padding[1]+output_size[1]]
@@ -2294,13 +2322,11 @@ def fold(input: TN, output_size, kernel_size, dilation=1, padding=0, stride=1) -
     return output
 
 def unfold3d(input: TN, kernel_size, dilation=1, padding=0, padvalue=0.0, stride=None, ceil_mode=False, check_pad=True) -> tuple[TN, int, int, int]:
-    r"""将输入张量从(N, C, D_in, H_in, W_in)转换为(N, C, kd, kh, kw, D_out, H_out, W_out)的格式。
-
+    """将输入张量从(N, C, D_in, H_in, W_in)转换为(N, C, kd, kh, kw, D_out, H_out, W_out)的格式。
     .. warning::
         目前仅支持5D输入张量（批处理3D数据类张量）。
-
     参数:
-        input (TN): 输入张量，形状为 (N, C, D_in, H_in, W_in)
+        input (TN): 输入张量，形状为 (C, D_in, H_in, W_in) 或 (N, C, D_in, H_in, W_in)
         kernel_size (tuple): 滑动块的大小，格式为 (kd, kh, kw)，分别对应深度、高度、宽度方向的内核大小
         dilation (tuple, 可选): 内核点之间的间距，格式为 (dd, dh, dw)。默认值: (1,1,1)
         padding (tuple, 可选): 两侧的隐式零填充，格式为 (pd, ph, pw)。默认值: (0,0,0)
@@ -2308,14 +2334,12 @@ def unfold3d(input: TN, kernel_size, dilation=1, padding=0, padvalue=0.0, stride
         stride (tuple, 可选): 滑动块的步幅，格式为 (sd, sh, sw)。默认值: None（使用kernel_size）
         ceil_mode (bool, 可选): 是否使用向上取整计算输出尺寸。默认值: False
         check_pad (bool, 可选): 是否检查padding是否超过有效kernel大小的一半。默认值: True
-
     返回:
         tuple: 包含以下元素的元组：
             - TN: 转换后的张量，形状为 (N, C, kd, kh, kw, D_out, H_out, W_out)
             - int: 深度方向的输出尺寸 D_out
             - int: 高度方向的输出尺寸 H_out  
             - int: 宽度方向的输出尺寸 W_out
-
     形状说明:
         - 输入: (N, C, D_in, H_in, W_in)
         - 输出张量: (N, C, kd, kh, kw, D_out, H_out, W_out)
@@ -2323,7 +2347,6 @@ def unfold3d(input: TN, kernel_size, dilation=1, padding=0, padvalue=0.0, stride
             D_out = floor((D_in + 2*pd - dd*(kd-1) - 1)/sd + 1)
             H_out = floor((H_in + 2*ph - dh*(kh-1) - 1)/sh + 1)  
             W_out = floor((W_in + 2*pw - dw*(kw-1) - 1)/sw + 1)
-
     """
     if not isinstance(input, TN):
         raise TypeError(f"Expected input type to be TN tensor, but received type: {type(input)}")
@@ -2331,14 +2354,11 @@ def unfold3d(input: TN, kernel_size, dilation=1, padding=0, padvalue=0.0, stride
     if input.ndim != 5:
         raise ValueError(f"Expected 5D tensor as input, but got {input.ndim}D tensor")
      
-    # 计算输出维度 - 与PyTorch实际行为一致
     N, C, D_in, H_in, W_in = input.shape
     kernel_size = _triple(kernel_size)
     padding = _triple(padding)
     stride = _triple(stride) if stride is not None else kernel_size
     dilation = _triple(dilation)
-    
-    # 检查膨胀率是否大于0
     if dilation[0] <= 0 or dilation[1] <= 0 or dilation[2] <= 0:
         raise RuntimeError(f"dilation should be greater than zero, but got dilation_height: {dilation[0]} dilation_width: {dilation[1]} dilation_depth: {dilation[2]}")
     
@@ -2346,7 +2366,6 @@ def unfold3d(input: TN, kernel_size, dilation=1, padding=0, padvalue=0.0, stride
     sd, sh, sw = stride
     pd, ph, pw = padding
     dd, dh, dw = dilation
-
     H_out, effective_kh = _get_slide_win_count_and_size(H_in, 
                                                        kh, 
                                                        dh, 
@@ -2366,7 +2385,6 @@ def unfold3d(input: TN, kernel_size, dilation=1, padding=0, padvalue=0.0, stride
                                                        sd, 
                                                        ceil_mode)
         
-    # 检查padding是否超过有效kernel大小的一半（与PyTorch行为一致）
     if check_pad:
         max_pad_h = effective_kh // 2
         max_pad_w = effective_kw // 2
@@ -2379,15 +2397,12 @@ def unfold3d(input: TN, kernel_size, dilation=1, padding=0, padvalue=0.0, stride
         if pd > max_pad_d:
             raise RuntimeError(f"pad should be at most half of effective kernel size, but got pad={pd}, kernel_size={kd} and dilation={dd}")
     
-    # 创建展开张量
-    # 首先，根据需要对输入进行填充
     if padding != (0, 0, 0) or ceil_mode:
-        # 计算基础填充后的形状（仅包括显式padding）
+        # 显式 padding 作用于两侧；ceil_mode 的隐式填充只补在各空间维末尾。
         base_padded_depth = D_in + 2 * pd
         base_padded_height = H_in + 2 * ph
         base_padded_width = W_in + 2 * pw
         
-        # 当ceil_mode=True时，计算需要的最小填充大小
         if ceil_mode:
             min_padded_depth = (D_out - 1) * sd + effective_kd
             min_padded_height = (H_out - 1) * sh + effective_kh
@@ -2397,22 +2412,18 @@ def unfold3d(input: TN, kernel_size, dilation=1, padding=0, padvalue=0.0, stride
             min_padded_height = base_padded_height
             min_padded_width = base_padded_width
         
-        # 计算需要额外添加的填充（只在底部、右侧和后侧）
-        # 显式padding已经包含了顶部、左侧和前侧的填充
         extra_pad_back = builtins.max(0, min_padded_depth - base_padded_depth)
         extra_pad_bottom = builtins.max(0, min_padded_height - base_padded_height)
         extra_pad_right = builtins.max(0, min_padded_width - base_padded_width)
         
-        # 计算最终填充后的形状
         final_padded_depth = base_padded_depth + extra_pad_back
         final_padded_height = base_padded_height + extra_pad_bottom
         final_padded_width = base_padded_width + extra_pad_right
         
-        # 创建最终填充后的张量
+        # padvalue 同时用于显式和隐式填充。
         padded_shape = (N, C, final_padded_depth, final_padded_height, final_padded_width)
         padded_input = full(padded_shape, fill_value=padvalue, dtype=input.dtype,device=input.device)
         
-        # 将原始数据复制到填充后的张量中（考虑显式padding和额外填充）
         data_index = (slice(None), slice(None), 
                       slice(pd, pd + D_in), 
                       slice(ph, ph + H_in), 
@@ -2421,7 +2432,7 @@ def unfold3d(input: TN, kernel_size, dilation=1, padding=0, padvalue=0.0, stride
     else:
         padded_input = input
         
-    # 完全向量化版本：展开输入，避免三重循环
+    # 广播输出窗口起点与核内偏移，索引布局为 (kd, kh, kw, D_out, H_out, W_out)。
     arrlib = input._get_array_lib()
     with device_context(input):
         d_starts = arrlib.arange(D_out) * stride[0]
@@ -2433,666 +2444,612 @@ def unfold3d(input: TN, kernel_size, dilation=1, padding=0, padvalue=0.0, stride
         
         kd, kh, kw = kernel_size
         
-        # 生成所有内核位置的坐标偏移 (kd, kh, kw)
         kd_indices, kh_indices, kw_indices = arrlib.meshgrid(d_k_range, h_k_range, w_k_range, indexing='ij')
         
-        # 生成所有输出位置的坐标网格 (D_out, H_out, W_out)
         d_indices, h_indices, w_indices = arrlib.meshgrid(d_starts, h_starts, w_starts, indexing='ij')
         
-        # 计算所有需要提取的深度、高度和宽度索引，形状为 (kd, kh, kw, D_out, H_out, W_out)
         all_d_indices = d_indices[arrlib.newaxis, arrlib.newaxis, arrlib.newaxis, :, :, :] + kd_indices[:, :, :, arrlib.newaxis, arrlib.newaxis, arrlib.newaxis]
         all_h_indices = h_indices[arrlib.newaxis, arrlib.newaxis, arrlib.newaxis, :, :, :] + kh_indices[:, :, :, arrlib.newaxis, arrlib.newaxis, arrlib.newaxis]
         all_w_indices = w_indices[arrlib.newaxis, arrlib.newaxis, arrlib.newaxis, :, :, :] + kw_indices[:, :, :, arrlib.newaxis, arrlib.newaxis, arrlib.newaxis]
     
-    # 一次性提取所有展开块，避免三重循环，直接得到形状 (N, C, kd, kh, kw, D_out, H_out, W_out)
+    # 高级索引结果为 (N, C, kd, kh, kw, D_out, H_out, W_out)。
     unfolded_blocks = padded_input[:, :, all_d_indices, all_h_indices, all_w_indices]
     
     return unfolded_blocks, D_out, H_out, W_out
 
+
+def _fast_conv_unfold(input, weight, stride, padding, dilation):
+    """为 1×1 和无重叠窗口卷积生成展平输入；不满足快路径条件时返回 None。"""
+    N, C_in = input.shape[:2]
+    spatial_shape = input.shape[2:]
+    kernel_size = weight.shape[2:]
+
+    # 1×1、单位步长且不填充时，每个输入元素就是一个完整窗口，可直接展平。
+    if (all(kernel == 1 for kernel in kernel_size)
+            and all(step == 1 for step in stride)
+            and all(pad == 0 for pad in padding)):
+        return input._reshape((N, C_in, math.prod(spatial_shape))), spatial_shape
+
+    # stride 与 kernel 相等且空间尺寸整除时，窗口互不重叠，可用形状变换代替高级索引。
+    # 非连续输入可能需要额外复制，保留通用路径以避免快路径反而变慢。
+    if (input.is_contiguous()
+            and stride == kernel_size
+            and all(pad == 0 for pad in padding)
+            and all(step == 1 for step in dilation)
+            and all(size % kernel == 0 for size, kernel in zip(spatial_shape, kernel_size))):
+        output_shape = tuple(
+            size // kernel for size, kernel in zip(spatial_shape, kernel_size)
+        )
+        # 先排成 (N, C, out0, k0, out1, k1, ...)，再调整为
+        # (N, C, k0, k1, ..., out0, out1, ...)，与通用 im2col 布局一致。
+        interleaved_shape = tuple(
+            value
+            for output_size, kernel in zip(output_shape, kernel_size)
+            for value in (output_size, kernel)
+        )
+        spatial_dims = len(kernel_size)
+        kernel_axes = range(3, 2 * spatial_dims + 2, 2)
+        output_axes = range(2, 2 * spatial_dims + 2, 2)
+        blocks = input._reshape((N, C_in, *interleaved_shape)).permute(
+            0, 1, *kernel_axes, *output_axes
+        )
+        unfolded = blocks._reshape((
+            N, C_in * math.prod(kernel_size), math.prod(output_shape)
+        ))
+        return unfolded, output_shape
+
+    return None
+
+
+def _conv_matmul(unfolded_input, weight, groups):
+    """对展平窗口执行卷积矩阵乘法，分组时按 batch 广播权重而不复制。"""
+    N, _, locations = unfolded_input.shape
+    C_out = weight.shape[0]
+    inner_size = math.prod(weight.shape[1:])
+    if groups == 1:
+        return weight._reshape((C_out, inner_size)) @ unfolded_input
+
+    grouped_input = unfolded_input._reshape((N, groups, inner_size, locations))
+    grouped_weight = weight._reshape((
+        groups, C_out // groups, inner_size
+    )).unsqueeze(0)
+    output = grouped_weight @ grouped_input
+    return output._reshape((N, C_out, locations))
+
+
 def conv1d(input: TN, weight: TN, bias: TN | None = None, stride=1, padding=0, dilation=1, groups=1) -> TN:
-    r"""对输入张量应用1D卷积。
-
+    """对无 batch 或带 batch 的输入应用 1D 分组卷积。
     参数:
-        input (TN): 输入张量，形状为 (N, C_in, L_in)
-        weight (TN): 卷积核，形状为 (C_out, C_in/groups, K)
-        bias (TN, 可选): 偏置项，形状为 (C_out)。默认值: None
-        stride (int 或 tuple, 可选): 卷积步长。默认值: 1
-        padding (int 或 tuple, 可选): 两侧的隐式零填充。默认值: 0
-        dilation (int 或 tuple, 可选): 内核点之间的间距。默认值: 1
-        groups (int, 可选): 分组卷积组数。默认值: 1
-
+        input (TN): 形状为 ``(C_in, L_in)`` 或 ``(N, C_in, L_in)``。
+        weight (TN): 卷积核，形状为 ``(C_out, C_in/groups, K)``。
+        bias (TN, 可选): 形状为 ``(C_out,)`` 的偏置，默认为 None。
+        stride (int 或 list/tuple, 可选): 步长，默认为 1。
+        padding (int、list/tuple 或 str, 可选): 两侧零填充，或 ``'same'``、
+            ``'valid'``，默认为 0。
+        dilation (int 或 list/tuple, 可选): 核元素间距，默认为 1。
+        groups (int, 可选): 分组数，默认为 1。
     返回:
-        TN: 输出张量，形状为 (N, C_out, L_out)
-
-    形状转换:
-        - 输入: (N, C_in, L_in)
-        - 卷积核: (C_out, C_in/groups, K)
-        - 偏置: (C_out)
-        - 输出: (N, C_out, L_out)
-        其中:
-        L_out = floor((L_in + 2*padding - dilation*(K-1) - 1)/stride + 1)
+        TN: 无 batch 时形状为 ``(C_out, L_out)``，带 batch 时为
+        ``(N, C_out, L_out)``。数值 padding 下
+        ``L_out = floor((L_in + 2*p - d*(K-1) - 1) / s) + 1``。
+    注意:
+        ``'same'`` 仅支持 stride 为 1 并保持空间尺寸，``'valid'`` 不填充。
+        输入维度、参数范围、通道与分组关系以及 dtype/device 一致性均会校验。
     """
-    if not isinstance(input, TN):
-        raise TypeError(f"Expected input type to be TN tensor, but received type: {type(input)}")
-    if not isinstance(weight, TN):
-        raise TypeError(f"Expected weight type to be TN tensor, but received type: {type(weight)}")
-    if bias is not None and not isinstance(bias, TN):
-        raise TypeError(f"Expected bias type to be TN tensor or None, but received type: {type(bias)}")
-    
-    if not _same_device(input, weight) or (bias is not None and not _same_device(bias, weight)):
-        raise ValueError("input, weight, and bias must have the same device")
-    
-    if input.ndim != 3 or weight.ndim != 3:
-        raise ValueError(f"Expected 3D tensors for input and weight, but got input dim: {input.ndim}, weight dim: {weight.ndim}")
-    
-    stride = _single(stride)
-    padding = _single(padding)
-    dilation = _single(dilation)
-    
-    # 检查groups参数
-    if not isinstance(groups, int) or groups <= 0:
-        raise ValueError(f"groups must be a positive integer, but got {groups}")
-    
+    input, stride, padding, dilation, unbatched = _prepare_conv(
+        input, weight, bias, stride, padding, dilation, groups, 1
+    )
     N, C_in, L_in = input.shape
     C_out, C_in_per_group, K = weight.shape
-    
-    # 检查输入通道数是否与卷积核匹配
+
     if C_in != C_in_per_group * groups:
         raise ValueError(f"input channels ({C_in}) must match weight channels ({C_in_per_group} * {groups})")
-    
-    # 计算输出维度
-    L_out = (L_in + 2 * padding - dilation * (K - 1) - 1) // stride + 1
-    
-    # 为1D卷积实现展开操作
-    # 先对输入进行填充
-    if padding != 0:
-        # 使用非原地操作创建填充后的输入，确保计算图完整
-        left_pad = zeros((N, C_in, padding), dtype=input.dtype,device=input.device)
-        right_pad = zeros((N, C_in, padding), dtype=input.dtype,device=input.device)
-        padded_input = concatenate((left_pad, input, right_pad), dim=2)
+
+    fast_path = _fast_conv_unfold(input, weight, stride, padding, dilation)
+    if fast_path is not None:
+        unfolded_input, output_shape = fast_path
     else:
-        padded_input = input
-    
-    # 展开输入 - 向量化实现
-    arrlib = input._get_array_lib()
-    with device_context(input):
-        l_starts = arrlib.arange(L_out) * stride
-        
-        # 预计算所有内核块的索引范围
-        k_range = arrlib.arange(K) * dilation
-        
-        # 一次性生成所有需要的索引
-        all_indices = l_starts[:, arrlib.newaxis] + k_range
-    
-    # 使用高级索引一次性提取所有内核块
-    # 首先创建一个形状为 (N, C_in, L_out, K) 的临时张量
-    unfolded_temp = padded_input[:, :, all_indices]
-    
-    # 转置维度，将K维度放在L_out前面，确保正确的展开顺序
-    unfolded_temp = unfolded_temp.transpose(2, 3)
-    
-    # 重塑为 (N, C_in*K, L_out) 形状
-    unfolded_input = unfolded_temp._reshape((N, C_in*K, L_out))
+        stride, padding, dilation = stride[0], padding[0], dilation[0]
+        L_out = (L_in + 2 * padding - dilation * (K - 1) - 1) // stride + 1
+        output_shape = (L_out,)
 
-    # 处理分组卷积
-    if groups > 1:
-        # 优化：使用批量矩阵乘法替代Python循环
-        # 将输入直接reshape为 (N*groups, C_in_per_group*K, L_out)
-        unfolded_reshaped = unfolded_input._reshape((N * groups, C_in_per_group * K, L_out))
-        # 将权重reshape为 (groups, C_out//groups, C_in_per_group*K)
-        weight_reshaped = weight._reshape((groups, C_out // groups, C_in_per_group * K))
+        if padding != 0:
+            left_pad = zeros((N, C_in, padding), dtype=input.dtype,device=input.device)
+            right_pad = zeros((N, C_in, padding), dtype=input.dtype,device=input.device)
+            padded_input = concatenate((left_pad, input, right_pad), dim=2)
+        else:
+            padded_input = input
 
-        # weight_reshaped: (groups, C_out//groups, C_in_per_group*K)
-        # 需要扩展为 (N*groups, C_out//groups, C_in_per_group*K)
-        # 先unsqueeze为 (1, groups, C_out//groups, C_in_per_group*K) 然后扩展到 N
-        weight_expanded = weight_reshaped.unsqueeze(0).expand(N, -1, -1, -1)
-        weight_reshaped2 = weight_expanded._reshape((N * groups, C_out // groups, C_in_per_group * K)).contiguous()
+        # 广播窗口起点与膨胀核偏移，得到 (L_out, K) 采样索引。
+        arrlib = input._get_array_lib()
+        with device_context(input):
+            l_starts = arrlib.arange(L_out) * stride
+            k_range = arrlib.arange(K) * dilation
+            all_indices = l_starts[:, arrlib.newaxis] + k_range
 
-        # 批量矩阵乘法: (N*groups, C_out//groups, C_in*K) @ (N*groups, C_in*K, L_out)
-        # 结果: (N*groups, C_out//groups, L_out)
-        output = weight_reshaped2 @ unfolded_reshaped
+        # 提取后转置为 (N, C_in, K, L_out)，使通道与核维连续展平。
+        unfolded_temp = padded_input[:, :, all_indices]
+        unfolded_temp = unfolded_temp.transpose(2, 3)
+        unfolded_input = unfolded_temp._reshape((N, C_in*K, L_out))
 
-        # 直接reshape为 (N, C_out, L_out)
-        output = output._reshape((N, C_out, L_out))
-    else:
-        # 将权重reshape为 (C_out, C_in*K)
-        weight_reshaped = weight._reshape((C_out, C_in * K))
-        
-        # 直接使用批量矩阵乘法
-        # weight_reshaped形状: (C_out, C_in*K)
-        # unfolded_input形状: (N, C_in*K, L_out)
-        # 矩阵乘法后直接得到: (N, C_out, L_out)
-        output = weight_reshaped @ unfolded_input
-    
-    # 添加偏置项
+    output = _conv_matmul(unfolded_input, weight, groups)
+    output = output._reshape((N, C_out, *output_shape))
+
     if bias is not None:
         if not isinstance(bias, TN):
             raise TypeError(f"Expected bias to be TN tensor, but received type: {type(bias)}")
         if bias.shape != (C_out,):
             raise ValueError(f"bias shape ({bias.shape}) must match output channels ({C_out})")
         
-        # 广播偏置到输出张量
         output = output + bias._reshape((1, C_out, 1))
-    
-    return output
+    return output.squeeze(0) if unbatched else output
 
 def conv2d(input: TN, weight: TN, bias: TN | None = None, stride=1, padding=0, dilation=1, groups=1) -> TN:
-    r"""对输入张量应用2D卷积。
-
+    """对无 batch 或带 batch 的输入应用 2D 分组卷积。
     参数:
-        input (TN): 输入张量，形状为 (N, C_in, H_in, W_in)
-        weight (TN): 卷积核，形状为 (C_out, C_in/groups, K_h, K_w)
-        bias (TN, 可选): 偏置项，形状为 (C_out)。默认值: None
-        stride (int 或 tuple, 可选): 卷积步长。默认值: 1
-        padding (int 或 tuple, 可选): 两侧的隐式零填充。默认值: 0
-        dilation (int 或 tuple, 可选): 内核点之间的间距。默认值: 1
-        groups (int, 可选): 分组卷积组数。默认值: 1
-
+        input (TN): 形状为 ``(C_in, H_in, W_in)`` 或 ``(N, C_in, H_in, W_in)``。
+        weight (TN): 卷积核，形状为 ``(C_out, C_in/groups, K_h, K_w)``。
+        bias (TN, 可选): 形状为 ``(C_out,)`` 的偏置，默认为 None。
+        stride (int 或 list/tuple, 可选): 高、宽方向的步长，默认为 1。
+        padding (int、list/tuple 或 str, 可选): 两侧零填充，或 ``'same'``、
+            ``'valid'``，默认为 0。
+        dilation (int 或 list/tuple, 可选): 核元素间距，默认为 1。
+        groups (int, 可选): 分组数，默认为 1。
     返回:
-        TN: 输出张量，形状为 (N, C_out, H_out, W_out)
-
-    形状转换:
-        - 输入: (N, C_in, H_in, W_in)
-        - 卷积核: (C_out, C_in/groups, K_h, K_w)
-        - 偏置: (C_out)
-        - 输出: (N, C_out, H_out, W_out)
-        其中:
-        H_out = floor((H_in + 2*padding[0] - dilation[0]*(K_h-1) - 1)/stride[0] + 1)
-        W_out = floor((W_in + 2*padding[1] - dilation[1]*(K_w-1) - 1)/stride[1] + 1)
+        TN: 无 batch 时形状为 ``(C_out, H_out, W_out)``，带 batch 时为
+        ``(N, C_out, H_out, W_out)``。数值 padding 下：
+        ``H_out = floor((H_in + 2*p_h - d_h*(K_h-1) - 1) / s_h) + 1``，
+        ``W_out = floor((W_in + 2*p_w - d_w*(K_w-1) - 1) / s_w) + 1``。
+    注意:
+        ``'same'`` 仅支持各方向 stride 均为 1 并保持空间尺寸，``'valid'`` 不填充。
+        输入维度、参数范围、通道与分组关系以及 dtype/device 一致性均会校验。
     """
-    if not isinstance(input, TN):
-        raise TypeError(f"Expected input type to be TN tensor, but received type: {type(input)}")
-    if not isinstance(weight, TN):
-        raise TypeError(f"Expected weight type to be TN tensor, but received type: {type(weight)}")
-    if bias is not None and not isinstance(bias, TN):
-        raise TypeError(f"Expected bias type to be TN tensor or None, but received type: {type(bias)}")
-    
-    if not _same_device(input, weight) or (bias is not None and not _same_device(bias, weight)):
-        raise ValueError("input, weight, and bias must have the same device")
-    
-    if input.ndim != 4 or weight.ndim != 4:
-        raise ValueError(f"Expected 4D tensors for input and weight, but got input dim: {input.ndim}, weight dim: {weight.ndim}")
-    
-    stride = _pair(stride)
-    padding = _pair(padding)
-    dilation = _pair(dilation)
-    
-    # 检查groups参数
-    if not isinstance(groups, int) or groups <= 0:
-        raise ValueError(f"groups must be a positive integer, but got {groups}")
-    
+    input, stride, padding, dilation, unbatched = _prepare_conv(
+        input, weight, bias, stride, padding, dilation, groups, 2
+    )
     N, C_in, H_in, W_in = input.shape
     C_out, C_in_per_group, K_h, K_w = weight.shape
     
-    # 检查输入通道数是否与卷积核匹配
     if C_in != C_in_per_group * groups:
         raise ValueError(f"input channels ({C_in}) must match weight channels ({C_in_per_group} * {groups})")
     
-    # 使用unfold2d函数展开输入并获取H_out和W_out
-    unfolded_input, H_out, W_out = unfold2d(input, 
-                                            kernel_size=(K_h, K_w), 
-                                            dilation=dilation, 
-                                            padding=padding, 
-                                            padvalue=0.0, 
-                                            stride=stride, 
-                                            ceil_mode=False,
-                                            check_pad=False)
-        
-    # 处理分组卷积
-    if groups > 1:
-        # 优化：使用批量矩阵乘法替代Python循环
-        # 将输入直接reshape为 (N*groups, C_in_per_group*K_h*K_w, H_out*W_out)
-        unfolded_reshaped = unfolded_input._reshape((N * groups, C_in_per_group * K_h * K_w, H_out * W_out))
-        # 将权重reshape为 (groups, C_out//groups, C_in_per_group*K_h*K_w)
-        weight_reshaped = weight._reshape((groups, C_out // groups, C_in_per_group * K_h * K_w))
-
-        # weight_reshaped: (groups, C_out//groups, C_in_per_group*K_h*K_w)
-        # 需要扩展为 (N*groups, C_out//groups, C_in_per_group*K_h*K_w)
-        # 先unsqueeze为 (1, groups, C_out//groups, C_in_per_group*K_h*K_w) 然后扩展到 N
-        weight_expanded = weight_reshaped.unsqueeze(0).expand(N, -1, -1, -1)
-        weight_reshaped2 = weight_expanded._reshape((N * groups, C_out // groups, C_in_per_group * K_h * K_w)).contiguous()
-
-        # 批量矩阵乘法: (N*groups, C_out//groups, C_in*K_h*K_w) @ (N*groups, C_in*K_h*K_w, L)
-        # 结果: (N*groups, C_out//groups, L)
-        output = weight_reshaped2 @ unfolded_reshaped
-
-        # 直接reshape为 (N, C_out, L)
-        output = output._reshape((N, C_out, H_out * W_out))
+    fast_path = _fast_conv_unfold(input, weight, stride, padding, dilation)
+    if fast_path is not None:
+        unfolded_input, output_shape = fast_path
     else:
-        # 将展开后输入reshape为形状 (N, C_in*K_h*K_w, H_out*W_out)
-        unfolded_result = unfolded_input._reshape((N, C_in*K_h*K_w, H_out*W_out))
+        unfolded_blocks, H_out, W_out = unfold2d(input,
+                                                kernel_size=(K_h, K_w),
+                                                dilation=dilation,
+                                                padding=padding,
+                                                padvalue=0.0,
+                                                stride=stride,
+                                                ceil_mode=False,
+                                                check_pad=False)
+        output_shape = (H_out, W_out)
+        unfolded_input = unfolded_blocks._reshape((
+            N, C_in * K_h * K_w, H_out * W_out
+        ))
 
-        # 将权重reshape为 (C_out, C_in*K_h*K_w)
-        weight_reshaped = weight._reshape((C_out, C_in * K_h * K_w))
-        
-        # 直接使用批量矩阵乘法，避免冗余转置
-        # weight_reshaped形状: (C_out, C_in*K_h*K_w)
-        # unfolded_input形状: (N, C_in*K_h*K_w, L)
-        # 矩阵乘法后直接得到: (N, C_out, L)
-        output = weight_reshaped @ unfolded_result
+    output = _conv_matmul(unfolded_input, weight, groups)
+    output = output._reshape((N, C_out, *output_shape))
     
-    # 将结果reshape为 (N, C_out, H_out, W_out)
-    output = output._reshape((N, C_out, H_out, W_out))
-    
-    # 添加偏置项
     if bias is not None:
         if bias.shape != (C_out,):
             raise ValueError(f"bias shape ({bias.shape}) must match output channels ({C_out})")
         
-        # 广播偏置到输出张量
         output = output + bias._reshape((1, C_out, 1, 1))
-    
-    return output
+    return output.squeeze(0) if unbatched else output
 
 def conv3d(input: TN, weight: TN, bias: TN | None = None, stride=1, padding=0, dilation=1, groups=1) -> TN:
-    r"""对输入张量应用3D卷积。
-
+    """对无 batch 或带 batch 的输入应用 3D 分组卷积。
     参数:
-        input (TN): 输入张量，形状为 (N, C_in, D_in, H_in, W_in)
-        weight (TN): 卷积核，形状为 (C_out, C_in/groups, K_d, K_h, K_w)
-        bias (TN, 可选): 偏置项，形状为 (C_out)。默认值: None
-        stride (int 或 tuple, 可选): 卷积步长。默认值: 1
-        padding (int 或 tuple, 可选): 两侧的隐式零填充。默认值: 0
-        dilation (int 或 tuple, 可选): 内核点之间的间距。默认值: 1
-        groups (int, 可选): 分组卷积组数。默认值: 1
-
+        input (TN): 形状为 ``(C_in, D_in, H_in, W_in)`` 或
+            ``(N, C_in, D_in, H_in, W_in)``。
+        weight (TN): 卷积核，形状为 ``(C_out, C_in/groups, K_d, K_h, K_w)``。
+        bias (TN, 可选): 形状为 ``(C_out,)`` 的偏置，默认为 None。
+        stride (int 或 list/tuple, 可选): 深、高、宽方向的步长，默认为 1。
+        padding (int、list/tuple 或 str, 可选): 两侧零填充，或 ``'same'``、
+            ``'valid'``，默认为 0。
+        dilation (int 或 list/tuple, 可选): 核元素间距，默认为 1。
+        groups (int, 可选): 分组数，默认为 1。
     返回:
-        TN: 输出张量，形状为 (N, C_out, D_out, H_out, W_out)
-
-    形状转换:
-        - 输入: (N, C_in, D_in, H_in, W_in)
-        - 卷积核: (C_out, C_in/groups, K_d, K_h, K_w)
-        - 偏置: (C_out)
-        - 输出: (N, C_out, D_out, H_out, W_out)
-        其中:
-        D_out = floor((D_in + 2*padding[0] - dilation[0]*(K_d-1) - 1)/stride[0] + 1)
-        H_out = floor((H_in + 2*padding[1] - dilation[1]*(K_h-1) - 1)/stride[1] + 1)
-        W_out = floor((W_in + 2*padding[2] - dilation[2]*(K_w-1) - 1)/stride[2] + 1)
+        TN: 无 batch 时形状为 ``(C_out, D_out, H_out, W_out)``，带 batch 时为
+        ``(N, C_out, D_out, H_out, W_out)``。数值 padding 下：
+        ``D_out = floor((D_in + 2*p_d - d_d*(K_d-1) - 1) / s_d) + 1``，
+        ``H_out = floor((H_in + 2*p_h - d_h*(K_h-1) - 1) / s_h) + 1``，
+        ``W_out = floor((W_in + 2*p_w - d_w*(K_w-1) - 1) / s_w) + 1``。
+    注意:
+        ``'same'`` 仅支持各方向 stride 均为 1 并保持空间尺寸，``'valid'`` 不填充。
+        输入维度、参数范围、通道与分组关系以及 dtype/device 一致性均会校验。
     """
-    if not isinstance(input, TN):
-        raise TypeError(f"Expected input type to be TN tensor, but received type: {type(input)}")
-    if not isinstance(weight, TN):
-        raise TypeError(f"Expected weight type to be TN tensor, but received type: {type(weight)}")
-    if bias is not None and not isinstance(bias, TN):
-        raise TypeError(f"Expected bias type to be TN tensor or None, but received type: {type(bias)}")
-    
-    if not _same_device(input, weight) or (bias is not None and not _same_device(bias, weight)):
-        raise ValueError("input, weight, and bias must have the same device")
-    
-    if input.ndim != 5 or weight.ndim != 5:
-        raise ValueError(f"Expected 5D tensors for input and weight, but got input dim: {input.ndim}, weight dim: {weight.ndim}")
-    
-    stride = _triple(stride)
-    padding = _triple(padding)
-    dilation = _triple(dilation)
-    
-    # 检查groups参数
-    if not isinstance(groups, int) or groups <= 0:
-        raise ValueError(f"groups must be a positive integer, but got {groups}")
-    
+    input, stride, padding, dilation, unbatched = _prepare_conv(
+        input, weight, bias, stride, padding, dilation, groups, 3
+    )
     N, C_in, D_in, H_in, W_in = input.shape
     C_out, C_in_per_group, K_d, K_h, K_w = weight.shape
     
-    # 检查输入通道数是否与卷积核匹配
     if C_in != C_in_per_group * groups:
         raise ValueError(f"input channels ({C_in}) must match weight channels ({C_in_per_group} * {groups})")
     
-    # 使用unfold3d函数展开输入并获取D_out, H_out和W_out
-    unfolded_input, D_out, H_out, W_out = unfold3d(input, 
-                                            kernel_size=(K_d, K_h, K_w), 
-                                            dilation=dilation, 
-                                            padding=padding, 
-                                            padvalue=0.0, 
-                                            stride=stride, 
-                                            ceil_mode=False,
-                                            check_pad=False)
-        
-    # 处理分组卷积
-    if groups > 1:
-        # 优化：使用批量矩阵乘法替代Python循环
-        # 将输入直接reshape为 (N*groups, C_in_per_group*K_d*K_h*K_w, D_out*H_out*W_out)
-        unfolded_reshaped = unfolded_input._reshape((N * groups, C_in_per_group * K_d * K_h * K_w, D_out * H_out * W_out))
-        # 将权重reshape为 (groups, C_out//groups, C_in_per_group*K_d*K_h*K_w)
-        weight_reshaped = weight._reshape((groups, C_out // groups, C_in_per_group * K_d * K_h * K_w))
-
-        # weight_reshaped: (groups, C_out//groups, C_in_per_group*K_d*K_h*K_w)
-        # 需要扩展为 (N*groups, C_out//groups, C_in_per_group*K_d*K_h*K_w)
-        # 先unsqueeze为 (1, groups, C_out//groups, C_in_per_group*K_d*K_h*K_w) 然后扩展到 N
-        weight_expanded = weight_reshaped.unsqueeze(0).expand(N, -1, -1, -1)
-        weight_reshaped2 = weight_expanded._reshape((N * groups, C_out // groups, C_in_per_group * K_d * K_h * K_w)).contiguous()
-
-        # 批量矩阵乘法: (N*groups, C_out//groups, C_in*K_d*K_h*K_w) @ (N*groups, C_in*K_d*K_h*K_w, L)
-        # 结果: (N*groups, C_out//groups, L)
-        output = weight_reshaped2 @ unfolded_reshaped
-
-        # 直接reshape为 (N, C_out, L)
-        output = output._reshape((N, C_out, D_out * H_out * W_out))
+    fast_path = _fast_conv_unfold(input, weight, stride, padding, dilation)
+    if fast_path is not None:
+        unfolded_input, output_shape = fast_path
     else:
-        # 将展开后输入reshape为形状 (N, C_in*K_d*K_h*K_w, D_out*H_out*W_out)
-        unfolded_result = unfolded_input._reshape((N, C_in*K_d*K_h*K_w, D_out*H_out*W_out))
+        unfolded_blocks, D_out, H_out, W_out = unfold3d(input,
+                                                       kernel_size=(K_d, K_h, K_w),
+                                                       dilation=dilation,
+                                                       padding=padding,
+                                                       padvalue=0.0,
+                                                       stride=stride,
+                                                       ceil_mode=False,
+                                                       check_pad=False)
+        output_shape = (D_out, H_out, W_out)
+        unfolded_input = unfolded_blocks._reshape((
+            N, C_in * K_d * K_h * K_w, D_out * H_out * W_out
+        ))
 
-        # 将权重reshape为 (C_out, C_in*K_d*K_h*K_w)
-        weight_reshaped = weight._reshape((C_out, C_in * K_d * K_h * K_w))
-        
-        # 直接使用批量矩阵乘法，避免冗余转置
-        # weight_reshaped形状: (C_out, C_in*K_d*K_h*K_w)
-        # unfolded_input形状: (N, C_in*K_d*K_h*K_w, L)
-        # 矩阵乘法后直接得到: (N, C_out, L)
-        output = weight_reshaped @ unfolded_result
+    output = _conv_matmul(unfolded_input, weight, groups)
+    output = output._reshape((N, C_out, *output_shape))
     
-    # 将结果reshape为 (N, C_out, D_out, H_out, W_out)
-    output = output._reshape((N, C_out, D_out, H_out, W_out))
-    
-    # 添加偏置项
     if bias is not None:
         if bias.shape != (C_out,):
             raise ValueError(f"bias shape ({bias.shape}) must match output channels ({C_out})")
         
-        # 广播偏置到输出张量
         output = output + bias._reshape((1, C_out, 1, 1, 1))
-    
-    return output
+    return output.squeeze(0) if unbatched else output
 
-def max_pool1d(input: TN, kernel_size, stride=None, padding=0, dilation=1, ceil_mode=False, return_indices=False) -> TN | tuple[TN, TN]:
-    r"""对输入张量应用1D最大池化。
+def _pool_tuple(value, dims, name):
+    """将 int 或指定长度的 list/tuple 规范化为 int 元组。"""
+    if isinstance(value, int):
+        return (value,) * dims
+    if isinstance(value, (tuple, list)) and len(value) == dims:
+        if all(isinstance(item, int) for item in value):
+            return tuple(value)
+        raise TypeError(f"{name} must contain only integers")
+    raise ValueError(f"{name} must be an int or a tuple of length {dims}")
 
-    参数:
-        input (TN): 输入张量，形状为 (N, C, L_in)
-        kernel_size (int 或 tuple): 池化核大小
-        stride (int 或 tuple, 可选): 池化步长。默认值: kernel_size
-        padding (int 或 tuple, 可选): 两侧的隐式零填充。默认值: 0
-        dilation (int 或 tuple, 可选): 内核点之间的间距。默认值: 1
-        ceil_mode (bool, 可选): 是否使用向上取整计算输出大小。默认值: False
-        return_indices (bool, 可选): 是否返回最大值的索引。默认值: False
-        
-    返回:
-        TN 或 tuple(TN, TN): 输出张量，形状为 (N, C, L_out)
-            如果 return_indices 为 True，则返回 (output, indices)
-
-    形状转换:
-        - 输入: (N, C, L_in)
-        - 输出: (N, C, L_out)
-        其中:
-        L_out = floor((L_in + 2*padding - dilation*(K-1) - 1)/stride + 1)
-        当 ceil_mode=True 时，使用 ceil 替代 floor 进行计算
-    """
+def _prepare_pool(input, kernel_size, stride, padding, dilation, spatial_dims,
+                  divisor_override=None):
+    """校验普通池化参数，规范化为元组，并统一为带 batch 的计算。"""
     if not isinstance(input, TN):
         raise TypeError(f"Expected input type to be TN tensor, but received type: {type(input)}")
-    
-    if input.ndim != 3:
-        raise ValueError(f"Expected 3D tensor for input, but got {input.ndim}D tensor")
-    
-    # 处理参数
-    kernel_size = _single(kernel_size)
-    stride = _single(stride) if stride is not None else kernel_size
-    padding = _single(padding)
-    dilation = _single(dilation)
-    
-    # 获取输入形状
+    if input.dtype.kind == 'c':
+        raise NotImplementedError("pooling does not support complex input")
+    expected_dims = (spatial_dims + 1, spatial_dims + 2)
+    if input.ndim not in expected_dims:
+        raise ValueError(
+            f"Expected {expected_dims[0]}D or {expected_dims[1]}D input, "
+            f"but got {input.ndim}D tensor"
+        )
+    kernel_size = _pool_tuple(kernel_size, spatial_dims, 'kernel_size')
+    stride = kernel_size if stride is None else _pool_tuple(stride, spatial_dims, 'stride')
+    padding = _pool_tuple(padding, spatial_dims, 'padding')
+    dilation = _pool_tuple(dilation, spatial_dims, 'dilation')
+    if any(size <= 0 for size in kernel_size):
+        raise RuntimeError("kernel_size must be greater than zero")
+    if any(step <= 0 for step in stride):
+        raise RuntimeError("stride must be greater than zero")
+    if any(pad < 0 for pad in padding):
+        raise RuntimeError("padding must be non-negative")
+    if any(value <= 0 for value in dilation):
+        raise RuntimeError("dilation must be greater than zero")
+    if divisor_override == 0:
+        raise RuntimeError("divisor must be not zero")
+    unbatched = input.ndim == spatial_dims + 1
+    if unbatched:
+        input = input.unsqueeze(0)
+    for input_size, kernel, pad, dilation_size in zip(
+        input.shape[2:], kernel_size, padding, dilation
+    ):
+        if pad > kernel // 2:
+            raise RuntimeError(
+                f"padding should be at most half of kernel size, but got "
+                f"padding={pad} and kernel_size={kernel}"
+            )
+        effective_kernel = dilation_size * (kernel - 1) + 1
+        if input_size + 2 * pad < effective_kernel:
+            raise RuntimeError("Calculated output size is too small")
+    return input, kernel_size, stride, padding, dilation, unbatched
+
+
+def _fast_pool_unfold(input, kernel_size, stride, padding, dilation, ceil_mode):
+    """用形状变换展开无重叠窗口，不满足快路径条件时返回 None。"""
+    spatial_shape = input.shape[2:]
+    if not (input.is_contiguous()
+            and not ceil_mode
+            and stride == kernel_size
+            and all(pad == 0 for pad in padding)
+            and all(value == 1 for value in dilation)
+            and all(size % kernel == 0
+                    for size, kernel in zip(spatial_shape, kernel_size))):
+        return None
+
+    N, C = input.shape[:2]
+    output_shape = tuple(
+        size // kernel for size, kernel in zip(spatial_shape, kernel_size)
+    )
+    # (N, C, out0, k0, out1, k1, ...) 调整为
+    # (N, C, k0, k1, ..., out0, out1, ...)，与 im2col 的窗口布局一致。
+    interleaved_shape = tuple(
+        value
+        for output_size, kernel in zip(output_shape, kernel_size)
+        for value in (output_size, kernel)
+    )
+    spatial_dims = len(kernel_size)
+    kernel_axes = range(3, 2 * spatial_dims + 2, 2)
+    output_axes = range(2, 2 * spatial_dims + 2, 2)
+    blocks = input._reshape((N, C, *interleaved_shape)).permute(
+        0, 1, *kernel_axes, *output_axes
+    )
+    unfolded = blocks._reshape((
+        N * C, math.prod(kernel_size), math.prod(output_shape)
+    ))
+    return unfolded, output_shape
+
+
+def _max_pool_reduce(unfolded, dim, return_indices):
+    """池化归约；纯前向且无需索引时直接求最大值，跳过 argmax。"""
+    if (return_indices or forward_ad_trace_active()
+            or (is_grad_enabled() and unfolded.requires_grad)):
+        result = max(unfolded, dim=dim, keepdim=False)
+        return result.values, result.indices
+
+    arrlib = unfolded._get_array_lib()
+    return TN(arrlib.max(unfolded._array, axis=dim)), None
+
+
+def _avg_pool_effective_counts(input, kernel_size, stride, padding, output_shape,
+                               count_include_pad):
+    """按窗口与有效区间的交集解析计算除数，避免展开同尺寸掩码。"""
+    arrlib = input._get_array_lib()
+    with device_context(input):
+        per_dim_counts = []
+        for input_size, kernel, step, pad, output_size in zip(
+            input.shape[2:], kernel_size, stride, padding, output_shape
+        ):
+            starts = arrlib.arange(output_size) * step
+            # 窗口起点基于显式填充后的坐标；include_pad 排除 ceil_mode
+            # 末尾隐式填充，exclude_pad 进一步排除两侧显式填充。
+            if count_include_pad:
+                valid_start, valid_end = 0, input_size + 2 * pad
+            else:
+                valid_start, valid_end = pad, pad + input_size
+            overlap_starts = arrlib.maximum(starts, valid_start)
+            overlap_ends = arrlib.minimum(starts + kernel, valid_end)
+            per_dim_counts.append(arrlib.maximum(
+                0, overlap_ends - overlap_starts
+            ))
+
+        counts = per_dim_counts[0]
+        for dim, dim_counts in enumerate(per_dim_counts[1:], start=1):
+            counts = (counts.reshape((*counts.shape, 1))
+                      * dim_counts.reshape((1,) * dim + (-1,)))
+        # 保留与输入同设备、同 dtype 的后端数组，由 TN 除法负责广播。
+        counts = counts.reshape(1, -1).astype(input.dtype, copy=False)
+
+    return counts
+
+
+def max_pool1d(input: TN, kernel_size, stride=None, padding=0, dilation=1, ceil_mode=False, return_indices=False) -> TN | tuple[TN, TN]:
+    """对无 batch 或带 batch 的输入应用 1D 最大池化。
+    参数:
+        input (TN): 形状为 ``(C, L_in)`` 或 ``(N, C, L_in)``。
+        kernel_size (int 或 list/tuple): 池化核大小。
+        stride (int 或 list/tuple, 可选): 步长；None 时等于 kernel_size。
+        padding (int 或 list/tuple, 可选): 两侧隐式负无穷填充，不是零填充，默认为 0。
+        dilation (int 或 list/tuple, 可选): 核元素间距，默认为 1。
+        ceil_mode (bool, 可选): 是否向上取整输出尺寸，默认为 False。
+        return_indices (bool, 可选): 是否同时返回最大值索引，默认为 False。
+    返回:
+        TN 或 tuple(TN, TN): 无 batch 时输出形状为 ``(C, L_out)``，带 batch 时为
+        ``(N, C, L_out)``；return_indices=True 时返回 ``(output, indices)``。
+        indices 与 output 同形，是每个 ``(N, C)`` 样本在 ``L_in`` 上的展平索引，
+        不含 batch 或 channel 偏移。
+    注意:
+        ceil_mode=True 时，额外末尾窗口须仍覆盖原始输入元素。空间参数接受 int
+        或长度为 1 的 list/tuple；输入维度、参数范围和输出大小会在运行时校验。
+    """
+    input, kernel_size, stride, padding, dilation, unbatched = _prepare_pool(
+        input, kernel_size, stride, padding, dilation, 1
+    )
+    kernel_size, stride, padding, dilation = (
+        kernel_size[0], stride[0], padding[0], dilation[0]
+    )
     N, C, L_in = input.shape
     K = kernel_size
     
-    L_out, effective_K = _get_slide_win_count_and_size(L_in, 
-                                                       K, 
-                                                       dilation, 
-                                                       padding, 
-                                                       stride, 
-                                                       ceil_mode)
-
-    # 检查padding是否超过有效kernel大小的一半（与PyTorch行为一致）
-    max_pad = effective_K // 2
-    if padding > max_pad:
-        raise RuntimeError(f"pad should be at most half of effective kernel size, but got pad={padding}, kernel_size={K} and dilation={dilation}")
-    
-    # 为1D池化实现展开操作
-    # 先对输入进行填充
     arrlib = input._get_array_lib()
-    if padding != 0:
-        # 使用非原地操作创建填充后的输入，确保计算图完整
-        # 创建左右填充张量，使用负无穷大填充以正确计算边界窗口的最大值
-        # 优化：使用 arrlib 获取 inf 值，避免 numpy 依赖
-        neg_inf = -arrlib.inf
-        left_pad = full((N, C, padding), fill_value=neg_inf, dtype=input.dtype,device=input.device)
-        right_pad = full((N, C, padding), fill_value=neg_inf, dtype=input.dtype,device=input.device)
-        # 沿时间维度拼接填充和原始输入
-        padded_input = concatenate((left_pad, input, right_pad), dim=2)
+    fast_path = _fast_pool_unfold(
+        input, (K,), (stride,), (padding,), (dilation,), ceil_mode
+    )
+    if fast_path is not None:
+        unfolded_result, (L_out,) = fast_path
+        reduction_dim = 1
     else:
-        padded_input = input
+        L_out, _ = _get_slide_win_count_and_size(
+            L_in, K, dilation, padding, stride, ceil_mode
+        )
+        # 最大池化使用负无穷填充，避免显式 padding 成为最大值候选。
+        if padding != 0:
+            neg_inf = -arrlib.inf
+            left_pad = full((N, C, padding), fill_value=neg_inf, dtype=input.dtype,device=input.device)
+            right_pad = full((N, C, padding), fill_value=neg_inf, dtype=input.dtype,device=input.device)
+            padded_input = concatenate((left_pad, input, right_pad), dim=2)
+        else:
+            padded_input = input
+
+        # 通用重叠路径保留高级索引，采样布局为 (L_out, K)。
+        with device_context(input):
+            l_starts = arrlib.arange(L_out) * stride
+            k_range = arrlib.arange(K) * dilation
+            all_indices = l_starts[:, arrlib.newaxis] + k_range
+            all_indices = arrlib.clip(all_indices, 0, padded_input.shape[2] - 1)
+
+        unfolded_temp = padded_input[:, :, all_indices]
+        unfolded_result = unfolded_temp._reshape((N * C, L_out, K))
+        reduction_dim = 2
+
+    values, indices = _max_pool_reduce(
+        unfolded_result, reduction_dim, return_indices
+    )
     
-    # 展开输入 - 优化版本
-    # 直接生成形状为 (N*C, L_out, K) 的张量，避免多次转置和重塑
-    with device_context(input):
-        l_starts = arrlib.arange(L_out) * stride
-        k_range = arrlib.arange(K) * dilation
-        # 优化：使用 arrlib.newaxis 替代 np.newaxis，避免 GPU/CPU 数据传输
-        all_indices = l_starts[:, arrlib.newaxis] + k_range
-        all_indices = arrlib.clip(all_indices, 0, padded_input.shape[2] - 1)
-    
-    # 使用高级索引提取所有内核块，然后直接重塑为 (N*C, L_out, K)
-    unfolded_temp = padded_input[:, :, all_indices]
-    
-    # 直接重塑为 (N*C, L_out, K) 形状，避免不必要的转置
-    unfolded_input_reshaped = unfolded_temp._reshape((N * C, L_out, K))
-    
-    # 在核维度上计算最大值
-    max_result = max(unfolded_input_reshaped, dim=2, keepdim=False)
-    values = max_result.values
-    indices = max_result.indices
-    
-    # 将输出重塑为 (N, C, L_out)
     output = values._reshape((N, C, L_out))
     
     if return_indices:
-        # 修复索引计算，使其与PyTorch一致
         indices_data = indices._array
         
-        # 将indices_data转换为形状为(N*C, L_out)
         indices_reshaped = indices_data.reshape(N * C, L_out)
         
-        # 创建网格坐标 (L_out)
         with device_context(input):
             grid_l = arrlib.arange(L_out).reshape(1, L_out).repeat(N * C, axis=0)
         
-        # 计算核内坐标
         indices_k = indices_reshaped
         
-        # 计算输入位置坐标
         input_l = grid_l * stride - padding + indices_k * dilation
         
-        # 将输入坐标转换为展平的索引 (L_in)
-        # 确保坐标在有效范围内
+        # 每个 (N, C) 样本独立使用 L_in 内索引，不含 batch/channel 偏移。
         input_l = arrlib.clip(input_l, 0, L_in - 1)
         
         flattened_indices = input_l.reshape(N, C, L_out)
         flattened_indices = TN(flattened_indices)
+        if unbatched:
+            return output.squeeze(0), flattened_indices.squeeze(0)
         return output, flattened_indices
-    else:
-        return output
+    return output.squeeze(0) if unbatched else output
 
 def max_pool2d(input: TN, kernel_size, stride=None, padding=0, dilation=1, ceil_mode=False, return_indices=False) -> TN | tuple[TN, TN]:
-    r"""对输入张量应用2D最大池化。
-
+    """对无 batch 或带 batch 的输入应用 2D 最大池化。
     参数:
-        input (TN): 输入张量，形状为 (N, C, H_in, W_in)
-        kernel_size (int 或 tuple): 池化核大小
-        stride (int 或 tuple, 可选): 池化步长。默认值: kernel_size
-        padding (int 或 tuple, 可选): 两侧的隐式零填充。默认值: 0
-        dilation (int 或 tuple, 可选): 内核点之间的间距。默认值: 1
-        ceil_mode (bool, 可选): 是否使用向上取整计算输出大小。默认值: False
-        return_indices (bool, 可选): 是否返回最大值的索引。默认值: False
-        
+        input (TN): 形状为 ``(C, H_in, W_in)`` 或 ``(N, C, H_in, W_in)``。
+        kernel_size (int 或 list/tuple): 高、宽方向的池化核大小。
+        stride (int 或 list/tuple, 可选): 步长；None 时等于 kernel_size。
+        padding (int 或 list/tuple, 可选): 两侧隐式负无穷填充，不是零填充，默认为 0。
+        dilation (int 或 list/tuple, 可选): 核元素间距，默认为 1。
+        ceil_mode (bool, 可选): 是否向上取整输出尺寸，默认为 False。
+        return_indices (bool, 可选): 是否同时返回最大值索引，默认为 False。
     返回:
-        TN 或 tuple(TN, TN): 输出张量，形状为 (N, C, H_out, W_out)
-            如果 return_indices 为 True，则返回 (output, indices)
-
-    形状转换:
-        - 输入: (N, C, H_in, W_in)
-        - 输出: (N, C, H_out, W_out)
-        其中:
-        H_out = floor((H_in + 2*padding[0] - dilation[0]*(K_h-1) - 1)/stride[0] + 1)
-        W_out = floor((W_in + 2*padding[1] - dilation[1]*(K_w-1) - 1)/stride[1] + 1)
-        当 ceil_mode=True 时，使用 ceil 替代 floor 进行计算
+        TN 或 tuple(TN, TN): 无 batch 时输出形状为 ``(C, H_out, W_out)``，带 batch
+        时为 ``(N, C, H_out, W_out)``；return_indices=True 时返回
+        ``(output, indices)``。indices 与 output 同形，是每个 ``(N, C)`` 样本在
+        ``H_in * W_in`` 上的空间展平索引，不含 batch 或 channel 偏移。
+    注意:
+        ceil_mode=True 时，额外末尾窗口须仍覆盖原始输入元素，所需隐式填充只补在
+        高、宽方向末尾。空间参数接受 int 或长度为 2 的 list/tuple；输入维度、
+        参数范围和输出大小会在运行时校验。
     """
-    if not isinstance(input, TN):
-        raise TypeError(f"Expected input type to be TN tensor, but received type: {type(input)}")
-    
-    if input.ndim != 4:
-        raise ValueError(f"Expected 4D tensor for input, but got {input.ndim}D tensor")
-    
-    # 参数处理
-    kernel_size = _pair(kernel_size)
-    padding = _pair(padding)
-    stride = _pair(stride) if stride is not None else kernel_size
-    dilation = _pair(dilation)
-    # 检查膨胀率是否大于0
-    if dilation[0] <= 0 or dilation[1] <= 0:
-        raise RuntimeError(f"dilation should be greater than zero, but got dilation_height: {dilation[0]} dilation_width: {dilation[1]}")
-    
-    # 获取输入形状
+    input, kernel_size, stride, padding, dilation, unbatched = _prepare_pool(
+        input, kernel_size, stride, padding, dilation, 2
+    )
     N, C, H_in, W_in = input.shape
     kh, kw = kernel_size
-
-    # 优化：使用 arrlib 获取 inf 值，避免 Python 标量
     arrlib = input._get_array_lib()
-    neg_inf = -arrlib.inf
+    fast_path = _fast_pool_unfold(
+        input, kernel_size, stride, padding, dilation, ceil_mode
+    )
+    if fast_path is not None:
+        unfolded_result, (H_out, W_out) = fast_path
+    else:
+        # 通用重叠路径的显式 padding 和 ceil_mode 隐式填充均使用负无穷。
+        neg_inf = -arrlib.inf
+        unfolded_input, H_out, W_out = unfold2d(input,
+                                                kernel_size=kernel_size,
+                                                dilation=dilation,
+                                                padding=padding,
+                                                padvalue=neg_inf,
+                                                stride=stride,
+                                                ceil_mode=ceil_mode,
+                                                check_pad=True)
+        unfolded_result = unfolded_input._reshape((N * C, kh*kw, H_out*W_out))
 
-    # 使用unfold2d函数展开输入为(N, C, kernel_size[0], kernel_size[1], H_out, W_out)
-    # 支持ceil_mode、check_pad，并获取H_out和W_out
-    unfolded_input, H_out, W_out = unfold2d(input,
-                                            kernel_size=kernel_size,
-                                            dilation=dilation,
-                                            padding=padding,
-                                            padvalue=neg_inf,
-                                            stride=stride,
-                                            ceil_mode=ceil_mode,
-                                            check_pad=True)
-    
-    # 直接reshape返回池化函数所需的形状 (N*C, kh*kw, H_out*W_out)
-    unfolded_result = unfolded_input._reshape((N * C, kh*kw, H_out*W_out))
-    
-    # 在核维度上计算最大值
-    max_result = max(unfolded_result, dim=1, keepdim=False)
-    values = max_result.values
-    indices = max_result.indices
-    
-    # 将输出重塑为 (N, C, H_out, W_out)
+    values, indices = _max_pool_reduce(unfolded_result, 1, return_indices)
+
     output = values._reshape((N, C, H_out, W_out))
     
     if return_indices:
-        # 计算每个输出位置对应的输入位置
         indices_data = indices._array
         
-        # 将indices_data转换为形状为(N*C, H_out*W_out)
         indices_reshaped = indices_data.reshape((N * C, H_out*W_out))
         
-        # 创建网格坐标 (H_out, W_out)
         with device_context(input):
             grid_y, grid_x = arrlib.meshgrid(arrlib.arange(H_out), arrlib.arange(W_out), indexing='ij')
         grid_y = grid_y.reshape(1, H_out*W_out).repeat(N*C, axis=0)
         grid_x = grid_x.reshape(1, H_out*W_out).repeat(N*C, axis=0)
         
-        # 计算核内坐标
         indices_kh = indices_reshaped // kw
         indices_kw = indices_reshaped % kw
         
-        # 计算输入位置坐标
         input_y = grid_y * stride[0] - padding[0] + indices_kh * dilation[0]
         input_x = grid_x * stride[1] - padding[1] + indices_kw * dilation[1]
         
-        # 将输入坐标转换为展平的索引 (H*W)        
+        # 按 H_in * W_in 行优先布局计算每个 (N, C) 平面的展平索引。
         flattened_indices = input_y * W_in + input_x
         flattened_indices = flattened_indices.reshape(N, C, H_out, W_out)
         indices_output = TN(flattened_indices)
+        if unbatched:
+            return output.squeeze(0), indices_output.squeeze(0)
         return output, indices_output
-    else:
-        return output
+    return output.squeeze(0) if unbatched else output
 
 def max_pool3d(input: TN, kernel_size, stride=None, padding=0, dilation=1, ceil_mode=False, return_indices=False) -> TN | tuple[TN, TN]:
-    r"""对输入张量应用3D最大池化。
-
+    """对无 batch 或带 batch 的输入应用 3D 最大池化。
     参数:
-        input (TN): 输入张量，形状为 (N, C, D_in, H_in, W_in)
-        kernel_size (int 或 tuple): 池化核大小
-        stride (int 或 tuple, 可选): 池化步长。默认值: kernel_size
-        padding (int 或 tuple, 可选): 两侧的隐式零填充。默认值: 0
-        dilation (int 或 tuple, 可选): 内核点之间的间距。默认值: 1
-        ceil_mode (bool, 可选): 是否使用向上取整计算输出大小。默认值: False
-        return_indices (bool, 可选): 是否返回最大值的索引。默认值: False
-        
+        input (TN): 形状为 ``(C, D_in, H_in, W_in)`` 或
+            ``(N, C, D_in, H_in, W_in)``。
+        kernel_size (int 或 list/tuple): 深、高、宽方向的池化核大小。
+        stride (int 或 list/tuple, 可选): 步长；None 时等于 kernel_size。
+        padding (int 或 list/tuple, 可选): 两侧隐式负无穷填充，不是零填充，默认为 0。
+        dilation (int 或 list/tuple, 可选): 核元素间距，默认为 1。
+        ceil_mode (bool, 可选): 是否向上取整输出尺寸，默认为 False。
+        return_indices (bool, 可选): 是否同时返回最大值索引，默认为 False。
     返回:
-        TN 或 tuple(TN, TN): 输出张量，形状为 (N, C, D_out, H_out, W_out)
-            如果 return_indices 为 True，则返回 (output, indices)
-
-    形状转换:
-        - 输入: (N, C, D_in, H_in, W_in)
-        - 输出: (N, C, D_out, H_out, W_out)
-        其中:
-        D_out = floor((D_in + 2*padding[0] - dilation[0]*(K_d-1) - 1)/stride[0] + 1)
-        H_out = floor((H_in + 2*padding[1] - dilation[1]*(K_h-1) - 1)/stride[1] + 1)
-        W_out = floor((W_in + 2*padding[2] - dilation[2]*(K_w-1) - 1)/stride[2] + 1)
-        当 ceil_mode=True 时，使用 ceil 替代 floor 进行计算
+        TN 或 tuple(TN, TN): 无 batch 时输出形状为 ``(C, D_out, H_out, W_out)``，
+        带 batch 时为 ``(N, C, D_out, H_out, W_out)``；return_indices=True 时返回
+        ``(output, indices)``。indices 与 output 同形，是每个 ``(N, C)`` 样本在
+        ``D_in * H_in * W_in`` 上的空间展平索引，不含 batch 或 channel 偏移。
+    注意:
+        ceil_mode=True 时，额外末尾窗口须仍覆盖原始输入元素，所需隐式填充只补在
+        深、高、宽方向末尾。空间参数接受 int 或长度为 3 的 list/tuple；输入维度、
+        参数范围和输出大小会在运行时校验。
     """
-    if not isinstance(input, TN):
-        raise TypeError(f"Expected input type to be TN tensor, but received type: {type(input)}")
-    
-    if input.ndim != 5:
-        raise ValueError(f"Expected 5D tensor for input, but got {input.ndim}D tensor")
-    
-    # 参数处理
-    kernel_size = _triple(kernel_size)
-    padding = _triple(padding)
-    stride = _triple(stride) if stride is not None else kernel_size
-    dilation = _triple(dilation)
-    
-    # 检查膨胀率是否大于0
-    if dilation[0] <= 0 or dilation[1] <= 0 or dilation[2] <= 0:
-        raise RuntimeError(f"dilation should be greater than zero, but got dilation_depth: {dilation[0]} dilation_height: {dilation[1]} dilation_width: {dilation[2]}")
-    
-    # 获取输入形状
+    input, kernel_size, stride, padding, dilation, unbatched = _prepare_pool(
+        input, kernel_size, stride, padding, dilation, 3
+    )
     N, C, D_in, H_in, W_in = input.shape
     kd, kh, kw = kernel_size
-
-    # 优化：使用 arrlib 获取 inf 值，避免 Python 标量
     arrlib = input._get_array_lib()
-    neg_inf = -arrlib.inf
+    fast_path = _fast_pool_unfold(
+        input, kernel_size, stride, padding, dilation, ceil_mode
+    )
+    if fast_path is not None:
+        unfolded_result, (D_out, H_out, W_out) = fast_path
+    else:
+        # 通用重叠路径的显式 padding 和 ceil_mode 隐式填充均使用负无穷。
+        neg_inf = -arrlib.inf
+        unfolded_input, D_out, H_out, W_out = unfold3d(input,
+                                                        kernel_size=kernel_size,
+                                                        dilation=dilation,
+                                                        padding=padding,
+                                                        padvalue=neg_inf,
+                                                        stride=stride,
+                                                        ceil_mode=ceil_mode,
+                                                        check_pad=True)
+        unfolded_result = unfolded_input._reshape((N * C, kd*kh*kw, D_out*H_out*W_out))
 
-    # 使用unfold3d函数展开输入为(N, C, kd, kh, kw, D_out, H_out, W_out)
-    # 支持ceil_mode、check_pad，并获取D_out、H_out和W_out
-    unfolded_input, D_out, H_out, W_out = unfold3d(input,
-                                                    kernel_size=kernel_size,
-                                                    dilation=dilation,
-                                                    padding=padding,
-                                                    padvalue=neg_inf,
-                                                    stride=stride,
-                                                    ceil_mode=ceil_mode,
-                                                    check_pad=True)
-    
-    # 直接reshape返回池化函数所需的形状 (N*C, kd*kh*kw, D_out*H_out*W_out)
-    unfolded_result = unfolded_input._reshape((N * C, kd*kh*kw, D_out*H_out*W_out))
-    
-    # 在核维度上计算最大值
-    max_result = max(unfolded_result, dim=1, keepdim=False)
-    values = max_result.values
-    indices = max_result.indices
-    
-    # 将输出重塑为 (N, C, D_out, H_out, W_out)
+    values, indices = _max_pool_reduce(unfolded_result, 1, return_indices)
+
     output = values._reshape((N, C, D_out, H_out, W_out))
     
     if return_indices:
-        # 计算每个输出位置对应的输入位置
         indices_data = indices._array
         
-        # 将indices_data转换为形状为(N*C, D_out*H_out*W_out)
         indices_reshaped = indices_data.reshape(N*C, D_out*H_out*W_out)
         
-        # 创建网格坐标 (D_out, H_out, W_out)
         with device_context(input):
             grid_d, grid_h, grid_w = arrlib.meshgrid(arrlib.arange(D_out), arrlib.arange(H_out), arrlib.arange(W_out), indexing='ij')
         grid_d = grid_d.reshape(1, D_out*H_out*W_out).repeat(N*C, axis=0)
         grid_h = grid_h.reshape(1, D_out*H_out*W_out).repeat(N*C, axis=0)
         grid_w = grid_w.reshape(1, D_out*H_out*W_out).repeat(N*C, axis=0)
         
-        # 计算核内坐标
         indices_k = indices_reshaped
         indices_d = indices_k // (kh * kw)
         indices_h = (indices_k % (kh * kw)) // kw
@@ -3103,7 +3060,7 @@ def max_pool3d(input: TN, kernel_size, stride=None, padding=0, dilation=1, ceil_
         input_h = grid_h * stride[1] + indices_h * dilation[1] - padding[1]
         input_w = grid_w * stride[2] + indices_w * dilation[2] - padding[2]
         
-        # 计算线性索引
+        # 按 D_in * H_in * W_in 行优先布局计算每个 (N, C) 样本的空间展平索引。
         input_indices = (input_d * H_in + input_h) * W_in + input_w
         
         # 重塑为最终形状
@@ -3112,422 +3069,200 @@ def max_pool3d(input: TN, kernel_size, stride=None, padding=0, dilation=1, ceil_
         # 将indices_output转换为TN张量
         indices_output = TN(indices_output)
         
+        if unbatched:
+            return output.squeeze(0), indices_output.squeeze(0)
         return output, indices_output
-    
-    return output
+    return output.squeeze(0) if unbatched else output
 
-def avg_pool1d(input: TN, kernel_size, stride=None, padding=0, ceil_mode=False, count_include_pad=True, divisor_override=None) -> TN:
-    r"""对输入张量应用1D平均池化。
-    
+def avg_pool1d(input: TN, kernel_size, stride=None, padding=0, ceil_mode=False, count_include_pad=True) -> TN:
+    """对无 batch 或带 batch 的输入应用 1D 平均池化。
     参数:
-        input (TN): 输入张量，形状为 (N, C, L_in)
-        kernel_size (int 或 tuple): 池化核大小
-        stride (int 或 tuple, 可选): 步长。默认值: None（与kernel_size相同）
-        padding (int 或 tuple, 可选): 两侧的隐式零填充。默认值: 0
-        ceil_mode (bool, 可选): 是否使用向上取整计算输出形状。默认值: False
-        count_include_pad (bool, 可选): 是否在计算平均值时包含填充区域。默认值: True
-        divisor_override (int, 可选): 如果指定，将使用此值代替kernel_size进行除法。默认值: None
-    
+        input (TN): 形状为 ``(C, L_in)`` 或 ``(N, C, L_in)``。
+        kernel_size (int 或 list/tuple): 池化核大小。
+        stride (int 或 list/tuple, 可选): 步长；None 时等于 kernel_size。
+        padding (int 或 list/tuple, 可选): 两侧隐式零填充，默认为 0。
+        ceil_mode (bool, 可选): 是否向上取整输出尺寸，默认为 False。
+        count_include_pad (bool, 可选): True 时除数包含显式零填充，False 时只统计
+            原始输入元素，默认为 True。
     返回:
-        TN: 池化后的张量，形状为 (N, C, L_out)
+        TN: 无 batch 时形状为 ``(C, L_out)``，带 batch 时为 ``(N, C, L_out)``。
+    注意:
+        ceil_mode=True 时，额外末尾窗口须仍覆盖原始输入元素；为凑足窗口在右侧
+        添加的隐式填充不计入除数。空间参数接受 int 或长度为 1 的 list/tuple，
+        运行时会校验输入维度、参数范围和输出大小。本接口没有 dilation 或
+        divisor_override 参数。
     """
-    if not isinstance(input, TN):
-        raise TypeError(f"Expected input type to be TN tensor, but received type: {type(input)}")
-    
-    if input.ndim != 3:
-        raise ValueError(f"Expected 3D tensor for input, but got {input.ndim}D tensor")
-    
-    # 参数处理
-    kernel_size = _single(kernel_size)
-    stride = _single(stride) if stride is not None else kernel_size
-    padding = _single(padding)
-    dilation = 1  # avg_pool1d不支持dilation参数，固定为1
-    
+    input, kernel_size, stride, padding, _, unbatched = _prepare_pool(
+        input, kernel_size, stride, padding, 1, 1
+    )
+    kernel_size, stride, padding = kernel_size[0], stride[0], padding[0]
+    dilation = 1
     N, C, L_in = input.shape
     K = kernel_size
-    
+
+    fast_path = _fast_pool_unfold(
+        input, (K,), (stride,), (padding,), (1,), ceil_mode
+    )
+    if fast_path is not None:
+        unfolded_result, (L_out,) = fast_path
+        output = (unfolded_result.sum(dim=1) / input.dtype.type(K))._reshape((N, C, L_out))
+        return output.squeeze(0) if unbatched else output
+
     L_out, effective_K = _get_slide_win_count_and_size(L_in, 
                                                        K, 
                                                        dilation, 
                                                        padding, 
                                                        stride, 
                                                        ceil_mode)
-
-    # 检查padding是否超过有效kernel大小的一半（与PyTorch行为一致）
-    max_pad = effective_K // 2
-    if padding > max_pad:
-        raise RuntimeError(f"pad should be at most half of effective kernel size, but got pad={padding}, kernel_size={K} and dilation={dilation}")
-    
-    # 先对输入进行填充
+    # 显式零填充作用于两侧；ceil_mode 的隐式零填充只补在右侧。
     if padding != 0 or ceil_mode:
-        # 计算基础填充后的形状（仅包括显式padding）
         base_padded_length = L_in + 2 * padding
         
-        # 当ceil_mode=True时，计算需要的最小填充大小 - 与im2col一致
         if ceil_mode:
             min_padded_length = (L_out - 1) * stride + effective_K
         else:
             min_padded_length = base_padded_length
         
-        # 计算需要额外添加的填充（只在右侧）
-        # 显式padding已经包含了左侧的填充
         extra_pad_right = builtins.max(0, min_padded_length - base_padded_length)
         
-        # 计算最终填充后的形状
         final_padded_length = base_padded_length + extra_pad_right
         
-        # 创建最终填充后的张量
         padded_shape = (N, C, final_padded_length)
         padded_input = zeros(padded_shape, dtype=input.dtype,device=input.device)
         
-        # 将原始数据复制到填充后的张量中（考虑显式padding和额外填充）
         data_index = (slice(None), slice(None), slice(padding, padding + L_in))
         padded_input.setat_(data_index, input)
     else:
         padded_input = input
     
-    # 展开输入 - 优化版本
+    # 广播窗口起点与核内偏移，采样索引布局为 (L_out, K)。
     arrlib = input._get_array_lib()
     with device_context(input):
         l_starts = arrlib.arange(L_out) * stride
         
-        # 预计算所有内核块的索引范围
         k_range = arrlib.arange(K) * dilation
         
-        # 一次性生成所有需要的索引
         all_indices = l_starts[:, arrlib.newaxis] + k_range
         
-        # 确保索引在有效范围内
         all_indices = arrlib.clip(all_indices, 0, padded_input.shape[2] - 1)
     
-    # 使用高级索引一次性提取所有内核块
-    # 首先创建一个形状为 (N, C, L_out, K) 的临时张量
     unfolded_temp = padded_input[:, :, all_indices]
     
-    # 直接重塑为 (N*C, L_out, K) 形状，避免不必要的转置
     unfolded_input_reshaped = unfolded_temp._reshape((N * C, L_out, K))
     
-    # 计算平均值
-    if divisor_override is not None:
-        # 使用指定的除数，确保除数与输入张量具有相同的数据类型
-        divisor_tensor = tensor(divisor_override, dtype=input.dtype,device=input.device)
-        avg_values = unfolded_input_reshaped.sum(dim=2) / divisor_tensor
-    elif not count_include_pad:
-        # 不包含填充区域时，使用实际元素数作为除数
-        # 创建一个与输入相同的张量来计算有效区域
-        input_mask = ones_like(input)
-
-        # 对掩码进行填充，与输入的填充方式相同
-        if padding != 0 or ceil_mode:
-            mask_padded_shape = (N, C, final_padded_length)
-            mask_padded_input = zeros(mask_padded_shape, dtype=input.dtype,device=input.device)
-            mask_data_index = (slice(None), slice(None), slice(padding, padding + L_in))
-            mask_padded_input.setat_(mask_data_index, input_mask)
-        else:
-            mask_padded_input = input_mask
-
-        # 使用与输入相同的优化方式展开掩码
-        # 先创建形状为 (N, C, L_out, K) 的临时张量
-        mask_unfolded_temp = mask_padded_input[:, :, all_indices]
-
-        # 直接重塑为 (N*C, L_out, K) 形状，避免不必要的转置
-        mask_unfolded_reshaped = mask_unfolded_temp._reshape((N * C, L_out, K))
-
-        # 计算每个输出位置的有效元素数
-        effective_counts = mask_unfolded_reshaped.sum(dim=2)
-
-        # 计算平均值，使用有效元素数作为除数
-        avg_values = unfolded_input_reshaped.sum(dim=2) / effective_counts
-    else:
-        # 包含填充区域时的处理，与avg_pool2d保持一致
-        # 辅助函数：向量化计算所有窗口位置的有效元素数
-        def compute_effective_counts_vectorized():
-            with device_context(input):
-                # 生成所有窗口的起始位置
-                l_starts = arrlib.arange(L_out) * stride
-                
-                # 计算每个窗口的结束位置
-                l_ends = l_starts + effective_K
-                
-                # 显式padding后的输入边界
-                padded_l_start = 0
-                padded_l_end = L_in + 2 * padding
-                
-                # 计算窗口与显式padding后输入的交集（向量化操作）
-                valid_l_starts = arrlib.maximum(l_starts, padded_l_start)
-                valid_l_ends = arrlib.minimum(l_ends, padded_l_end)
-                valid_l = arrlib.maximum(0, valid_l_ends - valid_l_starts)
-            
-            return valid_l
-                
-        # 向量化计算所有窗口的有效元素数
-        all_counts = compute_effective_counts_vectorized()
-        
-        # 将numpy数组转换为Tensor并扩展到批次和通道维度
-        effective_counts = tensor(all_counts, dtype=input.dtype,device=input.device)
-        effective_counts = effective_counts.unsqueeze(0)  # 添加维度变为(1, L_out)
-        effective_counts = effective_counts.expand(N * C, -1)  # 扩展到(N*C, L_out)
-        
-        # 计算平均值
-        avg_values = unfolded_input_reshaped.sum(dim=2) / effective_counts
+    effective_counts = _avg_pool_effective_counts(
+        input, (K,), (stride,), (padding,), (L_out,), count_include_pad
+    )
+    avg_values = unfolded_input_reshaped.sum(dim=2) / effective_counts
     
-    # 将输出重塑为 (N, C, L_out)
     output = avg_values._reshape((N, C, L_out))
-    return output
+    return output.squeeze(0) if unbatched else output
 
 def avg_pool2d(input: TN, kernel_size, stride=None, padding=0, ceil_mode=False, count_include_pad=True, divisor_override=None) -> TN:
-    r"""对输入张量应用2D平均池化。
-    
+    """对无 batch 或带 batch 的输入应用 2D 平均池化。
     参数:
-        input (TN): 输入张量，形状为 (N, C, H_in, W_in)
-        kernel_size (int 或 tuple): 池化核大小
-        stride (int 或 tuple, 可选): 步长。默认值: None（与kernel_size相同）
-        padding (int 或 tuple, 可选): 两侧的隐式零填充。默认值: 0
-        ceil_mode (bool, 可选): 是否使用向上取整计算输出形状。默认值: False
-        count_include_pad (bool, 可选): 是否在计算平均值时包含填充区域。默认值: True
-        divisor_override (int, 可选): 如果指定，将使用此值代替kernel_size的乘积进行除法。默认值: None
-    
+        input (TN): 形状为 ``(C, H_in, W_in)`` 或 ``(N, C, H_in, W_in)``。
+        kernel_size (int 或 list/tuple): 高、宽方向的池化核大小。
+        stride (int 或 list/tuple, 可选): 步长；None 时等于 kernel_size。
+        padding (int 或 list/tuple, 可选): 两侧隐式零填充，默认为 0。
+        ceil_mode (bool, 可选): 是否向上取整输出尺寸，默认为 False。
+        count_include_pad (bool, 可选): True 时除数包含显式零填充，False 时只统计
+            原始输入元素，默认为 True。
+        divisor_override (可选): 非零的自定义除数；指定后优先于默认除数计算。
     返回:
-        TN: 池化后的张量，形状为 (N, C, H_out, W_out)
+        TN: 无 batch 时形状为 ``(C, H_out, W_out)``，带 batch 时为
+        ``(N, C, H_out, W_out)``。
+    注意:
+        ceil_mode=True 时，额外末尾窗口须仍覆盖原始输入元素；为凑足窗口在高、宽
+        末尾添加的隐式填充不计入除数。空间参数接受 int 或长度为 2 的 list/tuple，
+        运行时会校验输入维度、参数范围、非零 divisor_override 和输出大小。
     """
-    if not isinstance(input, TN):
-        raise TypeError(f"Expected input type to be TN tensor, but received type: {type(input)}")
-    
-    if input.ndim != 4:
-        raise ValueError(f"Expected 4D tensor for input, but got {input.ndim}D tensor")
-    
-    # 参数处理
-    kernel_size = _pair(kernel_size)
-    padding = _pair(padding)
-    stride = _pair(stride) if stride is not None else kernel_size
-    dilation = _pair(1)
-    
-    N, C, H_in, W_in = input.shape
+    input, kernel_size, stride, padding, dilation, unbatched = _prepare_pool(
+        input, kernel_size, stride, padding, 1, 2, divisor_override
+    )
+    N, C = input.shape[:2]
     kh, kw = kernel_size
-
-    # 使用unfold2d函数提取滑动块，展开为(N, C, kernel_size[0], kernel_size[1], H_out, W_out)
-    # 支持ceil_mode、check_pad，并获取H_out和W_out
-    unfolded_input, H_out, W_out = unfold2d(input,
-                                            kernel_size=kernel_size,
-                                            dilation=dilation,
-                                            padding=padding,
-                                            padvalue=0.0,
-                                            stride=stride,
-                                            ceil_mode=ceil_mode,
-                                            check_pad=True)
-
-    # 直接返回池化函数所需的形状 (N*C, kh*kw, H_out*W_out)
-    # 只需要一次reshape即可
-    unfolded_result = unfolded_input._reshape((N * C, kh*kw, H_out*W_out))
-
-    # 计算平均值
-    if divisor_override is not None:
-        # 使用指定的除数，确保除数与输入张量具有相同的数据类型
-        divisor_tensor = tensor(divisor_override, dtype=input.dtype,device=input.device)
-        avg_values = unfolded_result.sum(dim=1) / divisor_tensor
-    elif not count_include_pad:
-        # 不包含填充区域时，使用实际元素数作为除数
-        # 创建一个与输入相同的张量来计算有效区域
-        input_mask = ones_like(input)
-
-        # 对掩码进行unfold操作，与输入的unfold操作相同，直接返回池化所需形状
-        unfolded_mask, H_out, W_out = unfold2d(input_mask,
-                                            kernel_size=kernel_size,
-                                            dilation=dilation,
-                                            padding=padding,
-                                            padvalue=0.0,
-                                            stride=stride,
-                                            ceil_mode=ceil_mode)
-        
-        unfolded_mask_reshaped = unfolded_mask._reshape((N * C, kh*kw, H_out*W_out))
-        
-        # 计算每个输出位置的有效元素数
-        effective_counts = unfolded_mask_reshaped.sum(dim=1)
-        
-        # 计算平均值，使用有效元素数作为除数
-        avg_values = unfolded_result.sum(dim=1) / effective_counts
+    fast_path = _fast_pool_unfold(
+        input, kernel_size, stride, padding, dilation, ceil_mode
+    )
+    if fast_path is not None:
+        unfolded_result, (H_out, W_out) = fast_path
     else:
-        # count_include_pad=True时的处理
-        # 辅助函数：向量化计算所有窗口位置的有效元素数
-        def compute_effective_counts_vectorized():
-            arrlib = input._get_array_lib()
-            with device_context(input):
-                # 生成所有窗口的坐标网格 (H_out, W_out)
-                i_indices, j_indices = arrlib.meshgrid(arrlib.arange(H_out), arrlib.arange(W_out), indexing='ij')
-                
-                # 计算每个窗口的起始和结束位置
-                h_start = i_indices * stride[0]
-                h_end = h_start + kh
-                w_start = j_indices * stride[1]
-                w_end = w_start + kw
-                
-                # 显式padding后的输入边界
-                padded_h_start = 0
-                padded_h_end = H_in + 2 * padding[0]
-                padded_w_start = 0
-                padded_w_end = W_in + 2 * padding[1]
-                
-                # 计算窗口与显式padding后输入的交集
-                valid_h_start = arrlib.maximum(h_start, padded_h_start)
-                valid_h_end = arrlib.minimum(h_end, padded_h_end)
-                valid_h = arrlib.maximum(0, valid_h_end - valid_h_start)
-                
-                valid_w_start = arrlib.maximum(w_start, padded_w_start)
-                valid_w_end = arrlib.minimum(w_end, padded_w_end)
-                valid_w = arrlib.maximum(0, valid_w_end - valid_w_start)
-                
-                # 计算每个窗口的有效元素数
-                counts = valid_h * valid_w
-                
-                # 将结果展平为1D数组
-                return counts.flatten()
-        
-        # 使用向量化方法计算所有窗口的有效元素数
-        all_counts = compute_effective_counts_vectorized()
-        
-        # 创建结果张量并重复到所有N*C批次
-        effective_counts = tensor(all_counts, dtype=input.dtype,device=input.device)
-        effective_counts = effective_counts.unsqueeze(0)  # 添加一个维度，形状变为(1, total_windows)
-        effective_counts = effective_counts.expand(N * C, -1) # 扩展到N*C批次
-        
-        # 计算平均值
+        unfolded_input, H_out, W_out = unfold2d(input,
+                                                kernel_size=kernel_size,
+                                                dilation=dilation,
+                                                padding=padding,
+                                                padvalue=0.0,
+                                                stride=stride,
+                                                ceil_mode=ceil_mode,
+                                                check_pad=True)
+        unfolded_result = unfolded_input._reshape((N * C, kh*kw, H_out*W_out))
+    if divisor_override is not None:
+        avg_values = unfolded_result.sum(dim=1) / input.dtype.type(divisor_override)
+    elif fast_path is not None:
+        avg_values = unfolded_result.sum(dim=1) / input.dtype.type(kh * kw)
+    else:
+        effective_counts = _avg_pool_effective_counts(
+            input, kernel_size, stride, padding, (H_out, W_out), count_include_pad
+        )
         avg_values = unfolded_result.sum(dim=1) / effective_counts
     
-    # 将输出重塑为 (N, C, H_out, W_out)
     output = avg_values._reshape((N, C, H_out, W_out))
-    
-    return output
+    return output.squeeze(0) if unbatched else output
 
 def avg_pool3d(input: TN, kernel_size, stride=None, padding=0, ceil_mode=False, count_include_pad=True, divisor_override=None) -> TN:
-    r"""对输入张量应用3D平均池化。
-    
+    """对无 batch 或带 batch 的输入应用 3D 平均池化。
     参数:
-        input (TN): 输入张量，形状为 (N, C, D_in, H_in, W_in)
-        kernel_size (int 或 tuple): 池化核大小
-        stride (int 或 tuple, 可选): 步长。默认值: None（与kernel_size相同）
-        padding (int 或 tuple, 可选): 各侧的隐式零填充。默认值: 0
-        ceil_mode (bool, 可选): 是否使用向上取整计算输出形状。默认值: False
-        count_include_pad (bool, 可选): 是否在计算平均值时包含填充区域。默认值: True
-        divisor_override (int, 可选): 如果指定，将使用此值代替kernel_size的乘积进行除法。默认值: None
-    
+        input (TN): 形状为 ``(C, D_in, H_in, W_in)`` 或
+            ``(N, C, D_in, H_in, W_in)``。
+        kernel_size (int 或 list/tuple): 深、高、宽方向的池化核大小。
+        stride (int 或 list/tuple, 可选): 步长；None 时等于 kernel_size。
+        padding (int 或 list/tuple, 可选): 两侧隐式零填充，默认为 0。
+        ceil_mode (bool, 可选): 是否向上取整输出尺寸，默认为 False。
+        count_include_pad (bool, 可选): True 时除数包含显式零填充，False 时只统计
+            原始输入元素，默认为 True。
+        divisor_override (可选): 非零的自定义除数；指定后优先于默认除数计算。
     返回:
-        TN: 池化后的张量，形状为 (N, C, D_out, H_out, W_out)
+        TN: 无 batch 时形状为 ``(C, D_out, H_out, W_out)``，带 batch 时为
+        ``(N, C, D_out, H_out, W_out)``。
+    注意:
+        ceil_mode=True 时，额外末尾窗口须仍覆盖原始输入元素；为凑足窗口在深、高、
+        宽末尾添加的隐式填充不计入除数。空间参数接受 int 或长度为 3 的 list/tuple，
+        运行时会校验输入维度、参数范围、非零 divisor_override 和输出大小。
     """
-    if not isinstance(input, TN):
-        raise TypeError(f"Expected input type to be TN tensor, but received type: {type(input)}")
-    
-    if input.ndim != 5:
-        raise ValueError(f"Expected 5D tensor for input, but got {input.ndim}D tensor")
-    
-    # 参数处理
-    kernel_size = _triple(kernel_size)
-    padding = _triple(padding)
-    stride = _triple(stride) if stride is not None else kernel_size
-    dilation = _triple(1)
-    
-    N, C, D_in, H_in, W_in = input.shape
+    input, kernel_size, stride, padding, dilation, unbatched = _prepare_pool(
+        input, kernel_size, stride, padding, 1, 3, divisor_override
+    )
+    N, C = input.shape[:2]
     kd, kh, kw = kernel_size
-
-    # 使用unfold3d函数提取滑动块，展开为(N, C, kd, kh, kw, D_out, H_out, W_out)
-    # 支持ceil_mode、check_pad，并获取D_out、H_out和W_out
-    unfolded_input, D_out, H_out, W_out = unfold3d(input,
-                                                  kernel_size=kernel_size,
-                                                  dilation=dilation,
-                                                  padding=padding,
-                                                  padvalue=0.0,
-                                                  stride=stride,
-                                                  ceil_mode=ceil_mode,
-                                                  check_pad=True)
-
-    # 直接返回池化函数所需的形状 (N*C, kd*kh*kw, D_out*H_out*W_out)
-    # 只需要一次reshape即可
-    unfolded_result = unfolded_input._reshape((N * C, kd*kh*kw, D_out*H_out*W_out))
-
-    # 计算平均值
-    if divisor_override is not None:
-        # 使用指定的除数，确保除数与输入张量具有相同的数据类型
-        divisor_tensor = tensor(divisor_override, dtype=input.dtype,device=input.device)
-        avg_values = unfolded_result.sum(dim=1) / divisor_tensor
-    elif not count_include_pad:
-        # 不包含填充区域时，使用实际元素数作为除数
-        # 创建一个与输入相同的张量来计算有效区域
-        input_mask = ones_like(input)
-
-        # 对掩码进行unfold操作，与输入的unfold操作相同，直接返回池化所需形状
-        unfolded_mask, D_out, H_out, W_out = unfold3d(input_mask,
+    fast_path = _fast_pool_unfold(
+        input, kernel_size, stride, padding, dilation, ceil_mode
+    )
+    if fast_path is not None:
+        unfolded_result, (D_out, H_out, W_out) = fast_path
+    else:
+        unfolded_input, D_out, H_out, W_out = unfold3d(input,
                                                       kernel_size=kernel_size,
                                                       dilation=dilation,
                                                       padding=padding,
                                                       padvalue=0.0,
                                                       stride=stride,
-                                                      ceil_mode=ceil_mode)
-        
-        unfolded_mask_reshaped = unfolded_mask._reshape((N * C, kd*kh*kw, D_out*H_out*W_out))
-        
-        # 计算每个输出位置的有效元素数
-        effective_counts = unfolded_mask_reshaped.sum(dim=1)
-        
-        # 计算平均值，使用有效元素数作为除数
-        avg_values = unfolded_result.sum(dim=1) / effective_counts
+                                                      ceil_mode=ceil_mode,
+                                                      check_pad=True)
+        unfolded_result = unfolded_input._reshape((N * C, kd*kh*kw, D_out*H_out*W_out))
+    if divisor_override is not None:
+        avg_values = unfolded_result.sum(dim=1) / input.dtype.type(divisor_override)
+    elif fast_path is not None:
+        avg_values = unfolded_result.sum(dim=1) / input.dtype.type(kd * kh * kw)
     else:
-        # count_include_pad=True时的处理
-        # 辅助函数：向量化计算所有窗口位置的有效元素数
-        def compute_effective_counts_vectorized():
-            arrlib = input._get_array_lib()
-            with device_context(input):
-                # 生成所有窗口的坐标网格
-                d_indices, h_indices, w_indices = arrlib.meshgrid(arrlib.arange(D_out), arrlib.arange(H_out), arrlib.arange(W_out), indexing='ij')
-                
-                # 计算每个窗口的起始和结束位置
-                d_start = d_indices * stride[0]
-                d_end = d_start + kd
-                h_start = h_indices * stride[1]
-                h_end = h_start + kh
-                w_start = w_indices * stride[2]
-                w_end = w_start + kw
-                
-                # 显式padding后的输入边界
-                padded_d_start = 0
-                padded_d_end = D_in + 2 * padding[0]
-                padded_h_start = 0
-                padded_h_end = H_in + 2 * padding[1]
-                padded_w_start = 0
-                padded_w_end = W_in + 2 * padding[2]
-                
-                # 计算窗口与显式padding后输入的交集
-                valid_d_start = arrlib.maximum(d_start, padded_d_start)
-                valid_d_end = arrlib.minimum(d_end, padded_d_end)
-                valid_d = arrlib.maximum(0, valid_d_end - valid_d_start)
-                
-                valid_h_start = arrlib.maximum(h_start, padded_h_start)
-                valid_h_end = arrlib.minimum(h_end, padded_h_end)
-                valid_h = arrlib.maximum(0, valid_h_end - valid_h_start)
-                
-                valid_w_start = arrlib.maximum(w_start, padded_w_start)
-                valid_w_end = arrlib.minimum(w_end, padded_w_end)
-                valid_w = arrlib.maximum(0, valid_w_end - valid_w_start)
-                
-                # 计算每个窗口的有效元素数
-                counts = valid_d * valid_h * valid_w
-                
-                # 将结果展平为1D数组
-            return counts.flatten()
-        
-        # 使用向量化方法计算所有窗口的有效元素数
-        all_counts = compute_effective_counts_vectorized()
-        
-        # 创建结果张量并重复到所有N*C批次
-        effective_counts = tensor(all_counts, dtype=input.dtype,device=input.device)
-        effective_counts = effective_counts.unsqueeze(0)  # 添加一个维度，形状变为(1, total_windows)
-        effective_counts = effective_counts.expand(N * C, -1)  # 扩展到N*C批次
-        
-        # 计算平均值
+        effective_counts = _avg_pool_effective_counts(
+            input, kernel_size, stride, padding, (D_out, H_out, W_out),
+            count_include_pad
+        )
         avg_values = unfolded_result.sum(dim=1) / effective_counts
     
-    # 将输出重塑为 (N, C, D_out, H_out, W_out)
     output = avg_values._reshape((N, C, D_out, H_out, W_out))
-
-    return output
+    return output.squeeze(0) if unbatched else output
 
 def batch_norm(input: TN, running_mean: TN | None = None, running_var: TN | None = None,
               weight: TN | None = None, bias: TN | None = None, training: bool = False,
@@ -3671,7 +3406,6 @@ def batch_norm(input: TN, running_mean: TN | None = None, running_var: TN | None
     else:
         return normalized
 
-
 def layer_norm(input, normalized_shape, weight=None, bias=None, eps=1e-05):
     """Layer normalization function that normalizes over specified dimensions.
     Compatible with torch.nn.functional.layer_norm.
@@ -3721,44 +3455,35 @@ def layer_norm(input, normalized_shape, weight=None, bias=None, eps=1e-05):
 
 def rms_norm(input: TN, normalized_shape, weight: TN | None = None, eps: float = 1e-05) -> TN:
     """Root Mean Square Layer Normalization (RMSNorm).
-
     Compatible with torch.nn.functional.rms_norm.
     Normalizes over the last ``len(normalized_shape)`` dimensions by the
     root mean square of ``input**2`` (no mean subtraction), optionally
     applying a per-dimension affine weight.
-
     Unlike LayerNorm, RMSNorm does **not** subtract the mean and does
     **not** have a bias term.
-
     Args:
         input: The input tensor to normalize.
         normalized_shape: An int or tuple of ints specifying the trailing
             dimensions to normalize over (same semantics as LayerNorm).
         weight: Optional per-channel affine weight. Default: None.
         eps: Small value added to the mean square to avoid division by zero.
-
     Returns:
         TN: RMS-normalized tensor with the same shape as input.
     """
     if isinstance(normalized_shape, int):
         normalized_shape = (normalized_shape,)
-
     if len(normalized_shape) > len(input.shape):
         raise ValueError(
             f"normalized_shape {normalized_shape} is longer than input shape {input.shape}"
         )
-
     start_dim = len(input.shape) - len(normalized_shape)
-
     for i, dim in enumerate(normalized_shape):
         if input.shape[start_dim + i] != dim:
             raise ValueError(
                 f"normalized_shape {normalized_shape} does not match input shape "
                 f"{input.shape} starting from dimension {start_dim}"
             )
-
     dims = tuple(range(start_dim, len(input.shape)))
-
     # RMS = sqrt(mean(|x|²) + eps)
     # 实数：x² 即 |x|²，直接相乘可省去 abs 的 sqrt；复数：abs² 得到模平方。
     if input.is_complex():
@@ -3766,14 +3491,11 @@ def rms_norm(input: TN, normalized_shape, weight: TN | None = None, eps: float =
     else:
         ms = (input * input).mean(dim=dims, keepdim=True)
     inv_rms = 1.0 / sqrt(ms + eps)
-
     normalized = input * inv_rms
-
     if weight is not None:
         reshape_size = (1,) * start_dim + normalized_shape
         weight_reshaped = weight.reshape(reshape_size)
         normalized = normalized * weight_reshaped
-
     return normalized
 
 def embedding(
@@ -3842,7 +3564,6 @@ def embedding(
                 raise ValueError(f"padding_idx ({padding_idx}) must be within num_embeddings ({num_embeddings})")
     
     weight_data = weight._array
-
     # 处理max_norm
     if max_norm is not None:
         # 使用张量操作计算每个嵌入向量的范数，保持维度
@@ -3932,10 +3653,8 @@ def embedding(
         
         # 设置梯度规则，记录反向传播函数
         output._grad_rule = _embedding_grad
-
         def _embedding_jvp(frame, result_tensor: TN):
             """前向规则：按 input 收集 weight tangent 的行（等价于 weight_t[input]）。
-
             注意：PyTorch 的前向 AD 对 padding_idx 行并不清零（清零仅发生在反向），
             因此这里保持纯 gather 语义，与 torch.func.jvp 一致。
             """
@@ -3944,12 +3663,10 @@ def embedding(
             if weight_t is None:
                 return None
             return weight_t[input]
-
         # 设置前向规则，记录前向传播函数
         output._jvp_rule = _embedding_jvp
     
     return output
-
 
 def dropout(input: TN, p: float = 0.5, training: bool = True, inplace: bool = False) -> TN:
     """
@@ -3990,7 +3707,6 @@ def dropout(input: TN, p: float = 0.5, training: bool = True, inplace: bool = Fa
         input = input * mask
         
     return input
-# end of dropout()
 
 def dropout2d(input: TN, p: float = 0.5, training: bool = True, inplace: bool = False) -> TN:
     """
@@ -4036,7 +3752,6 @@ def dropout2d(input: TN, p: float = 0.5, training: bool = True, inplace: bool = 
         input = input * mask
     
     return input
-# end of dropout2d()
 
 def dropout3d(input: TN, p: float = 0.5, training: bool = True, inplace: bool = False) -> TN:
     """
@@ -4082,188 +3797,145 @@ def dropout3d(input: TN, p: float = 0.5, training: bool = True, inplace: bool = 
         input = input * mask
     
     return input
-# end of dropout3d()
-
 
 # ==================== Adaptive Pooling Functions ====================
-
-def adaptive_avg_pool1d(input: TN, output_size: int) -> TN:
-    r"""对输入张量应用1D自适应平均池化。
-    
-    自适应池化会根据输入尺寸和目标输出尺寸自动计算池化核大小和步长，
-    确保输出尺寸始终为指定的output_size。
-    
-    参数:
-        input (TN): 输入张量，形状为 (N, C, L_in)
-        output_size (int): 目标输出长度
-        
-    返回:
-        TN: 池化后的张量，形状为 (N, C, output_size)
-        
-    形状转换:
-        - 输入: (N, C, L_in)
-        - 输出: (N, C, output_size)
-        
-    计算逻辑:
-        对于每个输出位置i，计算对应的输入区域[start, end]，然后取平均值：
-        - stride = L_in / output_size
-        - kernel_size = ceil(stride)
-        - start = floor(i * stride)
-        - end = min(start + kernel_size, L_in)
-        
-    示例::
-    
-        >>> # 输入长度为8，输出长度为3
-        >>> input = adnn.randn(2, 3, 8)
-        >>> output = adaptive_avg_pool1d(input, 3)
-        >>> print(output.shape)  # (2, 3, 3)
-        
-        >>> # 输入长度为5，输出长度为1（全局平均池化）
-        >>> output = adaptive_avg_pool1d(input, 1)
-        >>> print(output.shape)  # (2, 3, 1)
-        
-    注意:
-        - 与标准avg_pool1d不同，不需要指定kernel_size和stride
-        - 输出尺寸固定为output_size，不受输入尺寸影响
-        - 当input.size(-1) < output_size时，使用1x1的kernel
-        - 常用于需要固定输出尺寸的场景，如分类器的全局池化
-    """
+def _prepare_adaptive_pool(input, output_size, spatial_dims):
+    """校验并规范化目标尺寸；2D/3D 的 None 继承输入维，无 batch 输入临时补齐。"""
     if not isinstance(input, TN):
         raise TypeError(f"Expected input type to be TN tensor, but received type: {type(input)}")
-    
-    if input.ndim != 3:
-        raise ValueError(f"Expected 3D tensor for input, but got {input.ndim}D tensor")
-    
-    if not isinstance(output_size, int) or output_size <= 0:
-        raise ValueError(f"output_size must be a positive integer, got {output_size}")
-    
+    expected_dims = (spatial_dims + 1, spatial_dims + 2)
+    if input.ndim not in expected_dims:
+        raise ValueError(
+            f"Expected {expected_dims[0]}D or {expected_dims[1]}D input, "
+            f"but got {input.ndim}D tensor"
+        )
+    unbatched = input.ndim == spatial_dims + 1
+    if unbatched:
+        input = input.unsqueeze(0)
+    if isinstance(output_size, int):
+        output_size = (output_size,) * spatial_dims
+    elif isinstance(output_size, (tuple, list)) and len(output_size) == spatial_dims:
+        output_size = tuple(output_size)
+    else:
+        raise ValueError(
+            f"output_size must be an int or a tuple of length {spatial_dims}, "
+            f"got {output_size}"
+        )
+    normalized_size = []
+    for size, input_size in zip(output_size, input.shape[2:]):
+        if size is None and spatial_dims > 1:
+            size = input_size
+        if not isinstance(size, int):
+            raise TypeError("output_size elements must be integers" +
+                            (" or None" if spatial_dims > 1 else ""))
+        if size < 0:
+            raise RuntimeError("output_size must be non-negative")
+        normalized_size.append(size)
+    return input, tuple(normalized_size), unbatched
+
+def _finish_adaptive_pool(output, unbatched, indices=None):
+    """恢复无 batch 输出形状，并按需同时返回索引。"""
+    if indices is not None:
+        if unbatched:
+            return output.squeeze(0), indices.squeeze(0)
+        return output, indices
+    return output.squeeze(0) if unbatched else output
+
+def _empty_adaptive_pool(input, output_size, return_indices=False):
+    """构造零长度空间输出的值和可选 int64 索引。"""
+    output_shape = (input.shape[0], input.shape[1], *output_size)
+    output = zeros(output_shape, dtype=input.dtype, device=input.device)
+    indices = zeros(output_shape, dtype='int64', device=input.device) if return_indices else None
+    return output, indices
+
+def adaptive_avg_pool1d(input: TN, output_size: int) -> TN:
+    """将无 batch 或带 batch 的输入自适应平均池化到指定长度。
+    参数:
+        input (TN): 形状为 ``(C, L_in)`` 或 ``(N, C, L_in)``。
+        output_size (int 或长度为 1 的 list/tuple): 非负目标长度 ``L_out``。
+    返回:
+        TN: 无 batch 时形状为 ``(C, L_out)``，带 batch 时为 ``(N, C, L_out)``。
+    计算方式:
+        对每个输出位置 ``i``，按 ``start = floor(i * L_in / L_out)``、
+        ``end = ceil((i + 1) * L_in / L_out)`` 精确确定半开区间
+        ``[start, end)``，并对区间内元素取平均。
+    注意:
+        允许 ``L_out = 0``，此时返回相应空张量；其 backward 与 PyTorch 一样会报错。
+    """
+    input, output_size, unbatched = _prepare_adaptive_pool(input, output_size, 1)
+    L_out = output_size[0]
+    if L_out == 0:
+        output, _ = _empty_adaptive_pool(input, output_size)
+        return _finish_adaptive_pool(output, unbatched)
     N, C, L_in = input.shape
-    L_out = output_size
-    
     if L_in == L_out:
-        # 输入输出尺寸相同，直接返回
-        return input.clone()
+        return _finish_adaptive_pool(input.clone(), unbatched)
     
-    # 创建输出张量
     output = zeros((N, C, L_out), dtype=input.dtype, device=input.device)
     
     for i in range(L_out):
-        # 计算当前输出位置对应的输入起始和结束索引
-        # 使用PyTorch的算法: start = floor(i * L_in / L_out), end = ceil((i+1) * L_in / L_out)
+        # 整数运算实现 floor(i * L_in / L_out) 与 ceil((i + 1) * L_in / L_out)。
         start = i * L_in // L_out
-        end = ((i + 1) * L_in + L_out - 1) // L_out  # 整数ceil运算
+        end = ((i + 1) * L_in + L_out - 1) // L_out
         
-        # 确保end不超过L_in
         end = end if end < L_in else L_in
         
-        # 提取对应区域并计算平均值
         if end > start:
             region = input[:, :, start:end]
             output[:, :, i] = region.mean(dim=2)
         else:
-            # 当start == end时，复制单个元素
             output[:, :, i] = input[:, :, start]
     
-    return output
+    return _finish_adaptive_pool(output, unbatched)
 
-
-def adaptive_avg_pool2d(input: TN, output_size: tuple[int, int] | int) -> TN:
-    r"""对输入张量应用2D自适应平均池化。
-    
-    自适应池化会根据输入尺寸和目标输出尺寸自动计算池化核大小和步长，
-    确保输出尺寸始终为指定的output_size。
-    
+def adaptive_avg_pool2d(input: TN, output_size: tuple[int | None, ...] | int) -> TN:
+    """将无 batch 或带 batch 的输入自适应平均池化到指定空间尺寸。
     参数:
-        input (TN): 输入张量，形状为 (N, C, H_in, W_in)
-        output_size (tuple[int, int] | int): 目标输出尺寸 (H_out, W_out) 或单个整数（正方形输出）
-        
+        input (TN): 形状为 ``(C, H_in, W_in)`` 或 ``(N, C, H_in, W_in)``。
+        output_size (int 或长度为 2 的 list/tuple): 目标 ``(H_out, W_out)``；
+            int 会广播到两个空间维。元素为非负 int 或 None，None 继承对应输入维。
     返回:
-        TN: 池化后的张量，形状为 (N, C, H_out, W_out)
-        
-    形状转换:
-        - 输入: (N, C, H_in, W_in)
-        - 输出: (N, C, H_out, W_out)
-        
-    计算逻辑:
-        对于每个输出位置(i, j)，计算对应的输入区域并取平均值：
-        - stride_h = H_in / H_out, stride_w = W_in / W_out
-        - start_h = floor(i * stride_h), end_h = ceil((i + 1) * stride_h)
-        - start_w = floor(j * stride_w), end_w = ceil((j + 1) * stride_w)
-        
-    示例::
-    
-        >>> # 输入为32x32，输出为7x7
-        >>> input = adnn.randn(2, 3, 32, 32)
-        >>> output = adaptive_avg_pool2d(input, (7, 7))
-        >>> print(output.shape)  # (2, 3, 7, 7)
-        
-        >>> # 输出为正方形1x1（全局平均池化）
-        >>> output = adaptive_avg_pool2d(input, 1)
-        >>> print(output.shape)  # (2, 3, 1, 1)
-        
-        >>> # 输出为1x1，等价于全局平均池化
-        >>> output = adaptive_avg_pool2d(input, (1, 1))
-        >>> print(output.shape)  # (2, 3, 1, 1)
-        
+        TN: 无 batch 时形状为 ``(C, H_out, W_out)``，带 batch 时为
+        ``(N, C, H_out, W_out)``。
+    计算方式:
+        每个空间维独立按 ``start = floor(i * L_in / L_out)``、
+        ``end = ceil((i + 1) * L_in / L_out)`` 精确确定半开区间
+        ``[start, end)``，再对二维窗口内元素取平均。
     注意:
-        - 与标准avg_pool2d不同，不需要指定kernel_size和stride
-        - 输出尺寸固定为output_size，不受输入尺寸影响
-        - 常用于分类器的全局池化，将任意尺寸特征图转换为固定尺寸
-        - 是ResNet、VGG等网络中常用的全局池化方式
+        允许任一目标空间维为 0，此时返回相应空张量；其 backward 与 PyTorch 一样会报错。
     """
-    if not isinstance(input, TN):
-        raise TypeError(f"Expected input type to be TN tensor, but received type: {type(input)}")
-    
-    if input.ndim != 4:
-        raise ValueError(f"Expected 4D tensor for input, but got {input.ndim}D tensor")
-    
-    # 处理output_size参数
-    if isinstance(output_size, int):
-        H_out, W_out = output_size, output_size
-    elif isinstance(output_size, (tuple, list)) and len(output_size) == 2:
-        H_out, W_out = output_size
-        if not (isinstance(H_out, int) and isinstance(W_out, int) and H_out > 0 and W_out > 0):
-            raise ValueError(f"output_size elements must be positive integers, got {output_size}")
-    else:
-        raise ValueError(f"output_size must be int or tuple of two ints, got {output_size}")
-    
+    input, output_size, unbatched = _prepare_adaptive_pool(input, output_size, 2)
+    H_out, W_out = output_size
+    if 0 in output_size:
+        output, _ = _empty_adaptive_pool(input, output_size)
+        return _finish_adaptive_pool(output, unbatched)
     N, C, H_in, W_in = input.shape
-    
     if H_in == H_out and W_in == W_out:
-        # 输入输出尺寸相同，直接返回
-        return input.clone()
+        return _finish_adaptive_pool(input.clone(), unbatched)
     
-    # 创建输出张量
     output = zeros((N, C, H_out, W_out), dtype=input.dtype, device=input.device)
     
-    # 优化版本：使用行向量化策略
-    # 对每一行输出，预先提取高度方向的区域，然后在列方向循环
+    # 各空间维均用整数 floor/ceil 计算精确输入边界。
     for i in range(H_out):
-        # 计算高度方向的起始和结束索引
         start_h = i * H_in // H_out
         end_h = ((i + 1) * H_in + H_out - 1) // H_out
         end_h = end_h if end_h < H_in else H_in
         
         if end_h > start_h:
-            # 高度方向有多个元素，提取整行区域
-            row_region = input[:, :, start_h:end_h, :]  # (N, C, h_size, W_in)
+            row_region = input[:, :, start_h:end_h, :]
             
-            # 对每一列输出位置计算平均值
             for j in range(W_out):
                 start_w = j * W_in // W_out
                 end_w = ((j + 1) * W_in + W_out - 1) // W_out
                 end_w = end_w if end_w < W_in else W_in
                 
                 if end_w > start_w:
-                    # 提取子区域并计算平均值
                     cell_region = row_region[:, :, :, start_w:end_w]
                     output[:, :, i, j] = cell_region.mean(dim=(2, 3))
                 else:
-                    # 宽度方向只有一个元素
                     output[:, :, i, j] = row_region[:, :, :, start_w].mean(dim=2)
         else:
-            # 高度方向只有一个元素
-            row_slice = input[:, :, start_h, :]  # (N, C, W_in)
+            row_slice = input[:, :, start_h, :]
             
             for j in range(W_out):
                 start_w = j * W_in // W_out
@@ -4275,87 +3947,46 @@ def adaptive_avg_pool2d(input: TN, output_size: tuple[int, int] | int) -> TN:
                 else:
                     output[:, :, i, j] = row_slice[:, :, start_w]
     
-    return output
+    return _finish_adaptive_pool(output, unbatched)
 
-
-def adaptive_avg_pool3d(input: TN, output_size: tuple[int, int, int] | int) -> TN:
-    r"""对输入张量应用3D自适应平均池化。
-    
-    自适应池化会根据输入尺寸和目标输出尺寸自动计算池化核大小和步长，
-    确保输出尺寸始终为指定的output_size。
-    
+def adaptive_avg_pool3d(input: TN, output_size: tuple[int | None, ...] | int) -> TN:
+    """将无 batch 或带 batch 的输入自适应平均池化到指定空间尺寸。
     参数:
-        input (TN): 输入张量，形状为 (N, C, D_in, H_in, W_in)
-        output_size (tuple[int, int, int] | int): 目标输出尺寸 (D_out, H_out, W_out) 或单个整数（立方体输出）
-        
+        input (TN): 形状为 ``(C, D_in, H_in, W_in)`` 或
+            ``(N, C, D_in, H_in, W_in)``。
+        output_size (int 或长度为 3 的 list/tuple): 目标
+            ``(D_out, H_out, W_out)``；int 会广播到三个空间维。元素为非负 int
+            或 None，None 继承对应输入维。
     返回:
-        TN: 池化后的张量，形状为 (N, C, D_out, H_out, W_out)
-        
-    形状转换:
-        - 输入: (N, C, D_in, H_in, W_in)
-        - 输出: (N, C, D_out, H_out, W_out)
-        
-    计算逻辑:
-        对于每个输出位置(d, i, j)，计算对应的输入区域并取平均值：
-        - stride_d = D_in / D_out, stride_h = H_in / H_out, stride_w = W_in / W_out
-        - start_d = floor(d * stride_d), end_d = ceil((d + 1) * stride_d)
-        - start_h = floor(i * stride_h), end_h = ceil((i + 1) * stride_h)
-        - start_w = floor(j * stride_w), end_w = ceil((j + 1) * stride_w)
-        
-    示例::
-    
-        >>> # 输入为8x8x8，输出为4x4x4
-        >>> input = adnn.randn(2, 3, 8, 8, 8)
-        >>> output = adaptive_avg_pool3d(input, (4, 4, 4))
-        >>> print(output.shape)  # (2, 3, 4, 4, 4)
-        
-        >>> # 输出为1x1x1（全局平均池化）
-        >>> output = adaptive_avg_pool3d(input, 1)
-        >>> print(output.shape)  # (2, 3, 1, 1, 1)
-        
+        TN: 无 batch 时形状为 ``(C, D_out, H_out, W_out)``，带 batch 时为
+        ``(N, C, D_out, H_out, W_out)``。
+    计算方式:
+        每个空间维独立按 ``start = floor(i * L_in / L_out)``、
+        ``end = ceil((i + 1) * L_in / L_out)`` 精确确定半开区间
+        ``[start, end)``，再对三维窗口内元素取平均。
     注意:
-        - 与标准avg_pool3d不同，不需要指定kernel_size和stride
-        - 输出尺寸固定为output_size，不受输入尺寸影响
-        - 常用于3D卷积网络的全局池化，如视频分析、医学图像处理
+        允许任一目标空间维为 0，此时返回相应空张量；其 backward 与 PyTorch 一样会报错。
     """
-    if not isinstance(input, TN):
-        raise TypeError(f"Expected input type to be TN tensor, but received type: {type(input)}")
-    
-    if input.ndim != 5:
-        raise ValueError(f"Expected 5D tensor for input, but got {input.ndim}D tensor")
-    
-    # 处理output_size参数
-    if isinstance(output_size, int):
-        D_out, H_out, W_out = output_size, output_size, output_size
-    elif isinstance(output_size, (tuple, list)) and len(output_size) == 3:
-        D_out, H_out, W_out = output_size
-        if not all(isinstance(x, int) and x > 0 for x in (D_out, H_out, W_out)):
-            raise ValueError(f"output_size elements must be positive integers, got {output_size}")
-    else:
-        raise ValueError(f"output_size must be int or tuple of three ints, got {output_size}")
-    
+    input, output_size, unbatched = _prepare_adaptive_pool(input, output_size, 3)
+    D_out, H_out, W_out = output_size
+    if 0 in output_size:
+        output, _ = _empty_adaptive_pool(input, output_size)
+        return _finish_adaptive_pool(output, unbatched)
     N, C, D_in, H_in, W_in = input.shape
-    
     if D_in == D_out and H_in == H_out and W_in == W_out:
-        # 输入输出尺寸相同，直接返回
-        return input.clone()
+        return _finish_adaptive_pool(input.clone(), unbatched)
     
-    # 创建输出张量
     output = zeros((N, C, D_out, H_out, W_out), dtype=input.dtype, device=input.device)
     
-    # 优化版本：使用层向量化策略
-    # 对每一层（深度）输出，预先提取深度方向的区域，然后在高宽方向循环
+    # 各空间维均用整数 floor/ceil 计算精确输入边界。
     for d in range(D_out):
-        # 计算深度方向的起始和结束索引
         start_d = d * D_in // D_out
         end_d = ((d + 1) * D_in + D_out - 1) // D_out
         end_d = end_d if end_d < D_in else D_in
         
         if end_d > start_d:
-            # 深度方向有多个元素，提取整个深度区域
-            depth_region = input[:, :, start_d:end_d, :, :]  # (N, C, d_size, H_in, W_in)
+            depth_region = input[:, :, start_d:end_d, :, :]
             
-            # 在高宽方向循环
             for i in range(H_out):
                 start_h = i * H_in // H_out
                 end_h = ((i + 1) * H_in + H_out - 1) // H_out
@@ -4378,8 +4009,7 @@ def adaptive_avg_pool3d(input: TN, output_size: tuple[int, int, int] | int) -> T
                     else:
                         output[:, :, d, i, j] = depth_region[:, :, :, start_h, start_w].mean(dim=2)
         else:
-            # 深度方向只有一个元素
-            depth_slice = input[:, :, start_d, :, :]  # (N, C, H_in, W_in)
+            depth_slice = input[:, :, start_d, :, :]
             
             for i in range(H_out):
                 start_h = i * H_in // H_out
@@ -4401,82 +4031,47 @@ def adaptive_avg_pool3d(input: TN, output_size: tuple[int, int, int] | int) -> T
                     else:
                         output[:, :, d, i, j] = depth_slice[:, :, start_h, start_w]
     
-    return output
-
+    return _finish_adaptive_pool(output, unbatched)
 
 def adaptive_max_pool1d(input: TN, output_size: int, return_indices: bool = False) -> TN | tuple[TN, TN]:
-    r"""对输入张量应用1D自适应最大池化。
-    
-    自适应池化会根据输入尺寸和目标输出尺寸自动计算池化核大小和步长，
-    确保输出尺寸始终为指定的output_size。
-    
+    """将无 batch 或带 batch 的输入自适应最大池化到指定长度。
     参数:
-        input (TN): 输入张量，形状为 (N, C, L_in)
-        output_size (int): 目标输出长度
-        return_indices (bool, optional): 是否返回最大值的索引。默认值: False
-        
+        input (TN): 形状为 ``(C, L_in)`` 或 ``(N, C, L_in)``。
+        output_size (int 或长度为 1 的 list/tuple): 非负目标长度 ``L_out``。
+        return_indices (bool, 可选): 是否同时返回最大值索引，默认为 False。
     返回:
-        TN 或 tuple(TN, TN): 池化后的张量，形状为 (N, C, output_size)
-            如果 return_indices 为 True，则返回 (output, indices)
-            
-    形状转换:
-        - 输入: (N, C, L_in)
-        - 输出: (N, C, output_size)
-        
-    计算逻辑:
-        对于每个输出位置i，计算对应的输入区域[start, end]，然后取最大值：
-        - stride = L_in / output_size
-        - kernel_size = ceil(stride)
-        - start = floor(i * stride)
-        - end = min(start + kernel_size, L_in)
-        
-    示例::
-    
-        >>> # 输入长度为8，输出长度为3
-        >>> input = adnn.randn(2, 3, 8)
-        >>> output = adaptive_max_pool1d(input, 3)
-        >>> print(output.shape)  # (2, 3, 3)
-        
-        >>> # 返回索引
-        >>> output, indices = adaptive_max_pool1d(input, 3, return_indices=True)
-        >>> print(indices.shape)  # (2, 3, 3)
-        
+        TN 或 tuple(TN, TN): 无 batch 时输出形状为 ``(C, L_out)``，带 batch 时为
+        ``(N, C, L_out)``；return_indices=True 时返回 ``(output, indices)``。
+        indices 与 output 同形，是每个 ``(N, C)`` 样本在 ``L_in`` 上的展平索引，
+        不含 batch 或 channel 偏移。
+    计算方式:
+        对每个输出位置 ``i``，按 ``start = floor(i * L_in / L_out)``、
+        ``end = ceil((i + 1) * L_in / L_out)`` 精确确定半开区间
+        ``[start, end)``，并取区间内最大值。
     注意:
-        - 与标准max_pool1d不同，不需要指定kernel_size和stride
-        - 输出尺寸固定为output_size，不受输入尺寸影响
-        - 返回的indices可用于adaptive_max_pool1d的逆操作
+        允许 ``L_out = 0``，此时返回相应空张量及可选空索引；其 backward 与
+        PyTorch 一样会报错。
     """
-    if not isinstance(input, TN):
-        raise TypeError(f"Expected input type to be TN tensor, but received type: {type(input)}")
-    
-    if input.ndim != 3:
-        raise ValueError(f"Expected 3D tensor for input, but got {input.ndim}D tensor")
-    
-    if not isinstance(output_size, int) or output_size <= 0:
-        raise ValueError(f"output_size must be a positive integer, got {output_size}")
-    
+    input, output_size, unbatched = _prepare_adaptive_pool(input, output_size, 1)
+    L_out = output_size[0]
+    if L_out == 0:
+        output, indices = _empty_adaptive_pool(input, output_size, return_indices)
+        return _finish_adaptive_pool(output, unbatched, indices)
     N, C, L_in = input.shape
-    L_out = output_size
-    
     if L_in == L_out:
-        # 输入输出尺寸相同，直接返回
+        indices = None
         if return_indices:
-            # 返回0到L_in-1的索引
             indices = arange(L_in, dtype='int64', device=input.device).reshape(1, 1, L_in).broadcast_to((N, C, L_in))
-            return input.clone(), indices
-        return input.clone()
+        return _finish_adaptive_pool(input.clone(), unbatched, indices)
     
-    # 创建输出张量
     output = zeros((N, C, L_out), dtype=input.dtype, device=input.device)
     if return_indices:
         indices = zeros((N, C, L_out), dtype='int64', device=input.device)
     
-    # 对每个输出位置计算对应的输入区域并取最大值
     for i in range(L_out):
-        # 计算当前输出位置对应的输入起始和结束索引
-        # 使用PyTorch的算法: start = floor(i * L_in / L_out), end = ceil((i+1) * L_in / L_out)
+        # 整数运算实现 floor(i * L_in / L_out) 与 ceil((i + 1) * L_in / L_out)。
         start = i * L_in // L_out
-        end = ((i + 1) * L_in + L_out - 1) // L_out  # 整数ceil运算
+        end = ((i + 1) * L_in + L_out - 1) // L_out
         end = end if end < L_in else L_in
         
         if end > start:
@@ -4484,112 +4079,69 @@ def adaptive_max_pool1d(input: TN, output_size: int, return_indices: bool = Fals
             max_result = region.max(dim=2)
             output[:, :, i] = max_result.values
             if return_indices:
-                # 找到最大值的索引（在原始输入中的位置）
+                # 加上 start，将核内 argmax 还原为原输入位置。
                 max_idx = region.argmax(dim=2)
                 indices[:, :, i] = max_idx + start
         else:
-            # 当start == end时，复制单个元素
             output[:, :, i] = input[:, :, start]
             if return_indices:
                 indices[:, :, i] = start
     
-    if return_indices:
-        return output, indices
-    return output
+    return _finish_adaptive_pool(
+        output, unbatched, indices if return_indices else None
+    )
 
-
-def adaptive_max_pool2d(input: TN, output_size: tuple[int, int] | int, return_indices: bool = False) -> TN | tuple[TN, TN]:
-    r"""对输入张量应用2D自适应最大池化。
-    
-    自适应池化会根据输入尺寸和目标输出尺寸自动计算池化核大小和步长，
-    确保输出尺寸始终为指定的output_size。
-    
+def adaptive_max_pool2d(input: TN, output_size: tuple[int | None, ...] | int, return_indices: bool = False) -> TN | tuple[TN, TN]:
+    """将无 batch 或带 batch 的输入自适应最大池化到指定空间尺寸。
     参数:
-        input (TN): 输入张量，形状为 (N, C, H_in, W_in)
-        output_size (tuple[int, int] | int): 目标输出尺寸 (H_out, W_out) 或单个整数（正方形输出）
-        return_indices (bool, optional): 是否返回最大值的索引。默认值: False
-        
+        input (TN): 形状为 ``(C, H_in, W_in)`` 或 ``(N, C, H_in, W_in)``。
+        output_size (int 或长度为 2 的 list/tuple): 目标 ``(H_out, W_out)``；
+            int 会广播到两个空间维。元素为非负 int 或 None，None 继承对应输入维。
+        return_indices (bool, 可选): 是否同时返回最大值索引，默认为 False。
     返回:
-        TN 或 tuple(TN, TN): 池化后的张量，形状为 (N, C, H_out, W_out)
-            如果 return_indices 为 True，则返回 (output, indices)
-            indices的形状为 (N, C, H_out, W_out)，存储的是flatten后的索引
-            
-    形状转换:
-        - 输入: (N, C, H_in, W_in)
-        - 输出: (N, C, H_out, W_out)
-        
-    计算逻辑:
-        对于每个输出位置(i, j)，计算对应的输入区域并取最大值：
-        - stride_h = H_in / H_out, stride_w = W_in / W_out
-        - start_h = floor(i * stride_h), end_h = ceil((i + 1) * stride_h)
-        - start_w = floor(j * stride_w), end_w = ceil((j + 1) * stride_w)
-        
-    示例::
-    
-        >>> # 输入为32x32，输出为7x7
-        >>> input = adnn.randn(2, 3, 32, 32)
-        >>> output = adaptive_max_pool2d(input, (7, 7))
-        >>> print(output.shape)  # (2, 3, 7, 7)
-        
-        >>> # 返回索引
-        >>> output, indices = adaptive_max_pool2d(input, (7, 7), return_indices=True)
-        >>> print(indices.shape)  # (2, 3, 7, 7)
-        
+        TN 或 tuple(TN, TN): 无 batch 时输出形状为 ``(C, H_out, W_out)``，带 batch
+        时为 ``(N, C, H_out, W_out)``；return_indices=True 时返回
+        ``(output, indices)``。indices 与 output 同形，是每个 ``(N, C)`` 样本在
+        ``H_in * W_in`` 上的空间展平索引，不含 batch 或 channel 偏移。
+    计算方式:
+        每个空间维独立按 ``start = floor(i * L_in / L_out)``、
+        ``end = ceil((i + 1) * L_in / L_out)`` 精确确定半开区间
+        ``[start, end)``，再取二维窗口内最大值。
     注意:
-        - 与标准max_pool2d不同，不需要指定kernel_size和stride
-        - 输出尺寸固定为output_size，不受输入尺寸影响
-        - 返回的indices是flatten后的索引，可用于max_unpool2d
+        允许任一目标空间维为 0，此时返回相应空张量及可选空索引；其 backward
+        与 PyTorch 一样会报错。
     """
-    if not isinstance(input, TN):
-        raise TypeError(f"Expected input type to be TN tensor, but received type: {type(input)}")
-    
-    if input.ndim != 4:
-        raise ValueError(f"Expected 4D tensor for input, but got {input.ndim}D tensor")
-    
-    # 处理output_size参数
-    if isinstance(output_size, int):
-        H_out, W_out = output_size, output_size
-    elif isinstance(output_size, (tuple, list)) and len(output_size) == 2:
-        H_out, W_out = output_size
-        if not (isinstance(H_out, int) and isinstance(W_out, int) and H_out > 0 and W_out > 0):
-            raise ValueError(f"output_size elements must be positive integers, got {output_size}")
-    else:
-        raise ValueError(f"output_size must be int or tuple of two ints, got {output_size}")
-    
+    input, output_size, unbatched = _prepare_adaptive_pool(input, output_size, 2)
+    H_out, W_out = output_size
+    if 0 in output_size:
+        output, indices = _empty_adaptive_pool(input, output_size, return_indices)
+        return _finish_adaptive_pool(output, unbatched, indices)
     N, C, H_in, W_in = input.shape
-    
     if H_in == H_out and W_in == W_out:
-        # 输入输出尺寸相同，直接返回
+        indices = None
         if return_indices:
             indices = arange(H_in * W_in, dtype='int64', device=input.device).reshape(1, 1, H_in, W_in).broadcast_to((N, C, H_in, W_in))
-            return input.clone(), indices
-        return input.clone()
+        return _finish_adaptive_pool(input.clone(), unbatched, indices)
     
-    # 创建输出张量
     output = zeros((N, C, H_out, W_out), dtype=input.dtype, device=input.device)
     if return_indices:
         indices = zeros((N, C, H_out, W_out), dtype='int64', device=input.device)
     
-    # 优化版本：使用行向量化策略
-    # 对每一行输出，预先提取高度方向的区域，然后在列方向循环
+    # 各空间维均用整数 floor/ceil 计算精确输入边界。
     for i in range(H_out):
-        # 计算高度方向的起始和结束索引
         start_h = i * H_in // H_out
         end_h = ((i + 1) * H_in + H_out - 1) // H_out
         end_h = end_h if end_h < H_in else H_in
         
         if end_h > start_h:
-            # 高度方向有多个元素，提取整行区域
-            row_region = input[:, :, start_h:end_h, :]  # (N, C, h_size, W_in)
+            row_region = input[:, :, start_h:end_h, :]
             
-            # 对每一列输出位置计算最大值
             for j in range(W_out):
                 start_w = j * W_in // W_out
                 end_w = ((j + 1) * W_in + W_out - 1) // W_out
                 end_w = end_w if end_w < W_in else W_in
                 
                 if end_w > start_w:
-                    # 提取子区域并计算最大值
                     cell_region = row_region[:, :, :, start_w:end_w]
                     cell_reshaped = cell_region.reshape(N, C, -1)
                     max_result = cell_reshaped.max(dim=2)
@@ -4597,11 +4149,11 @@ def adaptive_max_pool2d(input: TN, output_size: tuple[int, int] | int, return_in
                     if return_indices:
                         max_idx = cell_reshaped.argmax(dim=2)
                         max_idx_data = max_idx._array
+                        # 将窗口内 argmax 还原为 (h, w)，再按 W_in 展平，不含 N/C 偏移。
                         idx_h_data = max_idx_data // (end_w - start_w) + start_h
                         idx_w_data = max_idx_data % (end_w - start_w) + start_w
                         indices[:, :, i, j] = idx_h_data * W_in + idx_w_data
                 else:
-                    # 宽度方向只有一个元素
                     col_region = row_region[:, :, :, start_w]
                     max_result = col_region.max(dim=2)
                     output[:, :, i, j] = max_result.values
@@ -4609,8 +4161,7 @@ def adaptive_max_pool2d(input: TN, output_size: tuple[int, int] | int, return_in
                         max_idx = col_region.argmax(dim=2)
                         indices[:, :, i, j] = (max_idx._array + start_h) * W_in + start_w
         else:
-            # 高度方向只有一个元素
-            row_slice = input[:, :, start_h, :]  # (N, C, W_in)
+            row_slice = input[:, :, start_h, :]
             
             for j in range(W_out):
                 start_w = j * W_in // W_out
@@ -4629,97 +4180,57 @@ def adaptive_max_pool2d(input: TN, output_size: tuple[int, int] | int, return_in
                     if return_indices:
                         indices[:, :, i, j] = start_h * W_in + start_w
     
-    if return_indices:
-        return output, indices
-    return output
+    return _finish_adaptive_pool(
+        output, unbatched, indices if return_indices else None
+    )
 
-
-def adaptive_max_pool3d(input: TN, output_size: tuple[int, int, int] | int, return_indices: bool = False) -> TN | tuple[TN, TN]:
-    r"""对输入张量应用3D自适应最大池化。
-    
-    自适应池化会根据输入尺寸和目标输出尺寸自动计算池化核大小和步长，
-    确保输出尺寸始终为指定的output_size。
-    
+def adaptive_max_pool3d(input: TN, output_size: tuple[int | None, ...] | int, return_indices: bool = False) -> TN | tuple[TN, TN]:
+    """将无 batch 或带 batch 的输入自适应最大池化到指定空间尺寸。
     参数:
-        input (TN): 输入张量，形状为 (N, C, D_in, H_in, W_in)
-        output_size (tuple[int, int, int] | int): 目标输出尺寸 (D_out, H_out, W_out) 或单个整数（立方体输出）
-        return_indices (bool, optional): 是否返回最大值的索引。默认值: False
-        
+        input (TN): 形状为 ``(C, D_in, H_in, W_in)`` 或
+            ``(N, C, D_in, H_in, W_in)``。
+        output_size (int 或长度为 3 的 list/tuple): 目标
+            ``(D_out, H_out, W_out)``；int 会广播到三个空间维。元素为非负 int
+            或 None，None 继承对应输入维。
+        return_indices (bool, 可选): 是否同时返回最大值索引，默认为 False。
     返回:
-        TN 或 tuple(TN, TN): 池化后的张量，形状为 (N, C, D_out, H_out, W_out)
-            如果 return_indices 为 True，则返回 (output, indices)
-            indices的形状为 (N, C, D_out, H_out, W_out)，存储的是flatten后的索引
-            
-    形状转换:
-        - 输入: (N, C, D_in, H_in, W_in)
-        - 输出: (N, C, D_out, H_out, W_out)
-        
-    计算逻辑:
-        对于每个输出位置(d, i, j)，计算对应的输入区域并取最大值：
-        - stride_d = D_in / D_out, stride_h = H_in / H_out, stride_w = W_in / W_out
-        - start_d = floor(d * stride_d), end_d = ceil((d + 1) * stride_d)
-        - start_h = floor(i * stride_h), end_h = ceil((i + 1) * stride_h)
-        - start_w = floor(j * stride_w), end_w = ceil((j + 1) * stride_w)
-        
-    示例::
-    
-        >>> # 输入为8x8x8，输出为4x4x4
-        >>> input = adnn.randn(2, 3, 8, 8, 8)
-        >>> output = adaptive_max_pool3d(input, (4, 4, 4))
-        >>> print(output.shape)  # (2, 3, 4, 4, 4)
-        
-        >>> # 返回索引
-        >>> output, indices = adaptive_max_pool3d(input, (4, 4, 4), return_indices=True)
-        >>> print(indices.shape)  # (2, 3, 4, 4, 4)
-        
+        TN 或 tuple(TN, TN): 无 batch 时输出形状为 ``(C, D_out, H_out, W_out)``，
+        带 batch 时为 ``(N, C, D_out, H_out, W_out)``；return_indices=True 时返回
+        ``(output, indices)``。indices 与 output 同形，是每个 ``(N, C)`` 样本在
+        ``D_in * H_in * W_in`` 上的空间展平索引，不含 batch 或 channel 偏移。
+    计算方式:
+        每个空间维独立按 ``start = floor(i * L_in / L_out)``、
+        ``end = ceil((i + 1) * L_in / L_out)`` 精确确定半开区间
+        ``[start, end)``，再取三维窗口内最大值。
     注意:
-        - 与标准max_pool3d不同，不需要指定kernel_size和stride
-        - 输出尺寸固定为output_size，不受输入尺寸影响
-        - 返回的indices是flatten后的索引
+        允许任一目标空间维为 0，此时返回相应空张量及可选空索引；其 backward
+        与 PyTorch 一样会报错。
     """
-    if not isinstance(input, TN):
-        raise TypeError(f"Expected input type to be TN tensor, but received type: {type(input)}")
-    
-    if input.ndim != 5:
-        raise ValueError(f"Expected 5D tensor for input, but got {input.ndim}D tensor")
-    
-    # 处理output_size参数
-    if isinstance(output_size, int):
-        D_out, H_out, W_out = output_size, output_size, output_size
-    elif isinstance(output_size, (tuple, list)) and len(output_size) == 3:
-        D_out, H_out, W_out = output_size
-        if not all(isinstance(x, int) and x > 0 for x in (D_out, H_out, W_out)):
-            raise ValueError(f"output_size elements must be positive integers, got {output_size}")
-    else:
-        raise ValueError(f"output_size must be int or tuple of three ints, got {output_size}")
-    
+    input, output_size, unbatched = _prepare_adaptive_pool(input, output_size, 3)
+    D_out, H_out, W_out = output_size
+    if 0 in output_size:
+        output, indices = _empty_adaptive_pool(input, output_size, return_indices)
+        return _finish_adaptive_pool(output, unbatched, indices)
     N, C, D_in, H_in, W_in = input.shape
-    
     if D_in == D_out and H_in == H_out and W_in == W_out:
-        # 输入输出尺寸相同，直接返回
+        indices = None
         if return_indices:
             indices = arange(D_in * H_in * W_in, dtype='int64', device=input.device).reshape(1, 1, D_in, H_in, W_in).broadcast_to((N, C, D_in, H_in, W_in))
-            return input.clone(), indices
-        return input.clone()
+        return _finish_adaptive_pool(input.clone(), unbatched, indices)
     
-    # 创建输出张量
     output = zeros((N, C, D_out, H_out, W_out), dtype=input.dtype, device=input.device)
     if return_indices:
         indices = zeros((N, C, D_out, H_out, W_out), dtype='int64', device=input.device)
     
-    # 优化版本：使用层向量化策略
-    # 对每一层（深度）输出，预先提取深度方向的区域，然后在高宽方向循环
+    # 各空间维均用整数 floor/ceil 计算精确输入边界。
     for d in range(D_out):
-        # 计算深度方向的起始和结束索引
         start_d = d * D_in // D_out
         end_d = ((d + 1) * D_in + D_out - 1) // D_out
         end_d = end_d if end_d < D_in else D_in
         
         if end_d > start_d:
-            # 深度方向有多个元素，提取整个深度区域
-            depth_region = input[:, :, start_d:end_d, :, :]  # (N, C, d_size, H_in, W_in)
+            depth_region = input[:, :, start_d:end_d, :, :]
             
-            # 在高宽方向循环
             for i in range(H_out):
                 start_h = i * H_in // H_out
                 end_h = ((i + 1) * H_in + H_out - 1) // H_out
@@ -4741,6 +4252,7 @@ def adaptive_max_pool3d(input: TN, output_size: tuple[int, int, int] | int, retu
                             h_size = end_h - start_h
                             w_size = end_w - start_w
                             max_idx_data = max_idx._array
+                            # 将窗口内 argmax 还原为 (d, h, w)，再按 H_in * W_in、W_in 展平。
                             idx_d_data = max_idx_data // (h_size * w_size) + start_d
                             rem_data = max_idx_data % (h_size * w_size)
                             idx_h_data = rem_data // w_size + start_h
@@ -4778,8 +4290,7 @@ def adaptive_max_pool3d(input: TN, output_size: tuple[int, int, int] | int, retu
                             max_idx = cell_region.argmax(dim=2)
                             indices[:, :, d, i, j] = (max_idx._array + start_d) * H_in * W_in + start_h * W_in + start_w
         else:
-            # 深度方向只有一个元素
-            depth_slice = input[:, :, start_d, :, :]  # (N, C, H_in, W_in)
+            depth_slice = input[:, :, start_d, :, :]
             
             for i in range(H_out):
                 start_h = i * H_in // H_out
@@ -4822,8 +4333,7 @@ def adaptive_max_pool3d(input: TN, output_size: tuple[int, int, int] | int, retu
                         if return_indices:
                             indices[:, :, d, i, j] = start_d * H_in * W_in + start_h * W_in + start_w
     
-    if return_indices:
-        return output, indices
-    return output
-
+    return _finish_adaptive_pool(
+        output, unbatched, indices if return_indices else None
+    )
 

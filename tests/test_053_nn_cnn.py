@@ -22,7 +22,10 @@ adnn nn.conv 卷积和池化函数测试脚本
 import sys
 import os
 import time
+import inspect
+import math
 import numpy as np
+import pytest
 from typing import Tuple, Dict, Any
 
 
@@ -829,6 +832,242 @@ def test_cnn_3d(stats=None):
                 
     finally:
         stats.end_function()
+
+
+# ==================== 卷积模块接口对齐测试 ====================
+
+def test_conv_module_interface_and_initialization():
+    """三个卷积模块的签名、属性、表示和初始化范围与 PyTorch 对齐。"""
+    for name in ('Conv1d', 'Conv2d', 'Conv3d'):
+        adnn_class = getattr(adnn.nn, name)
+        torch_class = getattr(tnn, name)
+        adnn_params = list(inspect.signature(adnn_class).parameters.values())
+        torch_params = list(inspect.signature(torch_class).parameters.values())
+        assert [(p.name, p.default, p.kind) for p in adnn_params] == [
+            (p.name, p.default, p.kind) for p in torch_params
+        ]
+        assert list(inspect.signature(adnn_class.forward).parameters) == ['self', 'input']
+
+        kwargs = dict(in_channels=4, out_channels=6, kernel_size=3, groups=2)
+        adnn_layer = adnn_class(**kwargs, dtype=np.float64)
+        torch_layer = torch_class(**kwargs, dtype=torch.float64)
+        for attr in ('in_channels', 'out_channels', 'kernel_size', 'stride', 'padding',
+                     'dilation', 'groups', 'padding_mode', 'transposed', 'output_padding'):
+            assert getattr(adnn_layer, attr) == getattr(torch_layer, attr)
+        assert repr(adnn_layer) == repr(torch_layer)
+        assert adnn_layer.weight.shape == tuple(torch_layer.weight.shape)
+        assert adnn_layer.bias.shape == tuple(torch_layer.bias.shape)
+
+        fan_in = math.prod(adnn_layer.weight.shape[1:])
+        bound = 1 / math.sqrt(fan_in)
+        weight = adnn_layer.weight.detach().numpy()
+        bias = adnn_layer.bias.detach().numpy()
+        assert np.all(np.isfinite(weight)) and np.max(np.abs(weight)) <= bound
+        assert np.all(np.isfinite(bias)) and np.max(np.abs(bias)) <= bound
+
+        previous_weight = weight.copy()
+        adnn_layer.reset_parameters()
+        reset_weight = adnn_layer.weight.detach().numpy()
+        assert not np.array_equal(previous_weight, reset_weight)
+        assert np.max(np.abs(reset_weight)) <= bound
+
+        adnn_no_bias = adnn_class(4, 6, 3, bias=False)
+        torch_no_bias = torch_class(4, 6, 3, bias=False)
+        assert adnn_no_bias.bias is None
+        assert repr(adnn_no_bias) == repr(torch_no_bias)
+        assert list(adnn_no_bias.state_dict()) == list(torch_no_bias.state_dict())
+
+
+def test_conv_module_constructor_validation():
+    """非法 groups、padding 和 padding_mode 在构造时即被拒绝。"""
+    invalid_cases = (
+        dict(in_channels=4, out_channels=6, kernel_size=3, groups=0),
+        dict(in_channels=3, out_channels=6, kernel_size=3, groups=2),
+        dict(in_channels=4, out_channels=5, kernel_size=3, groups=2),
+        dict(in_channels=4, out_channels=6, kernel_size=3, padding='invalid'),
+        dict(in_channels=4, out_channels=6, kernel_size=3, padding='same', stride=2),
+        dict(in_channels=4, out_channels=6, kernel_size=3, padding_mode='invalid'),
+    )
+    for name in ('Conv1d', 'Conv2d', 'Conv3d'):
+        for kwargs in invalid_cases:
+            with pytest.raises(ValueError):
+                getattr(adnn.nn, name)(**kwargs)
+            with pytest.raises(ValueError):
+                getattr(tnn, name)(**kwargs)
+
+
+def test_conv_module_padding_and_unbatched_gradients():
+    """无 batch 输入及各种 padding 的前向和梯度均与 PyTorch 一致。"""
+    np.random.seed(20261221)
+    cases = (
+        ('Conv1d', (2, 9), (2,)),
+        ('Conv2d', (2, 6, 7), (2, 3)),
+        ('Conv3d', (2, 4, 5, 6), (2, 3, 2)),
+    )
+    configs = (
+        dict(padding='valid'),
+        dict(padding='same'),
+        dict(padding='same', padding_mode='reflect'),
+        dict(padding=1, padding_mode='reflect'),
+        dict(padding=1, padding_mode='replicate'),
+        dict(padding=1, padding_mode='circular'),
+        dict(padding='valid', bias=False),
+    )
+    for name, input_shape, kernel_size in cases:
+        for config in configs:
+            adnn_layer = getattr(adnn.nn, name)(
+                2, 4, kernel_size, dtype=np.float64, **config
+            )
+            torch_layer = getattr(tnn, name)(
+                2, 4, kernel_size, dtype=torch.float64, **config
+            )
+            copy_weights_torch_to_adnn(torch_layer, adnn_layer)
+            input_data = np.random.randn(*input_shape)
+            adnn_input = adnn.tensor(input_data, requires_grad=True)
+            torch_input = torch.tensor(input_data, requires_grad=True)
+            adnn_output = adnn_layer(input=adnn_input)
+            torch_output = torch_layer(input=torch_input)
+            assert adnn_output.shape == tuple(torch_output.shape)
+            np.testing.assert_allclose(
+                adnn_output.detach().numpy(), torch_output.detach().numpy(),
+                atol=1e-10, rtol=1e-10
+            )
+
+            grad = np.random.randn(*tuple(torch_output.shape))
+            (adnn_output * adnn.tensor(grad)).sum().backward()
+            (torch_output * torch.tensor(grad)).sum().backward()
+            gradient_pairs = [
+                (adnn_input.grad, torch_input.grad),
+                (adnn_layer.weight.grad, torch_layer.weight.grad),
+            ]
+            if adnn_layer.bias is not None:
+                gradient_pairs.append((adnn_layer.bias.grad, torch_layer.bias.grad))
+            for adnn_grad, torch_grad in gradient_pairs:
+                np.testing.assert_allclose(
+                    adnn_grad.detach().numpy(), torch_grad.detach().numpy(),
+                    atol=1e-10, rtol=1e-10
+                )
+
+
+# ==================== 池化模块接口对齐测试 ====================
+
+def _pool_module_cases():
+    return (
+        ('MaxPool1d', (7,), dict(kernel_size=3, stride=2, padding=1, dilation=1,
+                                return_indices=True, ceil_mode=False)),
+        ('AvgPool1d', (7,), dict(kernel_size=3, stride=2, padding=1,
+                                count_include_pad=False)),
+        ('MaxPool2d', (5, 6), dict(kernel_size=(3, 2), stride=(2, 1), padding=(1, 1),
+                                  dilation=(2, 1), return_indices=True, ceil_mode=False)),
+        ('AvgPool2d', (5, 6), dict(kernel_size=(3, 2), stride=(2, 1), padding=(1, 1),
+                                  count_include_pad=False, divisor_override=2)),
+        ('MaxPool3d', (4, 5, 6), dict(kernel_size=(2, 3, 2), stride=(2, 1, 2),
+                                      padding=(1, 0, 1), dilation=(1, 2, 1),
+                                      return_indices=True, ceil_mode=False)),
+        ('AvgPool3d', (4, 5, 6), dict(kernel_size=(2, 3, 2), stride=(2, 1, 2),
+                                      padding=(1, 0, 1), count_include_pad=False,
+                                      divisor_override=2)),
+        ('AdaptiveAvgPool1d', (7,), dict(output_size=3)),
+        ('AdaptiveMaxPool1d', (7,), dict(output_size=3, return_indices=True)),
+        ('AdaptiveAvgPool2d', (5, 6), dict(output_size=(3, 4))),
+        ('AdaptiveMaxPool2d', (5, 6), dict(output_size=(3, 4), return_indices=True)),
+        ('AdaptiveAvgPool3d', (4, 5, 6), dict(output_size=(2, 3, 4))),
+        ('AdaptiveMaxPool3d', (4, 5, 6), dict(output_size=(2, 3, 4), return_indices=True)),
+    )
+
+
+def test_pool_module_interface_and_repr():
+    """十二个池化模块的构造、属性、前向签名和表示与 PyTorch 对齐。"""
+    attributes = (
+        'kernel_size', 'stride', 'padding', 'dilation', 'return_indices',
+        'ceil_mode', 'count_include_pad', 'divisor_override', 'output_size',
+    )
+    for name, _, kwargs in _pool_module_cases():
+        adnn_class = getattr(adnn.nn, name)
+        torch_class = getattr(tnn, name)
+        adnn_params = list(inspect.signature(adnn_class).parameters.values())
+        torch_params = list(inspect.signature(torch_class).parameters.values())
+        assert [(p.name, p.default, p.kind) for p in adnn_params] == [
+            (p.name, p.default, p.kind) for p in torch_params
+        ]
+        assert list(inspect.signature(adnn_class.forward).parameters) == ['self', 'input']
+        assert list(inspect.signature(torch_class.forward).parameters) == ['self', 'input']
+
+        adnn_layer = adnn_class(**kwargs)
+        torch_layer = torch_class(**kwargs)
+        for attr in attributes:
+            if hasattr(torch_layer, attr):
+                assert getattr(adnn_layer, attr) == getattr(torch_layer, attr)
+        assert repr(adnn_layer) == repr(torch_layer)
+        assert list(adnn_layer.state_dict()) == list(torch_layer.state_dict())
+
+    for name in ('MaxPool1d', 'MaxPool2d', 'MaxPool3d'):
+        positional_args = (3, None, 0, 1, True, False)
+        adnn_layer = getattr(adnn.nn, name)(*positional_args)
+        torch_layer = getattr(tnn, name)(*positional_args)
+        assert adnn_layer.return_indices is True
+        assert adnn_layer.ceil_mode is False
+        assert repr(adnn_layer) == repr(torch_layer)
+
+    adnn_avg1d = AvgPool1d([3], [2], [1])
+    torch_avg1d = tnn.AvgPool1d([3], [2], [1])
+    assert adnn_avg1d.kernel_size == torch_avg1d.kernel_size == (3,)
+    assert adnn_avg1d.stride == torch_avg1d.stride == (2,)
+    assert adnn_avg1d.padding == torch_avg1d.padding == (1,)
+
+
+def test_pool_module_forward_and_gradients():
+    """十二个池化模块支持关键字调用、无 batch 输入和相同梯度。"""
+    np.random.seed(20261221)
+
+    def check_forward(name, input_shape, kwargs):
+        adnn_layer = getattr(adnn.nn, name)(**kwargs)
+        torch_layer = getattr(tnn, name)(**kwargs)
+        input_data = np.random.randn(*input_shape)
+        adnn_input = adnn.tensor(input_data, requires_grad=True)
+        torch_input = torch.tensor(input_data, requires_grad=True)
+        adnn_result = adnn_layer(input=adnn_input)
+        torch_result = torch_layer(input=torch_input)
+        adnn_values = adnn_result if isinstance(adnn_result, tuple) else (adnn_result,)
+        torch_values = torch_result if isinstance(torch_result, tuple) else (torch_result,)
+        assert len(adnn_values) == len(torch_values)
+        for adnn_value, torch_value in zip(adnn_values, torch_values):
+            adnn_array = adnn_value.detach().numpy()
+            torch_array = torch_value.detach().numpy()
+            assert adnn_array.shape == torch_array.shape
+            assert adnn_array.dtype == torch_array.dtype
+            np.testing.assert_allclose(
+                adnn_array, torch_array, atol=1e-10, rtol=1e-10
+            )
+
+        torch_output = torch_values[0]
+        if torch_output.requires_grad and torch_output.numel():
+            grad = np.random.randn(*tuple(torch_output.shape))
+            (adnn_values[0] * adnn.tensor(grad)).sum().backward()
+            (torch_output * torch.tensor(grad)).sum().backward()
+            np.testing.assert_allclose(
+                adnn_input.grad.detach().numpy(), torch_input.grad.detach().numpy(),
+                atol=1e-10, rtol=1e-10
+            )
+        elif torch_output.requires_grad:
+            with pytest.raises(RuntimeError):
+                adnn_values[0].sum().backward()
+            with pytest.raises(RuntimeError):
+                torch_output.sum().backward()
+
+    for name, spatial_shape, kwargs in _pool_module_cases():
+        check_forward(name, (1, 2, *spatial_shape), kwargs)
+        check_forward(name, (2, *spatial_shape), kwargs)
+
+    special_sizes = {1: 0, 2: (None, 2), 3: (2, None, 2)}
+    for dims, output_size in special_sizes.items():
+        spatial_shape = {1: (7,), 2: (5, 6), 3: (4, 5, 6)}[dims]
+        for family in ('Avg', 'Max'):
+            name = f'Adaptive{family}Pool{dims}d'
+            kwargs = dict(output_size=output_size)
+            if family == 'Max':
+                kwargs['return_indices'] = True
+            check_forward(name, (1, 2, *spatial_shape), kwargs)
 
 
 def main():
