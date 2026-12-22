@@ -592,6 +592,10 @@ def compare_gradients(torch_param, adnn_param, name="parameter"):
 
 def compare_network(adnn_net, torch_net, input_data, targets, pool_type, network_type, stats, device="cpu"):
     """测试adnn网络与PyTorch网络的比较"""
+    def record_and_check(test_name, passed, details=""):
+        stats.add_result(test_name, passed, details)
+        assert passed, f"{test_name}: {details}"
+
     # 确保网络在正确的设备上初始化
     # 先创建新的网络实例，确保它们在正确的设备上
     if network_type == "1D":
@@ -635,7 +639,7 @@ def compare_network(adnn_net, torch_net, input_data, targets, pool_type, network
     
     # 验证输入张量形状一致
     input_shape_match = adnn_input.shape == torch_input.shape
-    stats.add_result(f"网络比较 {network_type} {pool_type.upper()}池化-{device}-输入形状", input_shape_match,
+    record_and_check(f"网络比较 {network_type} {pool_type.upper()}池化-{device}-输入形状", input_shape_match,
                     f"adnn: {adnn_input.shape}, PyTorch: {torch_input.shape}")
     
     # 前向传播
@@ -644,7 +648,7 @@ def compare_network(adnn_net, torch_net, input_data, targets, pool_type, network
     
     # 比较前向传播结果
     forward_close = compare_values(adnn_output, torch_output)
-    stats.add_result(f"网络比较 {network_type} {pool_type.upper()}池化-{device}-前向传播", forward_close, 
+    record_and_check(f"网络比较 {network_type} {pool_type.upper()}池化-{device}-前向传播", forward_close,
                     f"输出形状: adnn={adnn_output.shape}, torch={torch_output.shape}")
     
     # 计算损失
@@ -653,7 +657,7 @@ def compare_network(adnn_net, torch_net, input_data, targets, pool_type, network
     
     # 比较损失
     loss_close = compare_values(adnn_loss, torch_loss)
-    stats.add_result(f"网络比较 {network_type} {pool_type.upper()}池化-{device}-损失计算", loss_close,
+    record_and_check(f"网络比较 {network_type} {pool_type.upper()}池化-{device}-损失计算", loss_close,
                     f"损失值: adnn={adnn_loss.item():.6f}, torch={torch_loss.item():.6f}")
     
     # 执行完整的梯度测试，无论设备类型
@@ -668,43 +672,43 @@ def compare_network(adnn_net, torch_net, input_data, targets, pool_type, network
     # 比较conv1梯度
     gradient_tests_total += 2
     conv1_weight_close, conv1_weight_msg = compare_gradients(torch_net.conv1.weight, adnn_net.conv1.weight, "conv1.weight")
-    stats.add_result(f"网络比较 {network_type} {pool_type.upper()}池化-{device}-conv1.weight梯度", conv1_weight_close, conv1_weight_msg)
+    record_and_check(f"网络比较 {network_type} {pool_type.upper()}池化-{device}-conv1.weight梯度", conv1_weight_close, conv1_weight_msg)
     if conv1_weight_close:
         gradient_tests_passed += 1
     
     if torch_net.conv1.bias is not None:
         conv1_bias_close, conv1_bias_msg = compare_gradients(torch_net.conv1.bias, adnn_net.conv1.bias, "conv1.bias")
-        stats.add_result(f"网络比较 {network_type} {pool_type.upper()}池化-{device}-conv1.bias梯度", conv1_bias_close, conv1_bias_msg)
+        record_and_check(f"网络比较 {network_type} {pool_type.upper()}池化-{device}-conv1.bias梯度", conv1_bias_close, conv1_bias_msg)
         if conv1_bias_close:
             gradient_tests_passed += 1
     
     # 比较fc1梯度
     gradient_tests_total += 2
     fc1_weight_close, fc1_weight_msg = compare_gradients(torch_net.fc1.weight, adnn_net.fc1.weight, "fc1.weight")
-    stats.add_result(f"网络比较 {network_type} {pool_type.upper()}池化-{device}-fc1.weight梯度", fc1_weight_close, fc1_weight_msg)
+    record_and_check(f"网络比较 {network_type} {pool_type.upper()}池化-{device}-fc1.weight梯度", fc1_weight_close, fc1_weight_msg)
     if fc1_weight_close:
         gradient_tests_passed += 1
     
     fc1_bias_close, fc1_bias_msg = compare_gradients(torch_net.fc1.bias, adnn_net.fc1.bias, "fc1.bias")
-    stats.add_result(f"网络比较 {network_type} {pool_type.upper()}池化-{device}-fc1.bias梯度", fc1_bias_close, fc1_bias_msg)
+    record_and_check(f"网络比较 {network_type} {pool_type.upper()}池化-{device}-fc1.bias梯度", fc1_bias_close, fc1_bias_msg)
     if fc1_bias_close:
         gradient_tests_passed += 1
     
     # 比较fc2梯度
     gradient_tests_total += 2
     fc2_weight_close, fc2_weight_msg = compare_gradients(torch_net.fc2.weight, adnn_net.fc2.weight, "fc2.weight")
-    stats.add_result(f"网络比较 {network_type} {pool_type.upper()}池化-{device}-fc2.weight梯度", fc2_weight_close, fc2_weight_msg)
+    record_and_check(f"网络比较 {network_type} {pool_type.upper()}池化-{device}-fc2.weight梯度", fc2_weight_close, fc2_weight_msg)
     if fc2_weight_close:
         gradient_tests_passed += 1
     
     fc2_bias_close, fc2_bias_msg = compare_gradients(torch_net.fc2.bias, adnn_net.fc2.bias, "fc2.bias")
-    stats.add_result(f"网络比较 {network_type} {pool_type.upper()}池化-{device}-fc2.bias梯度", fc2_bias_close, fc2_bias_msg)
+    record_and_check(f"网络比较 {network_type} {pool_type.upper()}池化-{device}-fc2.bias梯度", fc2_bias_close, fc2_bias_msg)
     if fc2_bias_close:
         gradient_tests_passed += 1
     
     # 梯度总体通过率
     gradient_pass_rate = gradient_tests_passed / gradient_tests_total * 100
-    stats.add_result(f"网络比较 {network_type} {pool_type.upper()}池化-{device}-梯度总体", gradient_pass_rate >= 90,
+    record_and_check(f"网络比较 {network_type} {pool_type.upper()}池化-{device}-梯度总体", gradient_pass_rate >= 90,
                     f"梯度通过率: {gradient_pass_rate:.1f}% ({gradient_tests_passed}/{gradient_tests_total})")
 
 

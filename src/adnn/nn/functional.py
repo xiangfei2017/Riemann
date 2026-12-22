@@ -967,21 +967,77 @@ def _selu_jvp(frame, result_tensor: TN):
             x > 0, scale * x_t, (result_tensor + scale * alpha) * x_t)
     return None
 
-def gelu(x: TN) -> TN:
+def _polyval(x, coefficients):
+    """向量化多项式求值，仅用于正态分布 CDF 的有理逼近。"""
+    result = x * 0.0 + coefficients[0]
+    for coefficient in coefficients[1:]:
+        result = result * x + coefficient
+    return result
+
+
+def _normal_cdf(x, arrlib):
+    """Cephes 精度的正态 CDF，支持 NumPy/CuPy 数组。"""
+    x = x / (2.0 ** 0.5)  # Φ(x) = [1 + erf(x / sqrt(2))] / 2
+
+    def p1evl(value, coefficients):
+        result = value + coefficients[0]
+        for coefficient in coefficients[1:]:
+            result = result * value + coefficient
+        return result
+
+    def erfc_positive(value):
+        # value >= 0；两种有理式分别覆盖 [0, 8) 和 [8, +inf)。
+        value = arrlib.clip(value, 0.0, 10.0)
+        z = arrlib.exp(-value * value)
+        p = (2.46196981473530512524e-10, 5.64189564831068821977e-1,
+             7.46321056442269912687e0, 4.86371970985681366614e1,
+             1.96520832956077098242e2, 5.26445194995477358631e2,
+             9.34528527171957607540e2, 1.02755188689515710272e3,
+             5.57535335369399327526e2)
+        q = (1.32281951154744992588e1, 8.67072140885989742329e1,
+             3.54937778887819891062e2, 9.75708501743205489753e2,
+             1.82390916687909736289e3, 2.24633760818710981792e3,
+             1.65666309194161350182e3, 5.57535340817727675546e2)
+        r = (5.64189583547755073984e-1, 1.27536670759978104416e0,
+             5.01905042251180477414e0, 6.16021097993053585195e0,
+             7.40974269950448939160e0, 2.97886665372100240670e0)
+        s = (2.26052863220117276590e0, 9.39603524938001434673e0,
+             1.20489539808096656605e1, 1.70814450747565897222e1,
+             9.60896809063285878198e0, 3.36907645100081516050e0)
+        low = z * _polyval(value, p) / p1evl(value, q)
+        high = z * _polyval(value, r) / p1evl(value, s)
+        return arrlib.where(value < 8.0, low, high)
+
+    abs_x = arrlib.abs(x)
+    small_x = arrlib.clip(x, -1.0, 1.0)
+    z = small_x * small_x
+    t = (9.60497373987051638749e0, 9.00260197203842689217e1,
+         2.23200534594684319226e3, 7.00332514112805075473e3,
+         5.55923013010394962768e4)
+    u = (3.35617141647503099647e1, 5.21357949780152679795e2,
+         4.59432382970980127983e3, 2.26290000613890934246e4,
+         4.92673942608635921086e4)
+    erf_small = small_x * _polyval(z, t) / p1evl(z, u)
+    tail = erfc_positive(abs_x)
+    tail = arrlib.where(abs_x >= 10.0, 0.0, tail)
+    erf_large = arrlib.where(x >= 0.0, 1.0 - tail, tail - 1.0)
+    erf_value = arrlib.where(abs_x < 1.0, erf_small, erf_large)
+    return 0.5 * (1.0 + erf_value)
+
+
+def gelu(x: TN, approximate: str = 'none') -> TN:
     """
-    GELU (Gaussian Error Linear Unit) 激活函数
-    
-    数学公式:
-        GELU(x) = 0.5 * x * (1 + tanh(sqrt(2/pi) * (x + 0.044715 * x^3)))
-    
-    基于 Hendrycks & Gimpel 2016 的精确实现，与 PyTorch 完全一致。
+    GELU (Gaussian Error Linear Unit) 激活函数。
+
+    approximate='none' 使用 x * Φ(x)，与 PyTorch 默认精确公式一致；
+    approximate='tanh' 使用 tanh 近似式。
     
     注意:
-        - 复数输入按 tanh 解析式自然延拓（全纯函数），数学上自洽；
-          PyTorch 的 gelu 不支持复数，这里保留复数计算能力。
-    
+        - 精确模式与 PyTorch 一样拒绝复数；tanh 模式保留复数解析延拓。
+
     参数:
         x (TN): 输入张量，形状任意
+        approximate (str): 'none' 或 'tanh'，默认为 'none'
         
     返回:
         TN: GELU 激活后的张量
@@ -991,8 +1047,28 @@ def gelu(x: TN) -> TN:
         >>> gelu(x)
         tensor([-0.1587, 0.0000, 0.8413])
     """
-    if not isinstance(x, TN): 
+    if not isinstance(x, TN):
         raise TypeError(f"Expected input type to be TN tensor, but received type: {type(x)}")
+    if approximate not in ('none', 'tanh'):
+        raise RuntimeError("approximate must be 'none' or 'tanh'")
+
+    if approximate == 'none':
+        if x.dtype.kind == 'c':
+            raise NotImplementedError('"gelu" is not implemented for complex inputs')
+        arrlib = x._get_array_lib()
+        calc = x._array.astype(float32) if x.dtype == float16 else x._array
+        cdf_data = _normal_cdf(calc, arrlib)
+        data = calc * cdf_data
+        if data.dtype != x.dtype:
+            data = data.astype(x.dtype)
+        ret = TN(data, requires_grad=is_grad_enabled() and x.requires_grad)
+        if ret.requires_grad or forward_ad_trace_active():
+            ret.fromvars = (x,)
+            ret.parms = (TN(cdf_data),)
+            ret._grad_rule = _gelu_exact_grad
+            ret._jvp_rule = _gelu_exact_jvp
+        return ret
+
     c = (2.0 / pi) ** 0.5
     # tanh 在 |参数| > ~19 时已精确饱和为 ±1。实数先把 x 截到 ±10（此时参数约
     # ±43.7），饱和区结果逐位不变，同时避免 |x| 很大时 x**3 上溢触发 overflow
@@ -1013,8 +1089,26 @@ def gelu(x: TN) -> TN:
         ret._jvp_rule = _gelu_jvp
     return ret
 
+def _gelu_exact_grad(result_tensor: TN):
+    """精确 GELU：d = Φ(x) + x·φ(x)。"""
+    x = result_tensor.fromvars[0]
+    cdf = result_tensor.parms[0]
+    pdf = exp(-0.5 * x * x) / ((2.0 * pi) ** 0.5)
+    return (result_tensor._grad_value * (cdf + x * pdf),)
+
+
+def _gelu_exact_jvp(frame, result_tensor: TN):
+    x = result_tensor.fromvars[0]
+    x_t = frame.tangent(x)
+    if x_t is not None:
+        cdf = result_tensor.parms[0]
+        pdf = exp(-0.5 * x * x) / ((2.0 * pi) ** 0.5)
+        return (cdf + x * pdf) * x_t
+    return None
+
+
 def _gelu_grad(result_tensor: TN):
-    """GELU导数：复用前向的 tanh 项与截断后的 x，d = 0.5(1+t) + 0.5x(1−t²)c(1+3·0.044715x²)。"""
+    """tanh 近似 GELU 的导数。"""
     c, tanh_term, x_eval = result_tensor.parms
     grad = (0.5 * (1.0 + tanh_term) + 0.5 * x_eval * (1.0 - tanh_term * tanh_term)
             * c * (1.0 + 0.134145 * (x_eval * x_eval))).conj()
@@ -3264,16 +3358,16 @@ def avg_pool3d(input: TN, kernel_size, stride=None, padding=0, ceil_mode=False, 
     output = avg_values._reshape((N, C, D_out, H_out, W_out))
     return output.squeeze(0) if unbatched else output
 
-def batch_norm(input: TN, running_mean: TN | None = None, running_var: TN | None = None,
+def batch_norm(input: TN, running_mean: TN | None, running_var: TN | None,
               weight: TN | None = None, bias: TN | None = None, training: bool = False,
               momentum: float = 0.1, eps: float = 1e-5) -> TN:
     """
     对输入张量应用批量归一化。
     
     参数:
-        input (TN): 输入张量，形状为 (N, C), (N, C, L), (N, C, H, W) 或 (N, C, D, H, W)
-        running_mean (TN, 可选): 运行时均值，形状为 (C,)。默认值: None
-        running_var (TN, 可选): 运行时方差，形状为 (C,)。默认值: None
+        input (TN): 输入张量，形状为 (N, C, *)，至少包含 batch 和 channel 两个维度
+        running_mean (TN 或 None): 运行时均值，形状为 (C,)；训练时可与 running_var 同时为 None
+        running_var (TN 或 None): 运行时方差，形状为 (C,)；训练时可与 running_mean 同时为 None
         weight (TN, 可选): 可学习的缩放参数γ，形状为 (C,)。默认值: None
         bias (TN, 可选): 可学习的偏移参数β，形状为 (C,)。默认值: None
         training (bool, 可选): 是否为训练模式。默认值: False
@@ -3284,15 +3378,17 @@ def batch_norm(input: TN, running_mean: TN | None = None, running_var: TN | None
         TN: 归一化后的张量，形状与输入相同
     
     形状转换:
-        - 输入: (N, C), (N, C, L), (N, C, H, W) 或 (N, C, D, H, W)
+        - 输入: (N, C, *)，至少包含 batch 和 channel 两个维度
         - 输出: 与输入形状相同
     """
     if not isinstance(input, TN):
         raise TypeError(f"Expected input to be TN tensor, but received type: {type(input)}")
-    
-    if input.ndim not in [2, 3, 4, 5]:
-        raise ValueError(f"Expected 2D, 3D, 4D or 5D tensor for input, but got {input.ndim}D tensor")
-    
+    if (running_mean is None) != (running_var is None):
+        raise ValueError("running_mean and running_var must either both be None or neither be None")
+    if input.ndim < 2:
+        raise ValueError(f"Expected at least 2D input, but got {input.ndim}D tensor")
+    if input.dtype.kind != 'f':
+        raise NotImplementedError(f'"batch_norm" is not implemented for {input.dtype}')
     if weight is not None:
         if not isinstance(weight, TN):
             raise TypeError(f"Expected weight to be TN tensor, but received type: {type(weight)}")
@@ -3304,23 +3400,30 @@ def batch_norm(input: TN, running_mean: TN | None = None, running_var: TN | None
             raise TypeError(f"Expected bias to be TN tensor, but received type: {type(bias)}")
         elif not _same_device(bias, input):
             raise ValueError(f"Expected bias to have device {input.device}, but got {bias.device}")
-    
+
+    for parameter in (running_mean, running_var, weight, bias):
+        if parameter is not None and parameter.dtype != input.dtype:
+            raise RuntimeError("mixed dtype: input and normalization parameters must have the same dtype")
+    if training and input.shape[1] > 0 and input.numel() // input.shape[1] == 1:
+        raise ValueError(
+            f"Expected more than 1 value per channel when training, got input size {input.shape}"
+        )
+
     # 获取通道数
     C = input.shape[1]
-    
-    # 根据输入维度确定计算统计量的维度
-    if input.ndim == 2:
-        # 输入形状: (N, C)
-        dims = (0,)  # type: ignore  # 沿着批次维度计算统计量
-    elif input.ndim == 3:
-        # 输入形状: (N, C, L)
-        dims = (0, 2)  # type: ignore  # 沿着批次和序列长度维度计算统计量
-    elif input.ndim == 4:
-        # 输入形状: (N, C, H, W)
-        dims = (0, 2, 3)  # type: ignore  # 沿着批次、高度和宽度维度计算统计量
-    else:  # input.ndim == 5
-        # 输入形状: (N, C, D, H, W)
-        dims = (0, 2, 3, 4)  # type: ignore  # 沿着批次、深度、高度和宽度维度计算统计量
+
+    # PyTorch 对空批次直接返回空输出，并保持运行统计量不变。
+    if training and input.numel() == 0:
+        normalized = input
+        stat_shape = (1, C) + (1,) * (input.ndim - 2)
+        if weight is not None:
+            normalized = normalized * weight.reshape(stat_shape)
+        if bias is not None:
+            normalized = normalized + bias.reshape(stat_shape)
+        return normalized
+
+    # 沿 batch 和全部空间维度计算每个通道的统计量。
+    dims = (0, *range(2, input.ndim))
     
     # 训练模式：使用当前批次的统计量
     if training:
@@ -3331,7 +3434,7 @@ def batch_norm(input: TN, running_mean: TN | None = None, running_var: TN | None
         # 计算无偏估计用于更新运行时统计量（与PyTorch保持一致）
         # PyTorch使用无偏估计(ddof=1)来更新运行时统计量
         total_elements = input.numel()  # 总元素数
-        elements_per_channel = total_elements // C  # 每个通道的元素数
+        elements_per_channel = total_elements // C if C > 0 else 0  # 每个通道的元素数
         
         if elements_per_channel > 1:
             unbiased_correction = elements_per_channel / (elements_per_channel - 1)
@@ -3355,105 +3458,74 @@ def batch_norm(input: TN, running_mean: TN | None = None, running_var: TN | None
     else:
         # 评估模式：使用运行时统计量
         if running_mean is None or running_var is None:
-            raise ValueError("running_mean and running_var must be provided in evaluation mode")
+            raise RuntimeError("running_mean and running_var must be provided in evaluation mode")
         mean = running_mean
         var = running_var
     
-    # 计算归一化
-    # 根据输入维度重塑统计量以匹配输入形状
-    if input.ndim == 2:
-        # 对于2D输入
-        mean_reshaped = mean.reshape(1, -1)  # 形状: (1, C)
-        var_reshaped = var.reshape(1, -1)    # 形状: (1, C)
-    elif input.ndim == 3:
-        # 对于3D输入
-        mean_reshaped = mean.reshape(1, -1, 1)  # 形状: (1, C, 1)
-        var_reshaped = var.reshape(1, -1, 1)    # 形状: (1, C, 1)
-    elif input.ndim == 4:
-        # 对于4D输入
-        mean_reshaped = mean.reshape(1, -1, 1, 1)  # 形状: (1, C, 1, 1)
-        var_reshaped = var.reshape(1, -1, 1, 1)    # 形状: (1, C, 1, 1)
-    else:  # input.ndim == 5
-        # 对于5D输入
-        mean_reshaped = mean.reshape(1, -1, 1, 1, 1)  # 形状: (1, C, 1, 1, 1)
-        var_reshaped = var.reshape(1, -1, 1, 1, 1)    # 形状: (1, C, 1, 1, 1)
-    
+    # 任意空间维度共用同一组通道统计量。
+    stat_shape = (1, input.shape[1]) + (1,) * (input.ndim - 2)
+    mean_reshaped = mean.reshape(stat_shape)
+    var_reshaped = var.reshape(stat_shape)
+
     # 归一化: (x - mean) / sqrt(var + eps)
     inv_std = 1.0 / sqrt(var_reshaped + eps)
     normalized = (input - mean_reshaped) * inv_std
-    
-    # 应用仿射变换
-    if weight is not None and bias is not None:
-        # 根据输入维度重塑权重和偏置以匹配输入形状
-        if input.ndim == 2:
-            # 对于2D输入
-            weight_reshaped = weight.reshape(1, -1)  # 形状: (1, C)
-            bias_reshaped = bias.reshape(1, -1)     # 形状: (1, C)
-        elif input.ndim == 3:
-            # 对于3D输入
-            weight_reshaped = weight.reshape(1, -1, 1)  # 形状: (1, C, 1)
-            bias_reshaped = bias.reshape(1, -1, 1)     # 形状: (1, C, 1)
-        elif input.ndim == 4:
-            # 对于4D输入
-            weight_reshaped = weight.reshape(1, -1, 1, 1)  # 形状: (1, C, 1, 1)
-            bias_reshaped = bias.reshape(1, -1, 1, 1)     # 形状: (1, C, 1, 1)
-        else:  # input.ndim == 5
-            # 对于5D输入
-            weight_reshaped = weight.reshape(1, -1, 1, 1, 1)  # 形状: (1, C, 1, 1, 1)
-            bias_reshaped = bias.reshape(1, -1, 1, 1, 1)     # 形状: (1, C, 1, 1, 1)
-        
-        return normalized * weight_reshaped + bias_reshaped
-    else:
-        return normalized
+
+    # PyTorch 允许 weight 和 bias 独立缺省。
+    if weight is not None:
+        normalized = normalized * weight.reshape(stat_shape)
+    if bias is not None:
+        normalized = normalized + bias.reshape(stat_shape)
+    return normalized
 
 def layer_norm(input, normalized_shape, weight=None, bias=None, eps=1e-05):
     """Layer normalization function that normalizes over specified dimensions.
     Compatible with torch.nn.functional.layer_norm.
-    
+
     Args:
         input: The input tensor to normalize.
-        normalized_shape: An integer or tuple specifying the dimensions to normalize over.
+        normalized_shape: A list or tuple specifying the trailing dimensions to normalize over.
         weight: Optional weight tensor (gamma) for affine transformation.
         bias: Optional bias tensor (beta) for affine transformation.
         eps: Small value added to variance to avoid division by zero.
     """
-    # 计算需要归一化的维度
-    if isinstance(normalized_shape, int):
-        normalized_shape = (normalized_shape,)
-    
-    # 确定归一化的维度索引
-    if len(normalized_shape) > len(input.shape):
-        raise ValueError(f"normalized_shape {normalized_shape} is longer than input shape {input.shape}")
-    
-    start_dim = len(input.shape) - len(normalized_shape)
-    
-    # 验证输入形状是否与 normalized_shape 匹配
+    if not isinstance(normalized_shape, (list, tuple)):
+        raise TypeError("layer_norm(): normalized_shape must be a list or tuple of ints")
+    normalized_shape = tuple(normalized_shape)
+    if not normalized_shape:
+        raise RuntimeError("Expected normalized_shape to contain at least one element")
+    if input.dtype.kind != 'f':
+        raise NotImplementedError(f'"LayerNormKernelImpl" is not implemented for {input.dtype}')
+    for parameter in (weight, bias):
+        if parameter is not None and parameter.dtype != input.dtype:
+            raise RuntimeError("mixed dtype: input and normalization parameters must have the same dtype")
+
+    if len(normalized_shape) > input.ndim:
+        raise RuntimeError(
+            f"normalized_shape {normalized_shape} is longer than input shape {input.shape}"
+        )
+    start_dim = input.ndim - len(normalized_shape)
     for i, dim in enumerate(normalized_shape):
         if input.shape[start_dim + i] != dim:
-            raise ValueError(f"normalized_shape {normalized_shape} does not match input shape {input.shape} starting from dimension {start_dim}")
-    
-    # 计算归一化维度
-    dims = tuple(range(start_dim, len(input.shape)))
-    
-    # 计算均值和方差
+            raise RuntimeError(
+                f"normalized_shape {normalized_shape} does not match input shape "
+                f"{input.shape} starting from dimension {start_dim}"
+            )
+
+    dims = tuple(range(start_dim, input.ndim))
     mean_val = input.mean(dim=dims, keepdim=True)
     var_val = input.var(dim=dims, unbiased=False, keepdim=True)
-    
-    # 归一化
     normalized = (input - mean_val) / sqrt(var_val + eps)
-    
-    # 应用仿射变换
-    if weight is not None and bias is not None:
-        # 重塑 weight 和 bias 以匹配输入形状
-        reshape_size = (1,) * start_dim + normalized_shape
-        weight_reshaped = weight.reshape(reshape_size)
-        bias_reshaped = bias.reshape(reshape_size)
-        
-        return normalized * weight_reshaped + bias_reshaped
-    else:
-        return normalized
 
-def rms_norm(input: TN, normalized_shape, weight: TN | None = None, eps: float = 1e-05) -> TN:
+    reshape_size = (1,) * start_dim + normalized_shape
+    if weight is not None:
+        normalized = normalized * weight.reshape(reshape_size)
+    if bias is not None:
+        normalized = normalized + bias.reshape(reshape_size)
+    return normalized
+
+def rms_norm(input: TN, normalized_shape, weight: TN | None = None,
+             eps: float | None = None) -> TN:
     """Root Mean Square Layer Normalization (RMSNorm).
     Compatible with torch.nn.functional.rms_norm.
     Normalizes over the last ``len(normalized_shape)`` dimensions by the
@@ -3463,38 +3535,45 @@ def rms_norm(input: TN, normalized_shape, weight: TN | None = None, eps: float =
     **not** have a bias term.
     Args:
         input: The input tensor to normalize.
-        normalized_shape: An int or tuple of ints specifying the trailing
+        normalized_shape: A list or tuple of ints specifying the trailing
             dimensions to normalize over (same semantics as LayerNorm).
         weight: Optional per-channel affine weight. Default: None.
-        eps: Small value added to the mean square to avoid division by zero.
+        eps: Small value added to the mean square. None uses the machine
+            epsilon of the input's real dtype, matching PyTorch.
     Returns:
         TN: RMS-normalized tensor with the same shape as input.
     """
-    if isinstance(normalized_shape, int):
-        normalized_shape = (normalized_shape,)
-    if len(normalized_shape) > len(input.shape):
-        raise ValueError(
+    if not isinstance(normalized_shape, (list, tuple)):
+        raise TypeError("rms_norm(): normalized_shape must be a list or tuple of ints")
+    normalized_shape = tuple(normalized_shape)
+    if not normalized_shape:
+        raise RuntimeError("Expected normalized_shape to contain at least one element")
+    if input.dtype.kind not in ('f', 'c'):
+        raise NotImplementedError(f'"rms_norm" is not implemented for {input.dtype}')
+
+    if len(normalized_shape) > input.ndim:
+        raise RuntimeError(
             f"normalized_shape {normalized_shape} is longer than input shape {input.shape}"
         )
-    start_dim = len(input.shape) - len(normalized_shape)
+    start_dim = input.ndim - len(normalized_shape)
     for i, dim in enumerate(normalized_shape):
         if input.shape[start_dim + i] != dim:
-            raise ValueError(
+            raise RuntimeError(
                 f"normalized_shape {normalized_shape} does not match input shape "
                 f"{input.shape} starting from dimension {start_dim}"
             )
-    dims = tuple(range(start_dim, len(input.shape)))
-    # RMS = sqrt(mean(|x|²) + eps)
-    # 实数：x² 即 |x|²，直接相乘可省去 abs 的 sqrt；复数：abs² 得到模平方。
-    if input.is_complex():
-        ms = (input.abs() ** 2).mean(dim=dims, keepdim=True)
-    else:
-        ms = (input * input).mean(dim=dims, keepdim=True)
+    dims = tuple(range(start_dim, input.ndim))
+    if eps is None:
+        arrlib = input._get_array_lib()
+        eps = arrlib.finfo(input._array.real.dtype).eps
+
+    # 与 PyTorch 一致，复数同样直接计算 x²，而不是 |x|²。
+    ms = (input * input).mean(dim=dims, keepdim=True)
     inv_rms = 1.0 / sqrt(ms + eps)
     normalized = input * inv_rms
     if weight is not None:
         reshape_size = (1,) * start_dim + normalized_shape
-        weight_reshaped = weight.reshape(reshape_size)
+        weight_reshaped = weight.to(dtype=input.dtype).reshape(reshape_size)
         normalized = normalized * weight_reshaped
     return normalized
 
@@ -3533,7 +3612,7 @@ def embedding(
         - 自动支持梯度计算
         - 与PyTorch行为一致：不会自动将padding_idx的输出设为0，需要手动将权重中对应的值设为0
         - 当前版本支持scale_grad_by_freq参数
-        - 当前版本不支持sparse参数（会忽略该参数并使用密集存储）
+        - 当前版本不支持sparse参数，sparse=True时明确抛出NotImplementedError
     """
     if not isinstance(input, TN):
         raise TypeError(f"Expected input to be TN tensor, but received type: {type(input)}")
@@ -3542,16 +3621,24 @@ def embedding(
     if not _same_device(input, weight):
         raise ValueError("input and weight must have the same device")
     
-    # 检查输入数据类型是否为整数类型
-    if input.dtype.kind not in ['i', 'u']:
-        raise TypeError(f"Expected input tensor to have integer type, but received: {input.dtype}")
+    # PyTorch embedding 仅接受 int32/int64 索引。
+    if input.dtype not in (int32, int64):
+        raise RuntimeError(
+            f"Expected input tensor to have dtype int32 or int64, but got: {input.dtype}"
+        )
     
     # 检查权重矩阵的维度
     if weight.ndim != 2:
         raise ValueError(f"Expected weight to be 2-dimensional, but received: {weight.ndim} dimensions")
     
+    if sparse:
+        raise NotImplementedError("embedding(): sparse=True is not supported")
+
     arrlib = input._get_array_lib()
     num_embeddings, embedding_dim = weight.shape
+    input_data = input._array
+    if input_data.size and bool(arrlib.any((input_data < 0) | (input_data >= num_embeddings))):
+        raise IndexError("index out of range in self")
     
     # 处理padding_idx
     if padding_idx is not None:
@@ -3563,20 +3650,20 @@ def embedding(
             if padding_idx < 0:  # type: ignore
                 raise ValueError(f"padding_idx ({padding_idx}) must be within num_embeddings ({num_embeddings})")
     
-    weight_data = weight._array
-    # 处理max_norm
+    # 与 PyTorch 一致，只原地重归一化输入中出现的唯一索引。
     if max_norm is not None:
-        # 使用张量操作计算每个嵌入向量的范数，保持维度
-        norms = arrlib.linalg.norm(weight._array, ord=norm_type, axis=1, keepdims=True)
-        # 创建掩码，找出范数超过max_norm的嵌入向量
-        mask = norms > max_norm  # type: ignore
-        
-        # 如果有需要重归一化的嵌入向量
-        mask = norms > max_norm  # type: ignore
-        # 计算重归一化后的嵌入向量
-        normalized = weight._array / norms * max_norm
-        # 使用where操作更新权重
-        weight_data = arrlib.where(mask, normalized, weight._array)
+        selected_indices = arrlib.unique(input_data)
+        if selected_indices.size:
+            selected = weight._array[selected_indices]
+            norms = arrlib.linalg.norm(selected, ord=norm_type, axis=1, keepdims=True)
+            mask = (norms > max_norm).reshape(-1)
+            if bool(arrlib.any(mask)):
+                rows = selected_indices[mask]
+                selected_norms = norms[mask, 0]
+                # 仅对超限行除法，零范数行不会产生 0/0 告警。
+                weight._array[rows] = (
+                    selected[mask] / selected_norms[:, None] * max_norm
+                )
     
     # PyTorch不会自动将padding_idx的权重设为0，只是不计算其梯度
     # 因此这里不做额外处理，保持与PyTorch行为一致
@@ -3596,11 +3683,8 @@ def embedding(
             if idx != padding_idx:  # 不考虑padding_idx
                 freq[idx] = count
             
-    # 获取输入的数据    
-    input_data = input._array
-    
-    # 使用numpy的索引操作直接获取嵌入向量
-    output_data = weight_data[input_data]
+    # 使用 NumPy/CuPy 索引收集可能已原地重归一化的嵌入向量。
+    output_data = weight._array[input_data]
     
     # 创建输出张量
     requires_grad = (is_grad_enabled() and weight.requires_grad)
@@ -3684,14 +3768,19 @@ def dropout(input: TN, p: float = 0.5, training: bool = True, inplace: bool = Fa
     返回:
         TN: 应用dropout后的张量
     """
-    # 验证参数
-    if p < 0 or p >= 1:
+    # 验证参数；PyTorch 允许 p=1，此时输出和梯度均为零。
+    if p < 0 or p > 1:
         raise ValueError(f"dropout probability has to be between 0 and 1, but got {p}")
-    
+
     # 评估模式下，不执行任何操作
     if not training or p == 0:
         return input
-    
+    if p == 1:
+        if inplace:
+            input.zero_()
+            return input
+        return input * input.dtype.type(0)
+
     # 训练模式下应用dropout
     # 生成dropout掩码，保留概率为(1-p)
     # 将scale转换为输入张量的数据类型，避免类型提升

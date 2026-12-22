@@ -43,6 +43,15 @@ except ImportError:
     print("警告: 无法导入PyTorch，将只测试adnn的卷积相关函数")
     TORCH_AVAILABLE = False
 
+
+def _get_test_devices():
+    """仅在 adnn 可用且现有 PyTorch 也支持 CUDA 时增加对照设备。"""
+    devices = ["cpu"]
+    if CUDA_AVAILABLE and (not TORCH_AVAILABLE or torch.cuda.is_available()):
+        devices.append("cuda")
+    return devices
+
+
 # 定义颜色类用于美化输出
 class Colors:
     HEADER = '\033[95m'
@@ -218,7 +227,10 @@ def compare_values(adnn_result, torch_result, atol=1e-6, rtol=1e-6):
                 break
         
         return all_passed
-    
+
+    if adnn_result.device.type != torch_result.device.type:
+        return False
+
     # 转换为numpy数组
     try:
         # 处理adnn结果
@@ -275,18 +287,20 @@ class TestConvFunctions(unittest.TestCase):
                 elapsed = time.time() - start_time
                 print(f"测试用例: {case_name} - {Colors.OKGREEN}通过{Colors.ENDC} ({elapsed:.4f}秒)")
     
-    def _assert_pool_differential(self, name, input_data, args=(), kwargs=None):
+    def _assert_pool_differential(self, name, input_data, args=(), kwargs=None, device='cpu'):
         kwargs = kwargs or {}
-        adnn_input = adnn.tensor(input_data, requires_grad=True)
-        torch_input = torch.tensor(input_data, requires_grad=True)
+        adnn_input = adnn.tensor(input_data, requires_grad=True, device=device)
+        torch_input = torch.tensor(input_data, requires_grad=True, device=device)
         adnn_result = getattr(adnn_func, name)(adnn_input, *args, **kwargs)
         torch_result = getattr(torch_func, name)(torch_input, *args, **kwargs)
         adnn_values = adnn_result if isinstance(adnn_result, tuple) else (adnn_result,)
         torch_values = torch_result if isinstance(torch_result, tuple) else (torch_result,)
         self.assertEqual(len(adnn_values), len(torch_values))
         for adnn_value, torch_value in zip(adnn_values, torch_values):
-            adnn_array = adnn_value.detach().numpy()
-            torch_array = torch_value.detach().numpy()
+            self.assertEqual(adnn_value.device.type, device)
+            self.assertEqual(torch_value.device.type, device)
+            adnn_array = adnn_value.detach().cpu().numpy()
+            torch_array = torch_value.detach().cpu().numpy()
             self.assertEqual(adnn_array.shape, torch_array.shape)
             self.assertEqual(adnn_array.dtype, torch_array.dtype)
             np.testing.assert_allclose(
@@ -296,10 +310,12 @@ class TestConvFunctions(unittest.TestCase):
         torch_output = torch_values[0]
         if torch_output.requires_grad and torch_output.numel():
             grad_data = np.random.randn(*tuple(torch_output.shape))
-            (adnn_values[0] * adnn.tensor(grad_data)).sum().backward()
-            (torch_output * torch.tensor(grad_data)).sum().backward()
+            (adnn_values[0] * adnn.tensor(grad_data, device=device)).sum().backward()
+            (torch_output * torch.tensor(grad_data, device=device)).sum().backward()
+            self.assertEqual(adnn_input.grad.device.type, device)
+            self.assertEqual(torch_input.grad.device.type, device)
             np.testing.assert_allclose(
-                adnn_input.grad.detach().numpy(), torch_input.grad.detach().numpy(),
+                adnn_input.grad.detach().cpu().numpy(), torch_input.grad.detach().cpu().numpy(),
                 atol=1e-10, rtol=1e-10,
             )
         elif torch_output.requires_grad:
@@ -419,9 +435,7 @@ class TestConvFunctions(unittest.TestCase):
         ]
         
         # 定义要测试的设备列表
-        devices = ["cpu"]
-        if CUDA_AVAILABLE:
-            devices.append("cuda")
+        devices = _get_test_devices()
         
         for device in devices:
             for case in test_cases:
@@ -470,8 +484,8 @@ class TestConvFunctions(unittest.TestCase):
                         print(f"adnn结果形状: {adnn_result.shape}")
                         print(f"PyTorch结果形状: {torch_result.shape}")
                         print(f"adnn结果前10个值: {adnn_result.detach().cpu().numpy().flatten()[:10]}")
-                        print(f"PyTorch结果前10个值: {torch_result.detach().numpy().flatten()[:10]}")
-                        print(f"最大差异: {abs(adnn_result.detach().cpu().numpy() - torch_result.detach().numpy()).max()}")
+                        print(f"PyTorch结果前10个值: {torch_result.detach().cpu().numpy().flatten()[:10]}")
+                        print(f"最大差异: {abs(adnn_result.detach().cpu().numpy() - torch_result.detach().cpu().numpy()).max()}")
                     
                     # 反向传播测试
                     backward_passed = True
@@ -489,8 +503,8 @@ class TestConvFunctions(unittest.TestCase):
                         if not backward_passed:
                             print(f"反向传播失败: {case_name}")
                             print(f"adnn梯度前10个值: {adnn_input.grad.detach().cpu().numpy().flatten()[:10]}")
-                            print(f"PyTorch梯度前10个值: {torch_input.grad.detach().numpy().flatten()[:10]}")
-                            print(f"最大差异: {abs(adnn_input.grad.detach().cpu().numpy() - torch_input.grad.detach().numpy()).max()}")
+                            print(f"PyTorch梯度前10个值: {torch_input.grad.detach().cpu().numpy().flatten()[:10]}")
+                            print(f"最大差异: {abs(adnn_input.grad.detach().cpu().numpy() - torch_input.grad.detach().cpu().numpy()).max()}")
                     
                     passed = forward_passed and backward_passed
                     
@@ -625,9 +639,7 @@ class TestConvFunctions(unittest.TestCase):
         ]
         
         # 定义要测试的设备列表
-        devices = ["cpu"]
-        if CUDA_AVAILABLE:
-            devices.append("cuda")
+        devices = _get_test_devices()
         
         for device in devices:
             for case in test_cases:
@@ -883,7 +895,7 @@ class TestConvFunctions(unittest.TestCase):
                 (adnn_output * adnn.tensor(grad_data)).sum().backward()
                 (torch_output * torch.tensor(grad_data)).sum().backward()
                 np.testing.assert_allclose(
-                    adnn_input.grad.detach().numpy(), torch_input.grad.detach().numpy(),
+                    adnn_input.grad.detach().numpy(), torch_input.grad.detach().cpu().numpy(),
                     atol=1e-12, rtol=1e-12,
                 )
 
@@ -1066,9 +1078,7 @@ class TestConvFunctions(unittest.TestCase):
         ]
         
         # 定义要测试的设备列表
-        devices = ["cpu"]
-        if CUDA_AVAILABLE:
-            devices.append("cuda")
+        devices = _get_test_devices()
         
         for device in devices:
             for case in test_cases:
@@ -1312,9 +1322,7 @@ class TestConvFunctions(unittest.TestCase):
         ]
         
         # 定义要测试的设备列表
-        devices = ["cpu"]
-        if CUDA_AVAILABLE:
-            devices.append("cuda")
+        devices = _get_test_devices()
         
         for device in devices:
             for case in test_cases:
@@ -1444,12 +1452,13 @@ class TestConvFunctions(unittest.TestCase):
             ('adaptive_max_pool3d', (2, 4, 5, 6), ([2, 3, 4],), dict(return_indices=True)),
             ('adaptive_avg_pool3d', (2, 4, 5, 6), ([2, 3, 4],), {}),
         )
-        for name, input_shape, args, kwargs in cases:
-            case_name = f"{name} - unbatched + list"
-            with self.subTest(name=name), self._record_script_case(case_name):
-                self._assert_pool_differential(
-                    name, np.random.randn(*input_shape), args, kwargs
-                )
+        for device in _get_test_devices():
+            for name, input_shape, args, kwargs in cases:
+                case_name = f"{name} - unbatched + list - {device}"
+                with self.subTest(name=name, device=device), self._record_script_case(case_name):
+                    self._assert_pool_differential(
+                        name, np.random.randn(*input_shape), args, kwargs, device=device
+                    )
 
     @unittest.skipUnless(TORCH_AVAILABLE, "需要PyTorch进行差分测试")
     def test_pool_nonoverlap_fast_path(self):
@@ -1459,17 +1468,19 @@ class TestConvFunctions(unittest.TestCase):
             (2, (3, 8, 12), (2, 3)),
             (3, (2, 4, 6, 8), (2, 3, 4)),
         )
-        for dims, unbatched_shape, kernel_size in cases:
-            for unbatched in (False, True):
-                input_shape = unbatched_shape if unbatched else (2, *unbatched_shape)
-                for family in ('max', 'avg'):
-                    name = f"{family}_pool{dims}d"
-                    kwargs = {'return_indices': True} if family == 'max' else {}
-                    case_name = f"{name} - nonoverlap, unbatched={unbatched}"
-                    with self.subTest(name=name, unbatched=unbatched), self._record_script_case(case_name):
-                        self._assert_pool_differential(
-                            name, np.random.randn(*input_shape), (kernel_size,), kwargs
-                        )
+        for device in _get_test_devices():
+            for dims, unbatched_shape, kernel_size in cases:
+                for unbatched in (False, True):
+                    input_shape = unbatched_shape if unbatched else (2, *unbatched_shape)
+                    for family in ('max', 'avg'):
+                        name = f"{family}_pool{dims}d"
+                        kwargs = {'return_indices': True} if family == 'max' else {}
+                        case_name = f"{name} - nonoverlap, unbatched={unbatched}, device={device}"
+                        with self.subTest(name=name, unbatched=unbatched, device=device), self._record_script_case(case_name):
+                            self._assert_pool_differential(
+                                name, np.random.randn(*input_shape), (kernel_size,), kwargs,
+                                device=device
+                            )
 
     @unittest.skipUnless(TORCH_AVAILABLE, "需要PyTorch进行差分测试")
     def test_max_pool_forward_avoids_argmax(self):
@@ -1480,59 +1491,69 @@ class TestConvFunctions(unittest.TestCase):
             ('max_pool3d', (1, 2, 4, 6, 8), (2, 3, 4), {}),
             ('max_pool2d', (1, 2, 7, 8), 3, dict(stride=2, padding=1)),
         )
-        for name, input_shape, kernel_size, kwargs in cases:
-            case_name = f"{name} - inference without argmax"
-            with self.subTest(name=name, **kwargs), self._record_script_case(case_name):
-                input_data = np.random.randn(*input_shape)
-                with mock.patch.object(np, 'argmax', wraps=np.argmax) as argmax:
-                    output = getattr(adnn_func, name)(
-                        adnn.tensor(input_data), kernel_size, **kwargs
+        for device in _get_test_devices():
+            arrlib = np if device == 'cpu' else cp
+            for name, input_shape, kernel_size, kwargs in cases:
+                case_name = f"{name} - inference without argmax - {device}"
+                with self.subTest(name=name, device=device, **kwargs), self._record_script_case(case_name):
+                    input_data = np.random.randn(*input_shape)
+                    with mock.patch.object(arrlib, 'argmax', wraps=arrlib.argmax) as argmax:
+                        output = getattr(adnn_func, name)(
+                            adnn.tensor(input_data, device=device), kernel_size, **kwargs
+                        )
+                    argmax.assert_not_called()
+                    self.assertFalse(output.requires_grad)
+                    self.assertEqual(output.device.type, device)
+
+            case_name = f"max_pool2d - no_grad without argmax - {device}"
+            with self.subTest(case='no_grad', device=device), self._record_script_case(case_name):
+                input_data = np.random.randn(1, 2, 8, 8)
+                with adnn.no_grad(), mock.patch.object(arrlib, 'argmax', wraps=arrlib.argmax) as argmax:
+                    output = adnn_func.max_pool2d(
+                        adnn.tensor(input_data, requires_grad=True, device=device), 2
                     )
                 argmax.assert_not_called()
                 self.assertFalse(output.requires_grad)
+                self.assertEqual(output.device.type, device)
 
-        case_name = "max_pool2d - no_grad without argmax"
-        with self.subTest(case='no_grad'), self._record_script_case(case_name):
-            input_data = np.random.randn(1, 2, 8, 8)
-            with adnn.no_grad(), mock.patch.object(np, 'argmax', wraps=np.argmax) as argmax:
-                output = adnn_func.max_pool2d(
-                    adnn.tensor(input_data, requires_grad=True), 2
+            case_name = f"max_pool2d - autograd and indices retain argmax - {device}"
+            with self.subTest(case='autograd_indices', device=device), self._record_script_case(case_name):
+                input_data = np.random.randn(1, 2, 8, 8)
+                with mock.patch.object(arrlib, 'argmax', wraps=arrlib.argmax) as argmax:
+                    output = adnn_func.max_pool2d(
+                        adnn.tensor(input_data, requires_grad=True, device=device), 2
+                    )
+                argmax.assert_called()
+                output.sum().backward()
+
+                with mock.patch.object(arrlib, 'argmax', wraps=arrlib.argmax) as argmax:
+                    adnn_func.max_pool2d(
+                        adnn.tensor(input_data, device=device), 2, return_indices=True
+                    )
+                argmax.assert_called()
+
+            case_name = f"max_pool2d - forward AD retains argmax - {device}"
+            with self.subTest(case='forward_ad', device=device), self._record_script_case(case_name):
+                input_data = np.random.randn(1, 2, 4, 4)
+                tangent_data = np.random.randn(*input_data.shape)
+                with mock.patch.object(arrlib, 'argmax', wraps=arrlib.argmax) as argmax:
+                    _, tangent = adnn.func.jvp(
+                        lambda x: adnn_func.max_pool2d(x, 2),
+                        (adnn.tensor(input_data, device=device),),
+                        (adnn.tensor(tangent_data, device=device),)
+                    )
+                argmax.assert_called()
+                _, torch_tangent = torch.autograd.functional.jvp(
+                    lambda x: torch_func.max_pool2d(x, 2),
+                    (torch.tensor(input_data, device=device),),
+                    (torch.tensor(tangent_data, device=device),)
                 )
-            argmax.assert_not_called()
-            self.assertFalse(output.requires_grad)
-
-        case_name = "max_pool2d - autograd and indices retain argmax"
-        with self.subTest(case='autograd_indices'), self._record_script_case(case_name):
-            input_data = np.random.randn(1, 2, 8, 8)
-            with mock.patch.object(np, 'argmax', wraps=np.argmax) as argmax:
-                output = adnn_func.max_pool2d(
-                    adnn.tensor(input_data, requires_grad=True), 2
+                self.assertEqual(tangent.device.type, device)
+                self.assertEqual(torch_tangent.device.type, device)
+                np.testing.assert_allclose(
+                    tangent.detach().cpu().numpy(), torch_tangent.detach().cpu().numpy(),
+                    atol=1e-10, rtol=1e-10,
                 )
-            argmax.assert_called()
-            output.sum().backward()
-
-            with mock.patch.object(np, 'argmax', wraps=np.argmax) as argmax:
-                adnn_func.max_pool2d(adnn.tensor(input_data), 2, return_indices=True)
-            argmax.assert_called()
-
-        case_name = "max_pool2d - forward AD retains argmax"
-        with self.subTest(case='forward_ad'), self._record_script_case(case_name):
-            input_data = np.random.randn(1, 2, 4, 4)
-            tangent_data = np.random.randn(*input_data.shape)
-            with mock.patch.object(np, 'argmax', wraps=np.argmax) as argmax:
-                _, tangent = adnn.func.jvp(
-                    lambda x: adnn_func.max_pool2d(x, 2),
-                    (adnn.tensor(input_data),), (adnn.tensor(tangent_data),)
-                )
-            argmax.assert_called()
-            _, torch_tangent = torch.autograd.functional.jvp(
-                lambda x: torch_func.max_pool2d(x, 2),
-                (torch.tensor(input_data),), (torch.tensor(tangent_data),)
-            )
-            np.testing.assert_allclose(
-                tangent.detach().numpy(), torch_tangent.detach().numpy(),
-                atol=1e-10, rtol=1e-10,
-            )
 
     @unittest.skipUnless(TORCH_AVAILABLE, "需要PyTorch进行差分测试")
     def test_avg_pool_analytic_divisor(self):
@@ -1545,26 +1566,28 @@ class TestConvFunctions(unittest.TestCase):
             ('avg_pool3d', (2, 3, 5, 6, 7), (2, 3, 2),
              dict(stride=(2, 2, 3), padding=(1, 1, 1), ceil_mode=True)),
         )
-        for name, input_shape, kernel_size, kwargs in cases:
-            for count_include_pad in (False, True):
-                case_kwargs = dict(kwargs, count_include_pad=count_include_pad)
-                case_name = f"{name} - analytic counts, include_pad={count_include_pad}"
-                with self.subTest(name=name, include_pad=count_include_pad), self._record_script_case(case_name):
-                    self._assert_pool_differential(
-                        name, np.random.randn(*input_shape), (kernel_size,), case_kwargs
-                    )
+        for device in _get_test_devices():
+            for name, input_shape, kernel_size, kwargs in cases:
+                for count_include_pad in (False, True):
+                    case_kwargs = dict(kwargs, count_include_pad=count_include_pad)
+                    case_name = f"{name} - analytic counts, include_pad={count_include_pad}, device={device}"
+                    with self.subTest(name=name, include_pad=count_include_pad, device=device), self._record_script_case(case_name):
+                        self._assert_pool_differential(
+                            name, np.random.randn(*input_shape), (kernel_size,), case_kwargs,
+                            device=device
+                        )
 
-        for dims, input_shape, kernel_size in (
-            (2, (2, 3, 8, 12), (2, 3)),
-            (3, (2, 3, 4, 6, 8), (2, 3, 4)),
-        ):
-            name = f"avg_pool{dims}d"
-            case_name = f"{name} - divisor_override on fast path"
-            with self.subTest(name=name, divisor_override=True), self._record_script_case(case_name):
-                self._assert_pool_differential(
-                    name, np.random.randn(*input_shape), (kernel_size,),
-                    dict(count_include_pad=False, divisor_override=5)
-                )
+            for dims, input_shape, kernel_size in (
+                (2, (2, 3, 8, 12), (2, 3)),
+                (3, (2, 3, 4, 6, 8), (2, 3, 4)),
+            ):
+                name = f"avg_pool{dims}d"
+                case_name = f"{name} - divisor_override on fast path - {device}"
+                with self.subTest(name=name, divisor_override=True, device=device), self._record_script_case(case_name):
+                    self._assert_pool_differential(
+                        name, np.random.randn(*input_shape), (kernel_size,),
+                        dict(count_include_pad=False, divisor_override=5), device=device
+                    )
 
     @unittest.skipUnless(TORCH_AVAILABLE, "需要PyTorch进行差分测试")
     def test_avg_pool_scalar_divisor_dtype(self):
@@ -1576,33 +1599,38 @@ class TestConvFunctions(unittest.TestCase):
             ('avg_pool3d', (2, 3, 4, 6, 8), (2, 3, 4), {}),
             ('avg_pool3d', (2, 3, 4, 6, 8), (2, 3, 4), {'divisor_override': 5}),
         )
-        for dtype, tolerance in ((np.float32, 3e-6), (np.float64, 1e-10)):
-            for name, input_shape, kernel_size, kwargs in cases:
-                case_name = f"{name} - scalar dtype={np.dtype(dtype).name}, kwargs={kwargs}"
-                with self.subTest(name=name, dtype=dtype, **kwargs), self._record_script_case(case_name):
-                    input_data = np.random.randn(*input_shape).astype(dtype)
-                    adnn_input = adnn.tensor(input_data, requires_grad=True)
-                    torch_input = torch.tensor(input_data, requires_grad=True)
-                    adnn_output = getattr(adnn_func, name)(adnn_input, kernel_size, **kwargs)
-                    torch_output = getattr(torch_func, name)(torch_input, kernel_size, **kwargs)
-                    adnn_array = adnn_output.detach().numpy()
-                    torch_array = torch_output.detach().numpy()
-                    self.assertEqual(adnn_array.dtype, np.dtype(dtype))
-                    self.assertEqual(adnn_array.dtype, torch_array.dtype)
-                    np.testing.assert_allclose(
-                        adnn_array, torch_array, atol=tolerance, rtol=tolerance
-                    )
+        for device in _get_test_devices():
+            for dtype, tolerance in ((np.float32, 3e-6), (np.float64, 1e-10)):
+                for name, input_shape, kernel_size, kwargs in cases:
+                    case_name = f"{name} - scalar dtype={np.dtype(dtype).name}, kwargs={kwargs}, device={device}"
+                    with self.subTest(name=name, dtype=dtype, device=device, **kwargs), self._record_script_case(case_name):
+                        input_data = np.random.randn(*input_shape).astype(dtype)
+                        adnn_input = adnn.tensor(input_data, requires_grad=True, device=device)
+                        torch_input = torch.tensor(input_data, requires_grad=True, device=device)
+                        adnn_output = getattr(adnn_func, name)(adnn_input, kernel_size, **kwargs)
+                        torch_output = getattr(torch_func, name)(torch_input, kernel_size, **kwargs)
+                        self.assertEqual(adnn_output.device.type, device)
+                        self.assertEqual(torch_output.device.type, device)
+                        adnn_array = adnn_output.detach().cpu().numpy()
+                        torch_array = torch_output.detach().cpu().numpy()
+                        self.assertEqual(adnn_array.dtype, np.dtype(dtype))
+                        self.assertEqual(adnn_array.dtype, torch_array.dtype)
+                        np.testing.assert_allclose(
+                            adnn_array, torch_array, atol=tolerance, rtol=tolerance
+                        )
 
-                    grad_data = np.random.randn(*torch_output.shape).astype(dtype)
-                    (adnn_output * adnn.tensor(grad_data)).sum().backward()
-                    (torch_output * torch.tensor(grad_data)).sum().backward()
-                    adnn_grad = adnn_input.grad.detach().numpy()
-                    torch_grad = torch_input.grad.detach().numpy()
-                    self.assertEqual(adnn_grad.dtype, np.dtype(dtype))
-                    self.assertEqual(adnn_grad.dtype, torch_grad.dtype)
-                    np.testing.assert_allclose(
-                        adnn_grad, torch_grad, atol=tolerance, rtol=tolerance
-                    )
+                        grad_data = np.random.randn(*torch_output.shape).astype(dtype)
+                        (adnn_output * adnn.tensor(grad_data, device=device)).sum().backward()
+                        (torch_output * torch.tensor(grad_data, device=device)).sum().backward()
+                        self.assertEqual(adnn_input.grad.device.type, device)
+                        self.assertEqual(torch_input.grad.device.type, device)
+                        adnn_grad = adnn_input.grad.detach().cpu().numpy()
+                        torch_grad = torch_input.grad.detach().cpu().numpy()
+                        self.assertEqual(adnn_grad.dtype, np.dtype(dtype))
+                        self.assertEqual(adnn_grad.dtype, torch_grad.dtype)
+                        np.testing.assert_allclose(
+                            adnn_grad, torch_grad, atol=tolerance, rtol=tolerance
+                        )
 
     @unittest.skipUnless(TORCH_AVAILABLE, "需要PyTorch进行差分测试")
     def test_pool_noncontiguous_fallback(self):
@@ -1612,42 +1640,48 @@ class TestConvFunctions(unittest.TestCase):
             (2, (2, 3, 8, 12), (2, 3)),
             (3, (2, 3, 8, 12, 16), (2, 3, 4)),
         )
-        for dims, input_shape, kernel_size in cases:
-            strided_index = ((slice(None), slice(None))
-                             + (slice(None, None, 2),) * dims)
-            for family in ('max', 'avg'):
-                name = f"{family}_pool{dims}d"
-                case_name = f"{name} - noncontiguous fallback"
-                with self.subTest(name=name), self._record_script_case(case_name):
-                    input_data = np.random.randn(*input_shape)
-                    adnn_base = adnn.tensor(input_data, requires_grad=True)
-                    torch_base = torch.tensor(input_data, requires_grad=True)
-                    adnn_input = adnn_base[strided_index]
-                    torch_input = torch_base[strided_index]
-                    self.assertFalse(adnn_input.is_contiguous())
+        for device in _get_test_devices():
+            for dims, input_shape, kernel_size in cases:
+                strided_index = ((slice(None), slice(None))
+                                 + (slice(None, None, 2),) * dims)
+                for family in ('max', 'avg'):
+                    name = f"{family}_pool{dims}d"
+                    case_name = f"{name} - noncontiguous fallback - {device}"
+                    with self.subTest(name=name, device=device), self._record_script_case(case_name):
+                        input_data = np.random.randn(*input_shape)
+                        adnn_base = adnn.tensor(input_data, requires_grad=True, device=device)
+                        torch_base = torch.tensor(input_data, requires_grad=True, device=device)
+                        adnn_input = adnn_base[strided_index]
+                        torch_input = torch_base[strided_index]
+                        self.assertFalse(adnn_input.is_contiguous())
+                        self.assertFalse(torch_input.is_contiguous())
 
-                    kwargs = {'return_indices': True} if family == 'max' else {}
-                    adnn_result = getattr(adnn_func, name)(
-                        adnn_input, kernel_size, **kwargs
-                    )
-                    torch_result = getattr(torch_func, name)(
-                        torch_input, kernel_size, **kwargs
-                    )
-                    adnn_values = adnn_result if isinstance(adnn_result, tuple) else (adnn_result,)
-                    torch_values = torch_result if isinstance(torch_result, tuple) else (torch_result,)
-                    for adnn_value, torch_value in zip(adnn_values, torch_values):
+                        kwargs = {'return_indices': True} if family == 'max' else {}
+                        adnn_result = getattr(adnn_func, name)(
+                            adnn_input, kernel_size, **kwargs
+                        )
+                        torch_result = getattr(torch_func, name)(
+                            torch_input, kernel_size, **kwargs
+                        )
+                        adnn_values = adnn_result if isinstance(adnn_result, tuple) else (adnn_result,)
+                        torch_values = torch_result if isinstance(torch_result, tuple) else (torch_result,)
+                        for adnn_value, torch_value in zip(adnn_values, torch_values):
+                            self.assertEqual(adnn_value.device.type, device)
+                            self.assertEqual(torch_value.device.type, device)
+                            np.testing.assert_allclose(
+                                adnn_value.detach().cpu().numpy(), torch_value.detach().cpu().numpy(),
+                                atol=1e-10, rtol=1e-10,
+                            )
+
+                        grad_data = np.random.randn(*torch_values[0].shape)
+                        (adnn_values[0] * adnn.tensor(grad_data, device=device)).sum().backward()
+                        (torch_values[0] * torch.tensor(grad_data, device=device)).sum().backward()
+                        self.assertEqual(adnn_base.grad.device.type, device)
+                        self.assertEqual(torch_base.grad.device.type, device)
                         np.testing.assert_allclose(
-                            adnn_value.detach().numpy(), torch_value.detach().numpy(),
+                            adnn_base.grad.detach().cpu().numpy(), torch_base.grad.detach().cpu().numpy(),
                             atol=1e-10, rtol=1e-10,
                         )
-
-                    grad_data = np.random.randn(*torch_values[0].shape)
-                    (adnn_values[0] * adnn.tensor(grad_data)).sum().backward()
-                    (torch_values[0] * torch.tensor(grad_data)).sum().backward()
-                    np.testing.assert_allclose(
-                        adnn_base.grad.detach().numpy(), torch_base.grad.detach().numpy(),
-                        atol=1e-10, rtol=1e-10,
-                    )
 
     @unittest.skipUnless(TORCH_AVAILABLE, "需要PyTorch进行差分测试")
     def test_pool_functional_runtime_validation(self):
@@ -2040,9 +2074,7 @@ class TestConvFunctions(unittest.TestCase):
         ]
         
         # 定义要测试的设备列表
-        devices = ["cpu"]
-        if CUDA_AVAILABLE:
-            devices.append("cuda")
+        devices = _get_test_devices()
         
         for device in devices:
             for case in test_cases:
@@ -2630,9 +2662,7 @@ class TestConvFunctions(unittest.TestCase):
         ]
         
         # 定义要测试的设备列表
-        devices = ["cpu"]
-        if CUDA_AVAILABLE:
-            devices.append("cuda")
+        devices = _get_test_devices()
         
         for device in devices:
             for case in test_cases:
@@ -2881,9 +2911,7 @@ class TestConvFunctions(unittest.TestCase):
         ]
         
         # 定义要测试的设备列表
-        devices = ["cpu"]
-        if CUDA_AVAILABLE:
-            devices.append("cuda")
+        devices = _get_test_devices()
         
         for device in devices:
             for case in test_cases:
@@ -3159,9 +3187,7 @@ class TestConvFunctions(unittest.TestCase):
         ]
         
         # 定义要测试的设备列表
-        devices = ["cpu"]
-        if CUDA_AVAILABLE:
-            devices.append("cuda")
+        devices = _get_test_devices()
         
         for device in devices:
             for case in test_cases:
@@ -3509,9 +3535,7 @@ class TestConvFunctions(unittest.TestCase):
         ]
         
         # 定义要测试的设备列表
-        devices = ["cpu"]
-        if CUDA_AVAILABLE:
-            devices.append("cuda")
+        devices = _get_test_devices()
         
         for device in devices:
             for case in test_cases:
@@ -3720,9 +3744,7 @@ class TestConvFunctions(unittest.TestCase):
         ]
         
         # 定义要测试的设备列表
-        devices = ["cpu"]
-        if CUDA_AVAILABLE:
-            devices.append("cuda")
+        devices = _get_test_devices()
         
         for device in devices:
             for case in test_cases:
@@ -3942,9 +3964,7 @@ class TestConvFunctions(unittest.TestCase):
         ]
         
         # 定义要测试的设备列表
-        devices = ["cpu"]
-        if CUDA_AVAILABLE:
-            devices.append("cuda")
+        devices = _get_test_devices()
         
         for device in devices:
             for case in test_cases:
@@ -4081,9 +4101,7 @@ class TestConvFunctions(unittest.TestCase):
         ]
         
         # 定义要测试的设备列表
-        devices = ["cpu"]
-        if CUDA_AVAILABLE:
-            devices.append("cuda")
+        devices = _get_test_devices()
         
         for device in devices:
             for case in test_cases:
@@ -4175,9 +4193,7 @@ class TestConvFunctions(unittest.TestCase):
             {"name": "多批次", "input_shape": (8, 16, 32), "output_size": 8},
         ]
         
-        devices = ["cpu"]
-        if CUDA_AVAILABLE:
-            devices.append("cuda")
+        devices = _get_test_devices()
         
         for device in devices:
             for case in test_cases:
@@ -4239,9 +4255,7 @@ class TestConvFunctions(unittest.TestCase):
             {"name": "小尺寸输出", "input_shape": (2, 3, 4, 4), "output_size": (2, 2)},
         ]
         
-        devices = ["cpu"]
-        if CUDA_AVAILABLE:
-            devices.append("cuda")
+        devices = _get_test_devices()
         
         for device in devices:
             for case in test_cases:
@@ -4307,9 +4321,7 @@ class TestConvFunctions(unittest.TestCase):
             {"name": "小尺寸输出", "input_shape": (2, 3, 4, 4, 4), "output_size": (2, 2, 2)},
         ]
         
-        devices = ["cpu"]
-        if CUDA_AVAILABLE:
-            devices.append("cuda")
+        devices = _get_test_devices()
         
         for device in devices:
             for case in test_cases:
@@ -4374,9 +4386,7 @@ class TestConvFunctions(unittest.TestCase):
             {"name": "相同尺寸", "input_shape": (2, 3, 10), "output_size": 10, "return_indices": False},
         ]
         
-        devices = ["cpu"]
-        if CUDA_AVAILABLE:
-            devices.append("cuda")
+        devices = _get_test_devices()
         
         for device in devices:
             for case in test_cases:
@@ -4445,9 +4455,7 @@ class TestConvFunctions(unittest.TestCase):
             {"name": "矩形输出", "input_shape": (2, 3, 16, 32), "output_size": (4, 8), "return_indices": False},
         ]
         
-        devices = ["cpu"]
-        if CUDA_AVAILABLE:
-            devices.append("cuda")
+        devices = _get_test_devices()
         
         for device in devices:
             for case in test_cases:
@@ -4597,9 +4605,7 @@ class TestConvFunctions(unittest.TestCase):
             {"name": "长方体输出", "input_shape": (2, 3, 16, 32, 8), "output_size": (4, 8, 2), "return_indices": False},
         ]
         
-        devices = ["cpu"]
-        if CUDA_AVAILABLE:
-            devices.append("cuda")
+        devices = _get_test_devices()
         
         for device in devices:
             for case in test_cases:
@@ -4832,9 +4838,7 @@ class TestConvFunctions(unittest.TestCase):
         ]
         
         # 定义要测试的设备列表
-        devices = ["cpu"]
-        if CUDA_AVAILABLE:
-            devices.append("cuda")
+        devices = _get_test_devices()
         
         for device in devices:
             for case in test_cases:

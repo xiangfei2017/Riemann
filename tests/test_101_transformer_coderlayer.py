@@ -2,6 +2,7 @@ import unittest
 import numpy as np
 import time
 import sys, os
+from functools import wraps
 
 
 # 导入adnn模块
@@ -159,6 +160,29 @@ class StatisticsCollector:
 stats = StatisticsCollector()
 # 判断是否作为独立脚本运行
 IS_RUNNING_AS_SCRIPT = False
+
+
+def _record_script_result(func):
+    """让直接断言的测试也接入独立脚本的统计和状态输出。"""
+    @wraps(func)
+    def wrapper(self, *args, **kwargs):
+        if not IS_RUNNING_AS_SCRIPT:
+            return func(self, *args, **kwargs)
+        start_time = time.time()
+        try:
+            result = func(self, *args, **kwargs)
+        except Exception as exc:
+            stats.add_result(func.__name__, False, [str(exc)])
+            print(f"测试用例: {func.__name__} - {Colors.FAIL}失败{Colors.ENDC} - {exc}")
+            raise
+        stats.add_result(func.__name__, True)
+        print(
+            f"测试用例: {func.__name__} - {Colors.OKGREEN}通过{Colors.ENDC} "
+            f"({time.time() - start_time:.4f}秒)"
+        )
+        return result
+    return wrapper
+
 
 # 比较值的函数
 def compare_values(adnn_result, torch_result, atol=5e-4, rtol=2e-3):
@@ -335,28 +359,21 @@ class TestTransformerCoderLayer(unittest.TestCase):
             # 同步参数
             sync_encoder_params(adnn_encoder, torch_encoder)
             
-            # 前向传播
+            # causal hint 需要显式 mask，双方在首次调用前使用相同配置。
+            if is_causal and torch_src_mask is None:
+                np_causal_mask = np.triu(np.ones((seq_len, seq_len), dtype=np.float32), k=1) * -1e4
+                torch_src_mask = torch.tensor(np_causal_mask)
+                adnn_src_mask = adnn.tensor(np_causal_mask)
+
             adnn_output = adnn_encoder(
                 adnn_src, src_mask=adnn_src_mask,
                 src_key_padding_mask=adnn_src_key_padding_mask,
                 is_causal=is_causal
             )
-            
-            # PyTorch: 处理is_causal时需要明确的mask
-            if is_causal and torch_src_mask is None:
-                np_causal_mask = np.triu(np.ones((seq_len, seq_len), dtype=np.float32), k=1) * -1e4
-                torch_src_mask = torch.tensor(np_causal_mask)
-                adnn_src_mask_actual = adnn.tensor(np_causal_mask)
-                adnn_output = adnn_encoder(
-                    adnn_src, src_mask=adnn_src_mask_actual,
-                    src_key_padding_mask=adnn_src_key_padding_mask,
-                    is_causal=False
-                )
-            
             torch_output = torch_encoder(
                 torch_src, src_mask=torch_src_mask,
                 src_key_padding_mask=torch_src_key_padding_mask,
-                is_causal=is_causal if torch_src_mask is not None else False
+                is_causal=is_causal
             )
             
             # 比较前向输出
@@ -450,6 +467,8 @@ class TestTransformerCoderLayer(unittest.TestCase):
             # 创建掩码
             adnn_tgt_mask = None
             torch_tgt_mask = None
+            adnn_memory_mask = None
+            torch_memory_mask = None
             if use_tgt_mask:
                 mask_shape = (tgt_len, tgt_len)
                 mask_data = np.random.choice([0.0, -1e4], size=mask_shape, p=[0.8, 0.2]).astype(np.float32)
@@ -488,36 +507,30 @@ class TestTransformerCoderLayer(unittest.TestCase):
             # 同步参数
             sync_decoder_params(adnn_decoder, torch_decoder)
             
-            # 前向传播
+            # causal hint 需要显式 mask，双方在首次调用前使用相同配置。
+            if tgt_is_causal and torch_tgt_mask is None:
+                np_causal_mask = np.triu(np.ones((tgt_len, tgt_len), dtype=np.float32), k=1) * -1e4
+                torch_tgt_mask = torch.tensor(np_causal_mask)
+                adnn_tgt_mask = adnn.tensor(np_causal_mask)
+            if memory_is_causal and torch_memory_mask is None:
+                np_causal_mask = np.triu(np.ones((tgt_len, src_len), dtype=np.float32), k=1) * -1e4
+                torch_memory_mask = torch.tensor(np_causal_mask)
+                adnn_memory_mask = adnn.tensor(np_causal_mask)
+
             adnn_output = adnn_decoder(
                 adnn_tgt, adnn_memory,
-                tgt_mask=adnn_tgt_mask,
+                tgt_mask=adnn_tgt_mask, memory_mask=adnn_memory_mask,
                 tgt_key_padding_mask=adnn_tgt_key_padding_mask,
                 memory_key_padding_mask=adnn_memory_key_padding_mask,
                 tgt_is_causal=tgt_is_causal,
                 memory_is_causal=memory_is_causal
             )
-            
-            # PyTorch: 处理tgt_is_causal时需要明确的mask
-            if tgt_is_causal and torch_tgt_mask is None:
-                np_causal_mask = np.triu(np.ones((tgt_len, tgt_len), dtype=np.float32), k=1) * -1e4
-                torch_tgt_mask = torch.tensor(np_causal_mask)
-                adnn_tgt_mask_actual = adnn.tensor(np_causal_mask)
-                adnn_output = adnn_decoder(
-                    adnn_tgt, adnn_memory,
-                    tgt_mask=adnn_tgt_mask_actual,
-                    tgt_key_padding_mask=adnn_tgt_key_padding_mask,
-                    memory_key_padding_mask=adnn_memory_key_padding_mask,
-                    tgt_is_causal=False,
-                    memory_is_causal=False
-                )
-            
             torch_output = torch_decoder(
                 torch_tgt, torch_memory,
-                tgt_mask=torch_tgt_mask,
+                tgt_mask=torch_tgt_mask, memory_mask=torch_memory_mask,
                 tgt_key_padding_mask=torch_tgt_key_padding_mask,
                 memory_key_padding_mask=torch_memory_key_padding_mask,
-                tgt_is_causal=tgt_is_causal if torch_tgt_mask is not None else False,
+                tgt_is_causal=tgt_is_causal,
                 memory_is_causal=memory_is_causal
             )
             
@@ -645,6 +658,88 @@ class TestTransformerCoderLayer(unittest.TestCase):
     def test_decoder_is_causal(self):
         """Decoder Layer - tgt_is_causal=True"""
         self._run_decoder_test_case("tgt_is_causal=True", tgt_is_causal=True)
+
+    def test_encoder_callable_activation(self):
+        """Encoder Layer 支持自定义一元 callable。"""
+        self._run_encoder_test_case(
+            "自定义平方激活", d_model=32, nhead=4, dim_feedforward=64,
+            batch_size=2, seq_len=4, activation=lambda x: x * x
+        )
+
+    def test_decoder_callable_activation(self):
+        """Decoder Layer 支持自定义一元 callable。"""
+        self._run_decoder_test_case(
+            "自定义平方激活", d_model=32, nhead=4, dim_feedforward=64,
+            batch_size=2, tgt_len=4, src_len=4, activation=lambda x: x * x
+        )
+
+    def test_decoder_memory_is_causal(self):
+        """memory_is_causal 应传入 Post-LN 和 Pre-LN 的交叉注意力。"""
+        for norm_first in (False, True):
+            self._run_decoder_test_case(
+                f"memory_is_causal=True, norm_first={norm_first}",
+                d_model=32, nhead=4, dim_feedforward=64,
+                batch_size=2, tgt_len=4, src_len=4,
+                norm_first=norm_first, memory_is_causal=True
+            )
+
+    @_record_script_result
+    def test_public_structure_and_bias_false(self):
+        """公开 activation/dropout 结构及 bias=False 应与 PyTorch 对齐。"""
+        default_encoder = adnn_nn.TransformerEncoderLayer(8, 2, dim_feedforward=16)
+        self.assertEqual(default_encoder.activation_relu_or_gelu, 1)
+        self.assertIs(default_encoder.activation, adnn.nn.functional.relu)
+
+        encoder = adnn_nn.TransformerEncoderLayer(
+            8, 2, dim_feedforward=16, dropout=0.25,
+            activation=adnn_nn.GELU(), bias=False
+        )
+        self.assertIsInstance(encoder.activation, adnn_nn.GELU)
+        self.assertEqual(encoder.activation_relu_or_gelu, 2)
+        self.assertFalse(hasattr(encoder, "dropout3"))
+        for dropout_module in (encoder.dropout, encoder.dropout1, encoder.dropout2):
+            self.assertIsInstance(dropout_module, adnn_nn.Dropout)
+            self.assertEqual(dropout_module.p, 0.25)
+        for linear_module in (encoder.linear1, encoder.linear2, encoder.self_attn.out_proj):
+            self.assertIsNone(linear_module.bias)
+        self.assertIsNone(encoder.self_attn.in_proj_bias)
+        for norm_module in (encoder.norm1, encoder.norm2):
+            self.assertIsNotNone(norm_module.weight)
+            self.assertIsNone(norm_module.bias)
+
+        custom_activation = lambda x: x * x
+        custom_encoder = adnn_nn.TransformerEncoderLayer(
+            8, 2, dim_feedforward=16, activation=custom_activation
+        )
+        self.assertIs(custom_encoder.activation, custom_activation)
+        self.assertEqual(custom_encoder.activation_relu_or_gelu, 0)
+
+        decoder = adnn_nn.TransformerDecoderLayer(
+            8, 2, dim_feedforward=16, dropout=0.25, bias=False
+        )
+        self.assertFalse(hasattr(decoder, "dropout4"))
+        for dropout_module in (
+            decoder.dropout, decoder.dropout1, decoder.dropout2, decoder.dropout3
+        ):
+            self.assertIsInstance(dropout_module, adnn_nn.Dropout)
+            self.assertEqual(dropout_module.p, 0.25)
+        for linear_module in (
+            decoder.linear1, decoder.linear2,
+            decoder.self_attn.out_proj, decoder.multihead_attn.out_proj,
+        ):
+            self.assertIsNone(linear_module.bias)
+        self.assertIsNone(decoder.self_attn.in_proj_bias)
+        self.assertIsNone(decoder.multihead_attn.in_proj_bias)
+        for norm_module in (decoder.norm1, decoder.norm2, decoder.norm3):
+            self.assertIsNotNone(norm_module.weight)
+            self.assertIsNone(norm_module.bias)
+
+        with self.assertRaisesRegex(RuntimeError, "activation should be relu/gelu"):
+            adnn_nn.TransformerEncoderLayer(8, 2, activation="swish")
+
+        invalid = adnn_nn.TransformerEncoderLayer(8, 2, activation=1, dropout=0.0)
+        with self.assertRaises(TypeError):
+            invalid(adnn.zeros((2, 1, 8)))
 
 if __name__ == '__main__':
     IS_RUNNING_AS_SCRIPT = True

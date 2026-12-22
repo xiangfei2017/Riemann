@@ -2,6 +2,7 @@ import unittest
 import numpy as np
 import time
 import sys, os
+from functools import wraps
 
 
 # 导入adnn模块
@@ -159,6 +160,29 @@ class StatisticsCollector:
 stats = StatisticsCollector()
 # 判断是否作为独立脚本运行
 IS_RUNNING_AS_SCRIPT = False
+
+
+def _record_script_result(func):
+    """让直接断言的测试也接入独立脚本的统计和状态输出。"""
+    @wraps(func)
+    def wrapper(self, *args, **kwargs):
+        if not IS_RUNNING_AS_SCRIPT:
+            return func(self, *args, **kwargs)
+        start_time = time.time()
+        try:
+            result = func(self, *args, **kwargs)
+        except Exception as exc:
+            stats.add_result(func.__name__, False, [str(exc)])
+            print(f"测试用例: {func.__name__} - {Colors.FAIL}失败{Colors.ENDC} - {exc}")
+            raise
+        stats.add_result(func.__name__, True)
+        print(
+            f"测试用例: {func.__name__} - {Colors.OKGREEN}通过{Colors.ENDC} "
+            f"({time.time() - start_time:.4f}秒)"
+        )
+        return result
+    return wrapper
+
 
 # 比较值的函数
 def compare_values(adnn_result, torch_result, atol=5e-4, rtol=2e-3):
@@ -373,28 +397,21 @@ class TestTransformerEnDecoder(unittest.TestCase):
             # 同步参数
             sync_encoder_layers(adnn_encoder, torch_encoder, num_layers)
             
-            # 前向传播
+            # causal hint 需要显式 mask，双方在首次调用前使用相同配置。
+            if is_causal and torch_mask is None:
+                np_causal_mask = np.triu(np.ones((seq_len, seq_len), dtype=np.float32), k=1) * -1e4
+                torch_mask = torch.tensor(np_causal_mask)
+                adnn_mask = adnn.tensor(np_causal_mask)
+
             adnn_output = adnn_encoder(
                 adnn_src, mask=adnn_mask,
                 src_key_padding_mask=adnn_key_padding_mask,
                 is_causal=is_causal
             )
-            
-            # PyTorch: 处理is_causal时需要明确的mask
-            if is_causal and torch_mask is None:
-                np_causal_mask = np.triu(np.ones((seq_len, seq_len), dtype=np.float32), k=1) * -1e4
-                torch_mask = torch.tensor(np_causal_mask)
-                adnn_mask_actual = adnn.tensor(np_causal_mask)
-                adnn_output = adnn_encoder(
-                    adnn_src, mask=adnn_mask_actual,
-                    src_key_padding_mask=adnn_key_padding_mask,
-                    is_causal=False
-                )
-            
             torch_output = torch_encoder(
                 torch_src, mask=torch_mask,
                 src_key_padding_mask=torch_key_padding_mask,
-                is_causal=is_causal if torch_mask is not None else False
+                is_causal=is_causal
             )
             
             # 比较前向输出
@@ -502,6 +519,8 @@ class TestTransformerEnDecoder(unittest.TestCase):
             # 创建掩码
             adnn_tgt_mask = None
             torch_tgt_mask = None
+            adnn_memory_mask = None
+            torch_memory_mask = None
             if use_tgt_mask:
                 mask_shape = (tgt_len, tgt_len)
                 mask_data = np.random.choice([0.0, -1e4], size=mask_shape, p=[0.8, 0.2]).astype(np.float32)
@@ -556,36 +575,30 @@ class TestTransformerEnDecoder(unittest.TestCase):
             # 同步参数
             sync_decoder_layers(adnn_decoder, torch_decoder, num_layers)
             
-            # 前向传播
+            # causal hint 需要显式 mask，双方在首次调用前使用相同配置。
+            if tgt_is_causal and torch_tgt_mask is None:
+                np_causal_mask = np.triu(np.ones((tgt_len, tgt_len), dtype=np.float32), k=1) * -1e4
+                torch_tgt_mask = torch.tensor(np_causal_mask)
+                adnn_tgt_mask = adnn.tensor(np_causal_mask)
+            if memory_is_causal and torch_memory_mask is None:
+                np_causal_mask = np.triu(np.ones((tgt_len, src_len), dtype=np.float32), k=1) * -1e4
+                torch_memory_mask = torch.tensor(np_causal_mask)
+                adnn_memory_mask = adnn.tensor(np_causal_mask)
+
             adnn_output = adnn_decoder(
                 adnn_tgt, adnn_memory,
-                tgt_mask=adnn_tgt_mask,
+                tgt_mask=adnn_tgt_mask, memory_mask=adnn_memory_mask,
                 tgt_key_padding_mask=adnn_tgt_key_padding_mask,
                 memory_key_padding_mask=adnn_memory_key_padding_mask,
                 tgt_is_causal=tgt_is_causal,
                 memory_is_causal=memory_is_causal
             )
-            
-            # PyTorch: 处理tgt_is_causal时需要明确的mask
-            if tgt_is_causal and torch_tgt_mask is None:
-                np_causal_mask = np.triu(np.ones((tgt_len, tgt_len), dtype=np.float32), k=1) * -1e4
-                torch_tgt_mask = torch.tensor(np_causal_mask)
-                adnn_tgt_mask_actual = adnn.tensor(np_causal_mask)
-                adnn_output = adnn_decoder(
-                    adnn_tgt, adnn_memory,
-                    tgt_mask=adnn_tgt_mask_actual,
-                    tgt_key_padding_mask=adnn_tgt_key_padding_mask,
-                    memory_key_padding_mask=adnn_memory_key_padding_mask,
-                    tgt_is_causal=False,
-                    memory_is_causal=False
-                )
-            
             torch_output = torch_decoder(
                 torch_tgt, torch_memory,
-                tgt_mask=torch_tgt_mask,
+                tgt_mask=torch_tgt_mask, memory_mask=torch_memory_mask,
                 tgt_key_padding_mask=torch_tgt_key_padding_mask,
                 memory_key_padding_mask=torch_memory_key_padding_mask,
-                tgt_is_causal=tgt_is_causal if torch_tgt_mask is not None else False,
+                tgt_is_causal=tgt_is_causal,
                 memory_is_causal=memory_is_causal
             )
             
@@ -733,6 +746,105 @@ class TestTransformerEnDecoder(unittest.TestCase):
     def test_decoder_is_causal(self):
         """Decoder - tgt_is_causal=True"""
         self._run_decoder_test_case("tgt_is_causal=True", tgt_is_causal=True)
+
+    def test_decoder_memory_is_causal(self):
+        """Decoder 应将 memory_is_causal 传给每一层。"""
+        self._run_decoder_test_case(
+            "memory_is_causal=True", d_model=32, nhead=4,
+            dim_feedforward=64, batch_size=2, tgt_len=4, src_len=4,
+            memory_is_causal=True
+        )
+
+    @_record_script_result
+    def test_causal_auto_detection(self):
+        """默认检测精确因果掩码，并尊重显式 causal 提示。"""
+        encoder_layer = adnn_nn.TransformerEncoderLayer(8, 2, dim_feedforward=16)
+        encoder = adnn_nn.TransformerEncoder(
+            encoder_layer, 1, enable_nested_tensor=False
+        )
+        encoder_results = []
+
+        def record_encoder(src, src_mask=None, src_key_padding_mask=None, is_causal=False):
+            encoder_results.append(is_causal)
+            return src
+
+        encoder.layers[0].forward = record_encoder
+        src = adnn.zeros((4, 2, 8))
+        causal_float = adnn_nn.Transformer.generate_square_subsequent_mask(4)
+        causal_bool = adnn_nn.Transformer.generate_square_subsequent_mask(4, dtype=np.bool_)
+        noncausal = adnn.zeros((4, 4))
+        batched_causal = causal_float.unsqueeze(0)
+
+        for mask, hint in (
+            (causal_float, None),
+            (causal_bool, None),
+            (noncausal, None),
+            (causal_float, False),
+            (causal_float, True),
+            (batched_causal, None),
+        ):
+            encoder(src, mask=mask, is_causal=hint)
+        self.assertEqual(encoder_results, [True, True, False, False, True, False])
+
+        unbatched_layer = adnn_nn.TransformerEncoderLayer(
+            8, 2, dim_feedforward=16, batch_first=True
+        )
+        unbatched_encoder = adnn_nn.TransformerEncoder(
+            unbatched_layer, 1, enable_nested_tensor=False
+        )
+        unbatched_results = []
+
+        def record_unbatched(src, src_mask=None, src_key_padding_mask=None, is_causal=False):
+            unbatched_results.append(is_causal)
+            return src
+
+        unbatched_encoder.layers[0].forward = record_unbatched
+        unbatched_encoder(adnn.zeros((4, 8)), mask=causal_float)
+        self.assertEqual(unbatched_results, [True])
+
+        decoder_layer = adnn_nn.TransformerDecoderLayer(8, 2, dim_feedforward=16)
+        decoder = adnn_nn.TransformerDecoder(decoder_layer, 1)
+        decoder_results = []
+
+        def record_decoder(
+            tgt, memory, tgt_mask=None, memory_mask=None,
+            tgt_key_padding_mask=None, memory_key_padding_mask=None,
+            tgt_is_causal=False, memory_is_causal=False,
+        ):
+            decoder_results.append((tgt_is_causal, memory_is_causal))
+            return tgt
+
+        decoder.layers[0].forward = record_decoder
+        memory = adnn.zeros((5, 2, 8))
+        decoder(
+            src, memory, tgt_mask=causal_float, memory_is_causal=True
+        )
+        decoder(src, memory, tgt_mask=noncausal)
+        decoder(src, memory, tgt_mask=causal_float, tgt_is_causal=False)
+        self.assertEqual(decoder_results, [(True, True), (False, False), (False, False)])
+
+    @_record_script_result
+    def test_nested_flags_and_zero_layers(self):
+        """nested 仅保留配置，零层容器在前向时与 PyTorch 一样报错。"""
+        layer = adnn_nn.TransformerEncoderLayer(8, 2, dim_feedforward=16)
+        for requested in (False, True):
+            encoder = adnn_nn.TransformerEncoder(
+                layer, 1, enable_nested_tensor=requested, mask_check=False
+            )
+            self.assertEqual(encoder.enable_nested_tensor, requested)
+            self.assertFalse(encoder.use_nested_tensor)
+            self.assertFalse(encoder.mask_check)
+
+        src = adnn.zeros((3, 2, 8))
+        memory = adnn.zeros((4, 2, 8))
+        empty_encoder = adnn_nn.TransformerEncoder(layer, 0)
+        with self.assertRaises(IndexError):
+            empty_encoder(src)
+
+        decoder_layer = adnn_nn.TransformerDecoderLayer(8, 2, dim_feedforward=16)
+        empty_decoder = adnn_nn.TransformerDecoder(decoder_layer, 0)
+        with self.assertRaises(IndexError):
+            empty_decoder(src, memory)
 
 if __name__ == '__main__':
     IS_RUNNING_AS_SCRIPT = True

@@ -4,7 +4,7 @@
 adnn 是什么？
 ----------------
 
-**adnn** 是一个轻量的自动微分（AD）框架与神经网络（NN）框架，同时支持前向与反向模式自动微分，提供神经网络组件，API 兼容 PyTorch，便于开发者快速上手，为神经网络相关的学习、教育和研究目的而设计。项目已在 GitHub 和 Gitee 开源：
+**adnn** 是一个轻量的自动微分（AD）与神经网络（NN）框架，同时支持前向与反向模式自动微分，提供神经网络组件，API 兼容 PyTorch，便于开发者快速上手，为神经网络相关的学习、教育和研究目的而设计。项目已在 GitHub 和 Gitee 开源：
 
 - `GitHub 仓库 <https://github.com/xiangfei2017/Riemann>`_
 - `Gitee 仓库 <https://gitee.com/xfcode2021/Riemann>`_

@@ -68,12 +68,14 @@ from typing import Any, NamedTuple
 from collections import OrderedDict
 from collections.abc import Mapping
 import copy
+import math
 import warnings
 import numpy as np
 from ..core import *
 from ..core.tensordef import _TensorHookState
 from ..cuda import cp, Device
 from .functional import *
+from .init import kaiming_uniform_, uniform_
 
 
 class _ModuleHookCall(NamedTuple):
@@ -3638,7 +3640,7 @@ class Linear(Module):
         ... # bias: (5,)
         
     Note:
-        - 使用Xavier初始化方法初始化权重
+        - 使用Kaiming均匀分布初始化权重，并使用均匀分布初始化偏置
         - 支持任意维度的输入，只关心最后一维
         - 权重形状与PyTorch保持一致：(out_features, in_features)
         - 常用于分类器、回归器或网络中的特征变换
@@ -3668,18 +3670,15 @@ class Linear(Module):
         
         dt = get_default_dtype() if dtype is None else dtype
 
-        # 与PyTorch保持一致：权重形状为 [out_features, in_features]
-        # 先初始化权重张量为 (in_features, out_features) 形状，再转置为 (out_features, in_features) 形状的参数
-        # 在forward里前向计算时，权重会再次转置为连续内存布局，这样前向计算性能会提升
-        # 这么处理的目的是在与PyTorch保持一致的权重形状的前提下，提升前向计算的性能
-        stdv = 1.0 / (in_features ** 0.5)  # 标量运算，避免走 adnn.sqrt（其入参会经 as_tensor 转为张量）
-        w_para = randn(in_features, out_features, dtype=dt, device=device) * stdv
+        # 保持权重形状与 PyTorch 一致，同时让 forward 中转置后的权重连续。
+        w_para = empty((in_features, out_features), dtype=dt, device=device)
         self.weight = Parameter(w_para.mT)
-        
-        # 偏置处理需要完整注册逻辑
+        kaiming_uniform_(self.weight, a=math.sqrt(5))
+
         if bias:
-            b_para = randn(out_features,dtype=dt, device=device) * stdv
-            self.bias = Parameter(b_para)
+            self.bias = Parameter(empty((out_features,), dtype=dt, device=device))
+            bound = 1.0 / (in_features ** 0.5)
+            uniform_(self.bias, -bound, bound)
         else:
             self.register_parameter('bias', None)  # 显式注册空参数
             
@@ -5586,11 +5585,12 @@ class LayerNorm(Module):
         normalized_shape: 一个整数或元组，指定需要归一化的维度
         eps: 一个很小的常数，添加到方差中以避免除零错误
         affine: 如果为 True，将使用可学习的参数(gamma 和 beta)进行仿射变换
+        bias: 如果为 True 且启用仿射变换，将使用可学习偏置
         device: 参数和缓冲区的设备，默认为 None
         dtype: 参数和缓冲区的数据类型，默认为 None
     """
     
-    def __init__(self, normalized_shape, eps=1e-05, affine=True, device=None, dtype=None):
+    def __init__(self, normalized_shape, eps=1e-05, affine=True, bias=True, device=None, dtype=None):
         super().__init__()
         self.normalized_shape = normalized_shape if isinstance(normalized_shape, (tuple, list)) else (normalized_shape,)
         self.eps = eps
@@ -5599,7 +5599,10 @@ class LayerNorm(Module):
         # 如果启用仿射变换，创建可学习参数
         if self.affine:
             self.weight = Parameter(ones(self.normalized_shape, device=device, dtype=dtype))
-            self.bias = Parameter(zeros(self.normalized_shape, device=device, dtype=dtype))
+            if bias:
+                self.bias = Parameter(zeros(self.normalized_shape, device=device, dtype=dtype))
+            else:
+                self.register_parameter('bias', None)
         else:
             self.register_parameter('weight', None)
             self.register_parameter('bias', None)
@@ -5634,7 +5637,7 @@ class RMSNorm(Module):
         normalized_shape: An int or tuple of ints specifying the trailing
             dimensions to normalize over.
         eps: Small value added to the mean square to avoid division by zero.
-            Default: 1e-05.
+            Default: None, which uses the machine epsilon of the input dtype.
         elementwise_affine: If True, learn a per-dimension affine weight.
             Default: True.
         device: Device for the parameters.
@@ -5649,7 +5652,7 @@ class RMSNorm(Module):
     def __init__(
         self,
         normalized_shape,
-        eps: float = 1e-05,
+        eps: float | None = None,
         elementwise_affine: bool = True,
         device=None,
         dtype=None,
@@ -5722,7 +5725,7 @@ class Embedding(Module):
         - padding_idx的嵌入向量在初始化时被设为0
         - 支持max_norm限制嵌入向量的范数
         - 支持scale_grad_by_freq按频率缩放梯度
-        - 目前不支持sparse参数（会忽略该参数）
+        - 目前不支持sparse参数，sparse=True时明确抛出NotImplementedError
     """
     
     def __init__(self, num_embeddings: int, embedding_dim: int, padding_idx: int | None = None,
@@ -5764,7 +5767,7 @@ class Embedding(Module):
                 padding_idx += num_embeddings
             if padding_idx >= num_embeddings or padding_idx < 0:
                 raise ValueError(f"padding_idx ({padding_idx}) must be within num_embeddings ({num_embeddings})")
-            self.weight._array[padding_idx] = 0.0  # type: ignore  # type: ignore  # type: ignore
+            self.weight._array[padding_idx] = 0.0
     
     def forward(self, input: TN) -> TN:
         """

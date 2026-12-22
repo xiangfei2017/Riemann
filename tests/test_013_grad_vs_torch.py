@@ -852,9 +852,14 @@ class TestGradvsTorch(unittest.TestCase):
         _run_case("selu", lambda: _cmp_grad(
             adnn.nn.functional.selu, [A],
             f_tt=tF.selu))
-        _run_case("gelu", lambda: _cmp_grad(
-            adnn.nn.functional.gelu, [A],
-            f_tt=lambda a: tF.gelu(a, approximate="tanh")))
+        for approximate in ("none", "tanh"):
+            _run_case(f"gelu - {approximate}", lambda: _cmp_grad(
+                lambda a, approximate=approximate: adnn.nn.functional.gelu(
+                    a, approximate=approximate
+                ), [A],
+                f_tt=lambda a, approximate=approximate: tF.gelu(
+                    a, approximate=approximate
+                )))
         _run_case("silu", lambda: _cmp_grad(
             adnn.nn.functional.silu, [A],
             f_tt=tF.silu))

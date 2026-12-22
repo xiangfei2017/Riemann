@@ -1116,9 +1116,9 @@ ParameterDict
      - 数值稳定性更好
    * - ``GELU``
      - 高斯误差线性单元
-     - Transformer 模型的默认选择
-     - 无参数
-     - 计算成本较高
+     - Transformer 模型的常用选择
+     - ``approximate``: ``'none'`` 精确式或 ``'tanh'`` 近似式，默认 ``'none'``
+     - 精确式不支持复数，tanh 近似支持复数解析延拓
    * - ``ELU``
      - 指数线性单元
      - 需要零中心化输出的场景
@@ -1448,6 +1448,11 @@ adnn 的初始化模块（``adnn.nn.init``）提供了一系列用于初始化�
 - ``out_features``: 输出特征维度
 - ``bias``: 是否使用偏置，默认 True
 
+**初始化**：
+
+- 权重使用 ``kaiming_uniform_(weight, a=sqrt(5))``
+- 启用偏置时，在 ``[-1 / sqrt(in_features), 1 / sqrt(in_features)]`` 上按均匀分布初始化
+
 **使用示例**：
 
 .. code-block:: python
@@ -1476,7 +1481,7 @@ Dropout 层通过随机停用神经元来防止过拟合，是一种常用的正
 
 **参数**：
 
-- ``p``: Dropout 概率，默认 0.5，表示每个神经元被丢弃的概率
+- ``p``: Dropout 概率，默认 0.5，取值范围为 [0, 1]；p=1 时输出和输入梯度均为零
 
 **使用示例**：
 
@@ -1714,7 +1719,8 @@ LayerNorm 层
 
 - ``normalized_shape``: 需要归一化的维度，可以是整数或元组
 - ``eps``: 数值稳定性的小常数，默认 1e-5
-- ``affine``: 是否使用可学习的仿射参数，默认 True
+- ``affine``: 是否使用可学习的仿射权重，默认 True
+- ``bias``: 在 affine=True 时是否使用可学习偏置，默认 True；设为 False 时 bias 注册为 None
 
 **使用示例**：
 
@@ -1752,7 +1758,7 @@ RMSNorm 层
 **参数**：
 
 - ``normalized_shape``: 需要归一化的维度，可以是整数或元组
-- ``eps``: 数值稳定性的小常数，默认 1e-5
+- ``eps``: 加到均方值上的小常数，默认 None，即使用输入实部 dtype 的机器精度
 - ``elementwise_affine``: 是否使用可学习的逐维仿射权重，默认 True
 
 **使用示例**：
@@ -1779,7 +1785,7 @@ RMSNorm 层
 Embedding 层
 ------------
 
-嵌入层，将整数索引转换为固定大小的密集向量表示。
+嵌入层，将 int32 或 int64 整数索引转换为固定大小的密集向量表示；索引越界时抛出 IndexError。
 
 **用途**：
 
@@ -1793,9 +1799,10 @@ Embedding 层
 - ``num_embeddings``: 嵌入向量的数量（词典大小）
 - ``embedding_dim``: 每个嵌入向量的维度
 - ``padding_idx``: 填充索引，该索引的嵌入向量不参与梯度计算，默认 None
-- ``max_norm``: 嵌入向量的最大范数，超过则重归一化，默认 None
+- ``max_norm``: 每次前向仅将本次输入中出现的超限嵌入行原地重归一化到该范数，默认 None
 - ``norm_type``: 计算范数的 p 值，默认 2（L2 范数）
 - ``scale_grad_by_freq``: 是否按频率缩放梯度，默认 False
+- ``sparse``: 暂不支持稀疏梯度，设为 True 时抛出 NotImplementedError
 
 **使用示例**：
 
@@ -4036,10 +4043,10 @@ Transformer 由编码器（Encoder）和解码器（Decoder）两部分组成：
 **前向传播参数**：
 
 - ``query``, ``key``, ``value``：输入张量，形状取决于 batch_first
-- ``attn_mask``：注意力掩码，支持 2D (tgt_len, src_len) 或 3D (batch*num_heads, tgt_len, src_len)
-- ``key_padding_mask``：key 的填充掩码，支持 bool 或 float 类型，形状 (batch, src_len)
-- ``is_causal``：是否使用因果掩码（防止关注未来位置），默认 False
-- ``need_weights``：是否返回注意力权重，默认 True
+- ``attn_mask``：注意力掩码，仅支持 2D (tgt_len, src_len) 或 3D (batch*num_heads, tgt_len, src_len)；布尔 True 表示屏蔽，浮点值加到注意力分数上
+- ``key_padding_mask``：key 的填充掩码，支持 bool 或 float 类型；有 batch 时形状为 (batch, src_len)，无 batch 时为 (src_len,)
+- ``is_causal``：因果结构提示，默认 False；设为 True 时必须同时显式提供 attn_mask
+- ``need_weights``：是否返回注意力权重，默认 True；设为 False 时返回 None
 - ``average_attn_weights``：是否对多头注意力权重取平均，默认 True
 
 **使用示例**：
@@ -4061,7 +4068,7 @@ Transformer 由编码器（Encoder）和解码器（Decoder）两部分组成：
     # 前向传播
     output, attn_weights = mha(query, key, value)
     print(f"输出形状: {output.shape}")  # [2, 10, 512]
-    print(f"注意力权重形状: {attn_weights.shape}")  # [2, 8, 10, 10] (batch, num_heads, tgt_len, src_len)
+    print(f"注意力权重形状: {attn_weights.shape}")  # [2, 10, 10]（默认对各头取平均）
 
 **使用掩码的示例**：
 
@@ -4077,8 +4084,11 @@ Transformer 由编码器（Encoder）和解码器（Decoder）两部分组成：
     key = adnn.randn(batch_size, seq_len, embed_dim)
     value = adnn.randn(batch_size, seq_len, embed_dim)
 
-    # 因果掩码（用于自回归模型）
-    output, attn_weights = mha(query, key, value, is_causal=True)
+    # 因果掩码（用于自回归模型）；is_causal=True 时必须同时提供显式掩码
+    attn_mask = nn.Transformer.generate_square_subsequent_mask(seq_len)
+    output, attn_weights = mha(
+        query, key, value, attn_mask=attn_mask, is_causal=True
+    )
 
     # 自定义注意力掩码（2D）
     attn_mask = adnn.zeros(seq_len, seq_len)
@@ -4107,7 +4117,9 @@ Transformer 编码器
 **组件**：
 
 - ``TransformerEncoderLayer``：单个编码器层
-- ``TransformerEncoder``：由 N 个编码器层组成的完整编码器
+- ``TransformerEncoder``：由 N 个编码器层组成的完整编码器；is_causal=None 时自动检测精确因果掩码
+
+adnn 不执行嵌套张量转换，``enable_nested_tensor`` 仅保存配置，``use_nested_tensor`` 始终为 False。
 
 **使用示例**：
 
@@ -4145,7 +4157,7 @@ Transformer 解码器
 **组件**：
 
 - ``TransformerDecoderLayer``：单个解码器层
-- ``TransformerDecoder``：由 N 个解码器层组成的完整解码器
+- ``TransformerDecoder``：由 N 个解码器层组成的完整解码器；tgt_is_causal=None 时自动检测精确因果掩码，memory_is_causal 控制交叉注意力的因果提示
 
 **使用示例**：
 
@@ -4186,8 +4198,12 @@ adnn 提供了完整的 Transformer 模型，包含编码器和解码器。
 - ``num_decoder_layers``：解码器层数，默认 6
 - ``dim_feedforward``：前馈网络维度，默认 2048
 - ``dropout``：dropout 概率，默认 0.1
-- ``activation``：激活函数，'relu' 或 'gelu'，默认 'relu'
+- ``activation``：字符串 'relu'、'gelu' 或自定义一元可调用对象，默认 functional.relu
 - ``batch_first``：输入格式，默认 False
+- ``bias``：Linear、MultiheadAttention 和 LayerNorm 是否学习加性偏置，默认 True
+
+构造结束后，所有二维及更高维参数会统一执行 Xavier 均匀分布重置。可使用
+``Transformer.generate_square_subsequent_mask(sz, device=None, dtype=None)`` 创建指定设备和 dtype 的因果掩码。
 
 **使用示例**：
 

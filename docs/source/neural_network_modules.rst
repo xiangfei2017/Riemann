@@ -1092,9 +1092,9 @@ Activation Function List
      - Better numerical stability
    * - ``GELU``
      - Gaussian Error Linear Unit
-     - Default choice in Transformer models
-     - No parameters
-     - Higher computational cost
+     - Common choice in Transformer models
+     - ``approximate``: exact ``'none'`` or ``'tanh'`` approximation, default ``'none'``
+     - Exact mode rejects complex inputs; tanh mode supports the complex analytic extension
    * - ``ELU``
      - Exponential Linear Unit
      - Scenarios requiring zero-centered output
@@ -1452,7 +1452,7 @@ Dropout layer prevents overfitting by randomly deactivating neurons. It is a com
 
 **Parameters**:
 
-- ``p``: Dropout probability, default 0.5, representing the probability of each neuron being dropped
+- ``p``: Dropout probability in [0, 1], default 0.5; p=1 produces zero outputs and zero input gradients
 
 **Usage Example**:
 
@@ -1690,7 +1690,8 @@ Layer normalization layer, normalizes all features of a single sample.
 
 - ``normalized_shape``: Dimensions to normalize, can be an integer or tuple
 - ``eps``: Small constant for numerical stability, default 1e-5
-- ``affine``: Whether to use learnable affine parameters, default True
+- ``affine``: Whether to use a learnable affine weight, default True
+- ``bias``: Whether to use a learnable bias when affine=True, default True; False registers bias as None
 
 **Usage Example**:
 
@@ -1730,7 +1731,7 @@ in LLaMA-family models.
 **Parameters**:
 
 - ``normalized_shape``: Dimensions to normalize, can be an integer or tuple
-- ``eps``: Small constant for numerical stability, default 1e-5
+- ``eps``: Value added to the mean square, default None, which uses the machine epsilon of the input's real dtype
 - ``elementwise_affine``: Whether to use a learnable per-dimension
   affine weight, default True
 
@@ -1758,7 +1759,7 @@ in LLaMA-family models.
 Embedding Layer
 ---------------
 
-Embedding layer, converts integer indices to fixed-size dense vector representations.
+Embedding layer, converts int32 or int64 indices to fixed-size dense vector representations. Out-of-range indices raise IndexError.
 
 **Purpose**:
 
@@ -1772,9 +1773,10 @@ Embedding layer, converts integer indices to fixed-size dense vector representat
 - ``num_embeddings``: Number of embedding vectors (vocabulary size)
 - ``embedding_dim``: Dimension of each embedding vector
 - ``padding_idx``: Padding index, embedding vectors at this index do not participate in gradient computation, default None
-- ``max_norm``: Maximum norm of embedding vectors, re-normalized if exceeded, default None
+- ``max_norm``: Each forward pass in-place renormalizes only referenced embedding rows whose norms exceed this value, default None
 - ``norm_type``: p-value for norm calculation, default 2 (L2 norm)
 - ``scale_grad_by_freq``: Whether to scale gradients by frequency, default False
+- ``sparse``: Sparse gradients are not supported; True raises NotImplementedError
 
 **Usage Example**:
 
@@ -4112,10 +4114,10 @@ Multi-head attention projects Query, Key, and Value inputs into multiple subspac
 **Forward Parameters**:
 
 - ``query``, ``key``, ``value``: Input tensors, shape depends on batch_first
-- ``attn_mask``: Attention mask, supports 2D (tgt_len, src_len) or 3D (batch*num_heads, tgt_len, src_len)
-- ``key_padding_mask``: Key padding mask, supports bool or float type, shape (batch, src_len)
-- ``is_causal``: Whether to use causal mask (prevent attending to future positions), default False
-- ``need_weights``: Whether to return attention weights, default True
+- ``attn_mask``: Attention mask supporting only 2D (tgt_len, src_len) or 3D (batch*num_heads, tgt_len, src_len); Boolean True blocks attention and floating values are added to scores
+- ``key_padding_mask``: Boolean or floating key padding mask with shape (batch, src_len), or (src_len,) for unbatched input
+- ``is_causal``: Causal-structure hint, default False; True requires an explicit attn_mask
+- ``need_weights``: Whether to return attention weights, default True; False returns None
 - ``average_attn_weights``: Whether to average attention weights across heads, default True
 
 **Usage Example**:
@@ -4137,7 +4139,7 @@ Multi-head attention projects Query, Key, and Value inputs into multiple subspac
     # Forward propagation
     output, attn_weights = mha(query, key, value)
     print(f"Output shape: {output.shape}")  # [2, 10, 512]
-    print(f"Attention weights shape: {attn_weights.shape}")  # [2, 8, 10, 10] (batch, num_heads, tgt_len, src_len)
+    print(f"Attention weights shape: {attn_weights.shape}")  # [2, 10, 10] (averaged over heads by default)
 
 **Using Masks Example**:
 
@@ -4153,8 +4155,11 @@ Multi-head attention projects Query, Key, and Value inputs into multiple subspac
     key = adnn.randn(batch_size, seq_len, embed_dim)
     value = adnn.randn(batch_size, seq_len, embed_dim)
 
-    # Causal mask (for autoregressive models)
-    output, attn_weights = mha(query, key, value, is_causal=True)
+    # Causal mask (for autoregressive models); is_causal=True requires an explicit mask
+    attn_mask = nn.Transformer.generate_square_subsequent_mask(seq_len)
+    output, attn_weights = mha(
+        query, key, value, attn_mask=attn_mask, is_causal=True
+    )
 
     # Custom attention mask (2D)
     attn_mask = adnn.zeros(seq_len, seq_len)
@@ -4183,7 +4188,9 @@ The encoder consists of multiple identical encoder layers stacked together. Each
 **Components**:
 
 - ``TransformerEncoderLayer``: Single encoder layer
-- ``TransformerEncoder``: Complete encoder composed of N encoder layers
+- ``TransformerEncoder``: Complete encoder composed of N encoder layers; is_causal=None enables exact causal-mask detection
+
+adnn never performs nested-tensor conversion. ``enable_nested_tensor`` stores only the configuration, and ``use_nested_tensor`` is always False.
 
 **Usage Example**:
 
@@ -4221,7 +4228,7 @@ The decoder consists of multiple identical decoder layers stacked together. Each
 **Components**:
 
 - ``TransformerDecoderLayer``: Single decoder layer
-- ``TransformerDecoder``: Complete decoder composed of N decoder layers
+- ``TransformerDecoder``: Complete decoder composed of N decoder layers; tgt_is_causal=None enables exact causal-mask detection, while memory_is_causal controls the cross-attention causal hint
 
 **Usage Example**:
 
@@ -4262,8 +4269,12 @@ adnn provides a complete Transformer model containing both encoder and decoder.
 - ``num_decoder_layers``: Number of decoder layers, default 6
 - ``dim_feedforward``: Feed-forward network dimension, default 2048
 - ``dropout``: Dropout probability, default 0.1
-- ``activation``: Activation function, 'relu' or 'gelu', default 'relu'
+- ``activation``: String 'relu' or 'gelu', or a custom unary callable, default functional.relu
 - ``batch_first``: Input format, default False
+- ``bias``: Whether Linear, MultiheadAttention and LayerNorm layers learn additive biases, default True
+
+After construction, all parameters with two or more dimensions are reset with Xavier uniform initialization. Use
+``Transformer.generate_square_subsequent_mask(sz, device=None, dtype=None)`` to create a causal mask with a chosen device and dtype.
 
 **Usage Example**:
 

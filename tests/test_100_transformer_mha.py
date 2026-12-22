@@ -1,4 +1,6 @@
 import unittest
+import math
+from functools import wraps
 import numpy as np
 import time
 import sys, os
@@ -159,6 +161,28 @@ class StatisticsCollector:
 stats = StatisticsCollector()
 # 判断是否作为独立脚本运行
 IS_RUNNING_AS_SCRIPT = False
+
+
+def _record_script_result(func):
+    """让直接断言的测试也接入独立脚本的统计和状态输出。"""
+    @wraps(func)
+    def wrapper(self, *args, **kwargs):
+        if not IS_RUNNING_AS_SCRIPT:
+            return func(self, *args, **kwargs)
+        start_time = time.time()
+        try:
+            result = func(self, *args, **kwargs)
+        except Exception as exc:
+            stats.add_result(func.__name__, False, [str(exc)])
+            elapsed = time.time() - start_time
+            print(f"测试用例: {func.__name__} - {Colors.FAIL}失败{Colors.ENDC} ({elapsed:.4f}秒) - {exc}")
+            raise
+        stats.add_result(func.__name__, True)
+        elapsed = time.time() - start_time
+        print(f"测试用例: {func.__name__} - {Colors.OKGREEN}通过{Colors.ENDC} ({elapsed:.4f}秒)")
+        return result
+    return wrapper
+
 
 # 比较值的函数
 def compare_values(adnn_result, torch_result, atol=1e-4, rtol=1e-4):
@@ -561,6 +585,169 @@ class TestTransformerMHA(unittest.TestCase):
         """测试query=key=value是同一对象"""
         self._run_test_case("query=key=value同一对象", use_same_qkv=True)
     
+    @_record_script_result
+    def test_boolean_attn_mask_matches_torch(self):
+        """布尔 attn_mask 的 True 位置必须被屏蔽。"""
+        np.random.seed(123)
+        x = np.random.randn(4, 2, 8).astype(np.float64)
+        mask = np.triu(np.ones((4, 4), dtype=bool), 1)
+        adnn_x = adnn.tensor(x, requires_grad=True)
+        torch_x = torch.tensor(x, requires_grad=True)
+        adnn_attn = adnn_nn.MultiheadAttention(8, 2, dtype=np.float64)
+        torch_attn = torch_nn.MultiheadAttention(8, 2, dtype=torch.float64)
+        sync_parameters(adnn_attn, torch_attn, 8)
+        adnn_output, adnn_weights = adnn_attn(
+            adnn_x, adnn_x, adnn_x, attn_mask=adnn.tensor(mask)
+        )
+        torch_output, torch_weights = torch_attn(
+            torch_x, torch_x, torch_x, attn_mask=torch.tensor(mask)
+        )
+        self.assertTrue(compare_values(adnn_output, torch_output))
+        self.assertTrue(compare_values(adnn_weights, torch_weights))
+        grad = np.random.randn(*adnn_output.shape)
+        (adnn_output * adnn.tensor(grad)).sum().backward()
+        (torch_output * torch.tensor(grad)).sum().backward()
+        self.assertTrue(compare_values(adnn_x.grad, torch_x.grad))
+        for (name, adnn_param), (_, torch_param) in zip(
+            adnn_attn.named_parameters(), torch_attn.named_parameters()
+        ):
+            self.assertTrue(compare_values(adnn_param.grad, torch_param.grad), name)
+
+    @_record_script_result
+    def test_unbatched_inputs_match_torch(self):
+        """无 batch 输入支持 2D 数据及一维 key padding mask。"""
+        np.random.seed(124)
+        x = np.random.randn(4, 8).astype(np.float64)
+        padding = np.array([False, False, False, True])
+        for batch_first in (False, True):
+            for average in (True, False):
+                with self.subTest(batch_first=batch_first, average=average):
+                    adnn_x = adnn.tensor(x, requires_grad=True)
+                    torch_x = torch.tensor(x, requires_grad=True)
+                    adnn_attn = adnn_nn.MultiheadAttention(
+                        8, 2, batch_first=batch_first, dtype=np.float64
+                    )
+                    torch_attn = torch_nn.MultiheadAttention(
+                        8, 2, batch_first=batch_first, dtype=torch.float64
+                    )
+                    sync_parameters(adnn_attn, torch_attn, 8)
+                    adnn_output, adnn_weights = adnn_attn(
+                        adnn_x, adnn_x, adnn_x,
+                        key_padding_mask=adnn.tensor(padding),
+                        average_attn_weights=average,
+                    )
+                    torch_output, torch_weights = torch_attn(
+                        torch_x, torch_x, torch_x,
+                        key_padding_mask=torch.tensor(padding),
+                        average_attn_weights=average,
+                    )
+                    self.assertEqual(adnn_output.shape, (4, 8))
+                    self.assertEqual(
+                        adnn_weights.shape, (4, 4) if average else (2, 4, 4)
+                    )
+                    self.assertTrue(compare_values(adnn_output, torch_output))
+                    self.assertTrue(compare_values(adnn_weights, torch_weights))
+                    grad = np.random.randn(*adnn_output.shape)
+                    (adnn_output * adnn.tensor(grad)).sum().backward()
+                    (torch_output * torch.tensor(grad)).sum().backward()
+                    self.assertTrue(compare_values(adnn_x.grad, torch_x.grad))
+
+    @_record_script_result
+    def test_causal_requires_explicit_mask(self):
+        """is_causal 是显式因果 mask 的提示，不能单独使用。"""
+        np.random.seed(125)
+        x = np.random.randn(4, 2, 8).astype(np.float64)
+        mask = np.triu(np.ones((4, 4), dtype=bool), 1)
+        adnn_attn = adnn_nn.MultiheadAttention(8, 2, dtype=np.float64)
+        torch_attn = torch_nn.MultiheadAttention(8, 2, dtype=torch.float64)
+        sync_parameters(adnn_attn, torch_attn, 8)
+        with self.assertRaises(RuntimeError):
+            adnn_attn(adnn.tensor(x), adnn.tensor(x), adnn.tensor(x), is_causal=True)
+        with self.assertRaises(RuntimeError):
+            torch_attn(torch.tensor(x), torch.tensor(x), torch.tensor(x), is_causal=True)
+        adnn_output, adnn_weights = adnn_attn(
+            adnn.tensor(x), adnn.tensor(x), adnn.tensor(x),
+            attn_mask=adnn.tensor(mask), is_causal=True,
+        )
+        torch_output, torch_weights = torch_attn(
+            torch.tensor(x), torch.tensor(x), torch.tensor(x),
+            attn_mask=torch.tensor(mask), is_causal=True,
+        )
+        self.assertTrue(compare_values(adnn_output, torch_output))
+        self.assertTrue(compare_values(adnn_weights, torch_weights))
+
+    @_record_script_result
+    def test_mask_dtype_and_shape_validation(self):
+        """拒绝 PyTorch 不支持的掩码类型和广播形状。"""
+        x = np.random.randn(3, 2, 8).astype(np.float32)
+        adnn_attn = adnn_nn.MultiheadAttention(8, 2)
+        torch_attn = torch_nn.MultiheadAttention(8, 2)
+        sync_parameters(adnn_attn, torch_attn, 8)
+        adnn_inputs = (adnn.tensor(x),) * 3
+        torch_inputs = (torch.tensor(x),) * 3
+        for kwargs_adnn, kwargs_torch in (
+            ({'attn_mask': adnn.tensor(np.zeros((3, 3), dtype=np.int64))},
+             {'attn_mask': torch.zeros(3, 3, dtype=torch.int64)}),
+            ({'key_padding_mask': adnn.tensor(np.zeros((2, 3), dtype=np.int64))},
+             {'key_padding_mask': torch.zeros(2, 3, dtype=torch.int64)}),
+        ):
+            with self.assertRaises(AssertionError):
+                adnn_attn(*adnn_inputs, **kwargs_adnn)
+            with self.assertRaises(AssertionError):
+                torch_attn(*torch_inputs, **kwargs_torch)
+
+        with self.assertRaises(RuntimeError):
+            adnn_attn(*adnn_inputs, attn_mask=adnn.tensor(np.zeros((1, 3))))
+        with self.assertRaises(RuntimeError):
+            torch_attn(*torch_inputs, attn_mask=torch.zeros(1, 3))
+        with self.assertRaises(AssertionError):
+            adnn_attn(*adnn_inputs, key_padding_mask=adnn.tensor(np.zeros((1, 3))))
+        with self.assertRaises(AssertionError):
+            torch_attn(*torch_inputs, key_padding_mask=torch.zeros(1, 3))
+
+    @_record_script_result
+    def test_initialization_matches_torch_scheme(self):
+        """QKV 使用 Xavier，输出偏置置零，bias_k/v 使用 Xavier normal。"""
+        attn = adnn_nn.MultiheadAttention(64, 8, add_bias_kv=True)
+        bound = math.sqrt(6.0 / (64 + 3 * 64))
+        self.assertLessEqual(
+            float(np.max(np.abs(attn.in_proj_weight.detach().numpy()))), bound
+        )
+        self.assertTrue(np.all(attn.in_proj_bias.detach().numpy() == 0))
+        self.assertTrue(np.all(attn.out_proj.bias.detach().numpy() == 0))
+        self.assertTrue(np.any(attn.bias_k.detach().numpy() != 0))
+        self.assertTrue(np.any(attn.bias_v.detach().numpy() != 0))
+
+        attn = adnn_nn.MultiheadAttention(64, 8, kdim=32, vdim=48)
+        for weight, other_dim in (
+            (attn.q_proj_weight, 64), (attn.k_proj_weight, 32), (attn.v_proj_weight, 48)
+        ):
+            bound = math.sqrt(6.0 / (64 + other_dim))
+            self.assertLessEqual(float(np.max(np.abs(weight.detach().numpy()))), bound)
+        self.assertTrue(np.all(attn.q_proj_bias.detach().numpy() == 0))
+        self.assertTrue(np.all(attn.k_proj_bias.detach().numpy() == 0))
+        self.assertTrue(np.all(attn.v_proj_bias.detach().numpy() == 0))
+
+    @_record_script_result
+    def test_dropout_probability_one_matches_torch(self):
+        """dropout=1 时输出和梯度行为与 PyTorch 一致。"""
+        np.random.seed(126)
+        x = np.random.randn(3, 2, 8).astype(np.float64)
+        adnn_x = adnn.tensor(x, requires_grad=True)
+        torch_x = torch.tensor(x, requires_grad=True)
+        adnn_attn = adnn_nn.MultiheadAttention(8, 2, dropout=1.0, dtype=np.float64)
+        torch_attn = torch_nn.MultiheadAttention(8, 2, dropout=1.0, dtype=torch.float64)
+        sync_parameters(adnn_attn, torch_attn, 8)
+        adnn_attn.train()
+        torch_attn.train()
+        adnn_output, adnn_weights = adnn_attn(adnn_x, adnn_x, adnn_x)
+        torch_output, torch_weights = torch_attn(torch_x, torch_x, torch_x)
+        self.assertTrue(compare_values(adnn_output, torch_output))
+        self.assertTrue(compare_values(adnn_weights, torch_weights))
+        adnn_output.sum().backward()
+        torch_output.sum().backward()
+        self.assertTrue(compare_values(adnn_x.grad, torch_x.grad))
+
     def test_is_causal(self):
         """测试is_causal=True（因果掩码）"""
         self._run_test_case("is_causal=True", is_causal=True)
@@ -702,7 +889,11 @@ class TestTransformerMHA(unittest.TestCase):
         adnn_x = adnn.tensor(numpy_x, requires_grad=True)
         
         adnn_attn = adnn_nn.MultiheadAttention(embed_dim=embed_dim, num_heads=num_heads)
-        adnn_output, adnn_weights = adnn_attn(adnn_x, adnn_x, adnn_x, is_causal=True, need_weights=True, average_attn_weights=False)
+        causal_mask = adnn.tensor(np.triu(np.ones((seq_len, seq_len), dtype=bool), 1))
+        adnn_output, adnn_weights = adnn_attn(
+            adnn_x, adnn_x, adnn_x, attn_mask=causal_mask,
+            is_causal=True, need_weights=True, average_attn_weights=False,
+        )
         
         # 验证权重形状: (batch_size, num_heads, tgt_len, src_len)
         self.assertEqual(adnn_weights.shape, (batch_size, num_heads, seq_len, seq_len))

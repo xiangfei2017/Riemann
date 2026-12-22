@@ -803,9 +803,14 @@ class TestJVPvsTorch(unittest.TestCase):
         _run_case("selu", lambda: _cmp_jvp(
             adnn.nn.functional.selu, [A], [VA],
             f_tt=tF.selu))
-        _run_case("gelu", lambda: _cmp_jvp(
-            adnn.nn.functional.gelu, [A], [VA],
-            f_tt=lambda a: tF.gelu(a, approximate="tanh")))
+        for approximate in ("none", "tanh"):
+            _run_case(f"gelu - {approximate}", lambda: _cmp_jvp(
+                lambda a, approximate=approximate: adnn.nn.functional.gelu(
+                    a, approximate=approximate
+                ), [A], [VA],
+                f_tt=lambda a, approximate=approximate: tF.gelu(
+                    a, approximate=approximate
+                )))
         _run_case("tanh - nn", lambda: _cmp_jvp(
             adnn.nn.functional.tanh, [A], [VA],
             f_tt=torch.tanh))

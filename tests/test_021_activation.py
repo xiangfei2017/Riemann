@@ -961,6 +961,51 @@ class TestActivationFunctions(unittest.TestCase):
                         print(f"测试用例: {case_name} - {Colors.FAIL}错误{Colors.ENDC} ({time_taken:.4f}秒) - {str(e)}")
                     self.fail(f"{case_name} 执行出错: {str(e)}")
 
+    def test_gelu_approximate_and_module(self):
+        """GELU 模块应公开 approximate，并对齐两种前向和梯度。"""
+        input_data = np.array([-5.0, -1.0, -0.1, 0.0, 0.2, 2.0, 6.0], dtype=np.float32)
+        upstream = np.linspace(-0.7, 1.2, input_data.size).astype(np.float32)
+
+        for approximate in ("none", "tanh"):
+            case_name = f"GELU模块 - approximate={approximate}"
+            start_time = time.time()
+            try:
+                adnn_input = adnn.tensor(input_data, requires_grad=True)
+                torch_input = torch.tensor(input_data, requires_grad=True)
+                adnn_module = adnn.nn.GELU(approximate=approximate)
+                torch_module = torch.nn.GELU(approximate=approximate)
+
+                adnn_output = adnn_module(adnn_input)
+                torch_output = torch_module(torch_input)
+                adnn_output.backward(adnn.tensor(upstream))
+                torch_output.backward(torch.tensor(upstream))
+
+                structure_match = adnn_module.approximate == approximate
+                value_match = compare_values(
+                    adnn_output, torch_output, atol=1e-5, rtol=1e-5
+                )
+                grad_match = compare_values(
+                    adnn_input.grad, torch_input.grad, atol=1e-5, rtol=1e-5
+                )
+                passed = structure_match and value_match and grad_match
+                stats.add_result(case_name, passed)
+                if IS_RUNNING_AS_SCRIPT:
+                    print(
+                        f"测试用例: {case_name} - "
+                        f"{Colors.OKGREEN if passed else Colors.FAIL}"
+                        f"{'通过' if passed else '失败'}{Colors.ENDC} "
+                        f"({time.time() - start_time:.4f}秒)"
+                    )
+                self.assertTrue(
+                    passed,
+                    f"{case_name}: 结构={structure_match}, 输出={value_match}, 梯度={grad_match}",
+                )
+            except Exception as exc:
+                stats.add_result(f"{case_name}异常", False, str(exc))
+                if IS_RUNNING_AS_SCRIPT:
+                    print(f"测试用例: {case_name} - {Colors.FAIL}错误{Colors.ENDC}: {exc}")
+                raise
+
     def test_log_softmax(self):
         """测试log_softmax激活函数"""
         func_name = "log_softmax"

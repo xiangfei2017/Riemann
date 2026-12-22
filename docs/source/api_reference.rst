@@ -4609,7 +4609,8 @@ Linear Layers
 
 .. class:: adnn.nn.Linear(in_features, out_features, bias=True, device=None, dtype=None)
 
-   Fully connected linear layer.
+   Fully connected linear layer. By default, weights use ``kaiming_uniform_(weight, a=sqrt(5))``;
+   when enabled, bias is sampled uniformly from ``[-1 / sqrt(in_features), 1 / sqrt(in_features)]``.
 
    :param in_features: Number of input features
    :type in_features: int
@@ -4985,7 +4986,7 @@ Normalization Layers
    :param device: Device for parameters and buffers
    :param dtype: Data type for parameters and buffers
 
-.. class:: adnn.nn.LayerNorm(normalized_shape, eps=1e-05, affine=True, device=None, dtype=None)
+.. class:: adnn.nn.LayerNorm(normalized_shape, eps=1e-05, affine=True, bias=True, device=None, dtype=None)
 
    Layer normalization layer, normalizes specified dimensions.
 
@@ -4995,19 +4996,22 @@ Normalization Layers
    :type normalized_shape: int or tuple
    :param eps: Small value added to variance to avoid division by zero
    :type eps: float, optional
-   :param affine: Whether to include learnable affine parameters (gamma and beta)
+   :param affine: Whether to include the learnable affine weight; default True
    :type affine: bool, optional
+   :param bias: Whether to include a learnable bias when affine=True; bias=False registers it as None
+   :type bias: bool, optional
    :param device: Device for parameters and buffers
    :type device: optional
    :param dtype: Data type for parameters and buffers
    :type dtype: optional
 
-.. class:: adnn.nn.RMSNorm(normalized_shape, eps=1e-05, elementwise_affine=True, device=None, dtype=None)
+.. class:: adnn.nn.RMSNorm(normalized_shape, eps=None, elementwise_affine=True, device=None, dtype=None)
 
    Normalize the trailing dimensions by their root mean square without subtracting the mean, optionally applying a learned weight. RMSNorm has no bias term.
 
    :param normalized_shape: Integer or tuple specifying the trailing dimensions to normalize
-   :param eps: Small value added to the mean square for numerical stability
+   :param eps: Value added to the mean square; None uses the machine epsilon of the input's real dtype
+   :type eps: float or None, optional
    :param elementwise_affine: Whether to learn an affine weight
    :type elementwise_affine: bool, optional
    :param device: Device for the weight
@@ -5119,11 +5123,13 @@ Activation Function Modules
    :param dim: Dimension to apply log-softmax
    :type dim: int, optional
 
-.. class:: adnn.nn.GELU()
+.. class:: adnn.nn.GELU(approximate='none')
 
-   Gaussian Error Linear Unit activation function
+   Gaussian Error Linear Unit activation. ``approximate='none'`` uses the exact formula
+   ``GELU(x) = x * Φ(x)``; ``approximate='tanh'`` uses the tanh approximation.
 
-   Applies the Gaussian Error Linear Unit function element-wise: GELU(x) = x * Φ(x), where Φ is the cumulative distribution function of the standard normal distribution
+   :param approximate: Computation mode, either 'none' or 'tanh'; default 'none'
+   :type approximate: str, optional
 
 .. class:: adnn.nn.Softplus(beta=1, threshold=20)
 
@@ -5143,7 +5149,7 @@ Dropout Layers
 
    Dropout layer for preventing overfitting.
 
-   :param p: Dropout probability
+   :param p: Dropout probability in [0, 1]; p=1 produces zero outputs and zero input gradients
    :type p: float, optional
    :param inplace: Whether to perform the operation in place
    :type inplace: bool, optional
@@ -5177,8 +5183,8 @@ Embedding Layer
 
 .. class:: adnn.nn.Embedding(num_embeddings, embedding_dim, padding_idx=None, max_norm=None, norm_type=2.0, scale_grad_by_freq=False, sparse=False, device=None, dtype=None)
 
-   Embedding layer that converts integer indices to dense vectors.
-   
+   Embedding layer that converts int32 or int64 indices to dense vectors. Out-of-range indices raise IndexError.
+
    The embedding layer is a fundamental component in neural networks for handling categorical features and sequence data.
    
    :param num_embeddings: Number of embedding vectors, i.e., vocabulary size
@@ -5187,13 +5193,13 @@ Embedding Layer
    :type embedding_dim: int
    :param padding_idx: If specified, embedding vectors at this index do not participate in gradient computation and remain unchanged during training
    :type padding_idx: int, optional
-   :param max_norm: If specified, all embedding vectors with norm exceeding max_norm will be renormalized to max_norm
+   :param max_norm: If specified, each forward pass in-place renormalizes only referenced embedding rows whose norms exceed this value
    :type max_norm: float, optional
    :param norm_type: p-value for norm calculation, defaults to 2 (L2 norm)
    :type norm_type: float, optional
    :param scale_grad_by_freq: If True, gradients will be scaled by frequency of each word in mini-batch
    :type scale_grad_by_freq: bool, optional
-   :param sparse: If True, gradient of weight will be a sparse tensor
+   :param sparse: Sparse gradients are not supported; sparse=True raises NotImplementedError
    :type sparse: bool, optional
    :param dtype: Data type for embedding weights
    :type dtype: np.dtype, optional
@@ -5320,6 +5326,12 @@ Transformer Modules
 .. class:: adnn.nn.MultiheadAttention(embed_dim, num_heads, dropout=0.0, bias=True, add_bias_kv=False, add_zero_attn=False, kdim=None, vdim=None, batch_first=False, device=None, dtype=None)
 
    Multi-head attention mechanism, allows the model to attend to information from different representation subspaces.
+   It accepts unbatched 2D and batched 3D inputs; batch_first has no effect on unbatched inputs. Q/K/V and output
+   projection weights use Xavier uniform initialization, and projection biases are initialized to zero.
+
+   attn_mask supports only 2D ``(tgt_len, src_len)`` or 3D ``(batch_size * num_heads, tgt_len, src_len)`` masks.
+   Boolean True blocks attention, while floating masks are added to attention scores. key_padding_mask also accepts
+   Boolean or floating values. is_causal=True requires an explicit attn_mask; need_weights=False returns None weights.
 
    :param embed_dim: Dimension of input and output vectors, must be divisible by num_heads
    :type embed_dim: int
@@ -5344,7 +5356,7 @@ Transformer Modules
    :param dtype: Data type for tensors
    :type dtype: optional
 
-.. class:: adnn.nn.TransformerEncoderLayer(d_model, nhead, dim_feedforward=2048, dropout=0.1, activation='relu', layer_norm_eps=1e-05, batch_first=False, norm_first=False, bias=True, device=None, dtype=None)
+.. class:: adnn.nn.TransformerEncoderLayer(d_model, nhead, dim_feedforward=2048, dropout=0.1, activation=relu, layer_norm_eps=1e-05, batch_first=False, norm_first=False, bias=True, device=None, dtype=None)
 
    Single layer of Transformer encoder, consisting of self-attention mechanism and feed-forward network.
 
@@ -5356,22 +5368,22 @@ Transformer Modules
    :type dim_feedforward: int, optional
    :param dropout: Dropout probability
    :type dropout: float, optional
-   :param activation: Activation function type, 'relu' or 'gelu'
-   :type activation: str, optional
+   :param activation: String 'relu' or 'gelu', or a custom unary callable; defaults to functional.relu
+   :type activation: str or callable, optional
    :param layer_norm_eps: Epsilon value for layer normalization
    :type layer_norm_eps: float, optional
    :param batch_first: Whether input/output shape is (batch, seq, feature)
    :type batch_first: bool, optional
    :param norm_first: Whether to use Pre-LN mode
    :type norm_first: bool, optional
-   :param bias: Whether to add bias to linear layers
+   :param bias: Whether Linear, MultiheadAttention and LayerNorm layers learn additive biases
    :type bias: bool, optional
    :param device: Device for tensors
    :type device: optional
    :param dtype: Data type for tensors
    :type dtype: optional
 
-.. class:: adnn.nn.TransformerDecoderLayer(d_model, nhead, dim_feedforward=2048, dropout=0.1, activation='relu', layer_norm_eps=1e-05, batch_first=False, norm_first=False, bias=True, device=None, dtype=None)
+.. class:: adnn.nn.TransformerDecoderLayer(d_model, nhead, dim_feedforward=2048, dropout=0.1, activation=relu, layer_norm_eps=1e-05, batch_first=False, norm_first=False, bias=True, device=None, dtype=None)
 
    Single layer of Transformer decoder, consisting of self-attention, cross-attention, and feed-forward network.
 
@@ -5383,15 +5395,15 @@ Transformer Modules
    :type dim_feedforward: int, optional
    :param dropout: Dropout probability
    :type dropout: float, optional
-   :param activation: Activation function type, 'relu' or 'gelu'
-   :type activation: str, optional
+   :param activation: String 'relu' or 'gelu', or a custom unary callable; defaults to functional.relu
+   :type activation: str or callable, optional
    :param layer_norm_eps: Epsilon value for layer normalization
    :type layer_norm_eps: float, optional
    :param batch_first: Whether input/output shape is (batch, seq, feature)
    :type batch_first: bool, optional
    :param norm_first: Whether to use Pre-LN mode
    :type norm_first: bool, optional
-   :param bias: Whether to add bias to linear layers
+   :param bias: Whether Linear, MultiheadAttention and LayerNorm layers learn additive biases
    :type bias: bool, optional
    :param device: Device for tensors
    :type device: optional
@@ -5400,7 +5412,9 @@ Transformer Modules
 
 .. class:: adnn.nn.TransformerEncoder(encoder_layer, num_layers, norm=None, enable_nested_tensor=True, mask_check=True)
 
-   Transformer encoder consisting of N stacked TransformerEncoderLayer layers.
+   Transformer encoder consisting of N stacked TransformerEncoderLayer layers. With is_causal=None, forward detects
+   an exact square causal mask matching the sequence length; an explicit Boolean hint takes precedence.
+   Only 2D/3D masks are supported, not 4D. adnn never converts inputs to nested tensors, and use_nested_tensor is always False.
 
    :param encoder_layer: Single encoder layer instance to be cloned
    :type encoder_layer: TransformerEncoderLayer
@@ -5408,14 +5422,15 @@ Transformer Modules
    :type num_layers: int
    :param norm: Final layer normalization, optional
    :type norm: Module, optional
-   :param enable_nested_tensor: Whether to enable nested tensor optimization (interface compatibility only)
+   :param enable_nested_tensor: Stores the requested value only; no nested-tensor computation is enabled
    :type enable_nested_tensor: bool, optional
    :param mask_check: Whether to perform mask checking (interface compatibility only)
    :type mask_check: bool, optional
 
 .. class:: adnn.nn.TransformerDecoder(decoder_layer, num_layers, norm=None)
 
-   Transformer decoder consisting of N stacked TransformerDecoderLayer layers.
+   Transformer decoder consisting of N stacked TransformerDecoderLayer layers. tgt_is_causal=None enables exact causal-mask
+   detection. memory_is_causal defaults to False and is forwarded as the causal hint to every cross-attention layer.
 
    :param decoder_layer: Single decoder layer instance to be cloned
    :type decoder_layer: TransformerDecoderLayer
@@ -5424,7 +5439,7 @@ Transformer Modules
    :param norm: Final layer normalization, optional
    :type norm: Module, optional
 
-.. class:: adnn.nn.Transformer(d_model=512, nhead=8, num_encoder_layers=6, num_decoder_layers=6, dim_feedforward=2048, dropout=0.1, activation='relu', custom_encoder=None, custom_decoder=None, layer_norm_eps=1e-05, batch_first=False, norm_first=False, bias=True, device=None, dtype=None)
+.. class:: adnn.nn.Transformer(d_model=512, nhead=8, num_encoder_layers=6, num_decoder_layers=6, dim_feedforward=2048, dropout=0.1, activation=relu, custom_encoder=None, custom_decoder=None, layer_norm_eps=1e-05, batch_first=False, norm_first=False, bias=True, device=None, dtype=None)
 
    Complete Transformer architecture containing both encoder and decoder.
 
@@ -5440,8 +5455,8 @@ Transformer Modules
    :type dim_feedforward: int, optional
    :param dropout: Dropout value
    :type dropout: float, optional
-   :param activation: Activation function, 'relu' or 'gelu'
-   :type activation: str, optional
+   :param activation: String 'relu' or 'gelu', or a custom unary callable; defaults to functional.relu
+   :type activation: str or callable, optional
    :param custom_encoder: Custom encoder module
    :type custom_encoder: Module, optional
    :param custom_decoder: Custom decoder module
@@ -5458,6 +5473,12 @@ Transformer Modules
    :type device: optional
    :param dtype: Data type for tensors
    :type dtype: optional
+
+   Batched src and tgt must have equal batch sizes, and both final dimensions must equal d_model.
+   After construction, every parameter with two or more dimensions is reset with Xavier uniform initialization,
+   including parameters in custom encoders and decoders. The static method
+   ``Transformer.generate_square_subsequent_mask(sz, device=None, dtype=None)`` creates a causal mask with -inf
+   above the diagonal and zero elsewhere; Boolean dtypes produce the corresponding True/False mask.
 
 Functional Interface
 ~~~~~~~~~~~~~~~~~~~~
@@ -5542,7 +5563,7 @@ Dropout Functions
 
    :param input: Input tensor
    :type input: adnn.TN
-   :param p: Dropout probability
+   :param p: Dropout probability in [0, 1]; p=1 produces zero outputs and zero input gradients
    :type p: float, optional
    :param training: Whether in training mode
    :type training: bool, optional
@@ -5585,82 +5606,65 @@ Dropout Functions
 
 Normalization Functions
 ```````````````````````
-.. function:: adnn.nn.functional.batch_norm(input, running_mean=None, running_var=None, weight=None, bias=None, training=False, momentum=0.1, eps=1e-5)
+.. function:: adnn.nn.functional.batch_norm(input, running_mean, running_var, weight=None, bias=None, training=False, momentum=0.1, eps=1e-5)
 
-Applies batch normalization to the input tensor.
+   Apply batch normalization to floating inputs ``(N, C, *)`` with at least two dimensions. Statistics are computed
+   over the batch and all spatial dimensions. running_mean and running_var must both be None or both be provided;
+   evaluation requires both. Training normalizes with biased batch variance but updates running variance with the
+   unbiased estimate. Empty batches return empty outputs without updating running statistics. weight and bias may
+   independently be None, and all provided parameters must have the same dtype as input.
 
-:param input: Input tensor with shape (N, C), (N, C, L), (N, C, H, W) or (N, C, D, H, W)
-
-:type input: adnn.TN
-
-:param running_mean: Running mean with shape (C,)
-
-:type running_mean: adnn.TN, optional
-
-:param running_var: Running variance with shape (C,)
-
-:type running_var: adnn.TN, optional
-
-:param weight: Learnable scaling parameter γ with shape (C,)
-
-:type weight: adnn.TN, optional
-
-:param bias: Learnable offset parameter β with shape (C,)
-
-:type bias: adnn.TN, optional
-
-:param training: Whether in training mode
-
-:type training: bool, optional
-
-:param momentum: Momentum for running statistics
-
-:type momentum: float, optional
-
-:param eps: Small constant for numerical stability
-
-:type eps: float, optional
-
-:return: Normalized tensor with same shape as input
-
-:rtype: adnn.TN
+   :param input: Floating input tensor with shape ``(N, C, *)``, including batch and channel dimensions
+   :type input: adnn.TN
+   :param running_mean: Running mean with shape (C,); may be None together with running_var during training
+   :type running_mean: adnn.TN or None
+   :param running_var: Running variance with shape (C,); may be None together with running_mean during training
+   :type running_var: adnn.TN or None
+   :param weight: Optional learnable scaling parameter γ with shape (C,)
+   :type weight: adnn.TN, optional
+   :param bias: Optional learnable offset parameter β with shape (C,)
+   :type bias: adnn.TN, optional
+   :param training: Whether in training mode
+   :type training: bool, optional
+   :param momentum: Momentum for running statistics
+   :type momentum: float, optional
+   :param eps: Small constant for numerical stability
+   :type eps: float, optional
+   :return: Normalized tensor with same shape as input
+   :rtype: adnn.TN
 
 .. function:: adnn.nn.functional.layer_norm(input, normalized_shape, weight=None, bias=None, eps=1e-05)
 
-Applies layer normalization to specified dimensions of the input tensor.
+   Apply layer normalization over trailing dimensions of a floating input tensor. normalized_shape must be a non-empty
+   list or tuple matching the input's trailing dimensions. weight and bias may independently be None; provided parameters
+   must have the same dtype as input.
 
-:param input: Input tensor
+   :param input: Floating input tensor
+   :type input: adnn.TN
+   :param normalized_shape: Non-empty list or tuple of integers specifying trailing dimensions to normalize
+   :type normalized_shape: list or tuple
+   :param weight: Optional weight tensor (γ) for affine transformation
+   :type weight: adnn.TN, optional
+   :param bias: Optional bias tensor (β) for affine transformation
+   :type bias: adnn.TN, optional
+   :param eps: Small value added to variance to avoid division by zero
+   :type eps: float, optional
+   :return: Normalized tensor with same shape as input
+   :rtype: adnn.TN
 
-:type input: adnn.TN
+.. function:: adnn.nn.functional.rms_norm(input, normalized_shape, weight=None, eps=None)
 
-:param normalized_shape: Integer or tuple specifying dimensions to normalize
+   Normalize trailing dimensions by the root mean square of ``input ** 2`` without mean subtraction, optionally applying
+   a weight and no bias. Floating and complex inputs are supported; complex inputs use ``input ** 2``, not magnitude squared.
+   The weight is cast to the input dtype before multiplication.
 
-:type normalized_shape: int or tuple
-
-:param weight: Optional weight tensor (γ) for affine transformation
-
-:type weight: adnn.TN, optional
-
-:param bias: Optional bias tensor (β) for affine transformation
-
-:type bias: adnn.TN, optional
-
-:param eps: Small value added to variance to avoid division by zero
-
-:type eps: float, optional
-
-:return: Normalized tensor with same shape as input
-
-:rtype: adnn.TN
-
-.. function:: adnn.nn.functional.rms_norm(input, normalized_shape, weight=None, eps=1e-05)
-
-   Normalize trailing dimensions by their root mean square without mean subtraction, optionally applying a weight. No bias is applied.
-
-   :param input: Input tensor
-   :param normalized_shape: Integer or tuple specifying the trailing dimensions to normalize
+   :param input: Floating or complex input tensor
+   :type input: adnn.TN
+   :param normalized_shape: Non-empty list or tuple of integers specifying trailing dimensions to normalize
+   :type normalized_shape: list or tuple
    :param weight: Optional affine weight
-   :param eps: Small value added to the mean square for numerical stability
+   :param eps: Value added to the mean square; None uses the machine epsilon of the input's real dtype
+   :type eps: float or None, optional
    :return: Normalized tensor with the same shape as ``input``
    :rtype: adnn.TN
 
@@ -5668,21 +5672,22 @@ Embedding Functions
 ```````````````````
 .. function:: adnn.nn.functional.embedding(input, weight, padding_idx=None, max_norm=None, norm_type=2.0, scale_grad_by_freq=False, sparse=False)
 
-   Looks up embedding vectors for input indices from an embedding matrix.
+   Looks up embedding vectors for input indices from an embedding matrix. Only int32/int64 indices are accepted;
+   out-of-range indices raise IndexError.
 
-   :param input: Tensor containing indices with arbitrary shape
+   :param input: Tensor containing int32 or int64 indices with arbitrary shape
    :type input: adnn.TN
    :param weight: Embedding matrix with shape (num_embeddings, embedding_dim)
    :type weight: adnn.TN
    :param padding_idx: If specified, embedding vectors at this index do not participate in gradient computation and remain unchanged during training
    :type padding_idx: int, optional
-   :param max_norm: If specified, all embedding vectors with norm exceeding max_norm will be renormalized to max_norm
+   :param max_norm: If specified, each forward pass in-place renormalizes only referenced embedding rows whose norms exceed this value
    :type max_norm: float, optional
    :param norm_type: p-value for norm calculation, defaults to 2 (L2 norm)
    :type norm_type: float, optional
    :param scale_grad_by_freq: If True, gradients will be scaled by frequency of each word in mini-batch
    :type scale_grad_by_freq: bool, optional
-   :param sparse: If True, gradient of weight will be a sparse tensor
+   :param sparse: Sparse gradients are not supported; sparse=True raises NotImplementedError
    :type sparse: bool, optional
    :return: Output tensor with shape (``*``, embedding_dim), where ``*`` is the shape of input
    :rtype: adnn.TN
@@ -5755,12 +5760,16 @@ Embedding Functions
    :return: Output tensor
    :rtype: adnn.TN
 
-.. function:: adnn.nn.functional.gelu(x)
+.. function:: adnn.nn.functional.gelu(x, approximate='none')
 
-   Applies Gaussian Error Linear Unit activation function
+   Apply Gaussian Error Linear Unit activation. ``approximate='none'`` uses the exact formula ``x * Φ(x)`` and matches
+   PyTorch's default; ``approximate='tanh'`` uses the tanh approximation. Exact mode rejects complex inputs, while tanh
+   mode preserves the complex analytic extension. Other approximate values raise RuntimeError.
 
    :param x: Input tensor
    :type x: adnn.TN
+   :param approximate: Computation mode, either 'none' or 'tanh'; default 'none'
+   :type approximate: str, optional
    :return: Output tensor
    :rtype: adnn.TN
 

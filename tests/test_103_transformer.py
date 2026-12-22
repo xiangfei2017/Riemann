@@ -3,6 +3,7 @@ import numpy as np
 import time
 import sys, os
 import warnings
+from functools import wraps
 
 
 # 导入adnn模块
@@ -160,6 +161,29 @@ class StatisticsCollector:
 stats = StatisticsCollector()
 # 判断是否作为独立脚本运行
 IS_RUNNING_AS_SCRIPT = False
+
+
+def _record_script_result(func):
+    """让直接断言的测试也接入独立脚本的统计和状态输出。"""
+    @wraps(func)
+    def wrapper(self, *args, **kwargs):
+        if not IS_RUNNING_AS_SCRIPT:
+            return func(self, *args, **kwargs)
+        start_time = time.time()
+        try:
+            result = func(self, *args, **kwargs)
+        except Exception as exc:
+            stats.add_result(func.__name__, False, [str(exc)])
+            print(f"测试用例: {func.__name__} - {Colors.FAIL}失败{Colors.ENDC} - {exc}")
+            raise
+        stats.add_result(func.__name__, True)
+        print(
+            f"测试用例: {func.__name__} - {Colors.OKGREEN}通过{Colors.ENDC} "
+            f"({time.time() - start_time:.4f}秒)"
+        )
+        return result
+    return wrapper
+
 
 # 比较值的函数
 def compare_values(adnn_result, torch_result, atol=5e-4, rtol=2e-3):
@@ -572,32 +596,98 @@ class TestTransformer(unittest.TestCase):
             batch_size=1
         )
 
+    def test_callable_activation(self):
+        self._run_test_case(
+            "自定义平方激活", d_model=32, nhead=2,
+            num_encoder_layers=1, num_decoder_layers=1,
+            dim_feedforward=64, src_len=4, tgt_len=4, batch_size=2,
+            activation=lambda x: x * x
+        )
+
+    @_record_script_result
+    def test_xavier_reset(self):
+        """构造结束后，自定义分支的二维参数也应执行 Xavier 重置。"""
+        class CustomBranch(adnn_nn.Module):
+            def __init__(self):
+                super().__init__()
+                self.matrix = adnn_nn.Parameter(adnn.full((2, 3), fill_value=10.0))
+                self.vector = adnn_nn.Parameter(adnn.full((2,), fill_value=10.0))
+
+        model = adnn_nn.Transformer(
+            d_model=4, nhead=2,
+            custom_encoder=CustomBranch(), custom_decoder=CustomBranch()
+        )
+        parameters = dict(model.named_parameters())
+        self.assertEqual(len(parameters), 4)
+        bound = (6.0 / 5) ** 0.5
+        for branch_name in ("encoder", "decoder"):
+            matrix = parameters[f"{branch_name}.matrix"].detach().numpy()
+            vector = parameters[f"{branch_name}.vector"].detach().numpy()
+            self.assertTrue(np.all(np.abs(matrix) <= bound + 1e-7))
+            self.assertFalse(np.all(matrix == 10.0))
+            self.assertTrue(np.all(vector == 10.0))
+
+    @_record_script_result
+    def test_bias_false_and_input_validation(self):
+        """顶层应关闭所有 Linear/LayerNorm bias，并先校验批次和特征。"""
+        model = adnn_nn.Transformer(
+            d_model=8, nhead=2, num_encoder_layers=1, num_decoder_layers=1,
+            dim_feedforward=16, bias=False
+        )
+        for module in model.modules():
+            if isinstance(module, (adnn_nn.Linear, adnn_nn.LayerNorm)):
+                self.assertIsNone(module.bias)
+        encoder_layer = model.encoder.layers[0]
+        decoder_layer = model.decoder.layers[0]
+        self.assertIsNone(encoder_layer.self_attn.in_proj_bias)
+        self.assertIsNone(decoder_layer.self_attn.in_proj_bias)
+        self.assertIsNone(decoder_layer.multihead_attn.in_proj_bias)
+
+        with self.assertRaisesRegex(RuntimeError, "the batch number of src and tgt must be equal"):
+            model(adnn.zeros((3, 2, 8)), adnn.zeros((2, 3, 8)))
+        with self.assertRaisesRegex(RuntimeError, "the feature number of src and tgt must be equal"):
+            model(adnn.zeros((3, 2, 8)), adnn.zeros((2, 2, 4)))
+
+        batch_first_model = adnn_nn.Transformer(
+            d_model=8, nhead=2, num_encoder_layers=1, num_decoder_layers=1,
+            dim_feedforward=16, batch_first=True
+        )
+        with self.assertRaisesRegex(RuntimeError, "the batch number of src and tgt must be equal"):
+            batch_first_model(adnn.zeros((2, 3, 8)), adnn.zeros((3, 2, 8)))
+
+
 def test_generate_square_subsequent_mask():
-    """
-    测试generate_square_subsequent_mask静态方法
-    """
+    """测试掩码形状、数值以及 device/dtype 参数。"""
     print("\n" + "="*80)
     print(f"{Colors.HEADER}{Colors.BOLD}测试generate_square_subsequent_mask方法{Colors.ENDC}")
     print("="*80)
     stats.start_function("generate_square_subsequent_mask测试")
-    
-    sz_list = [3, 5, 10]
-    
-    for sz in sz_list:
-        print(f"\n  测试 sz={sz}")
-        
-        adnn_mask = adnn_nn.Transformer.generate_square_subsequent_mask(sz)
-        
-        passed = adnn_mask is not None and adnn_mask.shape == (sz, sz)
-        
-        if TORCH_AVAILABLE:
-            torch_mask = torch_nn.Transformer.generate_square_subsequent_mask(sz)
-            passed = passed and compare_values(adnn_mask, torch_mask, atol=1e-10, rtol=1e-10)
-        
-        stats.add_result(f"sz={sz}", passed)
-        print(f"    结果: {Colors.OKGREEN if passed else Colors.FAIL}{'通过' if passed else '失败'}{Colors.ENDC}")
-    
-    stats.end_function()
+
+    dtype_cases = [(None, None), (np.float64, torch.float64), (np.bool_, torch.bool)]
+    try:
+        for sz in (3, 5, 10):
+            for adnn_dtype, torch_dtype in dtype_cases:
+                case_name = f"sz={sz}, dtype={adnn_dtype}"
+                adnn_mask = adnn_nn.Transformer.generate_square_subsequent_mask(
+                    sz, device="cpu", dtype=adnn_dtype
+                )
+                passed = (
+                    adnn_mask.shape == (sz, sz)
+                    and adnn_mask.device.type == "cpu"
+                    and (adnn_dtype is None or adnn_mask.dtype == adnn_dtype)
+                )
+                if TORCH_AVAILABLE:
+                    torch_mask = torch_nn.Transformer.generate_square_subsequent_mask(
+                        sz, device="cpu", dtype=torch_dtype
+                    )
+                    passed = passed and compare_values(
+                        adnn_mask, torch_mask, atol=1e-10, rtol=1e-10
+                    )
+                stats.add_result(case_name, passed)
+                print(f"    {case_name}: {Colors.OKGREEN if passed else Colors.FAIL}{'通过' if passed else '失败'}{Colors.ENDC}")
+                assert passed, case_name
+    finally:
+        stats.end_function()
 
 # 主测试函数
 def main():
@@ -625,6 +715,7 @@ def main():
         ("test_gelu_activation", TestTransformer("test_gelu_activation")),
         ("test_with_tgt_mask", TestTransformer("test_with_tgt_mask")),
         ("test_small_model", TestTransformer("test_small_model")),
+        ("test_callable_activation", TestTransformer("test_callable_activation")),
     ]
     
     for name, test in test_cases:
@@ -641,6 +732,7 @@ def main():
                     "test_gelu_activation": {"d_model":128,"nhead":2,"num_encoder_layers":2,"num_decoder_layers":2,"dim_feedforward":256,"activation":"gelu"},
                     "test_with_tgt_mask": {"d_model":128,"nhead":2,"num_encoder_layers":2,"num_decoder_layers":2,"dim_feedforward":256,"use_tgt_mask":True},
                     "test_small_model": {"d_model":64,"nhead":2,"num_encoder_layers":1,"num_decoder_layers":1,"dim_feedforward":128},
+                    "test_callable_activation": {"d_model":32,"nhead":2,"num_encoder_layers":1,"num_decoder_layers":1,"dim_feedforward":64,"src_len":4,"tgt_len":4,"batch_size":2,"activation":lambda x: x * x},
                 }[name]
             )
         except Exception as e:
@@ -648,6 +740,16 @@ def main():
         finally:
             test.tearDown()
     
+    for name in ("test_xavier_reset", "test_bias_false_and_input_validation"):
+        test = TestTransformer(name)
+        try:
+            test.setUp()
+            getattr(test, name)()
+        except Exception as e:
+            print(f"{Colors.FAIL}测试 {name} 异常: {e}{Colors.ENDC}")
+        finally:
+            test.tearDown()
+
     # 测试generate_square_subsequent_mask
     test_generate_square_subsequent_mask()
     

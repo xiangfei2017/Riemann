@@ -4698,7 +4698,8 @@ CUDA支持
 
 .. class:: adnn.nn.Linear(in_features, out_features, bias=True, device=None, dtype=None)
 
-   全连接线性层。
+   全连接线性层。默认使用 ``kaiming_uniform_(weight, a=sqrt(5))`` 初始化权重；
+   若启用偏置，则在 ``[-1 / sqrt(in_features), 1 / sqrt(in_features)]`` 上按均匀分布初始化。
 
    :param in_features: 输入特征数量
    :type in_features: int
@@ -5079,7 +5080,7 @@ CUDA支持
    :param dtype: 参数和缓冲区的数据类型
    :type dtype: numpy.dtype, optional
 
-.. class:: adnn.nn.LayerNorm(normalized_shape, eps=1e-05, affine=True, device=None, dtype=None)
+.. class:: adnn.nn.LayerNorm(normalized_shape, eps=1e-05, affine=True, bias=True, device=None, dtype=None)
 
    层归一化层，对指定维度进行归一化处理。
 
@@ -5089,20 +5090,22 @@ CUDA支持
    :type normalized_shape: int 或 tuple
    :param eps: 为避免除零而添加到方差的小值
    :type eps: float, optional
-   :param affine: 是否包含可学习的仿射参数（gamma 和 beta）
+   :param affine: 是否包含可学习的仿射权重 weight；默认 True
    :type affine: bool, optional
+   :param bias: 在 affine=True 时是否包含可学习偏置 bias；默认 True，bias=False 时该参数注册为 None
+   :type bias: bool, optional
    :param device: 参数和缓冲区的设备
    :type device: optional
    :param dtype: 参数和缓冲区的数据类型
    :type dtype: optional
 
-.. class:: adnn.nn.RMSNorm(normalized_shape, eps=1e-05, elementwise_affine=True, device=None, dtype=None)
+.. class:: adnn.nn.RMSNorm(normalized_shape, eps=None, elementwise_affine=True, device=None, dtype=None)
 
    对末尾若干维度执行均方根归一化，不减去均值；可选应用可学习权重，无偏置项。
 
    :param normalized_shape: 要归一化的末尾维度，整数或整数元组
-   :param eps: 加到均方值上以避免除零的小值
-   :type eps: float, optional
+   :param eps: 加到均方值上以避免除零的小值；None 时使用输入实部 dtype 的机器精度
+   :type eps: float 或 None, optional
    :param elementwise_affine: 是否学习逐元素仿射权重
    :type elementwise_affine: bool, optional
    :param device: 参数所在的设备
@@ -5231,11 +5234,13 @@ CUDA支持
    :param dim: 应用 log-softmax 的维度
    :type dim: int, 可选
 
-.. class:: adnn.nn.GELU()
+.. class:: adnn.nn.GELU(approximate='none')
 
-   高斯误差线性单元激活函数
+   高斯误差线性单元激活函数。``approximate='none'`` 使用精确公式
+   ``GELU(x) = x * Φ(x)``；``approximate='tanh'`` 使用 tanh 近似式。
 
-   应用高斯误差线性单元函数逐元素处理输入，GELU(x) = x * Φ(x)，其中 Φ 是标准正态分布的累积分布函数
+   :param approximate: 计算方式，仅支持 'none' 或 'tanh'，默认 'none'
+   :type approximate: str, optional
 
 .. class:: adnn.nn.Softplus(beta=1, threshold=20)
 
@@ -5255,7 +5260,7 @@ Dropout 层
 
    Dropout 层，用于防止过拟合。
 
-   :param p: 丢弃概率
+   :param p: 丢弃概率，取值范围为 [0, 1]；p=1 时输出和输入梯度均为零
    :type p: float, optional
    :param inplace: 是否原地操作
    :type inplace: bool, optional
@@ -5289,9 +5294,9 @@ Dropout 层
 
 .. class:: adnn.nn.Embedding(num_embeddings, embedding_dim, padding_idx=None, max_norm=None, norm_type=2.0, scale_grad_by_freq=False, sparse=False, device=None, dtype=None)
 
-   嵌入层，将整数索引转换为密集向量。
+   嵌入层，将 int32 或 int64 整数索引转换为密集向量。
 
-   嵌入层是神经网络中处理分类特征和序列数据的基础组件。
+   嵌入层是神经网络中处理分类特征和序列数据的基础组件。输入索引越界时抛出 IndexError。
 
    :param num_embeddings: 嵌入向量的数量，即词典大小
    :type num_embeddings: int
@@ -5299,13 +5304,13 @@ Dropout 层
    :type embedding_dim: int
    :param padding_idx: 如果指定，该索引的嵌入向量不参与梯度计算，且在训练过程中保持不变
    :type padding_idx: int, 可选
-   :param max_norm: 如果指定，所有嵌入向量的范数超过max_norm时，将被重归一化到max_norm
+   :param max_norm: 如果指定，每次前向仅将本次输入中出现的超限嵌入行原地重归一化到该范数
    :type max_norm: float, 可选
    :param norm_type: 计算范数时使用的p值，默认为2（L2范数）
    :type norm_type: float, 可选
    :param scale_grad_by_freq: 如果为True，梯度将按mini-batch中每个词的频率进行缩放
    :type scale_grad_by_freq: bool, 可选
-   :param sparse: 如果为True，权重的梯度将是稀疏张量
+   :param sparse: 暂不支持稀疏梯度；sparse=True 时明确抛出 NotImplementedError
    :type sparse: bool, 可选
    :param device: 嵌入权重的设备
    :type device: str|int|Device, 可选
@@ -5431,7 +5436,12 @@ Transformer模块
 
 .. class:: adnn.nn.MultiheadAttention(embed_dim, num_heads, dropout=0.0, bias=True, add_bias_kv=False, add_zero_attn=False, kdim=None, vdim=None, batch_first=False, device=None, dtype=None)
 
-   多头注意力机制，允许模型同时关注来自不同表示子空间的信息。
+   多头注意力机制，允许模型同时关注来自不同表示子空间的信息。支持无 batch 的 2D 输入和有 batch 的 3D 输入；
+   无 batch 时 batch_first 不影响布局。Q/K/V 与输出投影权重使用 Xavier 均匀分布初始化，投影偏置初始化为零。
+
+   前向的 attn_mask 仅支持 2D ``(tgt_len, src_len)`` 或 3D ``(batch_size * num_heads, tgt_len, src_len)``，
+   支持布尔和浮点类型；布尔值 True 表示屏蔽，浮点掩码加到注意力分数上。key_padding_mask 同样支持布尔和浮点类型。
+   is_causal=True 时必须同时显式提供 attn_mask；need_weights=False 时权重返回 None。
 
    :param embed_dim: 输入和输出向量的维度，必须能被num_heads整除
    :type embed_dim: int
@@ -5456,7 +5466,7 @@ Transformer模块
    :param dtype: 张量数据类型
    :type dtype: 可选
 
-.. class:: adnn.nn.TransformerEncoderLayer(d_model, nhead, dim_feedforward=2048, dropout=0.1, activation='relu', layer_norm_eps=1e-05, batch_first=False, norm_first=False, bias=True, device=None, dtype=None)
+.. class:: adnn.nn.TransformerEncoderLayer(d_model, nhead, dim_feedforward=2048, dropout=0.1, activation=relu, layer_norm_eps=1e-05, batch_first=False, norm_first=False, bias=True, device=None, dtype=None)
 
    Transformer编码器的单层，由自注意力机制和前馈网络组成。
 
@@ -5468,22 +5478,22 @@ Transformer模块
    :type dim_feedforward: int, 可选
    :param dropout: dropout概率
    :type dropout: float, 可选
-   :param activation: 激活函数类型，'relu'或'gelu'
-   :type activation: str, 可选
+   :param activation: 字符串 'relu'、'gelu'，或自定义一元可调用对象；默认为 functional.relu
+   :type activation: str 或 callable, 可选
    :param layer_norm_eps: 层归一化的epsilon值
    :type layer_norm_eps: float, 可选
    :param batch_first: 输入输出形状是否为(batch, seq, feature)
    :type batch_first: bool, 可选
    :param norm_first: 是否使用Pre-LN模式
    :type norm_first: bool, 可选
-   :param bias: 是否在线性层添加偏置
+   :param bias: Linear、MultiheadAttention 和 LayerNorm 是否学习加性偏置
    :type bias: bool, 可选
    :param device: 张量设备
    :type device: 可选
    :param dtype: 张量数据类型
    :type dtype: 可选
 
-.. class:: adnn.nn.TransformerDecoderLayer(d_model, nhead, dim_feedforward=2048, dropout=0.1, activation='relu', layer_norm_eps=1e-05, batch_first=False, norm_first=False, bias=True, device=None, dtype=None)
+.. class:: adnn.nn.TransformerDecoderLayer(d_model, nhead, dim_feedforward=2048, dropout=0.1, activation=relu, layer_norm_eps=1e-05, batch_first=False, norm_first=False, bias=True, device=None, dtype=None)
 
    Transformer解码器的单层，由自注意力、交叉注意力和前馈网络组成。
 
@@ -5495,15 +5505,15 @@ Transformer模块
    :type dim_feedforward: int, 可选
    :param dropout: dropout概率
    :type dropout: float, 可选
-   :param activation: 激活函数类型，'relu'或'gelu'
-   :type activation: str, 可选
+   :param activation: 字符串 'relu'、'gelu'，或自定义一元可调用对象；默认为 functional.relu
+   :type activation: str 或 callable, 可选
    :param layer_norm_eps: 层归一化的epsilon值
    :type layer_norm_eps: float, 可选
    :param batch_first: 输入输出形状是否为(batch, seq, feature)
    :type batch_first: bool, 可选
    :param norm_first: 是否使用Pre-LN模式
    :type norm_first: bool, 可选
-   :param bias: 是否在线性层添加偏置
+   :param bias: Linear、MultiheadAttention 和 LayerNorm 是否学习加性偏置
    :type bias: bool, 可选
    :param device: 张量设备
    :type device: 可选
@@ -5512,7 +5522,9 @@ Transformer模块
 
 .. class:: adnn.nn.TransformerEncoder(encoder_layer, num_layers, norm=None, enable_nested_tensor=True, mask_check=True)
 
-   由N个堆叠的TransformerEncoderLayer组成的Transformer编码器。
+   由N个堆叠的TransformerEncoderLayer组成的Transformer编码器。前向的 is_causal=None 会自动检测与序列长度
+   完全匹配的方形因果掩码，显式布尔提示优先；src_mask 仅支持 2D/3D，不支持 4D。
+   adnn 不执行嵌套张量转换，use_nested_tensor 始终为 False。
 
    :param encoder_layer: 单个编码器层实例，将被克隆
    :type encoder_layer: TransformerEncoderLayer
@@ -5520,14 +5532,15 @@ Transformer模块
    :type num_layers: int
    :param norm: 最后的层归一化，可选
    :type norm: Module, 可选
-   :param enable_nested_tensor: 是否启用嵌套张量优化（仅接口兼容）
+   :param enable_nested_tensor: 仅保存用户请求值；不启用实际嵌套张量计算
    :type enable_nested_tensor: bool, 可选
    :param mask_check: 是否进行掩码检查（仅接口兼容）
    :type mask_check: bool, 可选
 
 .. class:: adnn.nn.TransformerDecoder(decoder_layer, num_layers, norm=None)
 
-   由N个堆叠的TransformerDecoderLayer组成的Transformer解码器。
+   由N个堆叠的TransformerDecoderLayer组成的Transformer解码器。tgt_is_causal=None 时自动检测精确因果掩码；
+   memory_is_causal 默认 False，并作为因果提示传递给每层交叉注意力。
 
    :param decoder_layer: 单个解码器层实例，将被克隆
    :type decoder_layer: TransformerDecoderLayer
@@ -5536,7 +5549,7 @@ Transformer模块
    :param norm: 最后的层归一化，可选
    :type norm: Module, 可选
 
-.. class:: adnn.nn.Transformer(d_model=512, nhead=8, num_encoder_layers=6, num_decoder_layers=6, dim_feedforward=2048, dropout=0.1, activation='relu', custom_encoder=None, custom_decoder=None, layer_norm_eps=1e-05, batch_first=False, norm_first=False, bias=True, device=None, dtype=None)
+.. class:: adnn.nn.Transformer(d_model=512, nhead=8, num_encoder_layers=6, num_decoder_layers=6, dim_feedforward=2048, dropout=0.1, activation=relu, custom_encoder=None, custom_decoder=None, layer_norm_eps=1e-05, batch_first=False, norm_first=False, bias=True, device=None, dtype=None)
 
    包含编码器和解码器的完整Transformer架构。
 
@@ -5552,8 +5565,8 @@ Transformer模块
    :type dim_feedforward: int, 可选
    :param dropout: dropout值
    :type dropout: float, 可选
-   :param activation: 激活函数，'relu'或'gelu'
-   :type activation: str, 可选
+   :param activation: 字符串 'relu'、'gelu'，或自定义一元可调用对象；默认为 functional.relu
+   :type activation: str 或 callable, 可选
    :param custom_encoder: 自定义编码器模块
    :type custom_encoder: Module, 可选
    :param custom_decoder: 自定义解码器模块
@@ -5570,6 +5583,11 @@ Transformer模块
    :type device: 可选
    :param dtype: 张量数据类型
    :type dtype: 可选
+
+   前向时，带 batch 的 src 和 tgt 必须具有相同批大小，二者最后一维必须等于 d_model。
+   构造结束后，所有二维及更高维参数统一执行 Xavier 均匀分布重置，包括自定义编码器和解码器中的参数。
+   静态方法 ``Transformer.generate_square_subsequent_mask(sz, device=None, dtype=None)`` 生成上三角为
+   -inf、其余位置为 0 的因果掩码；布尔 dtype 时对应生成 True/False 掩码。
 
 函数式接口
 ~~~~~~~~~~
@@ -5630,7 +5648,7 @@ Dropout函数
 
    :param input: 输入张量
    :type input: adnn.TN
-   :param p: 丢弃概率
+   :param p: 丢弃概率，取值范围为 [0, 1]；p=1 时输出和输入梯度均为零
    :type p: float, optional
    :param training: 是否在训练模式
    :type training: bool, optional
@@ -5674,16 +5692,19 @@ Dropout函数
 归一化函数
 ``````````
 
-.. function:: adnn.nn.functional.batch_norm(input, running_mean=None, running_var=None, weight=None, bias=None, training=False, momentum=0.1, eps=1e-5)
+.. function:: adnn.nn.functional.batch_norm(input, running_mean, running_var, weight=None, bias=None, training=False, momentum=0.1, eps=1e-5)
 
-   对输入张量应用批量归一化。
+   对至少二维的浮点输入 ``(N, C, *)`` 应用批量归一化，沿 batch 和全部空间维度计算每个通道的统计量。
+   running_mean 和 running_var 必须同时为 None 或同时提供；评估模式必须提供二者。训练时使用有偏批方差归一化，
+   并使用无偏方差更新运行统计量；空批次直接返回空输出且不更新运行统计量。
+   weight 和 bias 可独立缺省，但所有非 None 参数必须与输入具有相同 dtype。
 
-   :param input: 输入张量，形状为 (N, C), (N, C, L), (N, C, H, W) 或 (N, C, D, H, W)
+   :param input: 浮点输入张量，形状为 ``(N, C, *)``，至少包含 batch 和 channel 两个维度
    :type input: adnn.TN
-   :param running_mean: 运行时均值，形状为 (C,)
-   :type running_mean: adnn.TN, optional
-   :param running_var: 运行时方差，形状为 (C,)
-   :type running_var: adnn.TN, optional
+   :param running_mean: 运行时均值，形状为 (C,)；训练时可与 running_var 同时为 None
+   :type running_mean: adnn.TN 或 None
+   :param running_var: 运行时方差，形状为 (C,)；训练时可与 running_mean 同时为 None
+   :type running_var: adnn.TN 或 None
    :param weight: 可学习的缩放参数γ，形状为 (C,)
    :type weight: adnn.TN, optional
    :param bias: 可学习的偏移参数β，形状为 (C,)
@@ -5699,12 +5720,13 @@ Dropout函数
 
 .. function:: adnn.nn.functional.layer_norm(input, normalized_shape, weight=None, bias=None, eps=1e-05)
 
-   对输入张量的指定维度应用层归一化。
+   对浮点输入张量的末尾若干维度应用层归一化。normalized_shape 必须是非空 list 或 tuple，
+   并与输入末尾维度完全匹配；weight 和 bias 可独立缺省，非 None 时必须与输入 dtype 相同。
 
-   :param input: 输入张量
+   :param input: 浮点输入张量
    :type input: adnn.TN
-   :param normalized_shape: 整数或元组，指定要归一化的维度
-   :type normalized_shape: int 或 tuple
+   :param normalized_shape: 非空整数列表或元组，指定要归一化的末尾维度
+   :type normalized_shape: list 或 tuple
    :param weight: 可选的权重张量（γ），用于仿射变换
    :type weight: adnn.TN, optional
    :param bias: 可选的偏置张量（β），用于仿射变换
@@ -5714,17 +5736,19 @@ Dropout函数
    :return: 归一化后的张量，形状与输入相同
    :rtype: adnn.TN
 
-.. function:: adnn.nn.functional.rms_norm(input, normalized_shape, weight=None, eps=1e-05)
+.. function:: adnn.nn.functional.rms_norm(input, normalized_shape, weight=None, eps=None)
 
-   对末尾若干维度按输入平方的均方根归一化，不减去均值，可选应用仿射权重且无偏置。
+   对末尾若干维度按 ``mean(input ** 2)`` 的均方根归一化，不减去均值，可选应用仿射权重且无偏置。
+   支持浮点和复数输入；复数同样计算 ``input ** 2``，而非模长平方。weight 在计算前转换为输入 dtype。
 
-   :param input: 输入张量
+   :param input: 浮点或复数输入张量
    :type input: adnn.TN
-   :param normalized_shape: 要归一化的末尾维度，整数或整数元组
+   :param normalized_shape: 要归一化的末尾维度，必须为非空整数 list 或 tuple
+   :type normalized_shape: list 或 tuple
    :param weight: 可选的逐元素仿射权重
    :type weight: adnn.TN, optional
-   :param eps: 加到均方值上以避免除零的小值
-   :type eps: float, optional
+   :param eps: 加到均方值上的小值；None 时使用输入实部 dtype 的机器精度
+   :type eps: float 或 None, optional
    :return: 与输入同形状的归一化张量
    :rtype: adnn.TN
 
@@ -5733,21 +5757,21 @@ Dropout函数
 
 .. function:: adnn.nn.functional.embedding(input, weight, padding_idx=None, max_norm=None, norm_type=2.0, scale_grad_by_freq=False, sparse=False)
 
-   从嵌入矩阵中查找输入索引的嵌入向量。
+   从嵌入矩阵中查找输入索引的嵌入向量。输入仅接受 int32/int64，索引越界时抛出 IndexError。
 
-   :param input: 包含索引的张量，形状为任意维度
+   :param input: 包含 int32 或 int64 索引的张量，形状为任意维度
    :type input: adnn.TN
    :param weight: 嵌入矩阵，形状为 (num_embeddings, embedding_dim)
    :type weight: adnn.TN
    :param padding_idx: 如果指定，该索引的嵌入向量不参与梯度计算，且在训练过程中保持不变
    :type padding_idx: int, optional
-   :param max_norm: 如果指定，所有嵌入向量的范数超过max_norm时，将被重归一化到max_norm
+   :param max_norm: 如果指定，每次前向仅将本次输入中出现的超限嵌入行原地重归一化到该范数
    :type max_norm: float, optional
    :param norm_type: 计算范数时使用的p值，默认为2（L2范数）
    :type norm_type: float, optional
    :param scale_grad_by_freq: 如果为True，梯度将按mini-batch中每个词的频率进行缩放
    :type scale_grad_by_freq: bool, optional
-   :param sparse: 如果为True，权重的梯度将是稀疏张量
+   :param sparse: 暂不支持稀疏梯度；sparse=True 时明确抛出 NotImplementedError
    :type sparse: bool, optional
    :return: 输出张量，形状为 (``*``, embedding_dim)，其中``*``是输入的形状
    :rtype: adnn.TN
@@ -5851,12 +5875,16 @@ Dropout函数
    :return: 激活后的张量
    :rtype: adnn.TN
 
-.. function:: adnn.nn.functional.gelu(x)
+.. function:: adnn.nn.functional.gelu(x, approximate='none')
 
-   应用高斯误差线性单元激活函数
+   应用高斯误差线性单元激活函数。``approximate='none'`` 使用精确公式 ``x * Φ(x)``，
+   与 PyTorch 默认行为一致；``approximate='tanh'`` 使用 tanh 近似式。
+   精确模式拒绝复数输入，tanh 模式支持复数解析延拓；其他 approximate 值抛出 RuntimeError。
 
    :param x: 输入张量
    :type x: adnn.TN
+   :param approximate: 计算方式，仅支持 'none' 或 'tanh'，默认 'none'
+   :type approximate: str, optional
    :return: 输出张量
    :rtype: adnn.TN
 

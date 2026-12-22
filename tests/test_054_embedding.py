@@ -1,4 +1,6 @@
 import unittest
+import warnings
+from functools import wraps
 import numpy as np
 import time
 import sys, os
@@ -187,6 +189,28 @@ class StatisticsCollector:
 stats = StatisticsCollector()
 # 判断是否作为独立脚本运行
 IS_RUNNING_AS_SCRIPT = False
+
+
+def _record_script_result(func):
+    """让直接断言的测试也接入独立脚本的统计和状态输出。"""
+    @wraps(func)
+    def wrapper(self, *args, **kwargs):
+        if not IS_RUNNING_AS_SCRIPT:
+            return func(self, *args, **kwargs)
+        start_time = time.time()
+        try:
+            result = func(self, *args, **kwargs)
+        except Exception as exc:
+            stats.add_result(func.__name__, False, [str(exc)])
+            elapsed = time.time() - start_time
+            print(f"测试用例: {func.__name__} - {Colors.FAIL}失败{Colors.ENDC} ({elapsed:.4f}秒) - {exc}")
+            raise
+        stats.add_result(func.__name__, True)
+        elapsed = time.time() - start_time
+        print(f"测试用例: {func.__name__} - {Colors.OKGREEN}通过{Colors.ENDC} ({elapsed:.4f}秒)")
+        return result
+    return wrapper
+
 
 # 比较值的函数
 def compare_values(adnn_result, torch_result, atol=1e-6, rtol=1e-6):
@@ -740,6 +764,110 @@ class TestEmbedding(unittest.TestCase):
                         print(f"测试用例: {case_name} - {Colors.FAIL}错误{Colors.ENDC} ({time_taken:.4f}秒) - {str(e)}")
                     raise
     
+    @_record_script_result
+    def test_max_norm_in_place_selected_rows(self):
+        """max_norm 仅原地更新输入中出现的唯一索引。"""
+        weight_data = np.array([
+            [3.0, 0.0], [0.0, 4.0], [5.0, 0.0], [0.0, 6.0]
+        ])
+        input_data = np.array([0, 2, 0])
+        adnn_weight = adnn.tensor(weight_data, requires_grad=True)
+        torch_weight = torch.tensor(weight_data, requires_grad=True)
+        adnn_output = adnn.nn.functional.embedding(
+            adnn.tensor(input_data, dtype=adnn.int32), adnn_weight, max_norm=1.0
+        )
+        torch_output = torch.nn.functional.embedding(
+            torch.tensor(input_data, dtype=torch.int32), torch_weight, max_norm=1.0
+        )
+        self.assertTrue(compare_values(adnn_output, torch_output))
+        self.assertTrue(compare_values(adnn_weight, torch_weight))
+        np.testing.assert_array_equal(
+            adnn_weight.detach().numpy()[[1, 3]], weight_data[[1, 3]]
+        )
+
+        grad_data = np.arange(adnn_output.numel(), dtype=np.float64).reshape(adnn_output.shape)
+        (adnn_output * adnn.tensor(grad_data)).sum().backward()
+        (torch_output * torch.tensor(grad_data)).sum().backward()
+        self.assertTrue(compare_values(adnn_weight.grad, torch_weight.grad))
+
+        tangent_data = np.arange(adnn_weight.numel(), dtype=np.float64).reshape(weight_data.shape)
+        adnn_primal, adnn_tangent = adnn.func.jvp(
+            lambda weight: adnn.nn.functional.embedding(
+                adnn.tensor(input_data, dtype=adnn.int32), weight, max_norm=1.0
+            ),
+            (adnn.tensor(weight_data),), (adnn.tensor(tangent_data),),
+        )
+        torch_primal, torch_tangent = torch.autograd.functional.jvp(
+            lambda weight: torch.nn.functional.embedding(
+                torch.tensor(input_data, dtype=torch.int32), weight, max_norm=1.0
+            ),
+            (torch.tensor(weight_data),), (torch.tensor(tangent_data),),
+        )
+        self.assertTrue(compare_values(adnn_primal, torch_primal))
+        self.assertTrue(compare_values(adnn_tangent, torch_tangent))
+
+    @_record_script_result
+    def test_max_norm_zero_row_has_no_warning(self):
+        """零范数行不触发除零告警。"""
+        weight_data = np.array([[0.0, 0.0], [3.0, 4.0]])
+        input_data = np.array([0, 1])
+        with warnings.catch_warnings():
+            warnings.simplefilter('error', RuntimeWarning)
+            adnn_output = adnn.nn.functional.embedding(
+                adnn.tensor(input_data), adnn.tensor(weight_data), max_norm=1.0
+            )
+        torch_output = torch.nn.functional.embedding(
+            torch.tensor(input_data), torch.tensor(weight_data), max_norm=1.0
+        )
+        self.assertTrue(compare_values(adnn_output, torch_output))
+
+    @_record_script_result
+    def test_embedding_rejects_invalid_indices_and_dtypes(self):
+        """负索引、越界索引及非 int32/int64 索引均明确报错。"""
+        weight = np.arange(12, dtype=np.float64).reshape(4, 3)
+        for index in (-1, 4):
+            with self.subTest(index=index):
+                with self.assertRaises(IndexError):
+                    adnn.nn.functional.embedding(
+                        adnn.tensor(np.array([index]), dtype=adnn.int64), adnn.tensor(weight)
+                    )
+                with self.assertRaises(IndexError):
+                    torch.nn.functional.embedding(
+                        torch.tensor([index], dtype=torch.int64), torch.tensor(weight)
+                    )
+
+        for dtype in (np.int8, np.int16, np.uint64, np.float32):
+            with self.subTest(dtype=dtype):
+                input_data = np.array([1], dtype=dtype)
+                with self.assertRaises(RuntimeError):
+                    adnn.nn.functional.embedding(adnn.tensor(input_data), adnn.tensor(weight))
+                torch_dtype = getattr(torch, np.dtype(dtype).name)
+                with self.assertRaises(RuntimeError):
+                    torch.nn.functional.embedding(
+                        torch.tensor(input_data, dtype=torch_dtype), torch.tensor(weight)
+                    )
+
+        for dtype, torch_dtype in ((np.int32, torch.int32), (np.int64, torch.int64)):
+            input_data = np.array([1, 2], dtype=dtype)
+            adnn_output = adnn.nn.functional.embedding(
+                adnn.tensor(input_data), adnn.tensor(weight)
+            )
+            torch_output = torch.nn.functional.embedding(
+                torch.tensor(input_data, dtype=torch_dtype), torch.tensor(weight)
+            )
+            self.assertTrue(compare_values(adnn_output, torch_output))
+
+    @_record_script_result
+    def test_embedding_sparse_explicitly_not_implemented(self):
+        """未支持稀疏梯度时明确报错，不再静默返回稠密梯度。"""
+        input_data = adnn.tensor(np.array([0, 1]), dtype=adnn.int32)
+        weight = adnn.tensor(np.ones((3, 2)), requires_grad=True)
+        with self.assertRaisesRegex(NotImplementedError, 'sparse=True'):
+            adnn.nn.functional.embedding(input_data, weight, sparse=True)
+        module = adnn.nn.Embedding(3, 2, sparse=True)
+        with self.assertRaisesRegex(NotImplementedError, 'sparse=True'):
+            module(input_data)
+
     def test_embedding_class(self):
         """测试Embedding类的特有功能"""
         start_time = time.time()

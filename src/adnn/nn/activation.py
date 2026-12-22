@@ -334,9 +334,9 @@ class GELU(Module):
         近似计算公式（常用）::
         
         GELU(x) ≈ 0.5x * [1 + tanh(sqrt(2/π) * (x + 0.044715x³))]
-    
+
     Args:
-        无参数
+        approximate: GELU 计算方式，'none' 为精确公式，'tanh' 为 tanh 近似。
     
     Shape:
         - Input: 任意形状的张量 (*)
@@ -361,8 +361,12 @@ class GELU(Module):
         - 在自然语言处理任务中特别有效
         - 是当前大型语言模型的标准激活函数选择
     """
+    def __init__(self, approximate: str = 'none'):
+        super().__init__()
+        self.approximate = approximate
+
     def forward(self, x: TN) -> TN:
-        return gelu(x)  # 直接调用全局gelu函数
+        return gelu(x, approximate=self.approximate)
 
 class LogSoftmax(Module):
     """对数Softmax激活模块 (Logarithm of Softmax)

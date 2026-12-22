@@ -51,8 +51,42 @@ import math
 import copy
 from ..core import *
 from .module import Module, Parameter, Linear, Dropout, LayerNorm, ModuleList
+from .functional import linear, softmax, dropout, relu, gelu
 from .activation import ReLU, GELU
-from .functional import linear, softmax, dropout
+from .init import xavier_uniform_, xavier_normal_
+
+
+def _get_activation_fn(activation):
+    if activation == 'relu':
+        return relu
+    if activation == 'gelu':
+        return gelu
+    raise RuntimeError(f"activation should be relu/gelu, not {activation}")
+
+
+def _generate_square_subsequent_mask(sz, device=None, dtype=None):
+    mask = full((sz, sz), fill_value=float('-inf'), device=device, dtype=dtype)
+    return mask.triu(diagonal=1)
+
+
+def _detect_is_causal_mask(mask, is_causal, size):
+    """在未显式指定提示时，检测形状完全匹配的方形因果掩码。"""
+    make_causal = is_causal is True
+    if is_causal is None and mask is not None:
+        causal_mask = _generate_square_subsequent_mask(
+            size, device=mask.device, dtype=mask.dtype
+        )
+        if mask.shape == causal_mask.shape:
+            make_causal = bool((mask == causal_mask).all())
+        else:
+            make_causal = False
+    return make_causal
+
+
+def _get_seq_len(src, batch_first):
+    if src.ndim == 2:
+        return src.shape[0]
+    return src.shape[1 if batch_first else 0]
 
 
 class MultiheadAttention(Module):
@@ -129,10 +163,7 @@ class MultiheadAttention(Module):
         self.batch_first = batch_first
         
         if self.embed_dim % self.num_heads != 0:
-            raise ValueError(
-                f"embed_dim must be divisible by num_heads, "
-                f"got embed_dim={self.embed_dim}, num_heads={self.num_heads}"
-            )
+            raise AssertionError("embed_dim must be divisible by num_heads")
         
         self.head_dim = self.embed_dim // self.num_heads
         
@@ -185,29 +216,24 @@ class MultiheadAttention(Module):
         使用均匀分布初始化权重参数，偏置参数初始化为 0。
         初始化范围为 [-sqrt(1/embed_dim), sqrt(1/embed_dim)]。
         """
-        bound = math.sqrt(1.0 / self.embed_dim)
         if self._qkv_same_embed_dim:
-            arrlib = self.in_proj_weight._get_array_lib()
-            with device_context(self.in_proj_weight):
-                self.in_proj_weight._array[:] = arrlib.random.uniform(-bound, bound, self.in_proj_weight.shape)
+            xavier_uniform_(self.in_proj_weight)
             if self.in_proj_bias is not None:
                 self.in_proj_bias._array.fill(0.)
         else:
-            # q、k、v 权重都在同一设备上，只需获取一次 arrlib 和一个上下文
-            arrlib = self.q_proj_weight._get_array_lib()
-            with device_context(self.q_proj_weight):
-                self.q_proj_weight._array[:] = arrlib.random.uniform(-bound, bound, self.q_proj_weight.shape)
-                self.k_proj_weight._array[:] = arrlib.random.uniform(-bound, bound, self.k_proj_weight.shape)
-                self.v_proj_weight._array[:] = arrlib.random.uniform(-bound, bound, self.v_proj_weight.shape)
+            xavier_uniform_(self.q_proj_weight)
+            xavier_uniform_(self.k_proj_weight)
+            xavier_uniform_(self.v_proj_weight)
             if self.q_proj_bias is not None:
                 self.q_proj_bias._array.fill(0.)
                 self.k_proj_bias._array.fill(0.)
                 self.v_proj_bias._array.fill(0.)
-        
+
+        if self.out_proj.bias is not None:
+            self.out_proj.bias._array.fill(0.)
         if self.bias_k is not None:
-            self.bias_k._array.fill(0.)
-        if self.bias_v is not None:
-            self.bias_v._array.fill(0.)
+            xavier_normal_(self.bias_k)
+            xavier_normal_(self.bias_v)
     
     def forward(
         self,
@@ -225,7 +251,8 @@ class MultiheadAttention(Module):
         
         Args:
             query (TN): 查询（Query）张量，用于确定关注哪些位置。
-                形状: (seq_len, batch_size, embed_dim) 或 (batch_size, seq_len, embed_dim)（取决于 batch_first）
+                形状: (seq_len, embed_dim)、(seq_len, batch_size, embed_dim) 或
+                (batch_size, seq_len, embed_dim)（batch_first 对无 batch 输入无影响）
             
             key (TN): 键（Key）张量，用于与 query 计算相似度。
                 形状: (key_len, batch_size, kdim) 或 (batch_size, key_len, kdim)
@@ -234,12 +261,12 @@ class MultiheadAttention(Module):
                 形状: (key_len, batch_size, vdim) 或 (batch_size, key_len, vdim)
             
             key_padding_mask (TN, optional): Key 序列的填充掩码，用于忽略填充的 token。
-                形状: (batch_size, key_len)
+                形状: 带 batch 时为 (batch_size, key_len)，无 batch 时为 (key_len,)
                 填充位置为 True，有效位置为 False，默认为 None
                 使用场景: 处理变长序列时，忽略 padding 位置
                 
             need_weights (bool, optional): 是否返回注意力权重，默认为 True。
-                设为 False 可以节省计算和内存
+                设为 False 时不返回注意力权重
                 
             attn_mask (TN, optional): 注意力掩码，用于控制注意力模式。
                 支持两种形状（与PyTorch一致）:
@@ -255,7 +282,8 @@ class MultiheadAttention(Module):
             is_causal (bool, optional): 是否使用因果掩码，用于自回归任务。
                 启用后，每个位置只能关注当前和之前的位置（上三角被 mask）。
                 使用场景: GPT 等自回归语言模型
-                如果同时提供 attn_mask，两者会叠加使用
+                与 PyTorch 模块一致，启用时必须同时提供显式 attn_mask；
+                is_causal 声明该掩码具有因果结构
                 默认为 False
         
         Returns:
@@ -264,18 +292,44 @@ class MultiheadAttention(Module):
                 - attn_output_weights: 注意力权重，形状取决于 average_attn_weights 和 need_weights
                     如果 need_weights=False，则返回 None
         """
-        if self.batch_first:
+        if is_causal and attn_mask is None:
+            raise RuntimeError("Need attn_mask if specifying the is_causal hint")
+        if query.ndim not in (2, 3) or key.ndim != query.ndim or value.ndim != query.ndim:
+            raise ValueError(
+                "query, key and value must have the same rank and be either 2D or 3D"
+            )
+
+        # PyTorch 的无 batch 输入等价于 batch=1，batch_first 对其无影响。
+        unbatched = query.ndim == 2
+        if unbatched:
+            query = query.unsqueeze(1)
+            key = key.unsqueeze(1)
+            value = value.unsqueeze(1)
+            if key_padding_mask is not None:
+                if key_padding_mask.ndim != 1:
+                    raise AssertionError("Expected unbatched key_padding_mask to be 1D")
+                key_padding_mask = key_padding_mask.unsqueeze(0)
+        elif self.batch_first:
             query = query.transpose(0, 1)
             key = key.transpose(0, 1)
             value = value.transpose(0, 1)
-        
+
+        if not unbatched and key_padding_mask is not None and key_padding_mask.ndim != 2:
+            raise AssertionError("Expected batched key_padding_mask to be 2D")
+
         tgt_len, bsz, embed_dim = query.shape
         src_len = key.shape[0]
-        
-        assert embed_dim == self.embed_dim
-        assert key.shape == (src_len, bsz, self.kdim)
-        assert value.shape == (src_len, bsz, self.vdim)
-        
+        if embed_dim != self.embed_dim:
+            raise ValueError(f"Expected query embedding dimension {self.embed_dim}, got {embed_dim}")
+        if key.shape != (src_len, bsz, self.kdim):
+            raise ValueError(
+                f"Expected key shape {(src_len, bsz, self.kdim)}, got {key.shape}"
+            )
+        if value.shape != (src_len, bsz, self.vdim):
+            raise ValueError(
+                f"Expected value shape {(src_len, bsz, self.vdim)}, got {value.shape}"
+            )
+
         q, k, v = self._in_proj_qkv(query, key, value)
         
         if self.add_bias_kv:
@@ -297,7 +351,30 @@ class MultiheadAttention(Module):
                     dim=1
                 )
             src_len += 1  # 更新src_len
-        
+
+        if attn_mask is not None:
+            if attn_mask.dtype != bool and attn_mask.dtype.kind != 'f':
+                raise AssertionError("only bool and floating types of attn_mask are supported")
+            if attn_mask.ndim == 2:
+                expected_shape = (tgt_len, src_len)
+            elif attn_mask.ndim == 3:
+                expected_shape = (bsz * self.num_heads, tgt_len, src_len)
+            else:
+                raise ValueError(f"attn_mask must be 2D or 3D, got {attn_mask.ndim}D")
+            if attn_mask.shape != expected_shape:
+                raise RuntimeError(
+                    f"attn_mask has shape {attn_mask.shape}, but should be {expected_shape}"
+                )
+
+        if key_padding_mask is not None:
+            if key_padding_mask.dtype != bool and key_padding_mask.dtype.kind != 'f':
+                raise AssertionError("only bool and floating types of key_padding_mask are supported")
+            expected_shape = (bsz, src_len)
+            if key_padding_mask.shape != expected_shape:
+                raise AssertionError(
+                    f"Expected key_padding_mask shape {expected_shape}, got {key_padding_mask.shape}"
+                )
+
         q = q.reshape(tgt_len, bsz * self.num_heads, self.head_dim).transpose(0, 1)
         k = k.reshape(-1, bsz * self.num_heads, self.head_dim).transpose(0, 1)
         v = v.reshape(-1, bsz * self.num_heads, self.head_dim).transpose(0, 1)
@@ -313,17 +390,13 @@ class MultiheadAttention(Module):
             attn_scores.masked_fill_(causal_mask, float('-inf'))
             attn_scores = attn_scores.view(bsz * self.num_heads, tgt_len, src_len)
         
-        # 处理注意力掩码（与因果掩码叠加）
-        # 只支持2D或3D mask，与PyTorch保持一致
+        # 布尔掩码的 True 表示屏蔽；浮点掩码直接加到注意力分数。
         if attn_mask is not None:
-            if attn_mask.ndim == 2:
-                # 2D mask: (tgt_len, src_len) -> (1, tgt_len, src_len)
-                attn_scores += attn_mask.unsqueeze(0)
-            elif attn_mask.ndim == 3:
-                # 3D mask: (bsz * num_heads, tgt_len, src_len)
-                attn_scores += attn_mask.view(bsz * self.num_heads, tgt_len, src_len)
+            mask = attn_mask.unsqueeze(0) if attn_mask.ndim == 2 else attn_mask
+            if attn_mask.dtype == bool:
+                attn_scores.masked_fill_(mask, float('-inf'))
             else:
-                raise ValueError(f"attn_mask must be 2D or 3D, got {attn_mask.ndim}D")
+                attn_scores += mask
         
         if key_padding_mask is not None:
             # 支持bool或float类型的key_padding_mask
@@ -351,7 +424,7 @@ class MultiheadAttention(Module):
             if average_attn_weights:
                 attn_output_weights = attn_output_weights.mean(dim=1)
         else:
-            # 不需要权重时，直接计算输出，不保存中间权重矩阵以节省内存
+            # 不需要权重时，只省略返回权重的整形，不额外构造返回值
             attn_weights = softmax(attn_scores, dim=-1)
             attn_weights = dropout(attn_weights, p=self.dropout, training=self.training)
             
@@ -361,9 +434,13 @@ class MultiheadAttention(Module):
         attn_output = attn_output.transpose(0, 1).reshape(tgt_len, bsz, self.embed_dim)
         attn_output = self.out_proj(attn_output)
         
-        if self.batch_first:
+        if unbatched:
+            attn_output = attn_output.squeeze(1)
+            if attn_output_weights is not None:
+                attn_output_weights = attn_output_weights.squeeze(0)
+        elif self.batch_first:
             attn_output = attn_output.transpose(0, 1)
-        
+
         return attn_output, attn_output_weights
     
     def _in_proj_qkv(self, query, key, value):
@@ -427,22 +504,22 @@ class TransformerEncoderLayer(Module):
     内部结构:
         - self_attn: 多头自注意力层 (MultiheadAttention)
         - linear1: 前馈网络第一层线性变换 (d_model -> dim_feedforward)
-        - activation_fn: 激活函数 (ReLU 或 GELU)
+        - activation: 激活函数（relu、gelu 或自定义一元可调用对象）
         - linear2: 前馈网络第二层线性变换 (dim_feedforward -> d_model)
         - norm1: 第一层的层归一化 (LayerNorm)
         - norm2: 第二层的层归一化 (LayerNorm)
+        - dropout: 前馈网络激活后的 dropout
         - dropout1: 自注意力输出的 dropout
-        - dropout2: 前馈网络第一层的 dropout
-        - dropout3: 前馈网络第二层的 dropout
+        - dropout2: 前馈网络最终输出的 dropout
         
     前向计算流程（两种模式）:
         Post-LN 模式（原始 Transformer 论文）:
             1. 自注意力 -> dropout1 -> 残差连接 -> norm1
-            2. 前馈网络 (linear1 -> activation -> dropout2 -> linear2) -> dropout3 -> 残差连接 -> norm2
+            2. 前馈网络 (linear1 -> activation -> dropout -> linear2) -> dropout2 -> 残差连接 -> norm2
             
         Pre-LN 模式（更稳定的训练）:
             1. norm1 -> 自注意力 -> dropout1 -> 残差连接
-            2. norm2 -> 前馈网络 (linear1 -> activation -> dropout2 -> linear2) -> dropout3 -> 残差连接
+            2. norm2 -> 前馈网络 (linear1 -> activation -> dropout -> linear2) -> dropout2 -> 残差连接
     """
     
     def __init__(
@@ -451,7 +528,7 @@ class TransformerEncoderLayer(Module):
         nhead: int,
         dim_feedforward: int = 2048,
         dropout: float = 0.1,
-        activation: str = "relu",
+        activation=relu,
         layer_norm_eps: float = 1e-05,
         batch_first: bool = False,
         norm_first: bool = False,
@@ -467,11 +544,11 @@ class TransformerEncoderLayer(Module):
             nhead (int): 多头注意力中使用的头部数量
             dim_feedforward (int, optional): 前馈网络中隐藏层的维度大小，默认为 2048
             dropout (float, optional): 训练过程中对各层输出应用的 dropout 概率，默认为 0.1
-            activation (str, optional): 前馈网络中使用的激活函数类型，'relu' 或 'gelu'，默认为 'relu'
+            activation (str | callable, optional): 字符串 'relu'、'gelu' 或自定义一元可调用对象，默认为 relu
             layer_norm_eps (float, optional): 层归一化中使用的 epsilon 值，默认为 1e-05
             batch_first (bool, optional): 输入输出的形状格式，默认为 False（seq_len, batch_size, d_model）
             norm_first (bool, optional): 是否使用 Pre-LN 模式，默认为 False（Post-LN 模式）
-            bias (bool, optional): 是否在所有线性层中添加偏置项，默认为 True
+            bias (bool, optional): Linear 和 LayerNorm 层是否学习加性偏置，默认为 True
             device: 张量设备，默认为 None
             dtype: 张量数据类型，默认为 None
         """
@@ -479,7 +556,15 @@ class TransformerEncoderLayer(Module):
         self.d_model = d_model
         self.nhead = nhead
         self.dim_feedforward = dim_feedforward
-        self.dropout = dropout
+        self.dropout = Dropout(dropout)
+        if isinstance(activation, str):
+            activation = _get_activation_fn(activation)
+        if activation is relu or isinstance(activation, ReLU):
+            self.activation_relu_or_gelu = 1
+        elif activation is gelu or isinstance(activation, GELU):
+            self.activation_relu_or_gelu = 2
+        else:
+            self.activation_relu_or_gelu = 0
         self.activation = activation
         self.layer_norm_eps = layer_norm_eps
         self.batch_first = batch_first
@@ -497,18 +582,12 @@ class TransformerEncoderLayer(Module):
         self.dropout1 = Dropout(dropout)
         self.linear2 = Linear(dim_feedforward, d_model, bias=bias, **factory_kwargs)
         
-        self.norm1 = LayerNorm(d_model, eps=layer_norm_eps, **factory_kwargs)
-        self.norm2 = LayerNorm(d_model, eps=layer_norm_eps, **factory_kwargs)
-        
+        self.norm1 = LayerNorm(d_model, eps=layer_norm_eps, bias=bias, **factory_kwargs)
+        self.norm2 = LayerNorm(d_model, eps=layer_norm_eps, bias=bias, **factory_kwargs)
+
         self.dropout2 = Dropout(dropout)
-        self.dropout3 = Dropout(dropout)
         
-        if activation == "relu":
-            self.activation_fn = ReLU()
-        elif activation == "gelu":
-            self.activation_fn = GELU()
-        else:
-            raise ValueError(f"activation should be 'relu' or 'gelu', got {activation}")
+
     
     def forward(
         self,
@@ -523,8 +602,8 @@ class TransformerEncoderLayer(Module):
         Args:
             src (TN): 编码器输入序列，形状为 (seq_len, batch_size, d_model) 
                 或 (batch_size, seq_len, d_model)（取决于 batch_first）
-            src_mask (TN, optional): 自注意力掩码，形状为 (seq_len, seq_len) 
-                或 (batch_size, nhead, seq_len, seq_len)，默认为 None
+            src_mask (TN, optional): 自注意力掩码，形状为 (seq_len, seq_len)
+                或 (batch_size * nhead, seq_len, seq_len)，默认为 None；不支持 4D 掩码
             src_key_padding_mask (TN, optional): key 序列的填充掩码，
                 形状为 (batch_size, seq_len)，默认为 None
             is_causal (bool, optional): 是否使用因果掩码，默认为 False
@@ -544,8 +623,8 @@ class TransformerEncoderLayer(Module):
             src = src + self.dropout1(src2)
             
             src2 = self.norm2(src)
-            src2 = self.linear2(self.dropout2(self.activation_fn(self.linear1(src2))))
-            src = src + self.dropout3(src2)
+            src2 = self.linear2(self.dropout(self.activation(self.linear1(src2))))
+            src = src + self.dropout2(src2)
         else:
             src2, _ = self.self_attn(
                 src, src, src,
@@ -557,8 +636,8 @@ class TransformerEncoderLayer(Module):
             src = src + self.dropout1(src2)
             src = self.norm1(src)
             
-            src2 = self.linear2(self.dropout2(self.activation_fn(self.linear1(src))))
-            src = src + self.dropout3(src2)
+            src2 = self.linear2(self.dropout(self.activation(self.linear1(src))))
+            src = src + self.dropout2(src2)
             src = self.norm2(src)
         
         return src
@@ -575,26 +654,26 @@ class TransformerDecoderLayer(Module):
         - self_attn: 多头自注意力层 (MultiheadAttention)，用于目标序列内部的注意力
         - multihead_attn: 多头交叉注意力层 (MultiheadAttention)，连接解码器和编码器
         - linear1: 前馈网络第一层线性变换 (d_model -> dim_feedforward)
-        - activation_fn: 激活函数 (ReLU 或 GELU)
+        - activation: 激活函数（relu、gelu 或自定义一元可调用对象）
         - linear2: 前馈网络第二层线性变换 (dim_feedforward -> d_model)
         - norm1: 自注意力的层归一化 (LayerNorm)
         - norm2: 交叉注意力的层归一化 (LayerNorm)
         - norm3: 前馈网络的层归一化 (LayerNorm)
+        - dropout: 前馈网络激活后的 dropout
         - dropout1: 自注意力输出的 dropout
         - dropout2: 交叉注意力输出的 dropout
-        - dropout3: 前馈网络第一层的 dropout
-        - dropout4: 前馈网络第二层的 dropout
+        - dropout3: 前馈网络最终输出的 dropout
         
     前向计算流程（两种模式）:
         Post-LN 模式（原始 Transformer 论文）:
             1. 自注意力 (tgt) -> dropout1 -> 残差连接 -> norm1
             2. 交叉注意力 (tgt, memory, memory) -> dropout2 -> 残差连接 -> norm2
-            3. 前馈网络 (linear1 -> activation -> dropout3 -> linear2) -> dropout4 -> 残差连接 -> norm3
+            3. 前馈网络 (linear1 -> activation -> dropout -> linear2) -> dropout3 -> 残差连接 -> norm3
             
         Pre-LN 模式（更稳定的训练）:
             1. norm1 -> 自注意力 (tgt) -> dropout1 -> 残差连接
             2. norm2 -> 交叉注意力 (tgt, memory, memory) -> dropout2 -> 残差连接
-            3. norm3 -> 前馈网络 (linear1 -> activation -> dropout3 -> linear2) -> dropout4 -> 残差连接
+            3. norm3 -> 前馈网络 (linear1 -> activation -> dropout -> linear2) -> dropout3 -> 残差连接
     """
     
     def __init__(
@@ -603,7 +682,7 @@ class TransformerDecoderLayer(Module):
         nhead: int,
         dim_feedforward: int = 2048,
         dropout: float = 0.1,
-        activation: str = "relu",
+        activation=relu,
         layer_norm_eps: float = 1e-05,
         batch_first: bool = False,
         norm_first: bool = False,
@@ -619,11 +698,11 @@ class TransformerDecoderLayer(Module):
             nhead (int): 多头注意力中使用的头部数量
             dim_feedforward (int, optional): 前馈网络中隐藏层的维度大小，默认为 2048
             dropout (float, optional): 训练过程中对各层输出应用的 dropout 概率，默认为 0.1
-            activation (str, optional): 前馈网络中使用的激活函数类型，'relu' 或 'gelu'，默认为 'relu'
+            activation (str | callable, optional): 字符串 'relu'、'gelu' 或自定义一元可调用对象，默认为 relu
             layer_norm_eps (float, optional): 层归一化中使用的 epsilon 值，默认为 1e-05
             batch_first (bool, optional): 输入输出的形状格式，默认为 False（seq_len, batch_size, d_model）
             norm_first (bool, optional): 是否使用 Pre-LN 模式，默认为 False（Post-LN 模式）
-            bias (bool, optional): 是否在所有线性层中添加偏置项，默认为 True
+            bias (bool, optional): Linear 和 LayerNorm 层是否学习加性偏置，默认为 True
             device: 张量设备，默认为 None
             dtype: 张量数据类型，默认为 None
         """
@@ -631,8 +710,8 @@ class TransformerDecoderLayer(Module):
         self.d_model = d_model
         self.nhead = nhead
         self.dim_feedforward = dim_feedforward
-        self.dropout = dropout
-        self.activation = activation
+        self.dropout = Dropout(dropout)
+        self.activation = _get_activation_fn(activation) if isinstance(activation, str) else activation
         self.layer_norm_eps = layer_norm_eps
         self.batch_first = batch_first
         self.norm_first = norm_first
@@ -654,20 +733,14 @@ class TransformerDecoderLayer(Module):
         self.dropout1 = Dropout(dropout)
         self.linear2 = Linear(dim_feedforward, d_model, bias=bias, **factory_kwargs)
         
-        self.norm1 = LayerNorm(d_model, eps=layer_norm_eps, **factory_kwargs)
-        self.norm2 = LayerNorm(d_model, eps=layer_norm_eps, **factory_kwargs)
-        self.norm3 = LayerNorm(d_model, eps=layer_norm_eps, **factory_kwargs)
+        self.norm1 = LayerNorm(d_model, eps=layer_norm_eps, bias=bias, **factory_kwargs)
+        self.norm2 = LayerNorm(d_model, eps=layer_norm_eps, bias=bias, **factory_kwargs)
+        self.norm3 = LayerNorm(d_model, eps=layer_norm_eps, bias=bias, **factory_kwargs)
         
         self.dropout2 = Dropout(dropout)
         self.dropout3 = Dropout(dropout)
-        self.dropout4 = Dropout(dropout)
         
-        if activation == "relu":
-            self.activation_fn = ReLU()
-        elif activation == "gelu":
-            self.activation_fn = GELU()
-        else:
-            raise ValueError(f"activation should be 'relu' or 'gelu', got {activation}")
+
     
     def forward(
         self,
@@ -720,13 +793,14 @@ class TransformerDecoderLayer(Module):
                 tgt2, memory, memory,
                 attn_mask=memory_mask,
                 key_padding_mask=memory_key_padding_mask,
+                is_causal=memory_is_causal,
                 need_weights=False
             )
             tgt = tgt + self.dropout2(tgt2)
             
             tgt2 = self.norm3(tgt)
-            tgt2 = self.linear2(self.dropout3(self.activation_fn(self.linear1(tgt2))))
-            tgt = tgt + self.dropout4(tgt2)
+            tgt2 = self.linear2(self.dropout(self.activation(self.linear1(tgt2))))
+            tgt = tgt + self.dropout3(tgt2)
         else:
             tgt2, _ = self.self_attn(
                 tgt, tgt, tgt,
@@ -742,13 +816,14 @@ class TransformerDecoderLayer(Module):
                 tgt, memory, memory,
                 attn_mask=memory_mask,
                 key_padding_mask=memory_key_padding_mask,
+                is_causal=memory_is_causal,
                 need_weights=False
             )
             tgt = tgt + self.dropout2(tgt2)
             tgt = self.norm2(tgt)
             
-            tgt2 = self.linear2(self.dropout3(self.activation_fn(self.linear1(tgt))))
-            tgt = tgt + self.dropout4(tgt2)
+            tgt2 = self.linear2(self.dropout(self.activation(self.linear1(tgt))))
+            tgt = tgt + self.dropout3(tgt2)
             tgt = self.norm3(tgt)
         
         return tgt
@@ -782,7 +857,7 @@ class TransformerEncoder(Module):
         - num_layers: 编码器层的数量
         - norm: 可选的最终层归一化 (LayerNorm)
         - enable_nested_tensor: 是否启用嵌套张量优化（adnn 暂不支持，仅接口兼容）
-        - use_nested_tensor: 是否实际使用嵌套张量（adnn 暂不支持）
+        - use_nested_tensor: 是否实际使用嵌套张量（adnn 不支持，始终为 False）
         - mask_check: 是否进行掩码检查（adnn 暂不支持，仅接口兼容）
         
     前向计算流程:
@@ -806,20 +881,17 @@ class TransformerEncoder(Module):
             encoder_layer (TransformerEncoderLayer): 单个编码器层实例，将被克隆 num_layers 次
             num_layers (int): 编码器层的数量
             norm (Module, optional): 最后的层归一化层，默认为 None
-            enable_nested_tensor (bool, optional): 是否启用嵌套张量优化（adnn 暂不支持，仅接口兼容），默认为 True
+            enable_nested_tensor (bool, optional): 保留用户请求值；adnn 不支持嵌套张量，默认为 True
             mask_check (bool, optional): 是否进行掩码检查（adnn 暂不支持，仅接口兼容），默认为 True
         """
         super().__init__()
         self.layers = _get_clones(encoder_layer, num_layers)
         self.num_layers = num_layers
         self.norm = norm
+        # 保留用户配置和公开属性；adnn 不支持嵌套张量，因此始终走普通张量路径。
         self.enable_nested_tensor = enable_nested_tensor
-        self.use_nested_tensor = enable_nested_tensor
+        self.use_nested_tensor = False
         self.mask_check = mask_check
-        
-        why_not_sparsity_fast_path = ""
-        if enable_nested_tensor and why_not_sparsity_fast_path:
-            self.use_nested_tensor = False
     
     def forward(
         self,
@@ -842,13 +914,15 @@ class TransformerEncoder(Module):
             TN: 编码器输出，形状与 src 相同
         """
         output = src
-        
+        seq_len = _get_seq_len(src, self.layers[0].self_attn.batch_first)
+        is_causal = _detect_is_causal_mask(mask, is_causal, seq_len)
+
         for mod in self.layers:
             output = mod(
                 output,
                 src_mask=mask,
                 src_key_padding_mask=src_key_padding_mask,
-                is_causal=is_causal if is_causal is not None else False
+                is_causal=is_causal
             )
         
         if self.norm is not None:
@@ -930,7 +1004,9 @@ class TransformerDecoder(Module):
             TN: 解码器输出，形状与 tgt 相同
         """
         output = tgt
-        
+        seq_len = _get_seq_len(tgt, self.layers[0].self_attn.batch_first)
+        tgt_is_causal = _detect_is_causal_mask(tgt_mask, tgt_is_causal, seq_len)
+
         for mod in self.layers:
             output = mod(
                 output,
@@ -939,7 +1015,7 @@ class TransformerDecoder(Module):
                 memory_mask=memory_mask,
                 tgt_key_padding_mask=tgt_key_padding_mask,
                 memory_key_padding_mask=memory_key_padding_mask,
-                tgt_is_causal=tgt_is_causal if tgt_is_causal is not None else False,
+                tgt_is_causal=tgt_is_causal,
                 memory_is_causal=memory_is_causal
             )
         
@@ -973,7 +1049,7 @@ class Transformer(Module):
         num_decoder_layers: int = 6,
         dim_feedforward: int = 2048,
         dropout: float = 0.1,
-        activation: str = "relu",
+        activation=relu,
         custom_encoder: Module | None = None,
         custom_decoder: Module | None = None,
         layer_norm_eps: float = 1e-05,
@@ -993,7 +1069,7 @@ class Transformer(Module):
             num_decoder_layers (int, optional): 解码器中子解码器层的数量，默认为 6
             dim_feedforward (int, optional): 前馈网络模型的维度，默认为 2048
             dropout (float, optional): dropout 值，默认为 0.1
-            activation (str, optional): 编码器/解码器中间层的激活函数，'relu' 或 'gelu'，默认为 'relu'
+            activation (str | callable, optional): 字符串 'relu'、'gelu' 或自定义一元可调用对象，默认为 relu
             custom_encoder (Module, optional): 自定义编码器，默认为 None
             custom_decoder (Module, optional): 自定义解码器，默认为 None
             layer_norm_eps (float, optional): 层归一化组件中的 eps 值，默认为 1e-05
@@ -1017,7 +1093,7 @@ class Transformer(Module):
                 d_model, nhead, dim_feedforward, dropout, activation,
                 layer_norm_eps, batch_first, norm_first, bias, **factory_kwargs
             )
-            encoder_norm = LayerNorm(d_model, eps=layer_norm_eps, **factory_kwargs)
+            encoder_norm = LayerNorm(d_model, eps=layer_norm_eps, bias=bias, **factory_kwargs)
             self.encoder = TransformerEncoder(encoder_layer, num_encoder_layers, encoder_norm)
         
         if custom_decoder is not None:
@@ -1027,9 +1103,17 @@ class Transformer(Module):
                 d_model, nhead, dim_feedforward, dropout, activation,
                 layer_norm_eps, batch_first, norm_first, bias, **factory_kwargs
             )
-            decoder_norm = LayerNorm(d_model, eps=layer_norm_eps, **factory_kwargs)
+            decoder_norm = LayerNorm(d_model, eps=layer_norm_eps, bias=bias, **factory_kwargs)
             self.decoder = TransformerDecoder(decoder_layer, num_decoder_layers, decoder_norm)
-    
+
+        self._reset_parameters()
+
+    def _reset_parameters(self):
+        """对全部二维及更高维参数执行 Xavier 均匀分布初始化。"""
+        for parameter in self.parameters():
+            if parameter.ndim > 1:
+                xavier_uniform_(parameter)
+
     def forward(
         self,
         src: TN,
@@ -1063,6 +1147,15 @@ class Transformer(Module):
         Returns:
             TN: Transformer 输出，形状与 tgt 相同
         """
+        is_batched = src.ndim == 3
+        if not self.batch_first and src.shape[1] != tgt.shape[1] and is_batched:
+            raise RuntimeError("the batch number of src and tgt must be equal")
+        elif self.batch_first and src.shape[0] != tgt.shape[0] and is_batched:
+            raise RuntimeError("the batch number of src and tgt must be equal")
+
+        if src.shape[-1] != self.d_model or tgt.shape[-1] != self.d_model:
+            raise RuntimeError("the feature number of src and tgt must be equal to d_model")
+
         memory = self.encoder(
             src,
             mask=src_mask,
@@ -1084,7 +1177,7 @@ class Transformer(Module):
         return output
     
     @staticmethod
-    def generate_square_subsequent_mask(sz: int) -> TN:
+    def generate_square_subsequent_mask(sz: int, device=None, dtype=None) -> TN:
         """
         生成后续序列的方形掩码 (Generate Square Subsequent Mask)
         
@@ -1092,10 +1185,10 @@ class Transformer(Module):
         
         Args:
             sz (int): 序列长度
-        
+            device: 掩码所在设备，默认为 None
+            dtype: 掩码数据类型，默认为 None
+
         Returns:
             TN: 形状为 (sz, sz) 的掩码矩阵，上三角为 -inf，下三角为 0
         """
-        mask = full((sz, sz), fill_value=float('-inf'))
-        mask = mask.triu(diagonal=1)
-        return mask
+        return _generate_square_subsequent_mask(sz, device=device, dtype=dtype)

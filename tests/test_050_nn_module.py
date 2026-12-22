@@ -1535,6 +1535,34 @@ def test_to_method():
         stats.raise_if_failed()
 
 
+# ==================== Linear 初始化测试 ====================
+def test_linear_initialization():
+    """Linear 权重和偏置应使用 PyTorch 对应的均匀分布及边界。"""
+    stats.start_function("Linear初始化")
+    try:
+        np.random.seed(42)
+        layer = Linear(64, 128)
+        weight = layer.weight.detach().numpy()
+        bias = layer.bias.detach().numpy()
+        bound = 1.0 / (64 ** 0.5)
+
+        checks = [
+            ("权重均匀分布边界", np.all(np.abs(weight) <= bound + 1e-7)),
+            ("偏置均匀分布边界", np.all(np.abs(bias) <= bound + 1e-7)),
+            ("权重均匀分布方差", np.isclose(
+                weight.var(), bound ** 2 / 3, rtol=0.06
+            )),
+            ("偏置均匀分布方差", np.isclose(
+                bias.var(), bound ** 2 / 3, rtol=0.15
+            )),
+        ]
+        for name, passed in checks:
+            stats.add_result(name, bool(passed))
+    finally:
+        stats.end_function()
+    stats.raise_if_failed()
+
+
 # ==================== 测试运行入口 ====================
 def run_all_tests():
     """运行所有测试"""
@@ -1561,6 +1589,7 @@ def run_all_tests():
         test_attribute_management,
         test_forward_propagation,
         test_to_method,
+        test_linear_initialization,
     ]
     
     start_time = time.time()

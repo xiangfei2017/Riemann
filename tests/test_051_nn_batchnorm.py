@@ -20,6 +20,7 @@ adnn nn.BatchNorm 批量归一化模块测试脚本
 import os
 import time
 import numpy as np
+import pytest
 from typing import Tuple, Dict, Any
 
 
@@ -28,6 +29,7 @@ import adnn
 from adnn.nn import BatchNorm1d, BatchNorm2d, BatchNorm3d
 from adnn.nn import LayerNorm, RMSNorm
 from adnn.nn import MSELoss
+from adnn.nn import functional as AF
 
 # 从rm.cuda获取cupy引用和CUDA可用性
 CUDA_AVAILABLE = adnn.cuda.CUPY_AVAILABLE
@@ -35,6 +37,7 @@ cp = adnn.cuda.cp
 
 import torch
 import torch.nn as tnn
+import torch.nn.functional as TF
 
 # 设置PyTorch可用性标志
 TORCH_AVAILABLE = True
@@ -889,6 +892,378 @@ def test_batch_norm_3d(stats=None):
         stats.end_function()
 
 
+def _assert_norm_close(adnn_value, torch_value, atol=1e-10):
+    np.testing.assert_allclose(
+        adnn_value.detach().numpy(), torch_value.detach().numpy(),
+        atol=atol, rtol=atol,
+    )
+
+
+def test_functional_norm_forward_backward_and_jvp():
+    """常规数值、反向和前向 AD 与 PyTorch 对齐。"""
+    rng = np.random.default_rng(20261222)
+    x = rng.standard_normal((2, 3, 4))
+    upstream = rng.standard_normal(x.shape)
+    weight = rng.standard_normal(4)
+    bias = rng.standard_normal(4)
+
+    for name in ('layer_norm', 'rms_norm'):
+        adnn_input = adnn.tensor(x, requires_grad=True)
+        torch_input = torch.tensor(x, requires_grad=True)
+        adnn_weight = adnn.tensor(weight, requires_grad=True)
+        torch_weight = torch.tensor(weight, requires_grad=True)
+        if name == 'layer_norm':
+            adnn_bias = adnn.tensor(bias, requires_grad=True)
+            torch_bias = torch.tensor(bias, requires_grad=True)
+            adnn_output = AF.layer_norm(adnn_input, [4], adnn_weight, adnn_bias)
+            torch_output = TF.layer_norm(torch_input, [4], torch_weight, torch_bias)
+        else:
+            adnn_output = AF.rms_norm(adnn_input, [4], adnn_weight, eps=1e-5)
+            torch_output = TF.rms_norm(torch_input, [4], torch_weight, eps=1e-5)
+
+        _assert_norm_close(adnn_output, torch_output)
+        (adnn_output * adnn.tensor(upstream)).sum().backward()
+        (torch_output * torch.tensor(upstream)).sum().backward()
+        _assert_norm_close(adnn_input.grad, torch_input.grad)
+        _assert_norm_close(adnn_weight.grad, torch_weight.grad)
+        if name == 'layer_norm':
+            _assert_norm_close(adnn_bias.grad, torch_bias.grad)
+
+        tangent = rng.standard_normal(x.shape)
+        if name == 'layer_norm':
+            adnn_primal, adnn_tangent = adnn.func.jvp(
+                lambda value: AF.layer_norm(value, [4], adnn.tensor(weight), adnn.tensor(bias)),
+                (adnn.tensor(x),), (adnn.tensor(tangent),),
+            )
+            torch_primal, torch_tangent = torch.autograd.functional.jvp(
+                lambda value: TF.layer_norm(value, [4], torch.tensor(weight), torch.tensor(bias)),
+                (torch.tensor(x),), (torch.tensor(tangent),),
+            )
+        else:
+            adnn_primal, adnn_tangent = adnn.func.jvp(
+                lambda value: AF.rms_norm(value, [4], eps=1e-5),
+                (adnn.tensor(x),), (adnn.tensor(tangent),),
+            )
+            torch_primal, torch_tangent = torch.autograd.functional.jvp(
+                lambda value: TF.rms_norm(value, [4], eps=1e-5),
+                (torch.tensor(x),), (torch.tensor(tangent),),
+            )
+        _assert_norm_close(adnn_primal, torch_primal)
+        _assert_norm_close(adnn_tangent, torch_tangent)
+
+    # 六维输入同时覆盖任意空间维度、running stats 和完整仿射。
+    x = rng.standard_normal((2, 3, 2, 1, 1, 1))
+    upstream = rng.standard_normal(x.shape)
+    running_mean = rng.standard_normal(3)
+    running_var = rng.random(3) + 0.5
+    weight = rng.standard_normal(3)
+    bias = rng.standard_normal(3)
+    adnn_input = adnn.tensor(x, requires_grad=True)
+    torch_input = torch.tensor(x, requires_grad=True)
+    adnn_mean = adnn.tensor(running_mean)
+    torch_mean = torch.tensor(running_mean)
+    adnn_var = adnn.tensor(running_var)
+    torch_var = torch.tensor(running_var)
+    adnn_weight = adnn.tensor(weight, requires_grad=True)
+    torch_weight = torch.tensor(weight, requires_grad=True)
+    adnn_bias = adnn.tensor(bias, requires_grad=True)
+    torch_bias = torch.tensor(bias, requires_grad=True)
+    adnn_output = AF.batch_norm(
+        adnn_input, adnn_mean, adnn_var, adnn_weight, adnn_bias,
+        training=True, momentum=0.2,
+    )
+    torch_output = TF.batch_norm(
+        torch_input, torch_mean, torch_var, torch_weight, torch_bias,
+        training=True, momentum=0.2,
+    )
+    _assert_norm_close(adnn_output, torch_output)
+    _assert_norm_close(adnn_mean, torch_mean)
+    _assert_norm_close(adnn_var, torch_var)
+    (adnn_output * adnn.tensor(upstream)).sum().backward()
+    (torch_output * torch.tensor(upstream)).sum().backward()
+    _assert_norm_close(adnn_input.grad, torch_input.grad)
+    _assert_norm_close(adnn_weight.grad, torch_weight.grad)
+    _assert_norm_close(adnn_bias.grad, torch_bias.grad)
+
+    tangent = rng.standard_normal(x.shape)
+    adnn_primal, adnn_tangent = adnn.func.jvp(
+        lambda value: AF.batch_norm(
+            value, adnn.tensor(running_mean), adnn.tensor(running_var),
+            adnn.tensor(weight), adnn.tensor(bias), training=True,
+        ),
+        (adnn.tensor(x),), (adnn.tensor(tangent),),
+    )
+    torch_primal, torch_tangent = torch.autograd.functional.jvp(
+        lambda value: TF.batch_norm(
+            value, torch.tensor(running_mean), torch.tensor(running_var),
+            torch.tensor(weight), torch.tensor(bias), training=True,
+        ),
+        (torch.tensor(x),), (torch.tensor(tangent),),
+    )
+    _assert_norm_close(adnn_primal, torch_primal)
+    _assert_norm_close(adnn_tangent, torch_tangent)
+
+
+def test_functional_norm_independent_affine():
+    """weight 和 bias 可独立缺省，且保留对应梯度。"""
+    x = np.arange(6, dtype=np.float64).reshape(2, 3) / 5
+    running_mean = np.zeros(3)
+    running_var = np.ones(3)
+    weight = np.array([2.0, 3.0, 4.0])
+    bias = np.array([0.5, -0.5, 1.0])
+    for name in ('batch_norm', 'layer_norm'):
+        for has_weight, has_bias in ((True, False), (False, True)):
+            adnn_weight = adnn.tensor(weight, requires_grad=True) if has_weight else None
+            torch_weight = torch.tensor(weight, requires_grad=True) if has_weight else None
+            adnn_bias = adnn.tensor(bias, requires_grad=True) if has_bias else None
+            torch_bias = torch.tensor(bias, requires_grad=True) if has_bias else None
+            if name == 'batch_norm':
+                adnn_output = AF.batch_norm(
+                    adnn.tensor(x), adnn.tensor(running_mean), adnn.tensor(running_var),
+                    adnn_weight, adnn_bias,
+                )
+                torch_output = TF.batch_norm(
+                    torch.tensor(x), torch.tensor(running_mean), torch.tensor(running_var),
+                    torch_weight, torch_bias,
+                )
+            else:
+                adnn_output = AF.layer_norm(adnn.tensor(x), [3], adnn_weight, adnn_bias)
+                torch_output = TF.layer_norm(torch.tensor(x), [3], torch_weight, torch_bias)
+            _assert_norm_close(adnn_output, torch_output)
+            adnn_output.sum().backward()
+            torch_output.sum().backward()
+            if has_weight:
+                _assert_norm_close(adnn_weight.grad, torch_weight.grad)
+            if has_bias:
+                _assert_norm_close(adnn_bias.grad, torch_bias.grad)
+
+
+def test_functional_rms_norm_default_dtype_and_complex():
+    """默认 eps、混合权重 dtype 和复数公式与 PyTorch 对齐。"""
+    for dtype, atol in ((np.float32, 1e-7), (np.float64, 1e-12)):
+        x = np.full((1, 4), 1e-4, dtype=dtype)
+        adnn_output = AF.rms_norm(adnn.tensor(x), [4])
+        torch_output = TF.rms_norm(torch.tensor(x), [4])
+        assert adnn_output.dtype == torch_output.detach().numpy().dtype
+        _assert_norm_close(adnn_output, torch_output, atol=atol)
+        assert RMSNorm(4).eps is None
+
+    x = np.array([[1 + 2j, 2 - 1j, 3 + 0.5j]])
+    adnn_input = adnn.tensor(x, requires_grad=True)
+    torch_input = torch.tensor(x, requires_grad=True)
+    adnn_output = AF.rms_norm(adnn_input, [3], eps=1e-5)
+    torch_output = TF.rms_norm(torch_input, [3], eps=1e-5)
+    _assert_norm_close(adnn_output, torch_output)
+    adnn_output.sum().backward(adnn.tensor(1 + 0j, dtype=adnn.complex128))
+    torch_output.sum().backward(torch.tensor(1 + 0j, dtype=torch.complex128))
+    _assert_norm_close(adnn_input.grad, torch_input.grad)
+
+    x = np.ones((2, 3), dtype=np.float32)
+    weight = np.array([1.0, 2.0, 3.0], dtype=np.float64)
+    adnn_output = AF.rms_norm(adnn.tensor(x), [3], adnn.tensor(weight))
+    with pytest.warns(UserWarning, match='Mismatch dtype'):
+        torch_output = TF.rms_norm(torch.tensor(x), [3], torch.tensor(weight))
+    assert adnn_output.dtype == adnn.float32
+    assert torch_output.dtype == torch.float32
+    _assert_norm_close(adnn_output, torch_output, atol=1e-7)
+
+
+def test_functional_batch_norm_empty_batch():
+    """空批次不更新统计量，并保留输入和仿射参数梯度。"""
+    x = np.empty((0, 3, 4))
+    running_mean = np.arange(3, dtype=np.float64)
+    running_var = np.arange(3, dtype=np.float64) + 1
+    adnn_input = adnn.tensor(x, requires_grad=True)
+    torch_input = torch.tensor(x, requires_grad=True)
+    adnn_mean = adnn.tensor(running_mean)
+    torch_mean = torch.tensor(running_mean)
+    adnn_var = adnn.tensor(running_var)
+    torch_var = torch.tensor(running_var)
+    adnn_weight = adnn.tensor(np.ones(3), requires_grad=True)
+    torch_weight = torch.tensor(np.ones(3), requires_grad=True)
+    adnn_bias = adnn.tensor(np.zeros(3), requires_grad=True)
+    torch_bias = torch.tensor(np.zeros(3), requires_grad=True)
+    adnn_output = AF.batch_norm(
+        adnn_input, adnn_mean, adnn_var, adnn_weight, adnn_bias, training=True
+    )
+    torch_output = TF.batch_norm(
+        torch_input, torch_mean, torch_var, torch_weight, torch_bias, training=True
+    )
+    _assert_norm_close(adnn_output, torch_output)
+    _assert_norm_close(adnn_mean, torch_mean)
+    _assert_norm_close(adnn_var, torch_var)
+    adnn_output.sum().backward()
+    torch_output.sum().backward()
+    _assert_norm_close(adnn_input.grad, torch_input.grad)
+    _assert_norm_close(adnn_weight.grad, torch_weight.grad)
+    _assert_norm_close(adnn_bias.grad, torch_bias.grad)
+
+
+def test_functional_norm_validation_matches_torch():
+    """训练边界、形状、dtype 和复数限制与 PyTorch 对齐。"""
+    def assert_same_exception(exception_type, adnn_call, torch_call):
+        with pytest.raises(exception_type):
+            adnn_call()
+        with pytest.raises(exception_type):
+            torch_call()
+
+    for stats_mode in ('mean', 'var'):
+        assert_same_exception(
+            ValueError,
+            lambda: AF.batch_norm(
+                adnn.tensor(np.ones((2, 3))),
+                adnn.tensor(np.zeros(3)) if stats_mode == 'mean' else None,
+                adnn.tensor(np.ones(3)) if stats_mode == 'var' else None,
+                training=True,
+            ),
+            lambda: TF.batch_norm(
+                torch.ones(2, 3),
+                torch.zeros(3) if stats_mode == 'mean' else None,
+                torch.ones(3) if stats_mode == 'var' else None,
+                training=True,
+            ),
+        )
+
+    assert_same_exception(
+        ValueError,
+        lambda: AF.batch_norm(adnn.tensor(np.ones((1, 3))), None, None, training=True),
+        lambda: TF.batch_norm(torch.ones(1, 3), None, None, training=True),
+    )
+    assert_same_exception(
+        RuntimeError,
+        lambda: AF.batch_norm(adnn.tensor(np.ones((2, 3))), None, None, training=False),
+        lambda: TF.batch_norm(torch.ones(2, 3), None, None, training=False),
+    )
+
+    for adnn_func, torch_func in ((AF.layer_norm, TF.layer_norm), (AF.rms_norm, TF.rms_norm)):
+        assert_same_exception(
+            TypeError,
+            lambda: adnn_func(adnn.tensor(np.ones((2, 3))), 3),
+            lambda: torch_func(torch.ones(2, 3), 3),
+        )
+        assert_same_exception(
+            RuntimeError,
+            lambda: adnn_func(adnn.tensor(np.ones((2, 3))), []),
+            lambda: torch_func(torch.ones(2, 3), []),
+        )
+        assert_same_exception(
+            NotImplementedError,
+            lambda: adnn_func(adnn.tensor(np.ones((2, 3), dtype=np.int64)), [3]),
+            lambda: torch_func(torch.ones(2, 3, dtype=torch.int64), [3]),
+        )
+
+    assert_same_exception(
+        NotImplementedError,
+        lambda: AF.batch_norm(
+            adnn.tensor(np.ones((2, 3), dtype=np.complex128)),
+            adnn.tensor(np.zeros(3, dtype=np.complex128)),
+            adnn.tensor(np.ones(3, dtype=np.complex128)),
+        ),
+        lambda: TF.batch_norm(
+            torch.ones(2, 3, dtype=torch.complex128), torch.zeros(3, dtype=torch.complex128),
+            torch.ones(3, dtype=torch.complex128),
+        ),
+    )
+    assert_same_exception(
+        NotImplementedError,
+        lambda: AF.batch_norm(
+            adnn.tensor(np.ones((2, 3), dtype=np.int64)),
+            adnn.tensor(np.zeros(3, dtype=np.int64)),
+            adnn.tensor(np.ones(3, dtype=np.int64)),
+        ),
+        lambda: TF.batch_norm(
+            torch.ones(2, 3, dtype=torch.int64), torch.zeros(3, dtype=torch.int64),
+            torch.ones(3, dtype=torch.int64),
+        ),
+    )
+    assert_same_exception(
+        NotImplementedError,
+        lambda: AF.layer_norm(adnn.tensor(np.ones((2, 3), dtype=np.complex128)), [3]),
+        lambda: TF.layer_norm(torch.ones(2, 3, dtype=torch.complex128), [3]),
+    )
+    assert_same_exception(
+        RuntimeError,
+        lambda: AF.batch_norm(
+            adnn.tensor(np.ones((2, 3), dtype=np.float32)),
+            adnn.tensor(np.zeros(3, dtype=np.float32)),
+            adnn.tensor(np.ones(3, dtype=np.float32)),
+            adnn.tensor(np.ones(3, dtype=np.float64)),
+        ),
+        lambda: TF.batch_norm(
+            torch.ones(2, 3, dtype=torch.float32), torch.zeros(3), torch.ones(3),
+            torch.ones(3, dtype=torch.float64),
+        ),
+    )
+    assert_same_exception(
+        RuntimeError,
+        lambda: AF.layer_norm(
+            adnn.tensor(np.ones((2, 3), dtype=np.float32)), [3],
+            adnn.tensor(np.ones(3, dtype=np.float64)),
+        ),
+        lambda: TF.layer_norm(
+            torch.ones(2, 3, dtype=torch.float32), [3],
+            torch.ones(3, dtype=torch.float64),
+        ),
+    )
+
+
+def test_layer_norm_bias_false(stats=None):
+    """LayerNorm(bias=False) 保留 weight、移除 bias，且前向反向一致。"""
+    if stats is None:
+        stats = StatisticsCollector()
+    stats.start_function("LayerNorm-bias=False")
+
+    try:
+        adnn_ln = LayerNorm(4, bias=False)
+        torch_ln = tnn.LayerNorm(4, bias=False)
+        input_data = np.random.randn(2, 3, 4).astype(np.float32)
+        upstream = np.random.randn(2, 3, 4).astype(np.float32)
+
+        adnn_input = adnn.tensor(input_data, requires_grad=True)
+        torch_input = torch.tensor(input_data, requires_grad=True)
+        adnn_output = adnn_ln(adnn_input)
+        torch_output = torch_ln(torch_input)
+        (adnn_output * adnn.tensor(upstream)).sum().backward()
+        (torch_output * torch.tensor(upstream)).sum().backward()
+
+        checks = [
+            (
+                "公开参数结构",
+                adnn_ln.weight is not None
+                and adnn_ln.bias is None
+                and torch_ln.bias is None,
+            ),
+            (
+                "前向输出",
+                np.allclose(
+                    adnn_output.detach().numpy(), torch_output.detach().numpy(),
+                    rtol=1e-5, atol=1e-6,
+                ),
+            ),
+            (
+                "输入梯度",
+                np.allclose(
+                    adnn_input.grad.detach().numpy(), torch_input.grad.detach().numpy(),
+                    rtol=1e-4, atol=1e-6,
+                ),
+            ),
+            (
+                "weight梯度",
+                np.allclose(
+                    adnn_ln.weight.grad.detach().numpy(),
+                    torch_ln.weight.grad.detach().numpy(),
+                    rtol=1e-4, atol=1e-6,
+                ),
+            ),
+        ]
+        for name, passed in checks:
+            stats.add_result(name, bool(passed))
+    finally:
+        stats.end_function()
+
+    assert all(passed for _, passed in checks)
+
+
 def main():
     """主测试函数"""
     print(f"{Colors.HEADER}adnn nn.归一化模块测试{Colors.ENDC}")
@@ -902,6 +1277,7 @@ def main():
     test_batch_norm_2d(stats)
     test_batch_norm_3d(stats)
     test_layer_norm(stats)
+    test_layer_norm_bias_false(stats)
     test_rms_norm(stats)
     
     # 打印测试汇总
