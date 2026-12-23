@@ -7476,6 +7476,120 @@ Image Transforms
    :param hue_factor: Hue factor
    :type hue_factor: float
 
+.. class:: adnn.vision.transforms.RandomApply(transforms, p=0.5)
+
+   Randomly apply a list of transformations with probability ``p``.
+
+   :param transforms: List of transformations
+   :type transforms: sequence of Transform objects
+   :param p: Probability of applying the transforms
+   :type p: float, optional
+
+.. class:: adnn.vision.transforms.RandomChoice(transforms, p=None)
+
+   Apply one randomly selected transformation from a list.
+
+   :param transforms: List of transformations
+   :type transforms: sequence of Transform objects
+   :param p: Optional sequence of sampling weights
+   :type p: sequence of float, optional
+
+.. class:: adnn.vision.transforms.RandomOrder(transforms)
+
+   Apply a list of transformations in random order.
+
+   :param transforms: List of transformations
+   :type transforms: sequence of Transform objects
+
+.. class:: adnn.vision.transforms.RandomInvert(p=0.5)
+
+   Randomly invert image colors with probability ``p``.
+
+   :param p: Probability of applying the transform
+   :type p: float, optional
+
+.. class:: adnn.vision.transforms.RandomPosterize(bits, p=0.5)
+
+   Randomly reduce bits per color channel with probability ``p``.
+
+   :param bits: Number of bits to keep
+   :type bits: int
+   :param p: Probability of applying the transform
+   :type p: float, optional
+
+.. class:: adnn.vision.transforms.RandomSolarize(threshold, p=0.5)
+
+   Randomly invert pixels above a threshold with probability ``p``.
+
+   :param threshold: Threshold value
+   :type threshold: int
+   :param p: Probability of applying the transform
+   :type p: float, optional
+
+.. class:: adnn.vision.transforms.RandomAutocontrast(p=0.5)
+
+   Randomly apply autocontrast with probability ``p``.
+
+   :param p: Probability of applying the transform
+   :type p: float, optional
+
+.. class:: adnn.vision.transforms.RandomEqualize(p=0.5)
+
+   Randomly equalize the histogram with probability ``p``.
+
+   :param p: Probability of applying the transform
+   :type p: float, optional
+
+.. class:: adnn.vision.transforms.RandomAdjustSharpness(sharpness_factor, p=0.5)
+
+   Randomly adjust image sharpness with probability ``p``.
+
+   :param sharpness_factor: Sharpness factor
+   :type sharpness_factor: float
+   :param p: Probability of applying the transform
+   :type p: float, optional
+
+.. class:: adnn.vision.transforms.LinearTransformation(transformation_matrix, mean_vector)
+
+   Apply a linear transformation to TN tensor images using a square matrix and mean vector.
+
+   :param transformation_matrix: Transformation matrix of shape [D, D]
+   :type transformation_matrix: TN or numpy.ndarray
+   :param mean_vector: Mean vector of length D
+   :type mean_vector: TN or numpy.ndarray
+
+.. class:: adnn.vision.transforms.ElasticTransform(alpha=50.0, sigma=5.0, interpolation=InterpolationMode.BILINEAR, fill=0)
+
+   Apply elastic transformations using random displacement fields.
+
+   :param alpha: Displacement magnitude
+   :type alpha: float or sequence of float
+   :param sigma: Displacement smoothness
+   :type sigma: float or sequence of float
+   :param interpolation: Interpolation mode
+   :type interpolation: InterpolationMode or int
+   :param fill: Boundary fill value
+   :type fill: int or float or sequence
+
+.. class:: adnn.vision.transforms.AugMix(severity=3, mixture_width=3, chain_depth=-1, alpha=1.0, all_ops=True, interpolation=InterpolationMode.BILINEAR, fill=None)
+
+   AugMix data augmentation strategy.
+
+   :param severity: Augmentation intensity in [1, 10]
+   :type severity: int
+   :param mixture_width: Number of augmentation chains
+   :type mixture_width: int
+   :param chain_depth: Depth of each chain; negative values sample randomly
+   :type chain_depth: int
+   :param alpha: Dirichlet distribution parameter
+   :type alpha: float
+   :param all_ops: Whether to include brightness, contrast, color and sharpness ops
+   :type all_ops: bool
+   :param interpolation: Interpolation mode
+   :type interpolation: InterpolationMode or int
+   :param fill: Boundary fill values
+   :type fill: list of float, optional
+
 Optimization
 ------------
 

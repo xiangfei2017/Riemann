@@ -7517,6 +7517,120 @@ Dropout函数
    :param hue_factor: 色调因子
    :type hue_factor: float
 
+.. class:: adnn.vision.transforms.RandomApply(transforms, p=0.5)
+
+   以给定概率随机应用一组变换。
+
+   :param transforms: 变换列表
+   :type transforms: sequence of Transform objects
+   :param p: 应用概率
+   :type p: float, optional
+
+.. class:: adnn.vision.transforms.RandomChoice(transforms, p=None)
+
+   从变换列表中随机选择一个应用。
+
+   :param transforms: 变换列表
+   :type transforms: sequence of Transform objects
+   :param p: 可选采样权重序列
+   :type p: sequence of float, optional
+
+.. class:: adnn.vision.transforms.RandomOrder(transforms)
+
+   以随机顺序应用变换列表。
+
+   :param transforms: 变换列表
+   :type transforms: sequence of Transform objects
+
+.. class:: adnn.vision.transforms.RandomInvert(p=0.5)
+
+   以给定概率随机反转图像颜色。
+
+   :param p: 应用概率
+   :type p: float, optional
+
+.. class:: adnn.vision.transforms.RandomPosterize(bits, p=0.5)
+
+   以给定概率随机减少颜色通道位数。
+
+   :param bits: 保留的位数
+   :type bits: int
+   :param p: 应用概率
+   :type p: float, optional
+
+.. class:: adnn.vision.transforms.RandomSolarize(threshold, p=0.5)
+
+   以给定概率随机反转高于阈值的像素。
+
+   :param threshold: 阈值
+   :type threshold: int
+   :param p: 应用概率
+   :type p: float, optional
+
+.. class:: adnn.vision.transforms.RandomAutocontrast(p=0.5)
+
+   以给定概率随机自动调整对比度。
+
+   :param p: 应用概率
+   :type p: float, optional
+
+.. class:: adnn.vision.transforms.RandomEqualize(p=0.5)
+
+   以给定概率随机均衡化直方图。
+
+   :param p: 应用概率
+   :type p: float, optional
+
+.. class:: adnn.vision.transforms.RandomAdjustSharpness(sharpness_factor, p=0.5)
+
+   以给定概率随机调整锐度。
+
+   :param sharpness_factor: 锐度因子
+   :type sharpness_factor: float
+   :param p: 应用概率
+   :type p: float, optional
+
+.. class:: adnn.vision.transforms.LinearTransformation(transformation_matrix, mean_vector)
+
+   使用方阵与均值向量对 TN 张量图像执行线性变换。
+
+   :param transformation_matrix: 形状为 [D, D] 的变换矩阵
+   :type transformation_matrix: TN or numpy.ndarray
+   :param mean_vector: 长度为 D 的均值向量
+   :type mean_vector: TN or numpy.ndarray
+
+.. class:: adnn.vision.transforms.ElasticTransform(alpha=50.0, sigma=5.0, interpolation=InterpolationMode.BILINEAR, fill=0)
+
+   使用随机位移场执行弹性变换。
+
+   :param alpha: 位移强度
+   :type alpha: float or sequence of float
+   :param sigma: 位移平滑度
+   :type sigma: float or sequence of float
+   :param interpolation: 插值模式
+   :type interpolation: InterpolationMode or int
+   :param fill: 边界填充值
+   :type fill: int or float or sequence
+
+.. class:: adnn.vision.transforms.AugMix(severity=3, mixture_width=3, chain_depth=-1, alpha=1.0, all_ops=True, interpolation=InterpolationMode.BILINEAR, fill=None)
+
+   AugMix 数据增强策略。
+
+   :param severity: 增强强度，范围 [1, 10]
+   :type severity: int
+   :param mixture_width: 增强链数量
+   :type mixture_width: int
+   :param chain_depth: 每条链深度，负值表示随机采样
+   :type chain_depth: int
+   :param alpha: Dirichlet 分布参数
+   :type alpha: float
+   :param all_ops: 是否包含亮度、对比度、色彩、锐度操作
+   :type all_ops: bool
+   :param interpolation: 插值模式
+   :type interpolation: InterpolationMode or int
+   :param fill: 边界填充值
+   :type fill: list of float, optional
+
 优化
 ----
 

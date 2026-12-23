@@ -604,6 +604,42 @@ Transform Overview
    * - Hue
      - Adjust image hue
      - Color
+   * - RandomApply
+     - Randomly apply a list of transformations with a given probability
+     - Utility
+   * - RandomChoice
+     - Apply one randomly selected transformation from a list
+     - Utility
+   * - RandomOrder
+     - Apply a list of transformations in random order
+     - Utility
+   * - RandomInvert
+     - Randomly invert image colors with a given probability
+     - Data Augmentation
+   * - RandomPosterize
+     - Randomly reduce bits per color channel with a given probability
+     - Data Augmentation
+   * - RandomSolarize
+     - Randomly invert pixels above a threshold with a given probability
+     - Data Augmentation
+   * - RandomAutocontrast
+     - Randomly apply autocontrast with a given probability
+     - Data Augmentation
+   * - RandomEqualize
+     - Randomly equalize the histogram with a given probability
+     - Data Augmentation
+   * - RandomAdjustSharpness
+     - Randomly adjust image sharpness with a given probability
+     - Data Augmentation
+   * - LinearTransformation
+     - Apply a linear transformation to tensors using a square matrix and mean vector
+     - Normalization
+   * - ElasticTransform
+     - Apply elastic transformations using random displacement fields
+     - Data Augmentation
+   * - AugMix
+     - AugMix data augmentation strategy
+     - Auto Augmentation
 
 Compose
 ~~~~~~~
@@ -1342,6 +1378,73 @@ Adjust image hue.
     # Adjust hue
     hue = transforms.Hue(hue_factor=0.1)
     hue_adjusted_img = hue(pil_image)
+
+RandomApply / RandomChoice / RandomOrder
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Three utility transforms for randomly composing transforms, all accepting a list of transforms:
+
+- ``RandomApply(transforms, p=0.5)``: apply the whole list of transforms with probability ``p``.
+- ``RandomChoice(transforms, p=None)``: randomly select and apply one transform, optionally weighted by ``p``.
+- ``RandomOrder(transforms)``: apply all transforms in a random order.
+
+**Usage Example**:
+
+.. code-block:: python
+
+    from adnn.vision import transforms
+
+    pipeline = transforms.RandomApply([
+        transforms.RandomChoice([
+            transforms.RandomInvert(0.5),
+            transforms.RandomSolarize(128, 0.5),
+        ]),
+        transforms.RandomAdjustSharpness(2.0, 0.3),
+    ], p=0.8)
+
+RandomInvert / RandomPosterize / RandomSolarize / RandomAutocontrast / RandomEqualize / RandomAdjustSharpness
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Randomly apply the corresponding deterministic color transform with probability ``p`` (default 0.5), supporting both PIL.Image and TN tensor inputs.
+``RandomPosterize(bits, p=0.5)``, ``RandomSolarize(threshold, p=0.5)`` and
+``RandomAdjustSharpness(sharpness_factor, p=0.5)`` take the same parameter as their deterministic counterparts.
+
+LinearTransformation
+~~~~~~~~~~~~~~~~~~~~
+
+Apply a linear transformation to TN tensor images using a ``D x D`` square matrix and a length-``D`` mean vector. Only TN tensors are supported.
+
+**Parameters**:
+
+- ``transformation_matrix``: TN tensor of shape ``[D, D]``, where ``D = C * H * W``
+- ``mean_vector``: TN tensor of shape ``[D]``; must have the same dtype and device as the transformation matrix
+
+ElasticTransform
+~~~~~~~~~~~~~~~~
+
+Apply elastic deformations via random displacement fields. Supports both PIL.Image and TN tensor inputs.
+
+**Parameters**:
+
+- ``alpha`` (float or tuple): displacement magnitude, a scalar or a sequence of two floats
+- ``sigma`` (float or tuple): displacement smoothness, a scalar or a sequence of two floats
+- ``interpolation`` (InterpolationMode): only ``NEAREST`` and ``BILINEAR`` are supported
+- ``fill`` (int/float/tuple): boundary fill value
+
+AugMix
+~~~~~~
+
+AugMix data augmentation strategy that mixes multiple augmentation chains with random weights.
+
+**Parameters**:
+
+- ``severity`` (int): base augmentation intensity in ``[1, 10]``, default 3
+- ``mixture_width`` (int): number of augmentation chains, default 3
+- ``chain_depth`` (int): depth of each chain; negative values sample from ``[1, 3]``, default -1
+- ``alpha`` (float): Dirichlet distribution parameter, default 1.0
+- ``all_ops`` (bool): whether to include brightness, contrast, color and sharpness ops, default True
+- ``interpolation`` (InterpolationMode): interpolation mode, default ``BILINEAR``
+- ``fill`` (list[float], optional): boundary fill values
 
 Complete Examples
 -----------------

@@ -40,15 +40,15 @@ adnn 的核心价值在于其**简洁性**和**可学习性**——代码结构�
 自动求导
 ~~~~~~~~
 
-- **反向模式（反向传播）**：记录动态计算图，通过 ``backward()`` / ``grad()`` 计算梯度，是神经网络框架训练所采用的机制
-- **前向模式（方向导数）**：由各算子的前向规则驱动，计算雅可比-向量积（``jvp``），适合输出多、输入少的函数
-- **高阶求导**：两种模式都可按需保留计算图，通过嵌套即可获得任意阶导数（例如用 ``jacrev(grad(f))`` 求海森矩阵，或用 ``autograd.functional`` 中的 ``hvp`` / ``vhp``）
-- **backward 方法**：触发反向传播计算梯度
-- **grad 函数**：计算函数相对于输入的梯度
-- **func 模块**：torch.func 风格的函数式自动求导 API，提供柯里化的 ``grad``、``jvp``、``vjp``、``linearize``、``jacrev``、``jacfwd``、``hessian``、``vmap``、``functional_call``、``stack_module_state`` 等函数，适合链式高阶求导；``jvp`` 由直接前向规则驱动
-- **register_grad_rule 装饰器**：使用 ``@register_grad_rule`` 装饰器自定义梯度跟踪函数（adnn 特有）
-- **register_jvp_rule 装饰器**：使用 ``@register_jvp_rule`` 为函数登记直接前向（JVP）规则，可与 ``register_grad_rule`` 单独或同时使用（adnn 特有）
-- **Function 类**：通过继承 Function 类自定义前向、反向与可选的前向模式 ``jvp`` 规则，支持 ``setup_context``、``save_for_forward`` 等接口（adnn 特有）
+- **反向模式（反向传播）**：记录动态计算图并计算梯度，是神经网络训练所采用的机制，也可用于计算向量-雅可比积（VJP）
+- **前向模式（方向导数）**：由各算子的前向规则驱动，计算雅可比-向量积（JVP），适合输入较少、输出较多的函数
+- **计算图接口**：``TN.backward()`` / ``autograd.backward()`` 将梯度累积到张量的 ``grad`` 属性；``autograd.grad()`` 直接返回指定输入的梯度，不写入该属性
+- **函数式求导接口**：``adnn.func`` 提供 ``torch.func`` 风格的柯里化接口，包括 ``grad``、``jvp``、``vjp``、``linearize``、``jacrev``、``jacfwd`` 和 ``hessian``；``autograd.functional`` 提供 ``jacobian``、``hessian``、``jvp``、``vjp``、``hvp`` 和 ``vhp``，覆盖雅可比矩阵、海森矩阵及其向量积
+- **配套函数变换**：``vmap`` 用于函数的批量向量化，``functional_call`` 和 ``stack_module_state`` 用于以显式参数和状态调用或批量运行模块
+- **高阶求导**：前向与反向接口支持嵌套组合，可按需保留导数的计算过程，进而计算任意阶导数或混合偏导，例如用 ``jacrev(grad(f))`` 构造海森矩阵
+- **自定义反向规则**：使用 ``@register_grad_rule`` 为函数自定义反向梯度规则（adnn 特有）
+- **自定义前向规则**：使用 ``@register_jvp_rule`` 登记直接前向（JVP）规则，可单独使用，也可与 ``@register_grad_rule`` 配合使用（adnn 特有）
+- **Function 类**：通过继承 ``Function`` 自定义前向、反向及可选的前向模式 ``jvp`` 规则，支持 ``setup_context``、``save_for_forward`` 等接口
 
 
 线性代数模块

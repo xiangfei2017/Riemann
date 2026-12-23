@@ -604,6 +604,42 @@ default_loader
    * - Hue
      - 调整图像色调
      - 颜色变换
+   * - RandomApply
+     - 以给定概率随机应用一组变换
+     - 工具类
+   * - RandomChoice
+     - 从变换列表中随机选择一个应用
+     - 工具类
+   * - RandomOrder
+     - 以随机顺序应用变换列表
+     - 工具类
+   * - RandomInvert
+     - 以给定概率随机反转图像颜色
+     - 数据增强
+   * - RandomPosterize
+     - 以给定概率随机减少颜色通道位数
+     - 数据增强
+   * - RandomSolarize
+     - 以给定概率随机反转高于阈值的像素
+     - 数据增强
+   * - RandomAutocontrast
+     - 以给定概率随机自动调整对比度
+     - 数据增强
+   * - RandomEqualize
+     - 以给定概率随机均衡化直方图
+     - 数据增强
+   * - RandomAdjustSharpness
+     - 以给定概率随机调整图像锐度
+     - 数据增强
+   * - LinearTransformation
+     - 使用方阵与均值向量对张量做线性变换
+     - 标准化
+   * - ElasticTransform
+     - 使用随机位移场执行弹性变换
+     - 数据增强
+   * - AugMix
+     - AugMix 数据增强策略
+     - 自动增强
 
 Compose
 ~~~~~~~
@@ -1342,6 +1378,73 @@ Hue
     # 调整色调
     hue = transforms.Hue(hue_factor=0.1)
     hue_adjusted_img = hue(pil_image)
+
+RandomApply / RandomChoice / RandomOrder
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+三个随机组合工具类，均支持传入变换列表：
+
+- ``RandomApply(transforms, p=0.5)``：以概率 ``p`` 应用整组变换。
+- ``RandomChoice(transforms, p=None)``：按可选权重 ``p`` 随机选择一个变换执行。
+- ``RandomOrder(transforms)``：以随机顺序执行列表中的全部变换。
+
+**使用示例**:
+
+.. code-block:: python
+
+    from adnn.vision import transforms
+
+    pipeline = transforms.RandomApply([
+        transforms.RandomChoice([
+            transforms.RandomInvert(0.5),
+            transforms.RandomSolarize(128, 0.5),
+        ]),
+        transforms.RandomAdjustSharpness(2.0, 0.3),
+    ], p=0.8)
+
+RandomInvert / RandomPosterize / RandomSolarize / RandomAutocontrast / RandomEqualize / RandomAdjustSharpness
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+以概率 ``p``（默认 0.5）随机应用对应的确定性颜色变换，支持 PIL.Image 与 TN 张量输入。
+其中 ``RandomPosterize(bits, p=0.5)``、``RandomSolarize(threshold, p=0.5)``、
+``RandomAdjustSharpness(sharpness_factor, p=0.5)`` 分别接收对应确定性变换的参数。
+
+LinearTransformation
+~~~~~~~~~~~~~~~~~~~~
+
+使用 ``D x D`` 方阵与长度 ``D`` 的均值向量对 TN 张量图像执行线性变换，仅支持 TN 张量。
+
+**参数说明**:
+
+- ``transformation_matrix``: 形状为 ``[D, D]`` 的 TN 张量，``D = C * H * W``
+- ``mean_vector``: 形状为 ``[D]`` 的 TN 张量，需与变换矩阵 dtype、device 一致
+
+ElasticTransform
+~~~~~~~~~~~~~~~~
+
+通过随机位移场实现弹性形变，支持 PIL.Image 与 TN 张量输入。
+
+**参数说明**:
+
+- ``alpha`` (float or tuple): 位移强度，标量或长度为 2 的浮点序列
+- ``sigma`` (float or tuple): 位移平滑度，标量或长度为 2 的浮点序列
+- ``interpolation`` (InterpolationMode): 支持 ``NEAREST`` 与 ``BILINEAR``
+- ``fill`` (int/float/tuple): 边界填充值
+
+AugMix
+~~~~~~
+
+AugMix 数据增强策略，通过多个增强链与混合权重生成增强图像。
+
+**参数说明**:
+
+- ``severity`` (int): 基础增强强度，范围 ``[1, 10]``，默认 3
+- ``mixture_width`` (int): 增强链数量，默认 3
+- ``chain_depth`` (int): 每条链深度，负值表示从 ``[1, 3]`` 随机采样，默认 -1
+- ``alpha`` (float): Dirichlet 分布参数，默认 1.0
+- ``all_ops`` (bool): 是否包含亮度、对比度、色彩、锐度操作，默认 True
+- ``interpolation`` (InterpolationMode): 插值模式，默认 ``BILINEAR``
+- ``fill`` (list[float], optional): 边界填充值
 
 完整示例
 --------

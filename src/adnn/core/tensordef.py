@@ -2909,7 +2909,7 @@ class TN:
         if (gradient is None and inputs is None
                 and self.requires_grad
                 and self._array.ndim == 0 and not self.is_complex()):
-            need_hook_processing = _init_calc_graph(self)
+            need_hook_processing = _init_calc_graph([self])
             self._grad_value = tensor(1.0, dtype=self.dtype, device=self.device,
                                       requires_grad=create_graph)
             with set_grad_enabled(create_graph):
@@ -3005,7 +3005,7 @@ def _init_calc_graph(outputs):
           的来源入栈。
 
     参数:
-        outputs: 单个 TN 或非空 TN 序列，反向传播的起点（根）。
+        outputs: 非空 TN 序列，反向传播的起点（根）。
                  内部函数，调用方保证元素均为 TN。
 
     返回:
@@ -3014,26 +3014,24 @@ def _init_calc_graph(outputs):
 
     # 用 id 而不是 TN 本身作为 visited 元素：TN.__eq__ 是逐元素比较，
     # 不能用于集合成员判断；用 id 还能保证同一节点只被重置/入栈一次。
+    # 热循环使用绑定后的方法，避免每条边重复进行属性查找。
     visited = set()
+    visited_add = visited.add
+    stack = []
+    stack_append = stack.append
 
-    if isinstance(outputs, TN):
-        # 单根也先标记为已访问并清零计数：根自身不会被当作别人的前驱
-        # 重复入栈，后面的 while 循环负责把它的 _grad_value 置 None。
-        visited.add(id(outputs))
-        stack = [outputs]
-        outputs._rcv_grad_count = 0
-    else:
-        # 多根：按 id 去重后再入栈，避免同一个根被重复初始化。
-        stack = []
-        for root in outputs:
-            if id(root) not in visited:
-                visited.add(id(root))
-                root._rcv_grad_count = 0
-                stack.append(root)
+    # 单根与多根统一按序列处理，按 id 去重后再入栈，避免重复初始化。
+    for root in outputs:
+        root_id = id(root)
+        if root_id not in visited:
+            visited_add(root_id)
+            root._rcv_grad_count = 0
+            stack_append(root)
 
+    stack_pop = stack.pop
     need_hook_processing = False
     while stack:
-        item = stack.pop()
+        item = stack_pop()
 
         # 每个节点只会入栈一次（入栈前已登记 visited），所以这里只重置一次，
         # 不会覆盖反向传播过程中新写入的 _grad_value。
@@ -3048,20 +3046,25 @@ def _init_calc_graph(outputs):
             if hook_call is not None and (hook_call.backward_pre_hooks or hook_call.backward_hooks):
                 need_hook_processing = True
 
-        # 叶子节点没有 fromvars，不必再向更上游遍历。
-        if item.is_leaf:
+        # 所有入栈节点均 requires_grad=True，因此 fromvars 为空即等价于叶子；
+        # 直接复用局部变量也避免 is_leaf 属性再次读取 fromvars。
+        fromvars = item.fromvars
+        if not fromvars:
             continue
 
-        for var in item.fromvars:
+        for var in fromvars:
             # 只有 requires_grad 的 TN 前驱参与反向图，常量/普通张量都被忽略。
-            if isinstance(var, TN) and var.requires_grad:
-                if id(var) not in visited:
-                    # 首次访问该前驱：清零计数并入栈，等待后续处理。
-                    visited.add(id(var))
-                    var._rcv_grad_count = 0
-                    stack.append(var)
-                # 每条来自不同后继的可微边，都要累加一次接收计数。
-                var._rcv_grad_count += 1
+            if not isinstance(var, TN) or not var.requires_grad:
+                continue
+
+            var_id = id(var)
+            if var_id not in visited:
+                # 首次访问该前驱：清零计数并入栈，等待后续处理。
+                visited_add(var_id)
+                var._rcv_grad_count = 0
+                stack_append(var)
+            # 每条来自不同后继的可微边，都要累加一次接收计数。
+            var._rcv_grad_count += 1
 
     return need_hook_processing
 
@@ -3083,40 +3086,45 @@ def _clear_calc_graph_cache(outputs) -> None:
     fromvars 中的非 TN 条目直接跳过。
 
     参数:
-        outputs: 单个 TN 或 TN 序列，清理范围的起点（根）。
+        outputs: 非空 TN 序列，清理范围的起点（根）。
+                 内部函数，调用方保证元素均为 requires_grad=True 的 TN。
     """
     # 用 id 作为 visited 元素：TN.__eq__ 是逐元素比较，不能用于集合成员判断。
+    # 热循环使用绑定后的方法，避免每个节点重复进行属性查找。
     visited = set()
+    visited_add = visited.add
+    stack = []
+    stack_append = stack.append
 
-    if isinstance(outputs, TN):
-        visited.add(id(outputs))
-        stack = [outputs]
-        outputs._rcv_grad_count = 0
-    else:
-        # 多根：按 id 去重后再入栈，避免同一个根被重复清理。
-        stack = []
-        for root in outputs:
-            if id(root) not in visited:
-                visited.add(id(root))
-                root._rcv_grad_count = 0
-                stack.append(root)
+    # 单根与多根统一按序列处理，按 id 去重后再入栈，避免重复清理。
+    for root in outputs:
+        root_id = id(root)
+        if root_id not in visited:
+            visited_add(root_id)
+            root._rcv_grad_count = 0
+            stack_append(root)
 
+    stack_pop = stack.pop
     while stack:
-        item = stack.pop(-1)
+        item = stack_pop()
 
         # 出栈即清空临时梯度。每个节点只会入栈一次（入栈前已登记 visited），
         # 因此根节点与普通节点都能被清理到。
         item._grad_value = None
 
-        # 叶子节点没有 fromvars，不必再向更上游遍历。
-        if item.is_leaf:
+        # 所有入栈节点均 requires_grad=True，因此 fromvars 为空即等价于叶子。
+        fromvars = item.fromvars
+        if not fromvars:
             continue
 
-        for var in item.fromvars:
-            if isinstance(var, TN) and var.requires_grad and id(var) not in visited:
-                visited.add(id(var))
+        for var in fromvars:
+            if not isinstance(var, TN) or not var.requires_grad:
+                continue
+            var_id = id(var)
+            if var_id not in visited:
+                visited_add(var_id)
                 var._rcv_grad_count = 0
-                stack.append(var)
+                stack_append(var)
 
 def _save_grad(item: TN, input_ids=None) -> bool:
     """将 item 的 _grad_value 保存到 item.grad 中，返回是否为叶子节点。

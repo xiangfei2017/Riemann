@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "adnn"
-version = "0.7.55"
+version = "0.7.57"
 description = "A neural network framework with forward- and reverse-mode automatic differentiation and a PyTorch-inspired API."
 readme = "README.md"
 authors = [

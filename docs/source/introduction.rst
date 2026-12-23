@@ -40,15 +40,15 @@ Tensor Operations
 Automatic Differentiation
 ~~~~~~~~~~~~~~~~~~~~~~~~~
 
-- **Reverse mode (backpropagation)**: Records a dynamic computation graph and computes gradients with ``backward()`` / ``grad()``; this is the mechanism used by the neural network framework for training
-- **Forward mode (directional derivatives)**: Computes Jacobian-vector products (``jvp``) driven by per-operator forward rules, well suited to functions with many outputs and few inputs
-- **Higher-order differentiation**: Both modes can retain the computation graph as needed, so derivatives of arbitrary order are obtained by nesting (e.g. the Hessian via ``jacrev(grad(f))``, plus ``hvp`` / ``vhp`` in ``autograd.functional``)
-- **backward method**: Triggers backpropagation to compute gradients
-- **grad function**: Computes gradients of functions with respect to inputs
-- **func module**: torch.func-style functional autodiff API — curried ``grad``, ``jvp``, ``vjp``, ``linearize``, ``jacrev``, ``jacfwd``, ``hessian``, ``vmap``, ``functional_call``, ``stack_module_state``, suitable for chained higher-order derivatives; ``jvp`` is driven by direct forward rules
-- **register_grad_rule decorator**: Use ``@register_grad_rule`` decorator to customize gradient tracking functions (adnn-specific)
-- **register_jvp_rule decorator**: Use ``@register_jvp_rule`` to register direct forward (JVP) rules; usable alone or together with ``register_grad_rule`` (adnn-specific)
-- **Function class**: Customize forward and backward propagation, plus optional forward-mode (``jvp``) rules, with ``setup_context`` and ``save_for_forward`` support (adnn-specific)
+- **Reverse mode (backpropagation)**: Records a dynamic computation graph and computes gradients; this is the mechanism used for neural network training and can also compute vector-Jacobian products (VJP)
+- **Forward mode (directional derivatives)**: Uses per-operator forward rules to compute Jacobian-vector products (JVP), making it suitable for functions with few inputs and many outputs
+- **Graph-based APIs**: ``TN.backward()`` / ``autograd.backward()`` accumulate gradients into the tensor's ``grad`` attribute; ``autograd.grad()`` returns gradients for the specified inputs directly without writing to that attribute
+- **Functional differentiation APIs**: ``adnn.func`` provides curried, ``torch.func``-style interfaces, including ``grad``, ``jvp``, ``vjp``, ``linearize``, ``jacrev``, ``jacfwd``, and ``hessian``; ``autograd.functional`` provides ``jacobian``, ``hessian``, ``jvp``, ``vjp``, ``hvp``, and ``vhp``, covering Jacobians, Hessians, and their vector products
+- **Supporting function transforms**: ``vmap`` vectorizes functions over batches, while ``functional_call`` and ``stack_module_state`` call or batch modules with explicit parameters and state
+- **Higher-order differentiation**: Forward- and reverse-mode interfaces can be nested and retain derivative computations as needed to obtain derivatives of arbitrary order or mixed partials, for example, constructing a Hessian with ``jacrev(grad(f))``
+- **Custom reverse rules**: Use ``@register_grad_rule`` to define custom reverse-mode gradient rules for functions (adnn-specific)
+- **Custom forward rules**: Use ``@register_jvp_rule`` to register direct forward-mode (JVP) rules, either independently or together with ``@register_grad_rule`` (adnn-specific)
+- **Function class**: Subclass ``Function`` to customize forward and backward propagation plus optional forward-mode ``jvp`` rules, with support for ``setup_context`` and ``save_for_forward``
 
 Linear Algebra Module
 ~~~~~~~~~~~~~~~~~~~~~
